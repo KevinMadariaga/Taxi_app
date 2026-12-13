@@ -115,7 +115,7 @@ void _manejarTapNotificacion(String? payload) {
   }
 }
 
-/// Entry point for the Taxi App.
+/// Entry point for the Ride app.
 /// Instala los handlers globales de error. Debe llamarse **después** de
 /// `FirebaseHelper.initializeFirebase()`, que asigna su propio
 /// `FlutterError.onError` y pisaría cualquier handler anterior.
@@ -319,7 +319,7 @@ Future<void> _inicializarServiciosDiferidos() async {
   }
 }
 
-/// Root widget for the Taxi App.
+/// Root widget for the Ride app.
 /// Sets up providers, theming, and navigation.
 class MyApp extends StatelessWidget {
   MyApp({super.key, required ThemeController themeController})

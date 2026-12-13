@@ -1,13 +1,13 @@
 ---
 name: project-brain
 description: >
-  Inject full architectural context for the Taxi Ya (taxi_app) Flutter project.
+  Inject full architectural context for the Ride (taxi_app) Flutter project.
   Invoke at the start of any new task so Claude has a complete mental map —
   folder structure, state machine, critical files, Firestore schema, services,
   and active risks — without exploring the codebase from scratch.
 ---
 
-# Project Brain — Taxi Ya (taxi_app)
+# Project Brain — Ride (taxi_app)
 
 Flutter app · MVVM + Provider · Firebase backend
 Roles: **cliente** · **conductor** · **administrador**

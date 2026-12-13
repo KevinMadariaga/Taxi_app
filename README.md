@@ -1,4 +1,4 @@
-# Taxi Ya
+# Ride
 
 Aplicación móvil de transporte tipo taxi construida con Flutter, con geolocalización en tiempo real para cliente y conductor, autenticación multi-método y operación basada en Firebase.
 
@@ -18,7 +18,7 @@ Aplicación móvil de transporte tipo taxi construida con Flutter, con geolocali
 
 ## Descripción del proyecto
 
-Taxi Ya permite:
+Ride permite:
 
 - Registro e inicio de sesión de usuarios (cliente, conductor y administrador en flujo específico).
 - Creación de solicitudes de viaje desde cliente.

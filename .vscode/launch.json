@@ -2,14 +2,14 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "taxi_app",
+      "name": "Ride",
       "request": "launch",
       "type": "dart",
       "program": "lib/main.dart",
       "args": ["--dart-define-from-file=env.json"]
     },
     {
-      "name": "taxi_app (profile)",
+      "name": "Ride (profile)",
       "request": "launch",
       "type": "dart",
       "program": "lib/main.dart",
@@ -17,7 +17,7 @@
       "args": ["--dart-define-from-file=env.json"]
     },
     {
-      "name": "taxi_app (release)",
+      "name": "Ride (release)",
       "request": "launch",
       "type": "dart",
       "program": "lib/main.dart",

@@ -1,6 +1,6 @@
 # nueva-pantalla
 
-Crea una nueva pantalla Flutter para el proyecto Taxi Ya con:
+Crea una nueva pantalla Flutter para el proyecto Ride con:
 - Diseño responsivo usando `flutter_screenutil` (`.w`, `.h`, `.sp`, `.r`)
 - Colores de `AppColores` (importado desde `package:taxi_app/core/app_colores.dart`)
 - Botones con `CustomButton` (importado desde `package:taxi_app/widgets/boton.dart`)

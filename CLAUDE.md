@@ -1,8 +1,8 @@
-# CLAUDE.md — Taxi Ya
+# CLAUDE.md — Ride
 
 ## Descripción del proyecto
 
-**Taxi Ya** (`taxi_app`) es una aplicación móvil Flutter de transporte tipo taxi con geolocalización en tiempo real. Permite a clientes solicitar viajes, a conductores recibirlos y gestionarlos, y a administradores gestionar conductores dentro de un gremio. El backend es 100 % Firebase (Firestore, Auth, Storage, FCM, Crashlytics, Analytics, Remote Config, App Check).
+**Ride** (antes Taxi Ya; el paquete Dart sigue siendo `taxi_app`) es una aplicación móvil Flutter de transporte tipo taxi con geolocalización en tiempo real. Permite a clientes solicitar viajes, a conductores recibirlos y gestionarlos, y a administradores gestionar conductores dentro de un gremio. El backend es 100 % Firebase (Firestore, Auth, Storage, FCM, Crashlytics, Analytics, Remote Config, App Check).
 
 - Versión: `1.0.1+24`
 - SDK Flutter requerido: `^3.10.7`
@@ -179,10 +179,10 @@ flutter build appbundle --release --dart-define-from-file=env.json
 flutter build ios --release --dart-define-from-file=env.json
 ```
 
-**`env.json`** (no trackeado en git, copiar de `env.json.example`): contiene `STATIC_MAPS_API_KEY`, la key de Google Static Maps API usada por el mapa estático del home de cliente (`InicioClienteView`). Es una key HTTP distinta de la nativa de Android/iOS (esa está restringida por package/bundle id y no sirve para peticiones HTTP planas desde Dart) — necesita "Maps Static API" habilitada en Cloud Console y sin restricción de aplicación Android/iOS. VS Code: usar la config "taxi_app" en `.vscode/launch.json` (ya incluye el flag).
+**`env.json`** (no trackeado en git, copiar de `env.json.example`): contiene `STATIC_MAPS_API_KEY`, la key de Google Static Maps API usada por el mapa estático del home de cliente (`InicioClienteView`). Es una key HTTP distinta de la nativa de Android/iOS (esa está restringida por package/bundle id y no sirve para peticiones HTTP planas desde Dart) — necesita "Maps Static API" habilitada en Cloud Console y sin restricción de aplicación Android/iOS. VS Code: usar la config "Ride" en `.vscode/launch.json` (ya incluye el flag).
 
 **Para no tener que escribir `--dart-define-from-file=env.json` cada vez** (el flag es fácil de olvidar y sin él el mapa estático cae al placeholder):
-- **VS Code**: `.vscode/launch.json` ya trae el flag — correr con F5/Run usando la config "taxi_app" en vez de un `flutter run` suelto en la terminal integrada.
+- **VS Code**: `.vscode/launch.json` ya trae el flag — correr con F5/Run usando la config "Ride" en vez de un `flutter run` suelto en la terminal integrada.
 - **Terminal**: usar el `Makefile` de la raíz — `make run` (equivale a `flutter run` con el flag), `make run-release`, `make build-android`, `make build-ios`.
 
 ---

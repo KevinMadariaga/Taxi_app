@@ -1,4 +1,4 @@
-# Revisión de actualización Flutter — Taxi Ya (`taxi_app`)
+# Revisión de actualización Flutter — Ride (`taxi_app`)
 
 **Fecha:** 29/09/2026 · **Versión revisada:** `1.0.9+69` (commit `f5d11cc1`)
 **Alcance:** contrastar el código actual contra lo más reciente y estable del ecosistema Flutter (SDK, clases/arquitectura, GPS/ubicación/movimiento, rendimiento, seguridad y testing).

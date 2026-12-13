@@ -83,7 +83,7 @@ class ExtraerUbicacionDesdeTextoUseCase {
           ..followRedirects = false
           ..maxRedirects = 1
           ..headers['User-Agent'] =
-              'Mozilla/5.0 (Flutter TaxiApp; +https://example.com)';
+              'Mozilla/5.0 (Flutter Ride; +https://example.com)';
         final resp = await client.send(req).timeout(const Duration(seconds: 6));
         target = resp.headers['location'] ?? '';
         if (target.isEmpty) {

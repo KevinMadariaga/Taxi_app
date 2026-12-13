@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.example" "\0"
-            VALUE "FileDescription", "taxi_app" "\0"
+            VALUE "FileDescription", "Ride" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "taxi_app" "\0"
+            VALUE "InternalName", "Ride" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.example. All rights reserved." "\0"
-            VALUE "OriginalFilename", "taxi_app.exe" "\0"
-            VALUE "ProductName", "taxi_app" "\0"
+            VALUE "OriginalFilename", "ride.exe" "\0"
+            VALUE "ProductName", "Ride" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END
