@@ -1,0 +1,64 @@
+import 'package:geocoding/geocoding.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:taxi_app/core/services/ubicacion_servicio.dart';
+import 'package:taxi_app/core/utils/direccion_format.dart';
+import 'package:taxi_app/domain/models/coordinates.dart';
+
+/// GPS, geocodificación inversa y última ubicación guardada en el teléfono.
+class DeviceLocationService {
+  DeviceLocationService({UbicacionService? gps})
+    : _gps = gps ?? UbicacionService();
+
+  // Claves de siempre: cambiarlas haría perder la última ubicación al
+  // actualizar la app.
+  static const _latKey = 'cli_last_lat';
+  static const _lngKey = 'cli_last_lng';
+
+  // ponytail: el GPS y el permiso siguen en `UbicacionService` (legacy, lo
+  // usan otras pantallas); se mueve aquí cuando se migren.
+  final UbicacionService _gps;
+
+  /// `null` si no hay permiso o el GPS no responde.
+  Future<Coordinates?> currentPosition() async {
+    final p = await _gps.obtenerUbicacionActual();
+    return p == null ? null : Coordinates(p.latitude, p.longitude);
+  }
+
+  Future<Coordinates?> readLastKnown() async {
+    final prefs = await SharedPreferences.getInstance();
+    final lat = prefs.getDouble(_latKey);
+    final lng = prefs.getDouble(_lngKey);
+    return lat == null || lng == null ? null : Coordinates(lat, lng);
+  }
+
+  Future<void> saveLastKnown(Coordinates position) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble(_latKey, position.latitude);
+    await prefs.setDouble(_lngKey, position.longitude);
+  }
+
+  /// Dirección corta ("lugar, calle"). Recorre todos los resultados porque
+  /// el primero a veces es solo un Plus Code; si ninguno sirve, devuelve
+  /// [textoSinDireccion]. Lanza si falla la geocodificación.
+  Future<String> addressFor(Coordinates position) async {
+    final placemarks = await placemarkFromCoordinates(
+      position.latitude,
+      position.longitude,
+    );
+    String clean(String? s) {
+      final t = s?.trim() ?? '';
+      return esPlusCode(t) ? '' : t;
+    }
+
+    for (final p in placemarks) {
+      final parts = [
+        clean(p.name),
+        clean(p.street),
+        p.subLocality?.trim() ?? '',
+        p.locality?.trim() ?? '',
+      ].where((s) => s.isNotEmpty).toList();
+      if (parts.isNotEmpty) return parts.take(2).join(', ');
+    }
+    return textoSinDireccion;
+  }
+}

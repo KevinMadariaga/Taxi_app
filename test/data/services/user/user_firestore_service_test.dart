@@ -7,6 +7,7 @@ import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
 import 'package:taxi_app/data/services/user/user_firestore_service.dart';
 import 'package:taxi_app/domain/models/app_user.dart';
 import 'package:taxi_app/domain/models/auth_flow_result.dart';
+import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/use_cases/sign_in_use_case.dart';
 import 'package:taxi_app/utils/result.dart';
 
@@ -255,4 +256,22 @@ void main() {
       expect(await login(), AuthDestination.completeProfile);
     });
   });
+
+  test(
+    'updateLocation escribe usuarios/{uid}.ubicacion sin pisar el perfil',
+    () async {
+      final db = FakeFirebaseFirestore();
+      await db.collection('usuarios').doc(_uid).set({'nombre': 'Ana'});
+
+      await UserFirestoreService(
+        firestore: db,
+      ).updateLocation(_uid, const Coordinates(4.6, -74.08));
+
+      final data = (await db.collection('usuarios').doc(_uid).get()).data()!;
+      expect(data['nombre'], 'Ana');
+      expect(data['ubicacion']['lat'], 4.6);
+      expect(data['ubicacion']['lng'], -74.08);
+      expect(data['ubicacion'], contains('lastUpdated'));
+    },
+  );
 }

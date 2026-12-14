@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:taxi_app/data/services/user/profile_image_storage_service.dart';
 import 'package:taxi_app/data/services/user/user_firestore_service.dart';
 import 'package:taxi_app/domain/models/app_user.dart';
+import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/user_snapshot.dart';
 import 'package:taxi_app/utils/result.dart';
 
@@ -54,6 +55,10 @@ class UserRepositoryFirebase implements UserRepository {
     required String uid,
     required File photo,
   }) => _guard(() => _images.upload(uid: uid, file: photo));
+
+  @override
+  Future<Result<void>> updateLocation(String uid, Coordinates position) =>
+      _guard(() => _users.updateLocation(uid, position));
 
   @override
   Future<Result<void>> completeClientProfile({

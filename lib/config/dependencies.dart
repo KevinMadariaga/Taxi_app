@@ -5,6 +5,12 @@ import 'package:taxi_app/caracteristicas/calificacion_cliente/presentacion/viewm
 import 'package:taxi_app/core/theme/theme_controller.dart';
 import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
 import 'package:taxi_app/data/repositories/auth/auth_repository_firebase.dart';
+import 'package:taxi_app/data/repositories/driver_presence/driver_presence_repository.dart';
+import 'package:taxi_app/data/repositories/driver_presence/driver_presence_repository_firebase.dart';
+import 'package:taxi_app/data/repositories/favorite_places/favorite_places_repository.dart';
+import 'package:taxi_app/data/repositories/favorite_places/favorite_places_repository_legacy.dart';
+import 'package:taxi_app/data/repositories/location/location_repository.dart';
+import 'package:taxi_app/data/repositories/location/location_repository_device.dart';
 import 'package:taxi_app/data/repositories/session/session_repository.dart';
 import 'package:taxi_app/data/repositories/session/session_repository_local.dart';
 import 'package:taxi_app/data/repositories/user/user_repository.dart';
@@ -12,6 +18,8 @@ import 'package:taxi_app/data/repositories/user/user_repository_firebase.dart';
 import 'package:taxi_app/data/services/auth/apple_sign_in_service.dart';
 import 'package:taxi_app/data/services/auth/firebase_auth_service.dart';
 import 'package:taxi_app/data/services/auth/google_sign_in_service.dart';
+import 'package:taxi_app/data/services/driver_presence/connected_drivers_firestore_service.dart';
+import 'package:taxi_app/data/services/location/device_location_service.dart';
 import 'package:taxi_app/data/services/session/session_cache_service.dart';
 import 'package:taxi_app/data/services/user/profile_image_storage_service.dart';
 import 'package:taxi_app/data/services/user/user_firestore_service.dart';
@@ -34,6 +42,8 @@ List<SingleChildWidget> buildProviders({
     Provider(create: (_) => UserFirestoreService()),
     Provider(create: (_) => ProfileImageStorageService()),
     Provider(create: (_) => SessionCacheService()),
+    Provider(create: (_) => DeviceLocationService()),
+    Provider(create: (_) => ConnectedDriversFirestoreService()),
 
     // Repositorios: la UI y los casos de uso solo ven el contrato abstracto.
     Provider<AuthRepository>(
@@ -48,6 +58,15 @@ List<SingleChildWidget> buildProviders({
     ),
     Provider<SessionRepository>(
       create: (c) => SessionRepositoryLocal(cache: c.read()),
+    ),
+    Provider<LocationRepository>(
+      create: (c) => LocationRepositoryDevice(service: c.read()),
+    ),
+    Provider<DriverPresenceRepository>(
+      create: (c) => DriverPresenceRepositoryFirebase(service: c.read()),
+    ),
+    Provider<FavoritePlacesRepository>(
+      create: (_) => FavoritePlacesRepositoryLegacy(),
     ),
 
     // Casos de uso: solo los que combinan más de un repositorio.

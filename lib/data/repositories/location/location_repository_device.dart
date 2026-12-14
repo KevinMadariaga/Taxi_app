@@ -1,0 +1,38 @@
+import 'package:taxi_app/core/utils/direccion_format.dart';
+import 'package:taxi_app/core/utils/error_reporter.dart';
+import 'package:taxi_app/data/services/location/device_location_service.dart';
+import 'package:taxi_app/domain/models/coordinates.dart';
+
+import 'location_repository.dart';
+
+class LocationRepositoryDevice implements LocationRepository {
+  LocationRepositoryDevice({required DeviceLocationService service})
+    : _service = service;
+
+  final DeviceLocationService _service;
+
+  Future<T> _safe<T>(Future<T> Function() action, T fallback) async {
+    try {
+      return await action();
+    } catch (e, st) {
+      ErrorReporter.report(e, st, reason: 'location_repository_device');
+      return fallback;
+    }
+  }
+
+  @override
+  Future<Coordinates?> currentPosition() =>
+      _safe(_service.currentPosition, null);
+
+  @override
+  Future<Coordinates?> lastKnownPosition() =>
+      _safe(_service.readLastKnown, null);
+
+  @override
+  Future<void> rememberPosition(Coordinates position) =>
+      _safe(() => _service.saveLastKnown(position), null);
+
+  @override
+  Future<String> addressFor(Coordinates position) =>
+      _safe(() => _service.addressFor(position), textoSinDireccion);
+}

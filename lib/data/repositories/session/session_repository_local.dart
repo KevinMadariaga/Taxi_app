@@ -1,3 +1,4 @@
+import 'package:taxi_app/core/helpers/session_helper.dart';
 import 'package:taxi_app/core/services/auth_service.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/data/services/session/session_cache_service.dart';
@@ -46,6 +47,33 @@ class SessionRepositoryLocal implements SessionRepository {
     } catch (e, st) {
       ErrorReporter.report(e, st, reason: 'session_repository_local');
       return const CachedSession();
+    }
+  }
+
+  // ponytail: el nombre sigue en `SessionHelper` (legacy): el perfil lo edita
+  // y emite por su stream. Se mueve aquí al migrar "perfil".
+  @override
+  Future<String?> cachedName() async {
+    try {
+      final name = (await SessionHelper.getCachedName())?.trim() ?? '';
+      return name.isEmpty ? null : name;
+    } catch (e, st) {
+      ErrorReporter.report(e, st, reason: 'session_repository_local');
+      return null;
+    }
+  }
+
+  @override
+  Stream<String> get cachedNameChanges => SessionHelper.cachedNameStream
+      .map((n) => n?.trim() ?? '')
+      .where((n) => n.isNotEmpty);
+
+  @override
+  Future<void> cacheName(String name) async {
+    try {
+      await SessionHelper.saveCachedName(name.trim());
+    } catch (e, st) {
+      ErrorReporter.report(e, st, reason: 'session_repository_local');
     }
   }
 

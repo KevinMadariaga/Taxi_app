@@ -22,4 +22,14 @@ abstract class SessionRepository {
   /// Actualiza la caché con lo confirmado al abrir la app.
   /// [profileComplete] `null` = no se pudo confirmar, no se pisa.
   Future<void> remember({required UserRole role, bool? profileComplete});
+
+  /// Nombre del usuario guardado en el teléfono (se muestra al instante
+  /// mientras llega el de Firestore). `null` si no hay.
+  Future<String?> cachedName();
+
+  /// Cambios del nombre guardado (p. ej. al editarlo en el perfil).
+  Stream<String> get cachedNameChanges;
+
+  /// Guarda el nombre confirmado en Firestore. Nunca falla.
+  Future<void> cacheName(String name);
 }

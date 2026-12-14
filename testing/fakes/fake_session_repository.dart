@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:taxi_app/data/repositories/session/session_repository.dart';
 import 'package:taxi_app/domain/models/app_user.dart';
 
@@ -24,4 +26,24 @@ class FakeSessionRepository implements SessionRepository {
       profileComplete: profileComplete ?? cached.profileComplete,
     );
   }
+
+  /// Nombre guardado en el "teléfono".
+  String? name;
+
+  final _names = StreamController<String>.broadcast();
+
+  /// Simula que otra pantalla (el perfil) cambió el nombre.
+  void emitName(String value) {
+    name = value;
+    _names.add(value);
+  }
+
+  @override
+  Future<String?> cachedName() async => name;
+
+  @override
+  Stream<String> get cachedNameChanges => _names.stream;
+
+  @override
+  Future<void> cacheName(String value) async => name = value;
 }

@@ -3,6 +3,7 @@ import 'package:taxi_app/core/services/conectividad_service.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/core/utils/network_error_helper.dart';
 import 'package:taxi_app/domain/models/app_user.dart';
+import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/user_snapshot.dart';
 import 'package:taxi_app/utils/app_exception.dart';
 
@@ -174,6 +175,19 @@ class UserFirestoreService {
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
   }
+
+  /// Última ubicación conocida del cliente (`usuarios/{uid}.ubicacion`).
+  ///
+  /// Sin `await` en la UI: sin red, el `set()` no completa hasta que vuelve
+  /// la conexión (Firestore la encola y la envía sola).
+  Future<void> updateLocation(String uid, Coordinates position) =>
+      _doc(uid).set({
+        'ubicacion': {
+          'lat': position.latitude,
+          'lng': position.longitude,
+          'lastUpdated': FieldValue.serverTimestamp(),
+        },
+      }, SetOptions(merge: true));
 
   /// Convierte el documento de `usuarios` en [AppUser]. Única conversión.
   static AppUser fromMap(String uid, Map<String, dynamic> data) {
