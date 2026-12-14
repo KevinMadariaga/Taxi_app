@@ -36,4 +36,11 @@ abstract class SessionRepository {
   /// `true` solo la primera vez para este usuario en este teléfono (y la
   /// marca como vista). Si falla, `false`: mejor no mostrarla que repetirla.
   Future<bool> takeFirstWelcome(String uid);
+
+  /// Solicitud en búsqueda: si la app se cierra a la fuerza, al volver se
+  /// cancela sola (lo lee `TaskRemovedWatcherService`). Nunca falla.
+  Future<void> rememberActiveTrip(String requestId);
+
+  /// Olvida la solicitud activa y su pantalla. Nunca falla.
+  Future<void> forgetActiveTrip();
 }

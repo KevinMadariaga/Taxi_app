@@ -24,7 +24,8 @@ import 'package:taxi_app/caracteristicas/confirmar_solicitud/datos/repositorios/
 import 'package:taxi_app/caracteristicas/confirmar_solicitud/dominio/casos_uso/crear_solicitud_usecase.dart';
 import 'package:taxi_app/caracteristicas/confirmar_solicitud/dominio/entidades/cliente_actual.dart';
 import 'package:taxi_app/caracteristicas/confirmar_solicitud/dominio/repositorios/cliente_repository.dart';
-import 'package:taxi_app/data/repositories/trip_request/trip_request_repository_legacy.dart';
+import 'package:taxi_app/data/repositories/trip_request/trip_request_repository_firebase.dart';
+import 'package:taxi_app/data/services/trip_request/trip_request_firestore_service.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/create_trip_outcome.dart';
 import 'package:taxi_app/ui/confirm_trip/view_models/confirm_trip_view_model.dart';
@@ -262,8 +263,9 @@ void main() {
       destination: destinoInicial,
       location: FakeLocationRepository(),
       routes: FakeRouteRepository(),
-      trips: TripRequestRepositoryLegacy(
-        legacy: CrearSolicitudUseCase(
+      trips: TripRequestRepositoryFirebase(
+        service: TripRequestFirestoreService(firestore: firestore),
+        legacyCreate: CrearSolicitudUseCase(
           solicitudRepository: SolicitudRepositoryImpl(firestore: firestore),
           clienteRepository: _FakeClienteRepository(cliente),
         ),

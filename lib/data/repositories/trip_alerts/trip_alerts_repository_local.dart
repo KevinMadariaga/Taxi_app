@@ -1,0 +1,78 @@
+import 'package:taxi_app/core/constants/solicitud_estado.dart';
+import 'package:taxi_app/core/services/services.dart';
+import 'package:taxi_app/core/utils/error_reporter.dart';
+import 'package:taxi_app/core/utils/moneda_format.dart';
+import 'package:taxi_app/core/utils/notificacion_clave.dart';
+
+import 'trip_alerts_repository.dart';
+
+// ponytail: delega en `NotificacionesServicio` (core); se mueve a
+// data/services con la feature de notificaciones.
+class TripAlertsRepositoryLocal implements TripAlertsRepository {
+  Future<void> _show(Future<void> Function() action) async {
+    try {
+      await action();
+    } catch (e, st) {
+      ErrorReporter.report(e, st, reason: 'trip_alerts');
+    }
+  }
+
+  @override
+  Future<void> counteroffers(String requestId, List<double> fares) async {
+    if (fares.isEmpty) return;
+    final lowest = fares.reduce((a, b) => a < b ? a : b);
+    final text = formatCurrency(lowest.round());
+    await _show(
+      () => NotificacionesServicio.instance.showNotification(
+        // Misma clave que el push del backend: no se duplican.
+        id: idNotificacionDe('contraoferta', requestId),
+        title: fares.length == 1
+            ? 'Contraoferta del conductor'
+            : '${fares.length} contraofertas nuevas',
+        body: fares.length == 1
+            ? 'Te proponen un nuevo valor: \$$text'
+            : 'La más baja: \$$text',
+        push: AvisoPush('contraoferta', requestId),
+      ),
+    );
+  }
+
+  @override
+  Future<void> driverAssigned(String requestId) => _show(
+    () => NotificacionesServicio.instance.showNotification(
+      id: 1001,
+      title: 'Solicitud asignada',
+      body: '¡Un conductor ha sido asignado a tu viaje!',
+      push: AvisoPush(
+        'trip_status_change',
+        requestId,
+        estado: SolicitudEstado.asignado,
+      ),
+    ),
+  );
+
+  @override
+  Future<void> suggestNewOffer() => _show(
+    () => NotificacionesServicio.instance.showNotification(
+      id: 1003,
+      title: 'Seguimos buscando conductor',
+      body:
+          'Aún no hay conductor disponible. ¿Quieres cambiar tu oferta '
+          'para conseguir uno más rápido?',
+    ),
+  );
+
+  @override
+  Future<void> cancelledForInactivity(String requestId) => _show(
+    () => NotificacionesServicio.instance.showNotification(
+      id: 1004,
+      title: 'Búsqueda cancelada',
+      body: 'Cancelamos tu solicitud automáticamente por inactividad.',
+      push: AvisoPush(
+        'trip_status_change',
+        requestId,
+        estado: SolicitudEstado.cancelado,
+      ),
+    ),
+  );
+}

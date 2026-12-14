@@ -97,4 +97,24 @@ class SessionRepositoryLocal implements SessionRepository {
       ErrorReporter.report(e, st, reason: 'session_repository_local');
     }
   }
+
+  // ponytail: claves de `SessionHelper` (legacy), las leen el arranque y el
+  // vigilante de cierre de la app.
+  @override
+  Future<void> rememberActiveTrip(String requestId) =>
+      _quiet(() => SessionHelper.setActiveSolicitud(requestId));
+
+  @override
+  Future<void> forgetActiveTrip() => _quiet(() async {
+    await SessionHelper.clearActiveSolicitud();
+    await SessionHelper.clearActiveSolicitudScreen();
+  });
+
+  Future<void> _quiet(Future<void> Function() action) async {
+    try {
+      await action();
+    } catch (e, st) {
+      ErrorReporter.report(e, st, reason: 'session_repository_local');
+    }
+  }
 }

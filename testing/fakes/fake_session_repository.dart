@@ -52,4 +52,14 @@ class FakeSessionRepository implements SessionRepository {
 
   @override
   Future<bool> takeFirstWelcome(String uid) async => welcomed.add(uid);
+
+  /// Solicitud activa guardada; `null` si no hay.
+  String? activeTrip;
+
+  @override
+  Future<void> rememberActiveTrip(String requestId) async =>
+      activeTrip = requestId;
+
+  @override
+  Future<void> forgetActiveTrip() async => activeTrip = null;
 }

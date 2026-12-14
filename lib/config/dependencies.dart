@@ -16,7 +16,12 @@ import 'package:taxi_app/data/repositories/recent_places/recent_places_repositor
 import 'package:taxi_app/data/repositories/route/route_repository.dart';
 import 'package:taxi_app/data/repositories/route/route_repository_legacy.dart';
 import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
-import 'package:taxi_app/data/repositories/trip_request/trip_request_repository_legacy.dart';
+import 'package:taxi_app/data/repositories/trip_request/trip_request_repository_firebase.dart';
+import 'package:taxi_app/data/repositories/driver_presence/driver_presence_repository.dart';
+import 'package:taxi_app/data/repositories/driver_presence/driver_presence_repository_legacy.dart';
+import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository.dart';
+import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository_local.dart';
+import 'package:taxi_app/data/services/trip_request/trip_request_firestore_service.dart';
 import 'package:taxi_app/data/repositories/location/location_repository.dart';
 import 'package:taxi_app/data/repositories/location/location_repository_device.dart';
 import 'package:taxi_app/data/repositories/session/session_repository.dart';
@@ -51,6 +56,7 @@ List<SingleChildWidget> buildProviders({
     Provider(create: (_) => ProfileImageStorageService()),
     Provider(create: (_) => SessionCacheService()),
     Provider(create: (_) => DeviceLocationService()),
+    Provider(create: (_) => TripRequestFirestoreService()),
     Provider(create: (_) => ExternalAppService()),
 
     // Repositorios: la UI y los casos de uso solo ven el contrato abstracto.
@@ -83,8 +89,12 @@ List<SingleChildWidget> buildProviders({
       create: (_) => PlaceSearchRepositoryLegacy(),
     ),
     Provider<RouteRepository>(create: (_) => RouteRepositoryLegacy()),
+    Provider<DriverPresenceRepository>(
+      create: (_) => DriverPresenceRepositoryLegacy(),
+    ),
+    Provider<TripAlertsRepository>(create: (_) => TripAlertsRepositoryLocal()),
     Provider<TripRequestRepository>(
-      create: (_) => TripRequestRepositoryLegacy(),
+      create: (c) => TripRequestRepositoryFirebase(service: c.read()),
     ),
 
     // Casos de uso: solo los que combinan más de un repositorio.
