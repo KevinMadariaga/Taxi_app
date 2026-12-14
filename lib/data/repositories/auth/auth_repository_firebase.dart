@@ -68,6 +68,16 @@ class AuthRepositoryFirebase implements AuthRepository {
   }
 
   @override
+  Future<Result<void>> signOut() async {
+    try {
+      await _firebaseAuth.signOut();
+      return const Result.ok(null);
+    } on Exception catch (e) {
+      return Result.error(e);
+    }
+  }
+
+  @override
   Future<void> syncDisplayName(String fullName) =>
       _firebaseAuth.updateDisplayName(fullName);
 }

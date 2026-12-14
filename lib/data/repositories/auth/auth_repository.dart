@@ -16,6 +16,10 @@ abstract class AuthRepository {
   /// `Error(AuthCancelledException)`: la UI no debe mostrarlo como error.
   Future<Result<AuthIdentity>> signIn(SignInProvider provider);
 
+  /// Cierra la sesión de Firebase Auth. El cierre de sesión completo (token
+  /// FCM, caché, rastreo en segundo plano) sigue en `AuthService.logout`.
+  Future<Result<void>> signOut();
+
   /// Copia el nombre de `usuarios/{uid}` al `displayName` de Auth. Nunca falla.
   Future<void> syncDisplayName(String fullName);
 }

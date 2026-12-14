@@ -1,10 +1,18 @@
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:image_cropper/image_cropper.dart';
+import 'package:taxi_app/core/app_colores.dart';
+
+/// Fondo de la barra del editor de fotos (mismo que `FlipPreviewView`).
+const Color _editorBackground = Color(0xFF0E0E10);
 
 class ImageCropperService {
   const ImageCropperService();
 
+  /// Foto de perfil: encuadre cuadrado con guía circular (así se ve en el
+  /// perfil). Editor en oscuro con los acentos de Ride, igual que la vista
+  /// previa de voltear (`FlipPreviewView`) que va antes.
   Future<File?> cropProfileImage({required String sourcePath}) async {
     final cropped = await ImageCropper().cropImage(
       sourcePath: sourcePath,
@@ -13,14 +21,29 @@ class ImageCropperService {
       aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
       uiSettings: [
         AndroidUiSettings(
-          toolbarTitle: 'Ajustar foto de perfil',
+          toolbarTitle: 'Encuadra tu foto',
+          toolbarColor: _editorBackground,
+          toolbarWidgetColor: Colors.white,
+          backgroundColor: Colors.black,
+          statusBarLight: false,
+          navBarLight: false,
+          activeControlsWidgetColor: AppColores.primary,
+          cropFrameColor: AppColores.primary,
+          cropFrameStrokeWidth: 4,
+          dimmedLayerColor: Colors.black.withValues(alpha: 0.75),
+          showCropGrid: false,
+          cropStyle: CropStyle.circle,
           lockAspectRatio: true,
           hideBottomControls: false,
         ),
         IOSUiSettings(
-          title: 'Ajustar foto de perfil',
+          title: 'Encuadra tu foto',
+          doneButtonTitle: 'Listo',
+          cancelButtonTitle: 'Cancelar',
+          cropStyle: CropStyle.circle,
           aspectRatioLockEnabled: true,
           resetAspectRatioEnabled: false,
+          aspectRatioPickerButtonHidden: true,
         ),
       ],
     );

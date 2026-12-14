@@ -5,7 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/presentacion/vistas/home_screen.dart';
+import 'package:taxi_app/ui/auth/login/widgets/login_screen.dart';
 import 'package:taxi_app/core/app_navigator.dart';
 import 'package:taxi_app/core/services/services.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
@@ -121,7 +121,7 @@ class _EliminarCuentaScreenState extends State<EliminarCuentaScreen> {
       // sin autenticación y cada uno revienta con `permission-denied` que
       // termina en Crashlytics como si fuera un error real.
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const HomeView()),
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
         (route) => false,
       );
 

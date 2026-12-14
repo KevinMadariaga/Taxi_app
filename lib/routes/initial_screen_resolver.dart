@@ -6,9 +6,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:taxi_app/core/helpers/session_helper.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/presentacion/vistas/home_screen.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/presentacion/vistas/complete_profile_page.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/presentacion/vistas/cuenta_deshabilitada_page.dart';
+import 'package:taxi_app/ui/auth/login/widgets/login_screen.dart';
+import 'package:taxi_app/ui/auth/complete_profile/widgets/complete_profile_screen.dart';
+import 'package:taxi_app/ui/auth/account_disabled/widgets/account_disabled_screen.dart';
 import 'package:taxi_app/features/admin/admin_home_screen.dart';
 import 'package:taxi_app/screens/usuario_cliente/presentacion/view/home_cliente_view.dart';
 import 'package:taxi_app/screens/usuario_conductor/presentacion/view/InicioConductorView.dart';
@@ -102,7 +102,7 @@ class InitialScreenResolver {
         } catch (e, st) {
           ErrorReporter.report(e, st, reason: 'auth_service');
         }
-        return const HomeView();
+        return const LoginScreen();
       }
 
       // Si hay un usuario autenticado, el rol SIEMPRE se re-deriva de
@@ -140,7 +140,7 @@ class InitialScreenResolver {
             // haya existido arriba — un admin también puede ser deshabilitado
             // por otro admin.
             if (userData['deshabilitado'] == true) {
-              return const CuentaDeshabilitadaPage();
+              return const AccountDisabledScreen();
             }
 
             // `isProfileComplete` se evalúa UNA sola vez y fuera de las ramas de
@@ -258,11 +258,11 @@ class InitialScreenResolver {
             if (role == 'cliente' &&
                 !perfilCompleto &&
                 !motivoIncompletoNoConfiable) {
-              return CompleteProfilePage(
+              return CompleteProfileScreen(
                 uid: uid,
-                initialNombre: (userData['nombre'] ?? '').toString(),
-                initialApellido: (userData['apellido'] ?? '').toString(),
-                initialTelefono: (userData['telefono'] ?? '').toString(),
+                initialFirstName: (userData['nombre'] ?? '').toString(),
+                initialLastName: (userData['apellido'] ?? '').toString(),
+                initialPhone: (userData['telefono'] ?? '').toString(),
               );
             }
           } catch (e, st) {
@@ -296,7 +296,7 @@ class InitialScreenResolver {
             if (!esErrorDeConexion(e) &&
                 role == 'cliente' &&
                 prefs.getBool('profile_complete') != true) {
-              return CompleteProfilePage(uid: currentUser.uid);
+              return CompleteProfileScreen(uid: currentUser.uid);
             }
           }
         }
@@ -424,10 +424,10 @@ class InitialScreenResolver {
       }
 
       // Por defecto, ir a login
-      return const HomeView();
+      return const LoginScreen();
     } catch (e) {
       debugPrint('Error al determinar pantalla inicial: $e');
-      return const HomeView();
+      return const LoginScreen();
     }
   }
 
@@ -458,7 +458,7 @@ class InitialScreenResolver {
       if (adminId.isNotEmpty) {
         return AdminHomeScreen(adminId: adminId);
       }
-      return const HomeView();
+      return const LoginScreen();
     }
 
     if (role == 'conductor') {

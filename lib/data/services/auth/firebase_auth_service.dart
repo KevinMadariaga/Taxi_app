@@ -51,6 +51,9 @@ class FirebaseAuthService {
   /// red, saludo del home) muestra el nombre de Gmail o Apple aunque el
   /// usuario lo haya editado. Nunca lanza: es cosmético y no debe romper un
   /// login ni un guardado de perfil.
+  /// Cierra solo la sesión de Firebase Auth (sin limpiar token FCM ni caché).
+  Future<void> signOut() => _auth.signOut();
+
   Future<void> updateDisplayName(String fullName) async {
     final name = fullName.trim();
     if (name.isEmpty) return;

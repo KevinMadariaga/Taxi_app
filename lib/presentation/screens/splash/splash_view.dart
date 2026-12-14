@@ -6,7 +6,7 @@ import 'package:taxi_app/core/constants/app_constants.dart';
 import 'package:taxi_app/presentation/viewmodels/splash/splash_viewmodel.dart';
 import 'package:taxi_app/presentation/widgets/update_available_dialog.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/presentacion/vistas/home_screen.dart';
+import 'package:taxi_app/ui/auth/login/widgets/login_screen.dart';
 import 'package:taxi_app/core/services/services.dart';
 import 'package:taxi_app/routes/initial_screen_resolver.dart';
 
@@ -170,7 +170,7 @@ class _SplashViewState extends State<SplashView> with TickerProviderStateMixin {
     final next = await InitialScreenResolver().determineInitialScreen();
     if (!mounted) return;
 
-    if (next is HomeView) {
+    if (next is LoginScreen) {
       Navigator.of(context).pushReplacementNamed(RutasApp.login);
       return;
     }

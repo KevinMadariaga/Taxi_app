@@ -48,15 +48,19 @@ Progreso general en `MEMORY.md`. Rama: `dev`.
 - [x] Bug: la caché guardaba `user_role: 'cliente'` también para admin y conductor.
 
 ## Fase 2 — Pantallas en `ui/auth/` (se ven igual)
-- [ ] `ui/auth/login/` — `login_view_model` (Command), `login_screen`, `social_sign_in_button`,
+- [x] `ui/auth/login/` — `login_view_model` (Command), `login_screen`, `social_sign_in_button`,
       `login_error_banner`.
-- [ ] `ui/auth/complete_profile/` — `complete_profile_view_model` (sin `BuildContext`),
-      `complete_profile_screen` + widgets extraídos.
-- [ ] `ui/auth/account_disabled/account_disabled_screen.dart`.
-- [ ] Mover `caracteristicas/autenticacion/dominio/validar_perfil_cliente.dart` a
-      `ui/auth/complete_profile/` (validación de formulario, la usa solo esa pantalla).
-- [ ] Ajustar `routes/app_routes.dart` y quienes abren el login.
-- [ ] Borrar `caracteristicas/autenticacion/presentacion/`.
+- [x] `ui/auth/complete_profile/` — `complete_profile_view_model` (sin `BuildContext`),
+      `complete_profile_screen` + widgets extraídos (`avatar_picker`, `profile_text_field`,
+      `step_progress`, `step_header`, `photo_tips`, `shake`).
+- [x] `ui/auth/account_disabled/` — screen + view_model (cierra sesión con
+      `AuthRepository.signOut`, sin importar Firebase en la UI).
+- [x] Mover `caracteristicas/autenticacion/dominio/validar_perfil_cliente.dart` a
+      `ui/auth/complete_profile/view_models/profile_form_validator.dart` (validación de formulario, la usa solo esa pantalla).
+- [x] Ajustar `routes/app_routes.dart` y quienes abren el login.
+- [x] Borrar `caracteristicas/autenticacion/` completa.
+- [x] Reglas de pantallas (AGENTS.md): login centrado en tablet; completar perfil sin
+      subir contenido con el teclado (barra inferior oculta mientras está abierto).
 
 ## Fase 3 — Sesión persistente al reabrir
 - [ ] `routes/initial_screen_resolver.dart`: líneas de rol/perfil/deshabilitado →

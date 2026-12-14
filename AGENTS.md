@@ -64,12 +64,24 @@ lib/
 │   ├── models/{app_user,auth_identity,auth_flow_result,user_snapshot,
 │   │           startup_session,auth_cancelled_exception}.dart
 │   └── use_cases/{sign_in,complete_profile,restore_session}_use_case.dart
+├── ui/
+│   ├── core/widgets/app_button.dart          # botón de Ride para pantallas nuevas
+│   └── auth/
+│       ├── login/
+│       │   ├── view_models/login_view_model.dart
+│       │   └── widgets/{login_screen,social_sign_in_button,login_error_banner}.dart
+│       ├── complete_profile/
+│       │   ├── view_models/{complete_profile_view_model,profile_form_validator}.dart
+│       │   └── widgets/{complete_profile_screen,avatar_picker,profile_text_field,
+│       │                step_progress,step_header,photo_tips,shake}.dart
+│       └── account_disabled/
+│           ├── view_models/account_disabled_view_model.dart
+│           └── widgets/account_disabled_screen.dart
 └── utils/{command,result,app_exception}.dart
-test/domain/use_cases/  test/data/services/user/  test/utils/
+test/domain/use_cases/  test/data/services/user/  test/ui/auth/  test/utils/
 testing/fakes/fake_{auth,user,session}_repository.dart
 ```
-Pendiente de auth: la UI sigue en `caracteristicas/autenticacion/presentacion/` (fase 2) y el
-arranque en `routes/initial_screen_resolver.dart` (fase 3). Plan: `docs/plans/auth-session-migration.md`.
+Pendiente de auth: el arranque en `routes/initial_screen_resolver.dart` (fase 3). Plan: `docs/plans/auth-session-migration.md`.
 
 Flujo: Firebase → `data/services` → `data/repositories` → (`domain/use_cases`) →
 `ui/<feature>/view_models` → `ui/<feature>/widgets`. Nunca al revés ni saltando capas.
@@ -96,6 +108,24 @@ feature migrada (carpetas y archivos reales).
 - Lints: `flutter_lints`. Comentar solo el *por qué* cuando no sea obvio.
 - Responsive con `flutter_screenutil` (base 390×844: `.w`, `.h`, `.sp`); cada cambio de UI
   debe verse bien en teléfono pequeño, grande y tablet, y en modo oscuro.
+
+### Reglas de pantallas (obligatorias en toda pantalla nueva o modificada)
+Se revisan en **cada** cambio de UI antes de darlo por terminado:
+1. **Responsiva:** se acomoda a teléfono pequeño, grande y tablet sin cortes ni overflow.
+2. **Contenido centrado:** en pantallas anchas el contenido va centrado con ancho máximo
+   (`Center` + `ConstrainedBox`), no estirado de borde a borde.
+3. **Teclado sin romper la pantalla:** al abrir el teclado no hay overflow ni la pantalla
+   se alza: el contenido va anclado arriba y no sube ni se desplaza. El campo con foco
+   sigue visible (solo se desplaza el área con scroll si el teclado lo tapa) y los botones
+   fijos de abajo no suben pegados al teclado: se ocultan mientras está abierto y se
+   continúa con la acción del teclado ("Siguiente"/"Listo").
+4. **Estilo de Ride, no el de Material por defecto:** colores de `AppColores` y
+   `context.palette` (nunca colores sueltos ni los morados/teal por defecto), botones con
+   `ui/core/widgets/app_button.dart` (principal en color de marca con texto negro;
+   secundario con borde), radios de 16, títulos en `w800`, y modo claro y oscuro. Las
+   pantallas de terceros que se pueden configurar (recortar foto, selectores) también se
+   ajustan a esos colores. Referencia visual: `ui/auth/complete_profile/`.
+5. Verificar en dispositivo real abriendo y cerrando el teclado en cada campo.
 
 ### Reglas de arquitectura (obligatorias)
 1. Todo archivo nuevo o migrado va en su carpeta de la estructura objetivo.
@@ -160,7 +190,7 @@ feature migrada (carpetas y archivos reales).
 - Al terminar, resume qué cambiaste y cualquier decisión a revisar.
 
 ## Límites
-- ✅ Siempre: `flutter analyze` limpio y `flutter test` en verde; un test por fix o feature;
+- ✅ Siempre: revisar las "Reglas de pantallas" en todo cambio de UI; `flutter analyze` limpio y `flutter test` en verde; un test por fix o feature;
   tests de `functions/` o `rules-tests/` si se tocaron; trabajar en la rama `dev`.
 - ⚠️ Pregunta antes: eliminar archivos; dependencias nuevas o cambios de versión;
   `firestore.rules` / `storage.rules`; formato de `solicitudes` o `usuarios`; canales de

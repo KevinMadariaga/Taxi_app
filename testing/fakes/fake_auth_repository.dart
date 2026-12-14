@@ -27,6 +27,15 @@ class FakeAuthRepository implements AuthRepository {
   Future<Result<AuthIdentity>> signIn(SignInProvider provider) async =>
       signInResult;
 
+  bool signedOut = false;
+
+  @override
+  Future<Result<void>> signOut() async {
+    signedOut = true;
+    currentUserId = null;
+    return const Result.ok(null);
+  }
+
   @override
   Future<void> syncDisplayName(String fullName) async =>
       syncedNames.add(fullName);

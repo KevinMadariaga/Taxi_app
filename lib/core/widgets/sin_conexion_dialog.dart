@@ -10,7 +10,7 @@ import 'package:taxi_app/core/theme/app_palette.dart';
 /// punto del arranque (p. ej. `InitialScreenResolver` resolviendo la
 /// pantalla inicial) reemplaza lo que esté arriba del stack en ese momento
 /// — si era este diálogo, lo hacía desaparecer y revelaba la pantalla de
-/// abajo (`CompleteProfilePage`) sin que la conexión hubiera vuelto de
+/// abajo (`CompleteProfileScreen`) sin que la conexión hubiera vuelto de
 /// verdad. Un `OverlayEntry` vive por fuera de ese stack: ninguna
 /// navegación por rutas puede quitarlo — solo `ConectividadGate` lo retira,
 /// y solo cuando la conectividad real vuelve.

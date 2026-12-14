@@ -3,7 +3,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:taxi_app/presentation/screens/splash/splash_view.dart';
 import 'package:taxi_app/presentation/viewmodels/splash/splash_viewmodel.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/presentacion/vistas/home_screen.dart';
+import 'package:taxi_app/ui/auth/login/widgets/login_screen.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/core/utils/transicion_pagina.dart';
 import 'package:taxi_app/screens/usuario_cliente/presentacion/view/home_cliente_view.dart';
@@ -35,7 +35,7 @@ class AppRoutes {
           ),
         );
       case RutasApp.login:
-        return MaterialPageRoute(builder: (_) => const HomeView());
+        return MaterialPageRoute(builder: (_) => const LoginScreen());
       case RutasApp.soporteChat:
         return MaterialPageRoute(
           settings: settings,

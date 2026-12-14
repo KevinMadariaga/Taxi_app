@@ -2,15 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/presentacion/vistas/complete_profile_page.dart';
+import 'package:taxi_app/ui/auth/complete_profile/widgets/complete_profile_screen.dart';
 import 'package:taxi_app/core/theme/app_theme.dart';
 import 'package:taxi_app/data/repositories/user/user_repository.dart';
 import 'package:taxi_app/domain/use_cases/complete_profile_use_case.dart';
 
-import '../testing/fakes/fake_auth_repository.dart';
-import '../testing/fakes/fake_session_repository.dart';
-import '../testing/fakes/fake_user_repository.dart';
-import 'test_helpers/firebase_test_setup.dart';
+import '../../../../../testing/fakes/fake_auth_repository.dart';
+import '../../../../../testing/fakes/fake_session_repository.dart';
+import '../../../../../testing/fakes/fake_user_repository.dart';
+import '../../../../test_helpers/firebase_test_setup.dart';
 
 Widget _app(ThemeData Function() theme) {
   // Alta nueva: todavía no hay perfil guardado.
@@ -30,7 +30,7 @@ Widget _app(ThemeData Function() theme) {
       designSize: const Size(390, 844),
       builder: (_, _) => MaterialApp(
         theme: theme(),
-        home: const CompleteProfilePage(uid: 'u1'),
+        home: const CompleteProfileScreen(uid: 'u1'),
       ),
     ),
   );
@@ -95,4 +95,31 @@ void main() {
       });
     }
   }
+
+  testWidgets(
+    'teclado abierto en teléfono pequeño: sin overflow, contenido fijo y '
+    'sin barra inferior',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(_app(() => AppThemeConfig.lightTheme));
+      await tester.pumpAndSettle();
+
+      final titleTop = tester.getTopLeft(find.text('¿Cómo te llamas?')).dy;
+      expect(find.text('Continuar'), findsOneWidget);
+
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pumpAndSettle();
+
+      // Un overflow haría fallar el test con una excepción de layout.
+      expect(tester.takeException(), isNull);
+      expect(find.text('Continuar'), findsNothing);
+      expect(tester.getTopLeft(find.text('¿Cómo te llamas?')).dy, titleTop);
+
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(find.text('Continuar'), findsOneWidget);
+    },
+  );
 }

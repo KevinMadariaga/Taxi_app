@@ -1,8 +1,11 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
+import 'package:taxi_app/core/app_colores.dart';
+import 'package:taxi_app/ui/core/widgets/app_button.dart';
 
 /// Muestra la foto recién tomada con opción de voltearla (espejo horizontal),
 /// útil cuando la cámara frontal entrega la imagen invertida respecto a lo
@@ -58,63 +61,126 @@ class _FlipPreviewViewState extends State<FlipPreviewView> {
 
   @override
   Widget build(BuildContext context) {
+    // Editor de foto en oscuro en ambos temas, igual que la pantalla nativa
+    // de recorte que viene después (`ImageCropperService`): la foto resalta
+    // y los dos pasos se ven como uno solo.
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: _editorBackground,
       appBar: AppBar(
-        backgroundColor: Colors.black,
+        backgroundColor: _editorBackground,
         foregroundColor: Colors.white,
-        title: const Text('Ajustar foto de perfil'),
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        systemOverlayStyle: SystemUiOverlayStyle.light,
+        leading: IconButton(
+          tooltip: 'Cancelar',
+          icon: const Icon(Icons.close_rounded),
+          onPressed: _saving ? null : () => Navigator.pop(context),
+        ),
+        title: const Text(
+          'Revisa tu foto',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+        ),
       ),
       body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: Center(
-                child: Transform(
-                  alignment: Alignment.center,
-                  transform: _flipped
-                      ? Matrix4.diagonal3Values(-1.0, 1.0, 1.0)
-                      : Matrix4.identity(),
-                  child: Image.file(widget.imageFile),
+        top: false,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final double size = [
+              constraints.maxWidth * 0.72,
+              constraints.maxHeight * 0.5,
+              320.0,
+            ].reduce((a, b) => a < b ? a : b);
+
+            return Center(
+              child: ConstrainedBox(
+                // Centrado con ancho máximo: en tablet no se estira.
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+                  child: Column(
+                    children: [
+                      Expanded(child: Center(child: _preview(size))),
+                      const Text(
+                        '¿Se ve como en un espejo? Voltéala para que quede '
+                        'como te ven los demás.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 14,
+                          height: 1.4,
+                          fontWeight: FontWeight.w500,
+                          color: Colors.white70,
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: AppButton(
+                              label: 'Voltear',
+                              icon: Icons.flip_rounded,
+                              secondary: true,
+                              dark: true,
+                              onPressed: _saving
+                                  ? null
+                                  : () => setState(() => _flipped = !_flipped),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: AppButton(
+                              label: 'Continuar',
+                              icon: Icons.arrow_forward_rounded,
+                              loading: _saving,
+                              onPressed: _confirm,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        side: const BorderSide(color: Colors.white54),
-                      ),
-                      onPressed: _saving
-                          ? null
-                          : () => setState(() => _flipped = !_flipped),
-                      icon: const Icon(Icons.flip),
-                      label: const Text('Voltear'),
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: _saving ? null : _confirm,
-                      child: _saving
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text('Continuar'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  /// Vista previa en círculo, como se verá en el perfil. Al voltear, la
+  /// foto gira sobre su eje (escala horizontal de 1 a -1).
+  Widget _preview(double size) {
+    return Container(
+      width: size + 10,
+      height: size + 10,
+      padding: const EdgeInsets.all(5),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: AppColores.primary, width: 3),
+      ),
+      child: ClipOval(
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(end: _flipped ? -1.0 : 1.0),
+          duration: MediaQuery.of(context).disableAnimations
+              ? Duration.zero
+              : const Duration(milliseconds: 320),
+          curve: Curves.easeInOutCubic,
+          builder: (context, scaleX, child) => Transform(
+            alignment: Alignment.center,
+            transform: Matrix4.diagonal3Values(scaleX, 1, 1),
+            child: child,
+          ),
+          child: Image.file(
+            widget.imageFile,
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+          ),
         ),
       ),
     );
   }
 }
+
+const Color _editorBackground = Color(0xFF0E0E10);
