@@ -433,6 +433,7 @@ class _TripSearchScreenState extends State<TripSearchScreen>
                               destination: _vm.destination,
                               route: _vm.route,
                               drivers: _vm.activeDrivers,
+                              routeLoading: _vm.isLoadingRoute,
                             ),
                           ),
                         ),
@@ -510,8 +511,13 @@ class _Panel extends StatelessWidget {
           ),
         ],
       ),
-      child: SafeArea(
-        top: false,
+      // `viewPadding` y no `SafeArea`: con el teclado abierto (modal de
+      // editar oferta) el `padding` de abajo pasa a 0, el panel se encogía
+      // y el mapa de atrás cambiaba de tamaño.
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewPaddingOf(context).bottom,
+        ),
         child: Center(
           heightFactor: 1,
           child: ConstrainedBox(

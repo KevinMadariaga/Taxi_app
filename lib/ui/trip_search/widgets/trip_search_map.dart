@@ -7,13 +7,14 @@ import 'package:taxi_app/caracteristicas/disponibilidad_conductores/dominio/disp
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/utils/marker_icon_helper.dart';
+import 'package:taxi_app/core/utils/proyeccion_mercator.dart';
 import 'package:taxi_app/domain/models/connected_driver.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/widgets/MapaGoogle.dart';
 
 /// Mapa en vivo de la búsqueda: recogida, destino, la ruta y los conductores
-/// del radio del reparto (a los que les llega la solicitud). La cámara se
-/// encuadra sola y después no se mueve, para no pelearle los gestos.
+/// del radio del reparto (a los que les llega la solicitud). La cámara mira
+/// de la recogida hacia el destino, como en el detalle de la solicitud.
 class TripSearchMap extends StatefulWidget {
   const TripSearchMap({
     super.key,
@@ -21,6 +22,7 @@ class TripSearchMap extends StatefulWidget {
     required this.destination,
     required this.route,
     required this.drivers,
+    required this.routeLoading,
   });
 
   final Coordinates? pickup;
@@ -28,13 +30,24 @@ class TripSearchMap extends StatefulWidget {
   final List<Coordinates> route;
   final List<ConnectedDriver> drivers;
 
+  /// Ruta trazándose: la cámara espera a tenerla para girar una sola vez.
+  final bool routeLoading;
+
   @override
   State<TripSearchMap> createState() => _TripSearchMapState();
 }
 
 class _TripSearchMapState extends State<TripSearchMap> {
-  static const double _padding = 64;
   static const double _singlePointZoom = 15;
+
+  /// Perspectiva igual que el detalle de la solicitud: inclinado y girado de
+  /// la recogida hacia el destino, en un solo movimiento suave.
+  static const double _tilt = 45;
+
+  /// Inclinado (3D) o plano (2D); se alterna con el botón del mapa. En los
+  /// dos la ruta queda orientada de la recogida hacia el destino.
+  bool _tilted = true;
+  static const Duration _turn = Duration(milliseconds: 1100);
 
   /// Los más cercanos entran en el encuadre: con un viaje corto, encuadrar
   /// solo recogida y destino dejaba fuera a los conductores a 1–3 km.
@@ -49,50 +62,55 @@ class _TripSearchMapState extends State<TripSearchMap> {
   BitmapDescriptor? _carIcon;
   BitmapDescriptor? _motoIcon;
 
+  /// Arrastrar el mapa suelta el encuadre automático (si no, la cámara le
+  /// peleaba el gesto); "Centrar mapa" lo retoma.
+  bool _following = true;
+  Offset? _touchStart;
+
   /// El primer encuadre puede llegar antes que los conductores: cuando
   /// aparecen se re-encuadra UNA vez para incluirlos.
   bool _framedWithDrivers = false;
   int _fitGen = 0;
 
   @override
-  void initState() {
-    super.initState();
-    _loadIcons();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_pickupIcon == null) _loadIcons(View.of(context).devicePixelRatio);
   }
 
+  /// Re-encuadra cuando llega algo que cambia la vista: recogida, destino,
+  /// la ruta terminada (antes llegaba después del encuadre y quedaba fuera)
+  /// o los primeros conductores. Mientras la ruta se traza no se mueve:
+  /// girar ahora y otra vez al llegar se veía como dos saltos.
   @override
   void didUpdateWidget(covariant TripSearchMap old) {
     super.didUpdateWidget(old);
-    final newPoint =
+    if (!_following || widget.routeLoading) return;
+    final changed =
+        (old.pickup == null && widget.pickup != null) ||
         (old.destination == null && widget.destination != null) ||
-        (old.pickup == null && widget.pickup != null);
-    if (newPoint || (!_framedWithDrivers && _nearby.isNotEmpty)) _fit();
+        old.routeLoading ||
+        old.route.length != widget.route.length ||
+        (!_framedWithDrivers && _nearby.isNotEmpty);
+    if (changed) _fit();
   }
 
-  Future<void> _loadIcons() async {
+  bool _loadingIcons = false;
+
+  Future<void> _loadIcons(double dpr) async {
+    if (_loadingIcons) return;
+    _loadingIcons = true;
+    Future<BitmapDescriptor?> asset(String name, Size size) =>
+        MarkerIconHelper.fromAsset(
+          'assets/img/$name.png',
+          size: size,
+          devicePixelRatio: dpr,
+        );
     final r = await Future.wait([
-      MarkerIconHelper.fromIcon(
-        Icons.person,
-        44,
-        AppColores.ink900,
-        borderColor: Colors.white,
-        backgroundColor: AppColores.primary,
-      ),
-      MarkerIconHelper.fromIcon(
-        Icons.flag,
-        44,
-        AppColores.primaryDark,
-        borderColor: Colors.white,
-        backgroundColor: AppColores.brand200,
-      ),
-      MarkerIconHelper.fromAsset(
-        'assets/img/icon_mapa.png',
-        size: const Size(36, 36),
-      ),
-      MarkerIconHelper.fromAsset(
-        'assets/img/icon_mapa_moto.png',
-        size: const Size(36, 36),
-      ),
+      asset('pin_user', const Size(30, 40)),
+      asset('pin_meta', const Size(30, 40)),
+      asset('icon_mapa', const Size(36, 36)),
+      asset('icon_mapa_moto', const Size(36, 36)),
     ]);
     if (!mounted) return;
     setState(() {
@@ -119,7 +137,17 @@ class _TripSearchMapState extends State<TripSearchMap> {
     return list.take(_maxDrivers).toList();
   }
 
-  /// `newLatLngBounds` falla si el mapa aún no tiene su tamaño final: un
+  void _toggleTilt() {
+    setState(() => _tilted = !_tilted);
+    _recenter();
+  }
+
+  void _recenter() {
+    _following = true;
+    _fit();
+  }
+
+  /// El mapa puede no tener aún su tamaño final justo tras crearse: un
   /// reintento tras un instante alcanza. [_fitGen] descarta los viejos.
   Future<void> _fit() async {
     final gen = ++_fitGen;
@@ -130,22 +158,57 @@ class _TripSearchMapState extends State<TripSearchMap> {
 
   Future<bool> _tryFit(int gen) async {
     final controller = _controller;
-    final points = [
-      ?widget.pickup,
-      ?widget.destination,
-      for (final d in _nearby.take(_framedDrivers)) d.position,
-    ];
-    if (controller == null || !mounted || points.isEmpty) return false;
-    final withDrivers = _nearby.isNotEmpty;
-    final update = points.length < 2
-        ? CameraUpdate.newLatLngZoom(_latLng(points.first), _singlePointZoom)
-        : CameraUpdate.newLatLngBounds(_bounds(points), _padding);
+    final pickup = widget.pickup;
+    final box = context.findRenderObject() as RenderBox?;
+    if (controller == null || !mounted || pickup == null) return false;
+    if (box == null || !box.hasSize) return false;
+    final destination = widget.destination;
+    // Antes de animar: el contador redibuja cada segundo y, si se marcara
+    // al terminar, el giro de 1,1 s se reiniciaba a mitad de camino.
+    _framedWithDrivers = _nearby.isNotEmpty;
+
+    final CameraPosition camera;
+    if (destination == null) {
+      camera = CameraPosition(target: _latLng(pickup), zoom: _singlePointZoom);
+    } else {
+      // Ruta completa (no solo sus extremos) y los conductores más cercanos.
+      final points = [
+        _latLng(pickup),
+        _latLng(destination),
+        ...widget.route.map(_latLng),
+        for (final d in _nearby.take(_framedDrivers)) _latLng(d.position),
+      ];
+      final bearing = ProyeccionMercator.bearingDegrees(
+        _latLng(pickup),
+        _latLng(destination),
+      );
+      final center = _center(points);
+      camera = CameraPosition(
+        target: center,
+        bearing: bearing,
+        tilt: _tilted ? _tilt : 0,
+        // Margen vertical mayor: con la inclinación, abajo se ve más grande.
+        zoom: ProyeccionMercator.boundsZoomRotado(
+          points,
+          center: center,
+          rotacionRad: ProyeccionMercator.rotacionParaRumboArriba(bearing),
+          widthPx: box.size.width,
+          heightPx: box.size.height,
+          margenHorizontal: 70,
+          // Inclinado, lo de abajo se ve más grande: necesita más margen.
+          margenVertical: _tilted ? 130 : 90,
+          zoomMax: 17.5,
+        ),
+      );
+    }
     try {
-      await controller.animateCamera(update);
+      await controller.animateCamera(
+        CameraUpdate.newCameraPosition(camera),
+        duration: _turn,
+      );
     } catch (_) {
       return false;
     }
-    if (gen == _fitGen) _framedWithDrivers = withDrivers;
     return true;
   }
 
@@ -155,102 +218,139 @@ class _TripSearchMapState extends State<TripSearchMap> {
     final destination = widget.destination;
     final palette = context.palette;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: palette.cardBackground,
-        border: Border.all(color: palette.textPrimary, width: 1.5),
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: const [
-          BoxShadow(color: Colors.black12, blurRadius: 8, offset: Offset(0, 3)),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: pickup == null
-          ? Center(
-              child: SizedBox.square(
-                dimension: 28,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.4,
-                  color: palette.textSecondary,
-                ),
-              ),
-            )
-          : Stack(
-              fit: StackFit.expand,
-              children: [
-                Mapagoogle(
-                  initialTarget: _latLng(pickup),
-                  initialZoom: _singlePointZoom,
-                  myLocationEnabled: false,
-                  myLocationButtonEnabled: false,
-                  markers: {
-                    for (final (i, d) in _nearby.indexed)
-                      Marker(
-                        markerId: MarkerId('conductor_$i'),
-                        position: _latLng(d.position),
-                        anchor: const Offset(0.5, 0.5),
-                        // Debajo del pasajero y del destino: son contexto.
-                        zIndexInt: 0,
-                        icon:
-                            (d.isMoto ? _motoIcon : _carIcon) ??
-                            BitmapDescriptor.defaultMarkerWithHue(
-                              BitmapDescriptor.hueAzure,
-                            ),
-                      ),
-                    Marker(
-                      markerId: const MarkerId('cliente'),
-                      position: _latLng(pickup),
-                      anchor: const Offset(0.5, 0.5),
-                      zIndexInt: 2,
-                      icon: _pickupIcon ?? BitmapDescriptor.defaultMarker,
-                    ),
-                    if (destination != null)
-                      Marker(
-                        markerId: const MarkerId('destino'),
-                        position: _latLng(destination),
-                        anchor: const Offset(0.5, 0.5),
-                        zIndexInt: 1,
-                        icon:
-                            _destinationIcon ?? BitmapDescriptor.defaultMarker,
-                      ),
-                  },
-                  // La ruta "engancha" al punto ruteable más cercano: se
-                  // agregan las coordenadas exactas para que toque los íconos.
-                  polylines: {
-                    if (destination != null && widget.route.length >= 2)
-                      Polyline(
-                        polylineId: const PolylineId('ruta'),
-                        points: [
-                          _latLng(pickup),
-                          ...widget.route.map(_latLng),
-                          _latLng(destination),
-                        ],
-                        color: AppColores.primary,
-                        width: 5,
-                      ),
-                  },
-                  onMapCreated: (controller) {
-                    _controller = controller;
-                    WidgetsBinding.instance.addPostFrameCallback((_) => _fit());
-                  },
-                ),
-                Positioned(
-                  bottom: 12,
-                  right: 12,
-                  child: Material(
-                    color: palette.surface,
-                    shape: const CircleBorder(),
-                    elevation: 3,
-                    child: IconButton(
-                      tooltip: 'Centrar mapa',
-                      color: palette.textPrimary,
-                      onPressed: _fit,
-                      icon: const Icon(Icons.center_focus_strong),
+    return Listener(
+      onPointerDown: (e) => _touchStart = e.position,
+      onPointerMove: (e) {
+        final start = _touchStart;
+        if (start != null && (e.position - start).distance > 12) {
+          _following = false;
+        }
+      },
+      onPointerUp: (_) => _touchStart = null,
+      child: Container(
+        decoration: BoxDecoration(
+          color: palette.cardBackground,
+          border: Border.all(color: palette.textPrimary, width: 1.5),
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: const [
+            BoxShadow(
+              color: Colors.black12,
+              blurRadius: 8,
+              offset: Offset(0, 3),
+            ),
+          ],
+        ),
+        clipBehavior: Clip.antiAlias,
+        // El mapa se recorta por DENTRO del borde (radio menos su grosor): con
+        // solo el recorte exterior, sus esquinas tapaban la curva del borde.
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(16 - 1.5),
+          child: pickup == null
+              ? Center(
+                  child: SizedBox.square(
+                    dimension: 28,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.4,
+                      color: palette.textSecondary,
                     ),
                   ),
+                )
+              : Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Mapagoogle(
+                      initialTarget: _latLng(pickup),
+                      initialZoom: _singlePointZoom,
+                      myLocationEnabled: false,
+                      myLocationButtonEnabled: false,
+                      markers: {
+                        for (final (i, d) in _nearby.indexed)
+                          Marker(
+                            markerId: MarkerId('conductor_$i'),
+                            position: _latLng(d.position),
+                            anchor: const Offset(0.5, 0.5),
+                            // Debajo del pasajero y del destino: son contexto.
+                            zIndexInt: 0,
+                            icon:
+                                (d.isMoto ? _motoIcon : _carIcon) ??
+                                BitmapDescriptor.defaultMarkerWithHue(
+                                  BitmapDescriptor.hueAzure,
+                                ),
+                          ),
+                        Marker(
+                          markerId: const MarkerId('cliente'),
+                          position: _latLng(pickup),
+                          anchor: const Offset(0.5, 1),
+                          zIndexInt: 2,
+                          icon: _pickupIcon ?? BitmapDescriptor.defaultMarker,
+                        ),
+                        if (destination != null)
+                          Marker(
+                            markerId: const MarkerId('destino'),
+                            position: _latLng(destination),
+                            anchor: const Offset(0.5, 1),
+                            zIndexInt: 1,
+                            icon:
+                                _destinationIcon ??
+                                BitmapDescriptor.defaultMarker,
+                          ),
+                      },
+                      // La ruta "engancha" al punto ruteable más cercano: se
+                      // agregan las coordenadas exactas para que toque los íconos.
+                      polylines: {
+                        if (destination != null && widget.route.length >= 2)
+                          Polyline(
+                            polylineId: const PolylineId('ruta'),
+                            points: [
+                              _latLng(pickup),
+                              ...widget.route.map(_latLng),
+                              _latLng(destination),
+                            ],
+                            color: AppColores.primary,
+                            width: 5,
+                          ),
+                      },
+                      onMapCreated: (controller) {
+                        _controller = controller;
+                        // Con la ruta trazándose espera a que llegue (didUpdateWidget).
+                        if (!widget.routeLoading) {
+                          WidgetsBinding.instance.addPostFrameCallback(
+                            (_) => _fit(),
+                          );
+                        }
+                      },
+                    ),
+                    Positioned(
+                      bottom: 12,
+                      right: 12,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _MapButton(
+                            tooltip: _tilted ? 'Ver plano' : 'Ver inclinado',
+                            onPressed: _toggleTilt,
+                            // Relleno: inclinado; contorno: plano.
+                            child: Icon(
+                              _tilted ? Icons.map_rounded : Icons.map_outlined,
+                              color: palette.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          _MapButton(
+                            tooltip: 'Centrar mapa',
+                            onPressed: _recenter,
+                            child: Icon(
+                              Icons.center_focus_strong,
+                              color: palette.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+        ),
+      ),
     );
   }
 
@@ -263,7 +363,7 @@ class _TripSearchMapState extends State<TripSearchMap> {
 
 LatLng _latLng(Coordinates c) => LatLng(c.latitude, c.longitude);
 
-LatLngBounds _bounds(List<Coordinates> points) {
+LatLng _center(List<LatLng> points) {
   var south = points.first.latitude, north = south;
   var west = points.first.longitude, east = west;
   for (final p in points) {
@@ -272,8 +372,27 @@ LatLngBounds _bounds(List<Coordinates> points) {
     west = math.min(west, p.longitude);
     east = math.max(east, p.longitude);
   }
-  return LatLngBounds(
-    southwest: LatLng(south, west),
-    northeast: LatLng(north, east),
-  );
+  return LatLng((south + north) / 2, (west + east) / 2);
+}
+
+class _MapButton extends StatelessWidget {
+  const _MapButton({
+    required this.tooltip,
+    required this.onPressed,
+    required this.child,
+  });
+
+  final String tooltip;
+  final VoidCallback onPressed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: context.palette.surface,
+      shape: const CircleBorder(),
+      elevation: 3,
+      child: IconButton(tooltip: tooltip, onPressed: onPressed, icon: child),
+    );
+  }
 }

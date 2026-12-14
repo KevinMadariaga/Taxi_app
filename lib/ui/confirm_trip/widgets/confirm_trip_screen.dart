@@ -263,8 +263,13 @@ class _BottomContent extends StatelessWidget {
           ),
         ],
       ),
-      child: SafeArea(
-        top: false,
+      // `viewPadding` y no `SafeArea`: con el teclado abierto ("Elige tu
+      // vehículo", nota) el `padding` de abajo pasa a 0, el panel se encogía
+      // y el mapa de atrás cambiaba de tamaño.
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewPaddingOf(context).bottom,
+        ),
         // En tablet el panel no se estira de borde a borde: los botones y
         // las tarjetas a 1000 px de ancho se leen mal.
         // `heightFactor: 1`: centra a lo ancho pero mide lo que su contenido.
