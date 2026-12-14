@@ -63,16 +63,20 @@ Progreso general en `MEMORY.md`. Rama: `dev`.
       subir contenido con el teclado (barra inferior oculta mientras está abierto).
 
 ## Fase 3 — Sesión persistente al reabrir
-- [ ] `routes/initial_screen_resolver.dart`: líneas de rol/perfil/deshabilitado →
-      `RestoreSessionUseCase`. La restauración de viaje activo no se toca.
-- [ ] Borrar `caracteristicas/autenticacion/` (vacía).
-- [ ] Actualizar `MEMORY.md` y el árbol de `AGENTS.md`.
+- [x] `routes/initial_screen_resolver.dart`: rol/perfil/deshabilitado → `RestoreSessionUseCase`
+      (inyectado desde `splash_view`). La restauración de viaje activo no se toca.
+- [x] `UserFirestoreService.parseRole` alineado con el resolver legacy (`rol` vacío o
+      desconocido cae a `tipoUsuario`) y reporte a Crashlytics de fallos que no son de red.
+- [x] Borrar `AuthService.marcarPerfilCompleto` (sin uso: la caché la escribe `SessionRepositoryLocal`).
+- [x] `caracteristicas/autenticacion/` ya se borró en la fase 2.
+- [x] Actualizar `MEMORY.md` y el árbol de `AGENTS.md`.
 
-## Verificación manual (al cerrar la fase 3)
-- [ ] Cuenta nueva con Google → completar perfil → home del cliente.
+## Verificación manual (al cerrar la fase 3) — Android probado 2026-12-13
+- [x] Cuenta nueva con Google → completar perfil → home del cliente.
 - [ ] Cuenta nueva con Apple → igual.
-- [ ] Cerrar la app por completo y reabrir → entra directo al home.
-- [ ] Reabrir en modo avión → entra al home, sin pedir completar perfil.
-- [ ] Cerrar a mitad de "completar perfil" y reabrir → vuelve a completar perfil.
+- [x] Cerrar la app por completo y reabrir → entra directo al home.
+- [x] Reabrir en modo avión → entra al home, sin pedir completar perfil.
+- [x] Registro a medias + modo avión → vuelve a completar perfil (caché `profile_complete: false`).
+- [x] Cerrar a mitad de "completar perfil" y reabrir → vuelve a completar perfil.
 - [ ] Cancelar el selector de Google / Apple → sin error rojo.
 - [ ] Admin y conductor → sus pantallas. Cuenta deshabilitada → bloqueo.

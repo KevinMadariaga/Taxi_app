@@ -72,13 +72,17 @@ class RestoreSessionUseCase {
   Future<StartupSession> _fromCache({required bool isConnectionError}) async {
     final cached = await _session.read();
     final role = cached.role ?? UserRole.client;
-    // Sin red NO se manda a completar perfil: `profile_complete` puede estar
-    // vacío en un usuario que lo completó hace tiempo. Con otros errores
-    // (permisos, Firestore caído) se mantiene el criterio defensivo.
+    // Sin red solo se manda a completar perfil si la caché SABE que está
+    // incompleto (`false`, lo guarda el login y cada arranque con red):
+    // vacía (`null`) puede ser un usuario que lo completó hace tiempo en
+    // otra versión. Antes, sin red, un cliente a mitad del registro entraba
+    // al inicio sin nombre, teléfono ni foto. Con otros errores (permisos,
+    // Firestore caído) se mantiene el criterio defensivo: solo `true` pasa.
     final needsProfile =
-        !isConnectionError &&
         role == UserRole.client &&
-        cached.profileComplete != true;
+        (isConnectionError
+            ? cached.profileComplete == false
+            : cached.profileComplete != true);
     return StartupSession(
       destination: needsProfile
           ? AuthDestination.completeProfile

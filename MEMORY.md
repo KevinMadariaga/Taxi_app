@@ -8,7 +8,7 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
 - Inicio de la reestructuración hacia la guía oficial de Flutter (2026-12-13).
 - Migración por feature (☐ pendiente · ◐ en curso · ☑ hecha):
   - ◐ 1. Autenticación + sesión persistente — plan: `docs/plans/auth-session-migration.md`
-    (fase 0 ☑ base; fase 1 ☑ datos y dominio; fase 2 ☑ pantallas en `ui/auth/`; fase 3 ☐ arranque)
+    (fases 0-3 ☑; falta verificación manual completa: Apple, modo avión, admin/conductor)
   - ☐ 2. Solicitud de viaje (crear, buscar conductor, contraofertas)
   - ☐ 3. Presencia y despacho del conductor
   - ☐ 4. Historial (cliente, conductor, perfil, comentarios)
@@ -26,7 +26,8 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
   Play Store, App Store y Firebase.
 
 ## Aprendizajes y errores a evitar
-- Auth ya está en `data/` + `domain/` + `ui/auth/`. Queda legacy: el arranque en
+- Auth ya está en `data/` + `domain/` + `ui/auth/`; el arranque decide rol/perfil con
+  `RestoreSessionUseCase`. Queda legacy: la restauración de viaje en
   `routes/initial_screen_resolver.dart` y `core/services/auth_service.dart`
   (logout y sesión: `SessionRepositoryLocal` lo reutiliza hasta migrar "sesión/logout").
 - Casos de uso dependen de repositorios (`data/repositories`), nunca de services ni de UI:
@@ -40,4 +41,5 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
   a `data/services/` con la feature "fotos".
 
 ## Próximos pasos
-- Fase 3: `initial_screen_resolver` usa `RestoreSessionUseCase` (ya existe y tiene tests).
+- Cerrar auth: verificación manual del plan (Apple en iPhone, modo avión, admin, conductor).
+- Siguiente feature: 2. Solicitud de viaje.

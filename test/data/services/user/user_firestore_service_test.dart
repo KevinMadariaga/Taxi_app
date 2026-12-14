@@ -174,6 +174,20 @@ void main() {
         UserRole.driver,
       );
       expect(UserFirestoreService.parseRole({}), UserRole.client);
+      // Igual que el arranque legacy: `rol` vacío o desconocido cae a
+      // `tipoUsuario`; `rol` válido siempre gana.
+      expect(
+        UserFirestoreService.parseRole({'rol': '', 'tipoUsuario': 'conductor'}),
+        UserRole.driver,
+      );
+      expect(
+        UserFirestoreService.parseRole({
+          'rol': 'xyz',
+          'tipoUsuario': 'conductor',
+        }),
+        UserRole.driver,
+      );
+      expect(UserFirestoreService.parseRole({'rol': 'Admin'}), UserRole.admin);
     });
 
     test('lee foto de `fotoUrl` o `foto`, y `deshabilitado`', () {

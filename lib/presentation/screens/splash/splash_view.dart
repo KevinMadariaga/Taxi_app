@@ -167,7 +167,9 @@ class _SplashViewState extends State<SplashView> with TickerProviderStateMixin {
   Future<void> _navigateFromSessionState() async {
     if (_hasNavigated) return;
     _hasNavigated = true;
-    final next = await InitialScreenResolver().determineInitialScreen();
+    final next = await InitialScreenResolver(
+      restoreSession: context.read(),
+    ).determineInitialScreen();
     if (!mounted) return;
 
     if (next is LoginScreen) {

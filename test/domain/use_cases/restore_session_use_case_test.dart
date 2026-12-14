@@ -97,6 +97,15 @@ void main() {
       expect((await restore()).destination, AuthDestination.adminHome);
     });
 
+    test('cliente que dejó el registro a medias (caché: incompleto): vuelve a '
+        'completar perfil aunque no haya red', () async {
+      session.cached = const CachedSession(
+        role: UserRole.client,
+        profileComplete: false,
+      );
+      expect((await restore()).destination, AuthDestination.completeProfile);
+    });
+
     test(
       'cliente sin perfil confirmado en caché: entra al home (no se lo manda '
       'a completar perfil solo por falta de red)',

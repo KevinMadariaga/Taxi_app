@@ -81,7 +81,9 @@ lib/
 test/domain/use_cases/  test/data/services/user/  test/ui/auth/  test/utils/
 testing/fakes/fake_{auth,user,session}_repository.dart
 ```
-Pendiente de auth: el arranque en `routes/initial_screen_resolver.dart` (fase 3). Plan: `docs/plans/auth-session-migration.md`.
+Auth migrada (plan: `docs/plans/auth-session-migration.md`). El arranque legacy
+`routes/initial_screen_resolver.dart` ya decide rol y perfil con `RestoreSessionUseCase`;
+solo conserva la restauración del viaje activo, que se migra con "Solicitud de viaje".
 
 Flujo: Firebase → `data/services` → `data/repositories` → (`domain/use_cases`) →
 `ui/<feature>/view_models` → `ui/<feature>/widgets`. Nunca al revés ni saltando capas.

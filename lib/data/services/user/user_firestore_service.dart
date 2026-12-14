@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:taxi_app/core/services/conectividad_service.dart';
+import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/core/utils/network_error_helper.dart';
 import 'package:taxi_app/domain/models/app_user.dart';
 import 'package:taxi_app/domain/models/user_snapshot.dart';
@@ -39,8 +40,11 @@ class UserFirestoreService {
         user: doc.exists ? fromMap(uid, doc.data() ?? const {}) : null,
         confirmedByServer: !doc.metadata.isFromCache,
       );
-    } catch (e) {
+    } catch (e, st) {
       if (esErrorDeConexion(e)) throw const NoConnectionException();
+      // Permisos, Firestore caído: el arranque sigue con la caché, pero
+      // queda registrado (antes lo hacía `initial_screen_resolver`).
+      ErrorReporter.report(e, st, reason: 'user_firestore_service_startup');
       rethrow;
     }
   }
@@ -194,13 +198,22 @@ class UserFirestoreService {
     );
   }
 
-  /// `rol` y `role` son la fuente de verdad; `tipoUsuario` es un alias legacy
-  /// de respaldo y NO tiene prioridad: un `tipoUsuario` viejo desactualizado
-  /// enrutaba mal si se miraba primero. Coincide con `isAdminRole()` de
-  /// `firestore.rules`.
-  static UserRole parseRole(Map<String, dynamic> data) => UserRole.fromValue(
-    (data['rol'] ?? data['role'] ?? data['tipoUsuario'])?.toString(),
-  );
+  /// `rol` (o `role`) es la fuente de verdad, igual que `isAdminRole()` de
+  /// `firestore.rules`. Solo si está vacío o trae un valor desconocido se
+  /// mira `tipoUsuario` (alias legacy del alta de conductor); si tampoco
+  /// sirve, cliente (el de menor privilegio).
+  static UserRole parseRole(Map<String, dynamic> data) {
+    String clean(Object? v) => (v ?? '').toString().trim().toLowerCase();
+    return switch (clean(data['rol'] ?? data['role'])) {
+      'admin' || 'administrador' => UserRole.admin,
+      'conductor' => UserRole.driver,
+      'cliente' => UserRole.client,
+      _ =>
+        clean(data['tipoUsuario']) == 'conductor'
+            ? UserRole.driver
+            : UserRole.client,
+    };
+  }
 
   /// Si el doc ya es un perfil y no solo el `fcmToken` que guarda
   /// `FcmService` al iniciar sesión, a veces antes que el perfil.

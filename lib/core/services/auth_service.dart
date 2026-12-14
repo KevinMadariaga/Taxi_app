@@ -62,21 +62,6 @@ class AuthService {
     }
   }
 
-  /// Marca en caché que el perfil del cliente ya quedó completo.
-  ///
-  /// `initial_screen_resolver.dart` usa `profile_complete` como respaldo
-  /// cuando Firestore falla al arrancar, pero solo él lo escribía: si el
-  /// usuario abrió la app con el perfil a medias quedaba en `false`, y tras
-  /// completarlo un fallo de Firestore lo devolvía a "Completa tu perfil".
-  Future<void> marcarPerfilCompleto() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool('profile_complete', true);
-    } catch (e, st) {
-      ErrorReporter.report(e, st, reason: 'auth_service');
-    }
-  }
-
   /// Guarda la información de sesión del usuario
   Future<void> saveUserSession({
     required String role,
