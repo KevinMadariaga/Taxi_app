@@ -9,4 +9,8 @@ abstract class PlaceSearchRepository {
   /// Coordenadas de [suggestion]: las que ya trae o, si es de Google Places,
   /// las del detalle del lugar. `null` si no se pudieron obtener.
   Future<Result<Coordinates?>> resolve(PlaceSuggestion suggestion);
+
+  /// Coordenadas de un texto pegado: "lat, lng" o un link de Google Maps
+  /// (también los cortos `maps.app.goo.gl`). `null` si no trae ninguna.
+  Future<Result<Coordinates?>> positionFromText(String text);
 }

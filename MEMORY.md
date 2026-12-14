@@ -10,6 +10,9 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
   - ◐ 1. Autenticación + sesión persistente — plan: `docs/plans/auth-session-migration.md`
     (fases 0-3 ☑; falta verificación manual completa: Apple, modo avión, admin/conductor)
   - ◐ Inicio del cliente → `ui/client_home/` (fases 1-3 ☑; falta prueba en dispositivo)
+  - ◐ Búsqueda de lugar → `ui/location_search/` (una pantalla para "¿A dónde vamos?",
+    "¿Dónde te recogemos?" y editar recogida/destino; falta prueba en dispositivo.
+    Sigue legacy: mapa con pin `SeleccionarUbicacionMapaView` y datos de `seleccion_destino/`)
   - ☐ 2. Solicitud de viaje (crear, buscar conductor, contraofertas)
   - ☐ 3. Presencia y despacho del conductor
   - ☐ 4. Historial (cliente, conductor, perfil, comentarios)

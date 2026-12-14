@@ -1,17 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 
 import 'package:taxi_app/caracteristicas/disponibilidad_conductores/presentacion/aviso_disponibilidad_en_vivo.dart';
-import 'package:taxi_app/caracteristicas/seleccion_destino/presentacion/vistas/editar_ubicacion_screen.dart';
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
-import 'package:taxi_app/caracteristicas/seleccion_destino/presentacion/vistas/seleccion_destino_screen.dart';
 import 'package:taxi_app/caracteristicas/seleccion_destino/presentacion/vistas/seleccionar_ubicacion_mapa_view.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/utils/transicion_pagina.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
 import 'package:taxi_app/core/modelos/location_model.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
+import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/ui/location_search/view_models/location_search_view_model.dart';
+import 'package:taxi_app/ui/location_search/widgets/location_search_screen.dart';
 
 import '../viewmodels/confirmar_solicitud_viewmodel.dart';
 import 'widgets/confirmar_solicitud_submit_bar.dart';
@@ -91,31 +93,39 @@ class _ConfirmarSolicitudViewState extends State<ConfirmarSolicitudView>
     final popped = await navigator.maybePop();
     if (popped || !mounted) return;
 
-    await navigator.pushReplacement(
-      transicionSuave(
-        SeleccionDestinoScreen(currentLocation: _vm.origen.position),
-      ),
-    );
+    // Abierta sin nada debajo (viaje restaurado): vuelve al inicio.
+    await navigator.pushReplacementNamed(RutasApp.clienteInicio);
   }
 
-  /// Cambiar recogida o destino: buscar por texto, pegar una ubicación de
-  /// un chat o elegir en el mapa; lo elegido se confirma en el mapa.
+  /// Cambiar recogida o destino: buscar por texto, favoritos, mapa, pegar
+  /// una ubicación o recientes.
   Future<SeleccionUbicacionResult?> _buscarYConfirmar({
     required LocationModel actual,
     required String titulo,
     required String etiquetaCampo,
     required String tituloMapa,
-  }) {
-    return Navigator.of(context).push<SeleccionUbicacionResult>(
+    bool destino = false,
+  }) async {
+    Coordinates coords(LocationModel l) =>
+        Coordinates(l.position.latitude, l.position.longitude);
+    final pick = await Navigator.of(context).push<PlacePick>(
       transicionSuave(
-        EditarUbicacionScreen(
-          actual: actual,
-          cercaDe: _vm.origen.position,
-          titulo: titulo,
-          etiquetaCampo: etiquetaCampo,
-          tituloMapa: tituloMapa,
+        LocationSearchScreen(
+          title: titulo,
+          searchHint: etiquetaCampo,
+          mapTitle: tituloMapa,
+          currentLocation: coords(_vm.origen),
+          mapStart: coords(actual),
+          rememberPicks: true,
+          destinationLayout: destino,
         ),
       ),
+    );
+    final p = pick?.position;
+    if (pick == null || p == null) return null;
+    return SeleccionUbicacionResult(
+      position: LatLng(p.latitude, p.longitude),
+      direccion: pick.address,
     );
   }
 
@@ -123,7 +133,7 @@ class _ConfirmarSolicitudViewState extends State<ConfirmarSolicitudView>
     final resultado = await _buscarYConfirmar(
       actual: _vm.origen,
       titulo: '¿Dónde te recogemos?',
-      etiquetaCampo: 'Punto de recogida',
+      etiquetaCampo: 'Buscar punto de recogida',
       tituloMapa: 'Confirma el punto de recogida',
     );
     if (resultado == null || !mounted) return;
@@ -139,6 +149,7 @@ class _ConfirmarSolicitudViewState extends State<ConfirmarSolicitudView>
       titulo: 'Cambia tu destino',
       etiquetaCampo: 'Tu destino',
       tituloMapa: 'Confirma tu destino',
+      destino: true,
     );
     if (resultado == null || !mounted) return;
     await _vm.actualizarDestino(

@@ -438,12 +438,15 @@ class _ClientHomeViewState extends State<_ClientHomeView>
     if (_navigating) return;
     _navigating = true;
     FocusScope.of(context).unfocus();
-    // Sin esperar al geocoding: si la dirección aún no está, la búsqueda la
-    // resuelve sola.
+    final origin = _vm.currentLocation;
+    // Sin esperar al geocoding: la dirección de recogida solo hace falta al
+    // elegir el destino, y para entonces ya suele estar resuelta.
     await ClientHomeNavigation.toDestinationSearch(
       context,
-      _vm.currentLocation,
-      originAddress: _vm.pickupAddress,
+      origin,
+      originAddress: () async =>
+          _vm.pickupAddress ??
+          (origin == null ? '' : await _vm.addressFor(origin)),
       vehicle: vehicle,
     );
     _navigating = false;

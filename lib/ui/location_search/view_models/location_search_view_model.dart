@@ -12,10 +12,10 @@ import 'package:taxi_app/domain/models/recent_place.dart';
 import 'package:taxi_app/utils/command.dart';
 import 'package:taxi_app/utils/result.dart';
 
-/// Punto de recogida elegido. Con `isCurrentLocation` se vuelve al GPS (que
-/// sigue actualizándose; `position` puede ser `null` si aún no hay); con
-/// cualquier otro punto, queda fijo hasta volver a cambiarlo.
-typedef PickupSelection = ({
+/// Lugar elegido. Con `isCurrentLocation` se vuelve al GPS (que sigue
+/// actualizándose; `position` puede ser `null` si aún no hay); con cualquier
+/// otro, el punto queda fijo.
+typedef PlacePick = ({
   Coordinates? position,
   String name,
   String address,
@@ -24,10 +24,11 @@ typedef PickupSelection = ({
 
 typedef NewFavorite = ({String name, String address, Coordinates position});
 
-/// Pantalla "¿Dónde te recogemos?": búsqueda, favoritos, ubicación actual,
-/// recientes y mapa.
-class PickupLocationViewModel extends ChangeNotifier {
-  PickupLocationViewModel({
+/// Búsqueda de un lugar: texto, favoritos, ubicación actual, pegar una
+/// ubicación, recientes y mapa. La usan "¿A dónde vamos?", "¿Dónde te
+/// recogemos?" y el cambio de recogida o destino al confirmar el viaje.
+class LocationSearchViewModel extends ChangeNotifier {
+  LocationSearchViewModel({
     required LocationRepository location,
     required FavoritePlacesRepository favorites,
     required RecentPlacesRepository recentPlaces,
@@ -39,9 +40,14 @@ class PickupLocationViewModel extends ChangeNotifier {
        _placeSearch = placeSearch,
        _current = currentLocation {
     load = Command0<void>(_load)..addListener(notifyListeners);
-    resolve = Command1<Coordinates?, PlaceSuggestion>(_resolve)
+    resolve = Command1<Coordinates?, PlaceSuggestion>(_placeSearch.resolve)
       ..addListener(notifyListeners);
+    pastePosition = Command1<Coordinates?, String>(
+      _placeSearch.positionFromText,
+    )..addListener(notifyListeners);
     addFavorite = Command1<void, NewFavorite>(_addFavorite)
+      ..addListener(notifyListeners);
+    removeFavorite = Command1<void, String>(_removeFavorite)
       ..addListener(notifyListeners);
   }
 
@@ -59,7 +65,13 @@ class PickupLocationViewModel extends ChangeNotifier {
   /// Coordenadas de una sugerencia (las de Places llegan sin ellas).
   late final Command1<Coordinates?, PlaceSuggestion> resolve;
 
+  /// Coordenadas de un texto pegado (link de Maps o "lat, lng").
+  late final Command1<Coordinates?, String> pastePosition;
+
   late final Command1<void, NewFavorite> addFavorite;
+
+  /// Quita el favorito con ese id.
+  late final Command1<void, String> removeFavorite;
 
   Coordinates? _current;
   Coordinates? get currentLocation => _current;
@@ -81,6 +93,9 @@ class PickupLocationViewModel extends ChangeNotifier {
 
   bool _searching = false;
   bool get isSearching => _searching;
+
+  /// Resolviendo un lugar: la vista muestra la barra de progreso.
+  bool get isBusy => _searching || resolve.running || pastePosition.running;
 
   Timer? _debounce;
   int _searchId = 0;
@@ -144,28 +159,64 @@ class PickupLocationViewModel extends ChangeNotifier {
     _notify();
   }
 
-  Future<Result<Coordinates?>> _resolve(PlaceSuggestion suggestion) =>
-      _placeSearch.resolve(suggestion);
-
   Future<Result<void>> _addFavorite(NewFavorite place) async {
     final result = await _favoritesRepo.add(
       name: place.name,
       address: place.address,
       position: place.position,
     );
-    if (result is Error<String>) return Result.error(result.error);
-    await _loadFavorites();
-    return const Result.ok(null);
+    switch (result) {
+      case Error(:final error):
+        return Result.error(error);
+      case Ok(:final value):
+        // En memoria y no recargando: el doc recién escrito no trae aún su
+        // `createdAt` y una consulta inmediata no lo pondría primero.
+        _favorites = [
+          FavoritePlace(
+            id: value,
+            name: place.name,
+            address: place.address,
+            position: place.position,
+          ),
+          ..._favorites,
+        ];
+        _notify();
+        return const Result.ok(null);
+    }
   }
 
-  Future<String> addressFor(Coordinates position) =>
-      _location.addressFor(position);
+  Future<Result<void>> _removeFavorite(String id) async {
+    final result = await _favoritesRepo.remove(id);
+    if (result is Ok<void>) {
+      _favorites = _favorites.where((f) => f.id != id).toList();
+      _notify();
+    }
+    return result;
+  }
+
+  /// Guarda [pick] en los recientes. Sin esperar ni avisar si falla: es una
+  /// comodidad, no debe frenar el viaje.
+  void remember(PlacePick pick) {
+    final position = pick.position;
+    if (position == null || pick.isCurrentLocation) return;
+    unawaited(
+      _recentRepo.add(
+        RecentPlace(name: pick.name, address: pick.address, position: position),
+      ),
+    );
+  }
 
   @override
   void dispose() {
     _disposed = true;
     _debounce?.cancel();
-    for (final c in [load, resolve, addFavorite]) {
+    for (final c in [
+      load,
+      resolve,
+      pastePosition,
+      addFavorite,
+      removeFavorite,
+    ]) {
       c.removeListener(notifyListeners);
     }
     super.dispose();

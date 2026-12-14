@@ -85,9 +85,9 @@ lib/
 │   │   └── account_disabled/
 │   │       ├── view_models/account_disabled_view_model.dart
 │   │       └── widgets/account_disabled_screen.dart
-│   ├── pickup_location/                      # "¿Dónde te recogemos?"
-│   │   ├── view_models/pickup_location_view_model.dart
-│   │   └── widgets/pickup_location_screen.dart
+│   ├── location_search/                      # buscar lugar: destino, recogida, editar
+│   │   ├── view_models/location_search_view_model.dart
+│   │   └── widgets/{location_search_screen,destination_panel,favorite_name_dialog}.dart
 │   └── client_home/                          # inicio del cliente
 │       ├── view_models/client_home_view_model.dart
 │       └── widgets/{client_home_screen,client_home_navigation,home_header,
@@ -96,7 +96,7 @@ lib/
 │                    home_bottom_nav_bar,advertise_business,
 │                    welcome_dialog,pending_rating_dialog}.dart
 └── utils/{command,result,app_exception}.dart
-test/domain/  test/data/  test/ui/{auth,client_home,pickup_location}/  test/utils/
+test/domain/  test/data/  test/ui/{auth,client_home,location_search}/  test/utils/
 testing/fakes/fake_{auth,user,session,location,favorite_places,recent_places,place_search,
                 external_apps}_repository.dart
 ```

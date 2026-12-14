@@ -26,6 +26,9 @@ AppBar appBarNeutra(
   Widget? leading,
   List<Widget>? actions,
   PreferredSizeWidget? bottom,
+  // Más alto que el de Material (56) para despegar el título de la barra
+  // de estado.
+  double? toolbarHeight,
 }) {
   final palette = context.palette;
   final esOscuro = Theme.of(context).brightness == Brightness.dark;
@@ -38,6 +41,7 @@ AppBar appBarNeutra(
     elevation: 0,
     scrolledUnderElevation: 0,
     centerTitle: true,
+    toolbarHeight: toolbarHeight,
     systemOverlayStyle: SystemUiOverlayStyle(
       statusBarColor: palette.background,
       statusBarIconBrightness: esOscuro ? Brightness.light : Brightness.dark,

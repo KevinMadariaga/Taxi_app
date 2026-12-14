@@ -4,7 +4,7 @@ import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/favorite_place.dart';
 import 'package:taxi_app/domain/models/place_suggestion.dart';
 import 'package:taxi_app/domain/models/recent_place.dart';
-import 'package:taxi_app/ui/pickup_location/view_models/pickup_location_view_model.dart';
+import 'package:taxi_app/ui/location_search/view_models/location_search_view_model.dart';
 import 'package:taxi_app/utils/result.dart';
 
 import '../../../../testing/fakes/fake_favorite_places_repository.dart';
@@ -21,8 +21,8 @@ void main() {
   late FakeRecentPlacesRepository recent;
   late FakePlaceSearchRepository search;
 
-  PickupLocationViewModel build({Coordinates? current}) =>
-      PickupLocationViewModel(
+  LocationSearchViewModel build({Coordinates? current}) =>
+      LocationSearchViewModel(
         location: location,
         favorites: favorites,
         recentPlaces: recent,
@@ -89,7 +89,7 @@ void main() {
       vm.search('uf');
       vm.search('ufps');
       expect(vm.isSearching, isTrue);
-      async.elapse(PickupLocationViewModel.searchDebounce);
+      async.elapse(LocationSearchViewModel.searchDebounce);
       async.flushMicrotasks();
       expect(search.queries, ['ufps']);
       expect(vm.suggestions.single.name, 'UFPS Ocaña');
@@ -102,7 +102,7 @@ void main() {
       final vm = build();
       vm.search('ufps');
       vm.search('');
-      async.elapse(PickupLocationViewModel.searchDebounce);
+      async.elapse(LocationSearchViewModel.searchDebounce);
       async.flushMicrotasks();
       expect(search.queries, isEmpty);
       expect(vm.query, isEmpty);
@@ -128,5 +128,30 @@ void main() {
     ));
     expect(vm.addFavorite.result, isA<Ok<void>>());
     expect(vm.favorites.map((f) => f.name), ['Trabajo', 'Casa']);
+  });
+
+  test('pastePosition lee coordenadas del texto pegado', () async {
+    search.pasted = _ufps;
+    final vm = build();
+    await vm.pastePosition.execute('https://maps.app.goo.gl/abc');
+    expect((vm.pastePosition.result as Ok<Coordinates?>).value, _ufps);
+  });
+
+  test('remember guarda en recientes, salvo la ubicación actual', () async {
+    final vm = build();
+    vm.remember((
+      position: _here,
+      name: 'Ubicación actual',
+      address: '',
+      isCurrentLocation: true,
+    ));
+    vm.remember((
+      position: _here,
+      name: 'Parque',
+      address: 'Centro',
+      isCurrentLocation: false,
+    ));
+    await Future<void>.delayed(Duration.zero);
+    expect(recent.places.map((p) => p.name), ['Parque', 'UFPS']);
   });
 }

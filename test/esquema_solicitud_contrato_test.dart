@@ -293,8 +293,8 @@ void main() {
       'fallback de la pantalla (usar la dirección ya conocida) es lo que '
       'termina persistido — no un string vacío',
       () async {
-        // Mismo fallback que `SeleccionDestinoScreen._confirmarUbicacionYNavegar`:
-        // `resultado.direccion?.trim().isNotEmpty == true ? ... : direccionInicial`.
+        // Mismo criterio que `LocationSearchScreen._pickOnMap`: sin dirección
+        // del picker se usa un texto conocido, nunca un string vacío.
         const resultado = SeleccionUbicacionResult(
           position: LatLng(8.2650, -73.3550),
           direccion: null,

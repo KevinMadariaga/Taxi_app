@@ -3,14 +3,14 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
-import 'package:taxi_app/widgets/boton.dart';
+import 'package:taxi_app/ui/core/widgets/app_button.dart';
 
 const List<String> _etiquetasSugeridas = ['Casa', 'Trabajo', 'Otro'];
 
 /// Pide el nombre/etiqueta con el que se va a guardar un favorito nuevo:
 /// tres chips (Casa/Trabajo/Otro) + campo libre habilitado solo en "Otro".
 /// Devuelve el nombre final, o `null` si el usuario canceló.
-Future<String?> mostrarEtiquetaFavoritoDialog(
+Future<String?> showFavoriteNameDialog(
   BuildContext context, {
   String? etiquetaInicial,
 }) {
@@ -64,7 +64,15 @@ class _EtiquetaFavoritoDialogState extends State<_EtiquetaFavoritoDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Guardar como favorito'),
+      backgroundColor: context.palette.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: Text(
+        'Guardar como favorito',
+        style: TextStyle(
+          fontWeight: FontWeight.w800,
+          color: context.palette.textPrimary,
+        ),
+      ),
       // Sin esto, el `TextField` que aparece al elegir "Otro" (con el
       // teclado ya abierto) puede desbordar la modal en pantallas chicas.
       scrollable: true,
@@ -103,23 +111,18 @@ class _EtiquetaFavoritoDialogState extends State<_EtiquetaFavoritoDialog> {
         Row(
           children: [
             Expanded(
-              child: CustomButton(
-                text: 'Cancelar',
-                color: context.palette.surface,
-                textColor: AppColores.primary,
-                borderColor: AppColores.primary,
+              child: AppButton(
+                label: 'Cancelar',
+                secondary: true,
                 height: 44,
-                fontSize: 14,
                 onPressed: () => Navigator.of(context).pop(),
               ),
             ),
             SizedBox(width: 12.w),
             Expanded(
-              child: CustomButton(
-                text: 'Guardar',
-                color: AppColores.buttonPrimary,
+              child: AppButton(
+                label: 'Guardar',
                 height: 44,
-                fontSize: 14,
                 onPressed: _nombreFinal == null
                     ? null
                     : () => Navigator.of(context).pop(_nombreFinal),

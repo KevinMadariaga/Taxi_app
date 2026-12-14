@@ -4,6 +4,7 @@ import 'package:taxi_app/caracteristicas/seleccion_destino/dominio/entidades/ubi
 import 'package:taxi_app/caracteristicas/seleccion_destino/dominio/repositorios/historial_destinos_repository.dart';
 import 'package:taxi_app/data/repositories/recent_places/recent_places_repository_legacy.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/domain/models/recent_place.dart';
 import 'package:taxi_app/utils/result.dart';
 
 class _History implements HistorialDestinosRepository {
@@ -17,8 +18,10 @@ class _History implements HistorialDestinosRepository {
     return entries;
   }
 
+  final saved = <UbicacionEntity>[];
+
   @override
-  Future<void> registrar(UbicacionEntity destino) async {}
+  Future<void> registrar(UbicacionEntity destino) async => saved.add(destino);
 }
 
 void main() {
@@ -47,5 +50,22 @@ void main() {
   test('un error del historial llega como Result.error', () async {
     final repo = RecentPlacesRepositoryLegacy(legacy: _History([], fail: true));
     expect(await repo.getRecent(), isA<Error>());
+  });
+
+  test('add lo guarda en el historial con la misma clave de siempre', () async {
+    final history = _History([]);
+    final result = await RecentPlacesRepositoryLegacy(legacy: history).add(
+      const RecentPlace(
+        name: 'Parque',
+        address: 'Centro',
+        position: Coordinates(8.24, -73.35),
+      ),
+    );
+    expect(result, isA<Ok<void>>());
+    final saved = history.saved.single;
+    expect(saved.nombre, 'Parque');
+    expect(saved.direccion, 'Centro');
+    expect(saved.position, const LatLng(8.24, -73.35));
+    expect(saved.tipo, 'reciente');
   });
 }

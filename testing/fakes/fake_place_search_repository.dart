@@ -25,4 +25,11 @@ class FakePlaceSearchRepository implements PlaceSearchRepository {
   @override
   Future<Result<Coordinates?>> resolve(PlaceSuggestion suggestion) async =>
       Result.ok(suggestion.position ?? resolved);
+
+  /// Lo que devuelve [positionFromText] (`null` = el texto no trae nada).
+  Coordinates? pasted;
+
+  @override
+  Future<Result<Coordinates?>> positionFromText(String text) async =>
+      Result.ok(pasted);
 }

@@ -1,6 +1,7 @@
 import 'package:taxi_app/caracteristicas/seleccion_destino/datos/repositorios/lugares_repository_impl.dart';
 import 'package:taxi_app/caracteristicas/seleccion_destino/datos/repositorios/ubicaciones_repository_impl.dart';
 import 'package:taxi_app/caracteristicas/seleccion_destino/dominio/casos_uso/buscar_destinos_usecase.dart';
+import 'package:taxi_app/caracteristicas/seleccion_destino/dominio/casos_uso/extraer_ubicacion_desde_texto_usecase.dart';
 import 'package:taxi_app/caracteristicas/seleccion_destino/dominio/repositorios/lugares_repository.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/place_suggestion.dart';
@@ -15,7 +16,10 @@ class PlaceSearchRepositoryLegacy implements PlaceSearchRepository {
   PlaceSearchRepositoryLegacy({
     BuscarDestinosUseCase? search,
     LugaresRepository? places,
+    ExtraerUbicacionDesdeTextoUseCase fromText =
+        const ExtraerUbicacionDesdeTextoUseCase(),
   }) : _places = places ?? LugaresRepositoryImpl(),
+       _fromText = fromText,
        _search =
            search ??
            BuscarDestinosUseCase(
@@ -25,6 +29,7 @@ class PlaceSearchRepositoryLegacy implements PlaceSearchRepository {
 
   final BuscarDestinosUseCase _search;
   final LugaresRepository _places;
+  final ExtraerUbicacionDesdeTextoUseCase _fromText;
 
   Future<Result<T>> _guard<T>(Future<T> Function() action) async {
     try {
@@ -61,6 +66,13 @@ class PlaceSearchRepositoryLegacy implements PlaceSearchRepository {
         if (id == null) return null;
         final detail = await _places.detalle(id);
         final p = detail?.position;
+        return p == null ? null : Coordinates(p.latitude, p.longitude);
+      });
+
+  @override
+  Future<Result<Coordinates?>> positionFromText(String text) =>
+      _guard(() async {
+        final p = await _fromText(text);
         return p == null ? null : Coordinates(p.latitude, p.longitude);
       });
 }

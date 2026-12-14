@@ -5,4 +5,7 @@ import 'package:taxi_app/utils/result.dart';
 abstract class RecentPlacesRepository {
   /// Más recientes primero.
   Future<Result<List<RecentPlace>>> getRecent();
+
+  /// Lo pone primero; si ya estaba (misma posición) no se duplica.
+  Future<Result<void>> add(RecentPlace place);
 }

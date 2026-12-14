@@ -12,4 +12,12 @@ class FakeRecentPlacesRepository implements RecentPlacesRepository {
   @override
   Future<Result<List<RecentPlace>>> getRecent() async =>
       Result.ok(List.of(places));
+
+  @override
+  Future<Result<void>> add(RecentPlace place) async {
+    places
+      ..removeWhere((p) => p.position == place.position)
+      ..insert(0, place);
+    return const Result.ok(null);
+  }
 }
