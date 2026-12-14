@@ -13,6 +13,10 @@ import 'package:taxi_app/data/repositories/place_search/place_search_repository.
 import 'package:taxi_app/data/repositories/place_search/place_search_repository_legacy.dart';
 import 'package:taxi_app/data/repositories/recent_places/recent_places_repository.dart';
 import 'package:taxi_app/data/repositories/recent_places/recent_places_repository_legacy.dart';
+import 'package:taxi_app/data/repositories/route/route_repository.dart';
+import 'package:taxi_app/data/repositories/route/route_repository_legacy.dart';
+import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
+import 'package:taxi_app/data/repositories/trip_request/trip_request_repository_legacy.dart';
 import 'package:taxi_app/data/repositories/location/location_repository.dart';
 import 'package:taxi_app/data/repositories/location/location_repository_device.dart';
 import 'package:taxi_app/data/repositories/session/session_repository.dart';
@@ -77,6 +81,10 @@ List<SingleChildWidget> buildProviders({
     ),
     Provider<PlaceSearchRepository>(
       create: (_) => PlaceSearchRepositoryLegacy(),
+    ),
+    Provider<RouteRepository>(create: (_) => RouteRepositoryLegacy()),
+    Provider<TripRequestRepository>(
+      create: (_) => TripRequestRepositoryLegacy(),
     ),
 
     // Casos de uso: solo los que combinan más de un repositorio.

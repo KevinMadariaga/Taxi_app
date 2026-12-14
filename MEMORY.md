@@ -9,10 +9,13 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
 - Migración por feature (☐ pendiente · ◐ en curso · ☑ hecha):
   - ◐ 1. Autenticación + sesión persistente — plan: `docs/plans/auth-session-migration.md`
     (fases 0-3 ☑; falta verificación manual completa: Apple, modo avión, admin/conductor)
-  - ◐ Inicio del cliente → `ui/client_home/` (fases 1-3 ☑; falta prueba en dispositivo)
-  - ◐ Búsqueda de lugar → `ui/location_search/` (una pantalla para "¿A dónde vamos?",
-    "¿Dónde te recogemos?" y editar recogida/destino; falta prueba en dispositivo.
-    Sigue legacy: mapa con pin `SeleccionarUbicacionMapaView` y datos de `seleccion_destino/`)
+  - ☑ Inicio del cliente → `ui/client_home/` (probado en dispositivo 2026-12-14)
+  - ☑ Búsqueda de lugar → `ui/location_search/` (una pantalla para "¿A dónde vamos?",
+    "¿Dónde te recogemos?" y editar recogida/destino; probado 2026-12-14.
+    Sigue legacy: datos de `seleccion_destino/`)
+  - ◐ Mapa con pin → `ui/map_picker/` y "Detalle de la solicitud" → `ui/confirm_trip/`
+    (2026-12-14; falta probar en dispositivo). Repos `route`/`trip_request` delegan en
+    `confirmar_solicitud/` (dominio y datos siguen legacy hasta "Solicitud de viaje")
   - ☐ 2. Solicitud de viaje (crear, buscar conductor, contraofertas)
   - ☐ 3. Presencia y despacho del conductor
   - ☐ 4. Historial (cliente, conductor, perfil, comentarios)

@@ -1,10 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:taxi_app/caracteristicas/seleccion_destino/datos/repositorios/geocodificacion_repository_impl.dart';
+import 'package:taxi_app/data/repositories/location/location_repository_device.dart';
+import 'package:taxi_app/data/services/location/device_location_service.dart';
+import 'package:taxi_app/domain/models/coordinates.dart';
+
+import 'test_helpers/firebase_test_setup.dart';
 import 'package:taxi_app/core/utils/direccion_format.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(setupFirebaseForTests);
 
   group('esPlusCode', () {
     test('reconoce Plus Codes, solos o con localidad', () {
@@ -24,9 +28,9 @@ void main() {
   // Sin plugin nativo de geocoding en tests la resolución falla: es el mismo
   // camino que sin red en el teléfono.
   test('si no se resuelve la dirección no se muestran coordenadas', () async {
-    final texto = await GeocodificacionRepositoryImpl().direccionDesde(
-      const LatLng(8.230462, -73.346230),
-    );
+    final texto = await LocationRepositoryDevice(
+      service: DeviceLocationService(),
+    ).addressFor(const Coordinates(8.230462, -73.346230));
     expect(texto, textoSinDireccion);
     expect(texto, isNot(contains('8.23')));
   });

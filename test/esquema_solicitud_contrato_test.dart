@@ -23,10 +23,16 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:taxi_app/caracteristicas/confirmar_solicitud/datos/repositorios/solicitud_repository_impl.dart';
 import 'package:taxi_app/caracteristicas/confirmar_solicitud/dominio/casos_uso/crear_solicitud_usecase.dart';
 import 'package:taxi_app/caracteristicas/confirmar_solicitud/dominio/entidades/cliente_actual.dart';
-import 'package:taxi_app/caracteristicas/confirmar_solicitud/dominio/modelos/crear_solicitud_resultado.dart';
 import 'package:taxi_app/caracteristicas/confirmar_solicitud/dominio/repositorios/cliente_repository.dart';
-import 'package:taxi_app/caracteristicas/confirmar_solicitud/presentacion/viewmodels/confirmar_solicitud_viewmodel.dart';
-import 'package:taxi_app/caracteristicas/seleccion_destino/dominio/entidades/seleccion_ubicacion_result.dart';
+import 'package:taxi_app/data/repositories/trip_request/trip_request_repository_legacy.dart';
+import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/domain/models/create_trip_outcome.dart';
+import 'package:taxi_app/ui/confirm_trip/view_models/confirm_trip_view_model.dart';
+import 'package:taxi_app/ui/map_picker/view_models/map_picker_view_model.dart';
+import 'package:taxi_app/utils/result.dart';
+
+import '../testing/fakes/fake_location_repository.dart';
+import '../testing/fakes/fake_route_repository.dart';
 import 'package:taxi_app/caracteristicas/viaje_compartido/datos/modelos/viaje_model.dart';
 import 'package:taxi_app/core/constants/estado_contraoferta.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
@@ -85,31 +91,38 @@ void main() {
       );
     });
 
-    test('el estado escrito es el que consulta la lista del conductor', () async {
-      final doc = await crearYLeer();
-      // `PendingSolicitudesController` filtra con `whereIn [buscando, pending,
-      // pendiente]`: si el escritor cambiara el literal, el conductor dejaría
-      // de ver las solicitudes sin ningún error visible.
-      expect(
-        ['buscando', 'pending', 'pendiente'],
-        contains(data(doc)['estado']),
-      );
-    });
+    test(
+      'el estado escrito es el que consulta la lista del conductor',
+      () async {
+        final doc = await crearYLeer();
+        // `PendingSolicitudesController` filtra con `whereIn [buscando, pending,
+        // pendiente]`: si el escritor cambiara el literal, el conductor dejaría
+        // de ver las solicitudes sin ningún error visible.
+        expect([
+          'buscando',
+          'pending',
+          'pendiente',
+        ], contains(data(doc)['estado']));
+      },
+    );
 
-    test('el origen se escribe en las tres formas que esperan los lectores', () async {
-      final d = data(await crearYLeer());
+    test(
+      'el origen se escribe en las tres formas que esperan los lectores',
+      () async {
+        final d = data(await crearYLeer());
 
-      // Denormalización conocida (riesgo #5 del CLAUDE.md): tres copias del
-      // mismo punto, en tres formas distintas. Se fija para que quien las
-      // consolide vea aquí qué lectores dependen de cada una.
-      expect(d['cliente']['ubicacion']['lat'], origen.position.latitude);
-      expect(d['origen']['lat'], origen.position.latitude);
-      expect(d['ubicacion_inicial'], isA<GeoPoint>());
-      expect(
-        (d['ubicacion_inicial'] as GeoPoint).latitude,
-        origen.position.latitude,
-      );
-    });
+        // Denormalización conocida (riesgo #5 del CLAUDE.md): tres copias del
+        // mismo punto, en tres formas distintas. Se fija para que quien las
+        // consolide vea aquí qué lectores dependen de cada una.
+        expect(d['cliente']['ubicacion']['lat'], origen.position.latitude);
+        expect(d['origen']['lat'], origen.position.latitude);
+        expect(d['ubicacion_inicial'], isA<GeoPoint>());
+        expect(
+          (d['ubicacion_inicial'] as GeoPoint).latitude,
+          origen.position.latitude,
+        );
+      },
+    );
 
     test('origen y destino usan claves distintas para la dirección', () async {
       final d = data(await crearYLeer());
@@ -124,22 +137,28 @@ void main() {
       expect(d['destino'].containsKey('title'), isFalse);
     });
 
-    test('el precio queda en tarifa.total, que es lo que todos leen primero', () async {
-      final d = data(await crearYLeer(valor: 12000));
-      expect(d['tarifa']['total'], 12000);
-      expect(d['tarifa']['propuestaCliente'], 12000);
-      expect(d['valorServicioPropuesto'], 12000);
-    });
+    test(
+      'el precio queda en tarifa.total, que es lo que todos leen primero',
+      () async {
+        final d = data(await crearYLeer(valor: 12000));
+        expect(d['tarifa']['total'], 12000);
+        expect(d['tarifa']['propuestaCliente'], 12000);
+        expect(d['valorServicioPropuesto'], 12000);
+      },
+    );
 
     test('distanciaKm NO se escribe (el conductor la recalcula)', () async {
       final d = data(await crearYLeer());
       expect(d.containsKey('distanciaKm'), isFalse);
     });
 
-    test('conductor no se inicializa; las reglas lo leen a la defensiva', () async {
-      final d = data(await crearYLeer());
-      expect(d.containsKey('conductor'), isFalse);
-    });
+    test(
+      'conductor no se inicializa; las reglas lo leen a la defensiva',
+      () async {
+        final d = data(await crearYLeer());
+        expect(d.containsKey('conductor'), isFalse);
+      },
+    );
   });
 
   group('lectura: los tres modelos interpretan el mismo documento', () {
@@ -220,29 +239,46 @@ void main() {
       final doc = await crearYLeer(comentario: '');
       expect(doc.data()!['comentario'], '');
       // El conductor lo normaliza a null para no pintar una tarjeta vacía.
-      expect(SolicitudItem.fromMap(doc.id, doc.data()!).comentarioCliente, isNull);
+      expect(
+        SolicitudItem.fromMap(doc.id, doc.data()!).comentarioCliente,
+        isNull,
+      );
     });
   });
 
   // Validación integral del flujo de destino (ítem 8 del lote): la cadena
-  // completa que hoy no tenía cobertura, `SeleccionUbicacionResult` (lo que
-  // devuelve el picker de mapa/búsqueda) → `LocationModel` →
-  // `ConfirmarSolicitudViewModel` → `CrearSolicitudUseCase` → documento en
+  // completa que hoy no tenía cobertura, `MapPick` (lo que
+  // devuelve el mapa con pin) → `LocationModel` →
+  // `ConfirmTripViewModel` → `CrearSolicitudUseCase` → documento en
   // Firestore → `ViajeModel`, verificando que la dirección y las
   // coordenadas del destino SELECCIONADO por el usuario (no solo el
   // `destino` fijo con el que ya prueba `crearYLeer`) llegan intactas.
   group('flujo de destino: de la selección al documento', () {
-    ConfirmarSolicitudViewModel buildVm({
+    ConfirmTripViewModel buildVm({
       required LocationModel origenInicial,
       required LocationModel destinoInicial,
-    }) => ConfirmarSolicitudViewModel(
-      origenInicial: origenInicial,
-      destinoInicial: destinoInicial,
-      crearSolicitud: CrearSolicitudUseCase(
-        solicitudRepository: SolicitudRepositoryImpl(firestore: firestore),
-        clienteRepository: _FakeClienteRepository(cliente),
+    }) => ConfirmTripViewModel(
+      origin: origenInicial,
+      destination: destinoInicial,
+      location: FakeLocationRepository(),
+      routes: FakeRouteRepository(),
+      trips: TripRequestRepositoryLegacy(
+        legacy: CrearSolicitudUseCase(
+          solicitudRepository: SolicitudRepositoryImpl(firestore: firestore),
+          clienteRepository: _FakeClienteRepository(cliente),
+        ),
       ),
     );
+
+    /// Pide el viaje y devuelve el id de la solicitud creada.
+    Future<String> crear(ConfirmTripViewModel vm) async {
+      await vm.create.execute();
+      final r = vm.create.result;
+      expect(r, isA<Ok<CreateTripOutcome>>());
+      final outcome = (r as Ok<CreateTripOutcome>).value;
+      expect(outcome, isA<TripCreated>());
+      return (outcome as TripCreated).requestId;
+    }
 
     const origenVm = LocationModel(
       position: LatLng(8.2400, -73.3500),
@@ -250,121 +286,113 @@ void main() {
       subtitle: 'Carrera 7 #21-100',
     );
 
-    test(
-      'la dirección y las coordenadas que devuelve el picker de mapa '
-      'llegan intactas al documento y ViajeModel las recupera',
-      () async {
-        // Lo que devolvería `SeleccionarUbicacionMapaViewModel.confirmar()`
-        // tras mover el pin y resolver la dirección por geocoding inverso.
-        const resultado = SeleccionUbicacionResult(
-          position: LatLng(8.2611, -73.3711),
-          direccion: 'Avenida Circunvalar #10-20',
-        );
-        final destinoVm = LocationModel(
-          position: resultado.position,
-          title: resultado.direccion,
-          subtitle: resultado.direccion,
-        );
+    test('la dirección y las coordenadas que devuelve el picker de mapa '
+        'llegan intactas al documento y ViajeModel las recupera', () async {
+      // Lo que devolvería `MapPickerViewModel.confirm()` tras mover el
+      // pin y resolver la dirección por geocoding inverso.
+      const MapPick resultado = (
+        position: Coordinates(8.2611, -73.3711),
+        address: 'Avenida Circunvalar #10-20',
+      );
+      final destinoVm = LocationModel(
+        position: LatLng(
+          resultado.position.latitude,
+          resultado.position.longitude,
+        ),
+        title: resultado.address,
+        subtitle: resultado.address,
+      );
 
-        final vm = buildVm(origenInicial: origenVm, destinoInicial: destinoVm);
-        addTearDown(vm.dispose);
+      final vm = buildVm(origenInicial: origenVm, destinoInicial: destinoVm);
+      addTearDown(vm.dispose);
 
-        final r = await vm.crearSolicitud();
-        expect(r, isA<SolicitudCreada>());
-        final doc = await firestore
-            .collection('solicitudes')
-            .doc((r as SolicitudCreada).solicitudId)
-            .get();
-        final d = data(doc);
+      final doc = await firestore
+          .collection('solicitudes')
+          .doc(await crear(vm))
+          .get();
+      final d = data(doc);
 
-        expect(d['destino']['direccion'], 'Avenida Circunvalar #10-20');
-        expect(d['destino']['lat'], 8.2611);
-        expect(d['destino']['lng'], -73.3711);
+      expect(d['destino']['direccion'], 'Avenida Circunvalar #10-20');
+      expect(d['destino']['lat'], 8.2611);
+      expect(d['destino']['lng'], -73.3711);
 
-        final viaje = ViajeModel.fromSnapshot(doc);
-        expect(viaje.destino.direccion, 'Avenida Circunvalar #10-20');
-        expect(viaje.destino.ubicacion?.latitude, 8.2611);
-        expect(viaje.destino.ubicacion?.longitude, -73.3711);
-      },
-    );
+      final viaje = ViajeModel.fromSnapshot(doc);
+      expect(viaje.destino.direccion, 'Avenida Circunvalar #10-20');
+      expect(viaje.destino.ubicacion?.latitude, 8.2611);
+      expect(viaje.destino.ubicacion?.longitude, -73.3711);
+    });
 
-    test(
-      'si el picker no resuelve dirección (direccion == null), el '
-      'fallback de la pantalla (usar la dirección ya conocida) es lo que '
-      'termina persistido — no un string vacío',
-      () async {
-        // Mismo criterio que `LocationSearchScreen._pickOnMap`: sin dirección
-        // del picker se usa un texto conocido, nunca un string vacío.
-        const resultado = SeleccionUbicacionResult(
-          position: LatLng(8.2650, -73.3550),
-          direccion: null,
-        );
-        const direccionInicial = 'Terminal de transportes';
-        final direccionFinal = resultado.direccion?.trim().isNotEmpty == true
-            ? resultado.direccion!.trim()
-            : direccionInicial;
+    test('si el picker no resuelve dirección (address vacía), el '
+        'fallback de la pantalla (usar la dirección ya conocida) es lo que '
+        'termina persistido — no un string vacío', () async {
+      // Mismo criterio que `LocationSearchScreen._pickOnMap`: sin dirección
+      // del picker se usa un texto conocido, nunca un string vacío.
+      const MapPick resultado = (
+        position: Coordinates(8.2650, -73.3550),
+        address: '',
+      );
+      const direccionInicial = 'Terminal de transportes';
+      final direccionFinal = resultado.address.trim().isNotEmpty
+          ? resultado.address.trim()
+          : direccionInicial;
 
-        final destinoVm = LocationModel(
-          position: resultado.position,
-          title: direccionFinal,
-          subtitle: direccionFinal,
-        );
+      final destinoVm = LocationModel(
+        position: LatLng(
+          resultado.position.latitude,
+          resultado.position.longitude,
+        ),
+        title: direccionFinal,
+        subtitle: direccionFinal,
+      );
 
-        final vm = buildVm(origenInicial: origenVm, destinoInicial: destinoVm);
-        addTearDown(vm.dispose);
+      final vm = buildVm(origenInicial: origenVm, destinoInicial: destinoVm);
+      addTearDown(vm.dispose);
 
-        final r = await vm.crearSolicitud();
-        final doc = await firestore
-            .collection('solicitudes')
-            .doc((r as SolicitudCreada).solicitudId)
-            .get();
-        final d = data(doc);
+      final doc = await firestore
+          .collection('solicitudes')
+          .doc(await crear(vm))
+          .get();
+      final d = data(doc);
 
-        // Nunca vacío: cayó al texto ya conocido, no a `''`.
-        expect(d['destino']['direccion'], direccionInicial);
-        expect(d['destino']['direccion'], isNot(isEmpty));
-      },
-    );
+      // Nunca vacío: cayó al texto ya conocido, no a `''`.
+      expect(d['destino']['direccion'], direccionInicial);
+      expect(d['destino']['direccion'], isNot(isEmpty));
+    });
 
-    test(
-      'ajustar el destino desde la pantalla de confirmar '
-      '(actualizarDestino) es lo que queda persistido, no el destino '
-      'inicial',
-      () async {
-        const destinoInicial = LocationModel(
-          position: LatLng(8.2500, -73.3600),
-          title: 'Terminal de transportes',
-          subtitle: 'Terminal de transportes',
-        );
-        final vm = buildVm(
-          origenInicial: origenVm,
-          destinoInicial: destinoInicial,
-        );
-        addTearDown(vm.dispose);
+    test('ajustar el destino desde la pantalla de confirmar '
+        '(setDestination) es lo que queda persistido, no el destino '
+        'inicial', () async {
+      const destinoInicial = LocationModel(
+        position: LatLng(8.2500, -73.3600),
+        title: 'Terminal de transportes',
+        subtitle: 'Terminal de transportes',
+      );
+      final vm = buildVm(
+        origenInicial: origenVm,
+        destinoInicial: destinoInicial,
+      );
+      addTearDown(vm.dispose);
 
-        // El usuario mueve el pin en `SeleccionarUbicacionMapaView` desde la
-        // pantalla de confirmar y ajusta el destino.
-        await vm.actualizarDestino(
-          const LatLng(8.2700, -73.3400),
-          direccionResuelta: 'Parque Principal',
-        );
+      // El usuario cambia el destino desde la pantalla de confirmar.
+      await vm.setDestination(
+        const LatLng(8.2700, -73.3400),
+        address: 'Parque Principal',
+      );
 
-        final r = await vm.crearSolicitud();
-        final doc = await firestore
-            .collection('solicitudes')
-            .doc((r as SolicitudCreada).solicitudId)
-            .get();
-        final d = data(doc);
+      final doc = await firestore
+          .collection('solicitudes')
+          .doc(await crear(vm))
+          .get();
+      final d = data(doc);
 
-        expect(d['destino']['direccion'], 'Parque Principal');
-        expect(d['destino']['lat'], 8.2700);
-        expect(d['destino']['lng'], -73.3400);
-        expect(
-          ViajeModel.fromSnapshot(doc).destino.direccion,
-          'Parque Principal',
-        );
-      },
-    );
+      expect(d['destino']['direccion'], 'Parque Principal');
+      expect(d['destino']['lat'], 8.2700);
+      expect(d['destino']['lng'], -73.3400);
+      expect(
+        ViajeModel.fromSnapshot(doc).destino.direccion,
+        'Parque Principal',
+      );
+    });
   });
 }
 

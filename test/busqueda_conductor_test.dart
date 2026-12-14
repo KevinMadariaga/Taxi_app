@@ -220,6 +220,33 @@ void main() {
     });
   }
 
+  testWidgets('sobre el mapa el aviso va con fondo opaco y sin margen', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        AvisoDisponibilidadEnVivo(
+          lat: _lat,
+          lng: _lng,
+          esMoto: false,
+          sobreMapa: true,
+          repositorio: _Presentes(const []),
+          onCambiarVehiculo: (_) {},
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.textContaining('cerca'), findsOneWidget);
+    expect(find.byType(DecoratedBox), findsWidgets);
+    expect(
+      find.byType(Padding).evaluate().where((e) {
+        final p = (e.widget as Padding).padding;
+        return p == const EdgeInsets.only(top: 8);
+      }),
+      isEmpty,
+    );
+  });
+
   testWidgets('mientras carga no dice que no hay conductores', (tester) async {
     await tester.pumpWidget(
       _app(

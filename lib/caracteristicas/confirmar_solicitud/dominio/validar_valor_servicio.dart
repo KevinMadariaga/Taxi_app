@@ -7,7 +7,7 @@ import 'package:taxi_app/core/utils/moneda_format.dart';
 
 /// Reglas de monto del servicio, puras y sin estado.
 ///
-/// Vivían dentro de `ConfirmarSolicitudViewModel`, así que solo las aplicaba
+/// Vivían dentro de `ConfirmTripViewModel`, así que solo las aplicaba
 /// el sheet de *antes* de crear la solicitud: los dos caminos de cambiar la
 /// oferta con la búsqueda ya en curso exigían únicamente `> 0`, y un `$1`
 /// entraba a Firestore igual. Acá afuera las comparten los tres

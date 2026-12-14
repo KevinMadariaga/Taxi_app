@@ -66,11 +66,14 @@ lib/
 │       ├── recent_places/recent_places_repository{,_legacy}.dart  # historial local (pantalla de recogida)
 │       ├── place_search/place_search_repository{,_legacy}.dart    # Places + guardadas
 │       ├── external_apps/external_apps_repository{,_device}.dart
-│       └── favorite_places/favorite_places_repository{,_legacy}.dart  # delega en seleccion_destino
+│       ├── favorite_places/favorite_places_repository{,_legacy}.dart  # delega en seleccion_destino
+│       ├── route/route_repository{,_legacy}.dart          # ruta por calles (delega en confirmar_solicitud)
+│       └── trip_request/trip_request_repository{,_legacy}.dart  # crear solicitud (delega en CrearSolicitudUseCase)
 ├── domain/
 │   ├── models/{app_user,auth_identity,auth_flow_result,user_snapshot,
 │   │           startup_session,auth_cancelled_exception,
-│   │           coordinates,favorite_place,recent_place,place_suggestion}.dart
+│   │           coordinates,favorite_place,recent_place,place_suggestion,
+│   │           route_info,trip_stop,trip_draft,create_trip_outcome}.dart
 │   └── use_cases/{sign_in,complete_profile,restore_session}_use_case.dart
 ├── ui/
 │   ├── core/widgets/app_button.dart          # botón de Ride para pantallas nuevas
@@ -85,6 +88,14 @@ lib/
 │   │   └── account_disabled/
 │   │       ├── view_models/account_disabled_view_model.dart
 │   │       └── widgets/account_disabled_screen.dart
+│   ├── map_picker/                           # elegir un punto moviendo el mapa bajo un pin
+│   │   ├── view_models/map_picker_view_model.dart
+│   │   └── widgets/map_picker_screen.dart
+│   ├── confirm_trip/                         # "Detalle de la solicitud"
+│   │   ├── view_models/confirm_trip_view_model.dart
+│   │   └── widgets/{confirm_trip_screen,confirm_trip_submit_bar,route_map_card,
+│   │                route_stops_card,trip_options_row,payment_method_sheet,
+│   │                comment_sheet,vehicle_type_sheet}.dart
 │   ├── location_search/                      # buscar lugar: destino, recogida, editar
 │   │   ├── view_models/location_search_view_model.dart
 │   │   └── widgets/{location_search_screen,destination_panel,favorite_name_dialog}.dart
@@ -96,9 +107,9 @@ lib/
 │                    home_bottom_nav_bar,advertise_business,
 │                    welcome_dialog,pending_rating_dialog}.dart
 └── utils/{command,result,app_exception}.dart
-test/domain/  test/data/  test/ui/{auth,client_home,location_search}/  test/utils/
+test/domain/  test/data/  test/ui/{auth,client_home,location_search,map_picker,confirm_trip}/  test/utils/
 testing/fakes/fake_{auth,user,session,location,favorite_places,recent_places,place_search,
-                external_apps}_repository.dart
+                external_apps,route,trip_request}_repository.dart
 ```
 Auth migrada (plan: `docs/plans/auth-session-migration.md`). El arranque legacy
 `routes/initial_screen_resolver.dart` ya decide rol y perfil con `RestoreSessionUseCase`;

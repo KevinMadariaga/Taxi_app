@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
-import 'package:taxi_app/caracteristicas/confirmar_solicitud/presentacion/vistas/confirmar_solicitud_view.dart';
+import 'package:taxi_app/ui/confirm_trip/widgets/confirm_trip_screen.dart';
 import 'package:taxi_app/core/modelos/location_model.dart';
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
 import 'package:taxi_app/core/utils/transicion_pagina.dart';
@@ -50,7 +50,7 @@ abstract final class ClientHomeNavigation {
     BuildContext context,
     Coordinates? origin, {
     required Future<String> Function() originAddress,
-    VehicleType vehicle = VehicleType.carro,
+    VehicleType? vehicle,
   }) => Navigator.of(context).push(
     transicionSuave(
       LocationSearchScreen(
@@ -78,18 +78,18 @@ abstract final class ClientHomeNavigation {
           if (!context.mounted) return;
           await Navigator.of(context).push(
             transicionSuave(
-              ConfirmarSolicitudView(
-                origen: LocationModel(
+              ConfirmTripScreen(
+                origin: LocationModel(
                   position: LatLng(origin.latitude, origin.longitude),
                   title: address,
                   subtitle: address,
                 ),
-                destino: LocationModel(
+                destination: LocationModel(
                   position: LatLng(destination.latitude, destination.longitude),
                   title: pick.name,
                   subtitle: pick.address,
                 ),
-                vehiculoInicial: vehicle,
+                vehicle: vehicle,
               ),
             ),
           );
@@ -104,7 +104,7 @@ abstract final class ClientHomeNavigation {
     required LocationModel destination,
   }) => Navigator.of(context).push(
     transicionSuave(
-      ConfirmarSolicitudView(origen: origin, destino: destination),
+      ConfirmTripScreen(origin: origin, destination: destination),
     ),
   );
 }

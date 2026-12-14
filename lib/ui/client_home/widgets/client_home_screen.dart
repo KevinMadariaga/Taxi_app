@@ -431,9 +431,9 @@ class _ClientHomeViewState extends State<_ClientHomeView>
 
   bool _navigating = false;
 
-  Future<void> _openDestinationSearch({
-    VehicleType vehicle = VehicleType.carro,
-  }) async {
+  /// [vehicle] viene de "Elige tu vehículo"; `null` desde "¿A dónde vamos?"
+  /// (el vehículo se elige en el detalle).
+  Future<void> _openDestinationSearch({VehicleType? vehicle}) async {
     // Doble toque rápido: no abrir la búsqueda dos veces.
     if (_navigating) return;
     _navigating = true;

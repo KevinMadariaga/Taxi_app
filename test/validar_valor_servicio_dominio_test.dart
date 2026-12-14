@@ -4,7 +4,7 @@ import 'package:taxi_app/core/modelos/vehicle_type.dart';
 
 /// Las funciones puras de `dominio/validar_valor_servicio.dart`, con `ahora`
 /// inyectable — acá se fija el corte diurno/nocturno y el techo, que antes
-/// solo se podían ejercitar a través de `ConfirmarSolicitudViewModel` (eso
+/// solo se podían ejercitar a través de `ConfirmTripViewModel` (eso
 /// sigue cubierto, desde el lado del VM, en
 /// `validar_valor_servicio_test.dart`).
 void main() {

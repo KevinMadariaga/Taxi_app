@@ -1,0 +1,18 @@
+import 'package:taxi_app/data/repositories/route/route_repository.dart';
+import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/domain/models/route_info.dart';
+import 'package:taxi_app/utils/result.dart';
+
+/// [RouteRepository] en memoria: línea recta de [distanceKm].
+class FakeRouteRepository implements RouteRepository {
+  FakeRouteRepository({this.distanceKm = 3});
+
+  double distanceKm;
+  int traces = 0;
+
+  @override
+  Future<Result<RouteInfo>> trace(Coordinates from, Coordinates to) async {
+    traces++;
+    return Result.ok(RouteInfo(points: [from, to], distanceKm: distanceKm));
+  }
+}

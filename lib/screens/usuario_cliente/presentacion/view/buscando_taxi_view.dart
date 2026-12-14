@@ -34,7 +34,7 @@ import 'package:taxi_app/core/utils/moneda_format.dart';
 
 class BuscandoTaxiView extends StatefulWidget {
   final String? solicitudId;
-  // Ubicación de recogida elegida en ConfirmarSolicitudView (widget.origen). Al
+  // Ubicación de recogida elegida en ConfirmTripScreen (widget.origen). Al
   // llegar aquí ya no hace falta esperar GPS/caché para centrar el mapa: se
   // usa directamente el punto que el cliente ya confirmó como su recogida.
   final LatLng? initialClientLocation;
@@ -108,12 +108,12 @@ class _BuscandoTaxiViewState extends State<BuscandoTaxiView>
     )..repeat();
 
     // Centra de una vez con el punto de recogida ya elegido en
-    // ConfirmarSolicitudView — no hay que esperar a caché/GPS para dibujar el mapa.
+    // ConfirmTripScreen — no hay que esperar a caché/GPS para dibujar el mapa.
     _clientLocation = widget.initialClientLocation;
 
     _vm.startSearchTimer();
     if (widget.initialClientLocation == null) {
-      // Solo si no llegó ubicación desde ConfirmarSolicitudView recurrimos a
+      // Solo si no llegó ubicación desde ConfirmTripScreen recurrimos a
       // caché/GPS como respaldo (compatibilidad con navegación antigua).
       _initClientLocation();
     } else {

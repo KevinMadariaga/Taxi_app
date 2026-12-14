@@ -350,7 +350,7 @@ class _InicioConductorState extends State<InicioConductor>
   /// Cámara con perspectiva: ancla en la ubicación del conductor y rota el
   /// mapa para que apunte hacia el punto de recogida del cliente, con zoom
   /// ajustado a la distancia real entre ambos (mismo patrón usado en
-  /// ConfirmarSolicitudView y el tracking del viaje), para que el conductor vea
+  /// ConfirmTripScreen y el tracking del viaje), para que el conductor vea
   /// bien la trazabilidad hacia el cliente en vez de solo su posición a
   /// zoom fijo.
   Future<void> _centerPreviewOnConductorToClient(

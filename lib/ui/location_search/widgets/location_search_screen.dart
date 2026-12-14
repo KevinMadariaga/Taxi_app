@@ -1,9 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 import 'package:provider/provider.dart';
-import 'package:taxi_app/caracteristicas/seleccion_destino/dominio/casos_uso/buscar_destinos_usecase.dart';
-import 'package:taxi_app/caracteristicas/seleccion_destino/presentacion/vistas/seleccionar_ubicacion_mapa_view.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/utils/direccion_format.dart';
@@ -11,6 +8,8 @@ import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/favorite_place.dart';
 import 'package:taxi_app/domain/models/place_suggestion.dart';
 import 'package:taxi_app/ui/location_search/view_models/location_search_view_model.dart';
+import 'package:taxi_app/ui/map_picker/view_models/map_picker_view_model.dart';
+import 'package:taxi_app/ui/map_picker/widgets/map_picker_screen.dart';
 import 'package:taxi_app/utils/result.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
 
@@ -18,6 +17,9 @@ import 'package:taxi_app/widgets/confirmar_dialog.dart';
 
 import 'destination_panel.dart';
 import 'favorite_name_dialog.dart';
+
+/// Sin ubicación conocida el mapa arranca en el centro de Ocaña.
+const ocanaCenter = Coordinates(8.2488503, -73.3471543);
 
 /// Buscar un lugar: texto, favoritos, ubicación actual, mapa, pegar una
 /// ubicación y recientes.
@@ -133,25 +135,19 @@ class _LocationSearchViewState extends State<_LocationSearchView> {
 
   Future<PlacePick?> _pickOnMap(String title, {Coordinates? start}) async {
     FocusScope.of(context).unfocus();
-    final from = start ?? _config.mapStart ?? _vm.currentLocation;
-    final picked = await Navigator.of(context).push<SeleccionUbicacionResult>(
+    final picked = await Navigator.of(context).push<MapPick>(
       MaterialPageRoute(
-        builder: (_) => SeleccionarUbicacionMapaView(
-          ubicacionInicial: from == null
-              ? BuscarDestinosUseCase.ocanaCenter
-              : LatLng(from.latitude, from.longitude),
-          titulo: title,
+        builder: (_) => MapPickerScreen(
+          initial:
+              start ?? _config.mapStart ?? _vm.currentLocation ?? ocanaCenter,
+          title: title,
         ),
       ),
     );
     if (picked == null) return null;
-    final address = picked.direccion?.trim() ?? '';
-    final text = address.isNotEmpty ? address : textoSinDireccion;
+    final text = picked.address.isNotEmpty ? picked.address : textoSinDireccion;
     return (
-      position: Coordinates(
-        picked.position.latitude,
-        picked.position.longitude,
-      ),
+      position: picked.position,
       name: text,
       address: text,
       isCurrentLocation: false,

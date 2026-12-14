@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 
 import '../datos/conductores_presentes_repository_impl.dart';
@@ -19,6 +20,7 @@ class AvisoDisponibilidadEnVivo extends StatefulWidget {
     required this.esMoto,
     required this.onCambiarVehiculo,
     this.repositorio,
+    this.sobreMapa = false,
   });
 
   final double lat;
@@ -26,6 +28,10 @@ class AvisoDisponibilidadEnVivo extends StatefulWidget {
   final bool esMoto;
   final ValueChanged<bool> onCambiarVehiculo;
   final ConductoresPresentesRepository? repositorio;
+
+  /// Flotando sobre el mapa: sin margen propio y con fondo opaco (la
+  /// tarjeta es translúcida y encima del mapa no se leía).
+  final bool sobreMapa;
 
   @override
   State<AvisoDisponibilidadEnVivo> createState() =>
@@ -83,13 +89,30 @@ class _AvisoDisponibilidadEnVivoState extends State<AvisoDisponibilidadEnVivo> {
       esMoto: widget.esMoto,
     );
     if (aviso == null) return const SizedBox.shrink();
+    final tarjeta = TarjetaAvisoDisponibilidad(
+      aviso: aviso,
+      onCambiarVehiculo: widget.onCambiarVehiculo,
+    );
+    if (widget.sobreMapa) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: context.palette.surface,
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: const [
+            BoxShadow(
+              color: Colors.black26,
+              blurRadius: 8,
+              offset: Offset(0, 2),
+            ),
+          ],
+        ),
+        child: tarjeta,
+      );
+    }
     return Padding(
       // Arriba: sin aviso no deja hueco.
       padding: const EdgeInsets.only(top: 8),
-      child: TarjetaAvisoDisponibilidad(
-        aviso: aviso,
-        onCambiarVehiculo: widget.onCambiarVehiculo,
-      ),
+      child: tarjeta,
     );
   }
 }
