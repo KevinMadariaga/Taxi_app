@@ -5,8 +5,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/dominio/casos_uso/get_client_user_usecase.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/dominio/casos_uso/complete_client_profile_usecase.dart';
 import 'package:taxi_app/caracteristicas/autenticacion/dominio/validar_perfil_cliente.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/helpers/responsive_helper.dart';
@@ -18,10 +16,8 @@ import 'package:taxi_app/widgets/intermediate_transition_view.dart';
 /// Registro / completar perfil del cliente (Google / Apple), en tres pasos:
 /// nombre y apellido → celular → foto. Prefijado con el nombre del proveedor
 /// cuando lo entrega. La foto es obligatoria: ni Google ni Apple la guardan
-/// en `usuarios/{uid}` (ambos usecases de sign-in pasan `photoUrl: null` a
-/// propósito — ver `sign_in_apple_client_usecase.dart` /
-/// `sign_in_google_client_usecase.dart`), así que un alta nueva siempre
-/// llega acá sin foto previa.
+/// en `usuarios/{uid}` (ver `UserFirestoreService.ensureClientProfile`), así
+/// que un alta nueva siempre llega acá sin foto previa.
 ///
 /// Sin AppBar de color: el naranja de marca queda solo en lo accionable
 /// (foco, botón, progreso). Una barra naranja fija competía con el botón
@@ -118,24 +114,11 @@ class _CompleteProfilePageState extends State<CompleteProfilePage> {
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider<CompleteProfileController>(
-      create: (context) {
-        try {
-          return CompleteProfileController(
-            uid: widget.uid,
-            getClientUserUseCase: Provider.of<GetClientUserUseCase>(
-              context,
-              listen: false,
-            ),
-            completeClientProfileUseCase:
-                Provider.of<CompleteClientProfileUseCase>(
-                  context,
-                  listen: false,
-                ),
-          )..loadInitialData();
-        } catch (_) {
-          return CompleteProfileController(uid: widget.uid)..loadInitialData();
-        }
-      },
+      create: (context) => CompleteProfileController(
+        uid: widget.uid,
+        users: context.read(),
+        completeProfile: context.read(),
+      )..loadInitialData(),
       child: Consumer<CompleteProfileController>(
         builder: (context, vm, _) {
           _vm = vm;
@@ -384,7 +367,7 @@ class _CompleteProfilePageState extends State<CompleteProfilePage> {
     // de completar el perfil, nunca del proveedor Google/Apple — ninguno de
     // los dos la entrega) cuenta como válida: es lo que `saveProfile`
     // acepta cuando no se pudo tomar una nueva.
-    final fotoPreviaUrl = vm.tieneFotoPrevia ? vm.currentUser?.fotoUrl : null;
+    final fotoPreviaUrl = vm.tieneFotoPrevia ? vm.currentUser?.photoUrl : null;
     final fotoError = vm.errorDe(CampoPerfil.foto);
 
     return _paso(
@@ -523,21 +506,18 @@ class _CompleteProfilePageState extends State<CompleteProfilePage> {
     final user = vm.currentUser;
     if (user == null) return;
 
-    if (_nombreController.text.trim().isEmpty &&
-        user.nombre.trim().isNotEmpty) {
-      _nombreController.text = user.nombre.trim();
+    if (_nombreController.text.trim().isEmpty && user.firstName.isNotEmpty) {
+      _nombreController.text = user.firstName;
     }
-    if (_apellidoController.text.trim().isEmpty &&
-        user.apellido.trim().isNotEmpty) {
-      _apellidoController.text = user.apellido.trim();
+    if (_apellidoController.text.trim().isEmpty && user.lastName.isNotEmpty) {
+      _apellidoController.text = user.lastName;
     }
     if (_correoController.text.trim().isEmpty &&
         (user.email ?? '').trim().isNotEmpty) {
       _correoController.text = user.email!.trim();
     }
-    if (_telefonoController.text.trim().isEmpty &&
-        user.telefono.trim().isNotEmpty) {
-      _telefonoController.text = normalizarTelefono10(user.telefono);
+    if (_telefonoController.text.trim().isEmpty && user.phone.isNotEmpty) {
+      _telefonoController.text = normalizarTelefono10(user.phone);
     }
     _hydratedFromData = true;
   }
@@ -610,7 +590,7 @@ class _CompleteProfilePageState extends State<CompleteProfilePage> {
   String _resolvePhoneForSubmit(CompleteProfileController vm) {
     final fromInput = normalizarTelefono10(_telefonoController.text);
     if (fromInput.isNotEmpty) return fromInput;
-    final fromUser = normalizarTelefono10(vm.currentUser?.telefono);
+    final fromUser = normalizarTelefono10(vm.currentUser?.phone);
     if (fromUser.isNotEmpty) return fromUser;
     return normalizarTelefono10(widget.initialTelefono);
   }

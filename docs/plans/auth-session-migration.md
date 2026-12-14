@@ -30,21 +30,22 @@ Progreso general en `MEMORY.md`. Rama: `dev`.
 - [x] `test/utils/command_test.dart`.
 
 ## Fase 1 — Datos y dominio de auth y sesión (sin cambios visibles)
-- [ ] Services: `data/services/auth/{firebase_auth,google_sign_in,apple_sign_in}_service.dart`,
+- [x] Services: `data/services/auth/{firebase_auth,google_sign_in,apple_sign_in}_service.dart`,
       `data/services/user/{user_firestore,profile_image_storage}_service.dart`,
       `data/services/session/session_cache_service.dart`.
-- [ ] Repositorios: `data/repositories/{auth,user,session}/` (contrato + implementación).
-- [ ] Modelos: `domain/models/{auth_identity,app_user,user_snapshot,auth_flow_result,
+- [x] Repositorios: `data/repositories/{auth,user,session}/` (contrato + implementación).
+- [x] Modelos: `domain/models/{auth_identity,app_user,user_snapshot,auth_flow_result,
       startup_session,auth_cancelled_exception}.dart`.
-- [ ] Casos de uso: `domain/use_cases/{sign_in,complete_profile,restore_session}_use_case.dart`.
-- [ ] Fakes en `testing/fakes/` + tests de casos de uso y de `user_firestore_service`.
-- [ ] Ajustar consumidores: `home_auth_controller`, `home_screen`, `complete_profile_controller`,
+- [x] Casos de uso: `domain/use_cases/{sign_in,complete_profile,restore_session}_use_case.dart`.
+- [x] Fakes en `testing/fakes/` + tests de casos de uso y de `user_firestore_service`.
+- [x] Ajustar consumidores: `home_auth_controller`, `home_screen`, `complete_profile_controller`,
       `config/dependencies.dart`, usos de `ClientUserEntity` → `AppUser`, tests.
-- [ ] Borrar: `caracteristicas/autenticacion/{datos,dominio}/`,
-      `core/services/apple_sign_in_service.dart`, `features/client/data/firebaseDB.dart`,
+- [x] Borrar: `caracteristicas/autenticacion/{datos,dominio}/` (menos
+      `dominio/validar_perfil_cliente.dart`, que se mueve en la fase 2 con la UI),
+      `core/services/apple_sign_in_service.dart`, `features/client/` (solo tenía `firebaseDB.dart`),
       `presentation/viewmodels/auth_view_model.dart`, `AuthService.loginWithEmailAndPassword`,
-      `test/test_helpers/fake_client_auth_repository.dart`.
-- [ ] Bug: la caché guardaba `user_role: 'cliente'` también para admin y conductor.
+      `test/test_helpers/{fake_client_auth_repository,widget_test_wrapper}.dart`.
+- [x] Bug: la caché guardaba `user_role: 'cliente'` también para admin y conductor.
 
 ## Fase 2 — Pantallas en `ui/auth/` (se ven igual)
 - [ ] `ui/auth/login/` — `login_view_model` (Command), `login_screen`, `social_sign_in_button`,
@@ -52,6 +53,8 @@ Progreso general en `MEMORY.md`. Rama: `dev`.
 - [ ] `ui/auth/complete_profile/` — `complete_profile_view_model` (sin `BuildContext`),
       `complete_profile_screen` + widgets extraídos.
 - [ ] `ui/auth/account_disabled/account_disabled_screen.dart`.
+- [ ] Mover `caracteristicas/autenticacion/dominio/validar_perfil_cliente.dart` a
+      `ui/auth/complete_profile/` (validación de formulario, la usa solo esa pantalla).
 - [ ] Ajustar `routes/app_routes.dart` y quienes abren el login.
 - [ ] Borrar `caracteristicas/autenticacion/presentacion/`.
 

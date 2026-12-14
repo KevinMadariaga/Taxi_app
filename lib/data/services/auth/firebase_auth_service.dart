@@ -1,0 +1,81 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:taxi_app/core/utils/error_reporter.dart';
+import 'package:taxi_app/core/utils/network_error_helper.dart';
+import 'package:taxi_app/domain/models/auth_identity.dart';
+import 'package:taxi_app/utils/app_exception.dart';
+
+/// Inicio de sesión en Firebase Auth con la credencial de cada proveedor.
+///
+/// Google y Apple solo obtienen la credencial; el login en Firebase y el
+/// manejo de sus errores viven aquí, una sola vez.
+class FirebaseAuthService {
+  FirebaseAuthService({FirebaseAuth? auth})
+    : _auth = auth ?? FirebaseAuth.instance;
+
+  final FirebaseAuth _auth;
+
+  /// Uid de la sesión guardada en el dispositivo. Firebase Auth la conserva
+  /// al cerrar y reabrir la app: no hace falta guardarla aparte.
+  String? get currentUserId => _auth.currentUser?.uid;
+
+  Future<AuthIdentity> signInWithCredential(
+    AuthCredential credential, {
+    required String providerName,
+  }) async {
+    try {
+      final user = (await _auth.signInWithCredential(credential)).user;
+      if (user == null) {
+        throw AppException(
+          'No fue posible autenticar el usuario con $providerName.',
+        );
+      }
+      return AuthIdentity(
+        uid: user.uid,
+        displayName: user.displayName,
+        email: user.email,
+        phoneNumber: user.phoneNumber,
+        photoUrl: user.photoURL,
+      );
+    } on AppException {
+      rethrow;
+    } catch (e, st) {
+      ErrorReporter.report(e, st, reason: 'firebase_auth_service');
+      throw AppException(authErrorMessage(e, providerName));
+    }
+  }
+
+  /// Sincroniza `currentUser.displayName` con el nombre de `usuarios/{uid}`.
+  ///
+  /// Sin esto, `displayName` queda congelado con el nombre del proveedor y
+  /// cualquier lector que caiga en ese respaldo (chat de soporte, perfil sin
+  /// red, saludo del home) muestra el nombre de Gmail o Apple aunque el
+  /// usuario lo haya editado. Nunca lanza: es cosmético y no debe romper un
+  /// login ni un guardado de perfil.
+  Future<void> updateDisplayName(String fullName) async {
+    final name = fullName.trim();
+    if (name.isEmpty) return;
+    try {
+      final user = _auth.currentUser;
+      if (user == null || user.displayName == name) return;
+      await user.updateDisplayName(name);
+    } catch (e, st) {
+      ErrorReporter.report(e, st, reason: 'firebase_auth_service');
+    }
+  }
+}
+
+/// Traduce un error técnico de inicio de sesión a un mensaje en español.
+///
+/// Lo comparten los services de Google, Apple y Firebase Auth: el texto crudo
+/// de una excepción (códigos de Play Services, nombres de clase) nunca llega
+/// a la UI.
+String authErrorMessage(Object error, String providerName) {
+  if (esErrorDeConexion(error)) {
+    return const NoConnectionException().message;
+  }
+  if (error is FirebaseAuthException &&
+      error.code == 'account-exists-with-different-credential') {
+    return 'Ya existe una cuenta con este correo usando otro método de inicio de sesión.';
+  }
+  return 'No se pudo iniciar sesión con $providerName. Intenta de nuevo.';
+}

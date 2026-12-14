@@ -21,8 +21,6 @@ import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/routes/app_routes.dart';
 import 'package:taxi_app/presentation/widgets/app_update_gate.dart';
 import 'package:taxi_app/core/widgets/conectividad_gate.dart';
-import 'package:taxi_app/features/client/data/firebaseDB.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/datos/repositorios/app_auth_adapter.dart';
 import 'package:taxi_app/core/services/background_tracking_service.dart';
 import 'package:taxi_app/core/services/notificacion_servicio.dart';
 import 'package:taxi_app/core/services/tracking_service.dart';
@@ -315,11 +313,9 @@ Future<void> _inicializarServiciosDiferidos() async {
 /// Root widget for the Ride app.
 /// Sets up providers, theming, and navigation.
 class MyApp extends StatelessWidget {
-  MyApp({super.key, required ThemeController themeController})
-    : _authAdapter = AppAuthAdapter(FirebaseDataSource()),
-      _themeController = themeController;
+  const MyApp({super.key, required ThemeController themeController})
+    : _themeController = themeController;
 
-  final AppAuthAdapter _authAdapter;
   final ThemeController _themeController;
 
   @override
@@ -330,10 +326,7 @@ class MyApp extends StatelessWidget {
       splitScreenMode: true,
       builder: (context, child) {
         return MultiProvider(
-          providers: buildProviders(
-            authAdapter: _authAdapter,
-            themeController: _themeController,
-          ),
+          providers: buildProviders(themeController: _themeController),
           child: Consumer<ThemeController>(
             builder: (context, themeController, _) {
               return MaterialApp(

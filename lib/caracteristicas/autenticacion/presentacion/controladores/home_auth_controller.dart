@@ -1,34 +1,18 @@
 import 'package:flutter/foundation.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/dominio/repositorios/client_auth_repository.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/datos/repositorios/client_auth_repository_impl.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/dominio/modelos/auth_cancelled_exception.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/dominio/modelos/auth_flow_result.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/dominio/casos_uso/sign_in_google_client_usecase.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/dominio/casos_uso/sign_in_apple_client_usecase.dart';
-import 'package:taxi_app/core/services/services.dart';
-import 'package:taxi_app/core/utils/network_error_helper.dart';
+import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
+import 'package:taxi_app/domain/models/auth_cancelled_exception.dart';
+import 'package:taxi_app/domain/models/auth_flow_result.dart';
+import 'package:taxi_app/domain/use_cases/sign_in_use_case.dart';
+import 'package:taxi_app/utils/app_exception.dart';
+import 'package:taxi_app/utils/result.dart';
 
+// ponytail: controller legacy adaptado a SignInUseCase; en la fase 2 de
+// docs/plans/auth-session-migration.md lo reemplaza
+// ui/auth/login/view_models/login_view_model.dart (con Command).
 class HomeAuthController extends ChangeNotifier {
-  HomeAuthController({
-    SignInGoogleClientUseCase? signInGoogleClientUseCase,
-    SignInAppleClientUseCase? signInAppleClientUseCase,
-    AuthService? authService,
-    ClientAuthRepository? clientAuthRepository,
-  }) : _signInGoogleClientUseCase =
-           signInGoogleClientUseCase ??
-           SignInGoogleClientUseCase(
-             clientAuthRepository ?? ClientAuthRepositoryImpl(),
-           ),
-       _signInAppleClientUseCase =
-           signInAppleClientUseCase ??
-           SignInAppleClientUseCase(
-             clientAuthRepository ?? ClientAuthRepositoryImpl(),
-           ),
-       _authService = authService ?? AuthService();
+  HomeAuthController({required SignInUseCase signIn}) : _signIn = signIn;
 
-  final SignInGoogleClientUseCase _signInGoogleClientUseCase;
-  final SignInAppleClientUseCase _signInAppleClientUseCase;
-  final AuthService _authService;
+  final SignInUseCase _signIn;
 
   bool _loading = false;
   String? _errorMessage;
@@ -42,73 +26,37 @@ class HomeAuthController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<AuthFlowResult?> loginWithGoogle() async {
+  Future<AuthFlowResult?> loginWithGoogle() => _login(SignInProvider.google);
+
+  Future<AuthFlowResult?> loginWithApple() => _login(SignInProvider.apple);
+
+  /// Devuelve el resultado, o `null` si se canceló o falló (el error queda
+  /// en [errorMessage]). La sesión la guarda el caso de uso.
+  Future<AuthFlowResult?> _login(SignInProvider provider) async {
     _loading = true;
     _errorMessage = null;
     notifyListeners();
 
-    try {
-      final result = await _signInGoogleClientUseCase();
-      await _authService.saveUserSession(role: 'cliente', isLoggedIn: true);
-      return result;
-    } on AuthCancelledException {
-      // El usuario abortó el login: no es un error, no se muestra nada.
-      return null;
-    } catch (error) {
-      _errorMessage = _toUiError(error);
-      return null;
-    } finally {
-      _loading = false;
-      notifyListeners();
-    }
-  }
+    final result = await _signIn(provider);
 
-  Future<AuthFlowResult?> loginWithApple() async {
-    _loading = true;
-    _errorMessage = null;
+    _loading = false;
+    switch (result) {
+      case Ok(:final value):
+        notifyListeners();
+        return value;
+      case Error(error: AuthCancelledException()):
+        // El usuario abortó el login: no es un error, no se muestra nada.
+        break;
+      case Error(:final error):
+        _errorMessage = _toUiError(error);
+    }
     notifyListeners();
-
-    try {
-      final result = await _signInAppleClientUseCase();
-      await _authService.saveUserSession(role: 'cliente', isLoggedIn: true);
-      return result;
-    } on AuthCancelledException {
-      // El usuario abortó el login: no es un error, no se muestra nada.
-      return null;
-    } catch (error) {
-      _errorMessage = _toUiError(error);
-      return null;
-    } finally {
-      _loading = false;
-      notifyListeners();
-    }
+    return null;
   }
 
-  /// Última barrera antes de mostrar un error en la UI: nunca debe llegar
-  /// texto crudo de una excepción (nombres de clase, códigos de Play
-  /// Services, "null, null", etc.) — si algo no vino ya traducido desde el
-  /// datasource, se cae a un mensaje genérico en español.
-  String _toUiError(Object error) {
-    if (esErrorDeConexion(error)) {
-      return 'No tienes conexión a internet. Verifica tu conexión e intenta de nuevo.';
-    }
-
-    final raw = error
-        .toString()
-        .replaceFirst('Bad state: ', '')
-        .replaceFirst('Exception: ', '')
-        .trim();
-
-    final pareceCrudo =
-        raw.isEmpty ||
-        raw.contains('PlatformException') ||
-        raw.contains('Instance of ') ||
-        raw.contains('null, null') ||
-        RegExp(r'^[A-Za-z_]+Exception').hasMatch(raw);
-
-    if (pareceCrudo) {
-      return 'No se pudo iniciar sesión. Intenta de nuevo en unos minutos.';
-    }
-    return raw;
-  }
+  /// Los services ya traducen sus errores a [AppException] en español; lo
+  /// demás cae a un mensaje genérico: nunca texto crudo de una excepción.
+  static String _toUiError(Exception error) => error is AppException
+      ? error.message
+      : 'No se pudo iniciar sesión. Intenta de nuevo en unos minutos.';
 }

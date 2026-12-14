@@ -1,55 +1,81 @@
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/datos/repositorios/app_auth_adapter.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/dominio/casos_uso/complete_client_profile_usecase.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/dominio/casos_uso/get_client_user_usecase.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/dominio/casos_uso/sign_in_apple_client_usecase.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/dominio/casos_uso/sign_in_google_client_usecase.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/dominio/repositorios/client_auth_repository.dart';
 import 'package:taxi_app/caracteristicas/calificacion_cliente/datos/repositorios/calificacion_cliente_repository_impl.dart';
 import 'package:taxi_app/caracteristicas/calificacion_cliente/presentacion/viewmodels/calificaciones_clientes_viewmodel.dart';
 import 'package:taxi_app/core/theme/theme_controller.dart';
-import 'package:taxi_app/presentation/viewmodels/auth_view_model.dart';
+import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
+import 'package:taxi_app/data/repositories/auth/auth_repository_firebase.dart';
+import 'package:taxi_app/data/repositories/session/session_repository.dart';
+import 'package:taxi_app/data/repositories/session/session_repository_local.dart';
+import 'package:taxi_app/data/repositories/user/user_repository.dart';
+import 'package:taxi_app/data/repositories/user/user_repository_firebase.dart';
+import 'package:taxi_app/data/services/auth/apple_sign_in_service.dart';
+import 'package:taxi_app/data/services/auth/firebase_auth_service.dart';
+import 'package:taxi_app/data/services/auth/google_sign_in_service.dart';
+import 'package:taxi_app/data/services/session/session_cache_service.dart';
+import 'package:taxi_app/data/services/user/profile_image_storage_service.dart';
+import 'package:taxi_app/data/services/user/user_firestore_service.dart';
+import 'package:taxi_app/domain/use_cases/complete_profile_use_case.dart';
+import 'package:taxi_app/domain/use_cases/restore_session_use_case.dart';
+import 'package:taxi_app/domain/use_cases/sign_in_use_case.dart';
 
 /// Todas las dependencias globales de la app, en orden: services →
 /// repositorios → casos de uso → estado global.
 ///
 /// Cada feature migrada registra aquí sus dependencias, no en `main.dart`.
-/// Las de autenticación son todavía las legacy: se reemplazan en la fase 1
-/// de `docs/plans/auth-session-migration.md`.
 List<SingleChildWidget> buildProviders({
-  required AppAuthAdapter authAdapter,
   required ThemeController themeController,
 }) {
   return [
-    // Repositorios.
-    Provider<ClientAuthRepository>.value(value: authAdapter),
+    // Services: los únicos que hablan con Firebase y con los plugins.
+    Provider(create: (_) => FirebaseAuthService()),
+    Provider(create: (_) => GoogleSignInService()),
+    Provider(create: (_) => AppleSignInService()),
+    Provider(create: (_) => UserFirestoreService()),
+    Provider(create: (_) => ProfileImageStorageService()),
+    Provider(create: (_) => SessionCacheService()),
 
-    // Casos de uso.
-    Provider<SignInGoogleClientUseCase>(
-      create: (ctx) =>
-          SignInGoogleClientUseCase(ctx.read<ClientAuthRepository>()),
+    // Repositorios: la UI y los casos de uso solo ven el contrato abstracto.
+    Provider<AuthRepository>(
+      create: (c) => AuthRepositoryFirebase(
+        firebaseAuth: c.read(),
+        google: c.read(),
+        apple: c.read(),
+      ),
     ),
-    Provider<SignInAppleClientUseCase>(
-      create: (ctx) =>
-          SignInAppleClientUseCase(ctx.read<ClientAuthRepository>()),
+    Provider<UserRepository>(
+      create: (c) => UserRepositoryFirebase(users: c.read(), images: c.read()),
     ),
-    Provider<GetClientUserUseCase>(
-      create: (ctx) => GetClientUserUseCase(ctx.read<ClientAuthRepository>()),
-    ),
-    Provider<CompleteClientProfileUseCase>(
-      create: (ctx) =>
-          CompleteClientProfileUseCase(ctx.read<ClientAuthRepository>()),
+    Provider<SessionRepository>(
+      create: (c) => SessionRepositoryLocal(cache: c.read()),
     ),
 
-    // Estado global.
-    ChangeNotifierProvider(create: (_) => AuthViewModel(authAdapter)),
+    // Casos de uso: solo los que combinan más de un repositorio.
+    Provider(
+      create: (c) =>
+          SignInUseCase(auth: c.read(), users: c.read(), session: c.read()),
+    ),
+    Provider(
+      create: (c) => CompleteProfileUseCase(
+        auth: c.read(),
+        users: c.read(),
+        session: c.read(),
+      ),
+    ),
+    Provider(
+      create: (c) => RestoreSessionUseCase(
+        auth: c.read(),
+        users: c.read(),
+        session: c.read(),
+      ),
+    ),
+
+    // Estado global (legacy, se migra con su feature).
     // Promedios de calificación de clientes: caché que comparten las
     // tarjetas del conductor y el perfil del cliente.
     ChangeNotifierProvider(
-      create: (_) => CalificacionesClientesViewModel(
-        CalificacionClienteRepositoryImpl(),
-      ),
+      create: (_) =>
+          CalificacionesClientesViewModel(CalificacionClienteRepositoryImpl()),
     ),
     ChangeNotifierProvider<ThemeController>.value(value: themeController),
   ];

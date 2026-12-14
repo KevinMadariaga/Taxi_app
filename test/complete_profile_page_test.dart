@@ -2,30 +2,29 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/dominio/casos_uso/complete_client_profile_usecase.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/dominio/casos_uso/get_client_user_usecase.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/dominio/entidades/client_user_entity.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/dominio/repositorios/client_auth_repository.dart';
 import 'package:taxi_app/caracteristicas/autenticacion/presentacion/vistas/complete_profile_page.dart';
 import 'package:taxi_app/core/theme/app_theme.dart';
+import 'package:taxi_app/data/repositories/user/user_repository.dart';
+import 'package:taxi_app/domain/use_cases/complete_profile_use_case.dart';
 
+import '../testing/fakes/fake_auth_repository.dart';
+import '../testing/fakes/fake_session_repository.dart';
+import '../testing/fakes/fake_user_repository.dart';
 import 'test_helpers/firebase_test_setup.dart';
 
-class _RepoSinUsuario implements ClientAuthRepository {
-  @override
-  Future<ClientUserEntity?> getClientUserById(String uid) async => null;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      throw UnimplementedError('${invocation.memberName}');
-}
-
 Widget _app(ThemeData Function() theme) {
-  final repo = _RepoSinUsuario();
+  // Alta nueva: todavía no hay perfil guardado.
+  final users = FakeUserRepository();
   return MultiProvider(
     providers: [
-      Provider(create: (_) => GetClientUserUseCase(repo)),
-      Provider(create: (_) => CompleteClientProfileUseCase(repo)),
+      Provider<UserRepository>.value(value: users),
+      Provider(
+        create: (_) => CompleteProfileUseCase(
+          auth: FakeAuthRepository(),
+          users: users,
+          session: FakeSessionRepository(),
+        ),
+      ),
     ],
     child: ScreenUtilInit(
       designSize: const Size(390, 844),

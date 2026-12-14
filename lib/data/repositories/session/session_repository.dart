@@ -1,0 +1,25 @@
+import 'package:taxi_app/domain/models/app_user.dart';
+
+/// Último estado conocido de la sesión en este dispositivo.
+class CachedSession {
+  const CachedSession({this.role, this.profileComplete});
+
+  final UserRole? role;
+  final bool? profileComplete;
+}
+
+/// Lo que se recuerda del usuario entre aperturas de la app.
+///
+/// La sesión de Firebase Auth en sí la guarda Firebase; esto es el respaldo
+/// para abrir sin red y el vínculo del token FCM con el usuario.
+abstract class SessionRepository {
+  /// Tras iniciar sesión o completar el perfil: guarda rol, perfil y uid y
+  /// vincula el token FCM al usuario. Nunca falla: no debe romper un login.
+  Future<void> save(AppUser user);
+
+  Future<CachedSession> read();
+
+  /// Actualiza la caché con lo confirmado al abrir la app.
+  /// [profileComplete] `null` = no se pudo confirmar, no se pisa.
+  Future<void> remember({required UserRole role, bool? profileComplete});
+}

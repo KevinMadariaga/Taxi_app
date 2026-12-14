@@ -112,54 +112,6 @@ class AuthService {
     }
   }
 
-  /// Login con email y contraseña.
-  /// Opcionalmente recibe el rol para persistirlo junto con el uid.
-  Future<UserCredential?> loginWithEmailAndPassword({
-    required String email,
-    required String password,
-    String? role,
-  }) async {
-    try {
-      final credential = await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: email,
-        password: password,
-      );
-
-      final user = credential.user;
-      if (user != null) {
-        // Si se proporciona rol, guardar sesión completa (rol + uid)
-        if (role != null && role.isNotEmpty) {
-          await SessionHelper.saveSession(role, user.uid);
-        } else {
-          // Si no hay rol, marcar únicamente que está logueado
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setBool('is_logged_in', true);
-        }
-
-        // Registrar/actualizar token FCM para el nuevo usuario
-        try {
-          await FcmService.instance.refreshToken();
-        } catch (e, st) {
-          debugPrint('Error al refrescar token FCM tras login: $e');
-          FirebaseCrashlytics.instance.recordError(
-            e,
-            st,
-            reason:
-                'AuthService: fallo al refrescar token FCM en loginWithEmailAndPassword',
-          );
-        }
-      }
-
-      return credential;
-    } on FirebaseAuthException catch (e) {
-      debugPrint('Error de autenticación (login): ${e.code} - ${e.message}');
-      rethrow;
-    } catch (e) {
-      debugPrint('Error inesperado en login: $e');
-      rethrow;
-    }
-  }
-
   /// Logout sencillo: delega en clearSession y limpia también SessionHelper.
   /// Cierra la sesión y deja el dispositivo limpio.
   ///

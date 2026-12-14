@@ -21,10 +21,7 @@ List<String> importsProhibidos(
   String patron, {
   String paquete = 'taxi_app/',
 }) {
-  final prohibido = RegExp(
-    "^import 'package:$paquete$patron",
-    multiLine: true,
-  );
+  final prohibido = RegExp("^import 'package:$paquete$patron", multiLine: true);
   final violaciones = <String>[];
   if (!Directory(carpeta).existsSync()) return violaciones;
   for (final f in Directory(carpeta).listSync(recursive: true)) {
@@ -61,8 +58,14 @@ void main() {
       }
     });
 
-    test('domain no depende de data ni de ui', () {
-      expect(importsProhibidos('lib/domain', '(data|ui)/'), isEmpty);
+    // Guía oficial: los casos de uso dependen de los repositorios (data/),
+    // pero los modelos no dependen de nada y ningún dominio conoce la UI.
+    test('domain/models no depende de data ni de ui', () {
+      expect(importsProhibidos('lib/domain/models', '(data|ui)/'), isEmpty);
+    });
+
+    test('domain no conoce la UI ni los services', () {
+      expect(importsProhibidos('lib/domain', '(ui/|data/services/)'), isEmpty);
     });
 
     test('ui no usa services ni implementaciones *_firebase', () {

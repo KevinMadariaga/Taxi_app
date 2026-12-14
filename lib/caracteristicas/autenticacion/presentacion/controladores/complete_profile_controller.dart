@@ -7,46 +7,36 @@ import 'package:taxi_app/core/services/image_cropper_service.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/widgets/flip_preview_view.dart';
 import 'package:taxi_app/widgets/elegir_origen_imagen_sheet.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/dominio/repositorios/client_auth_repository.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/datos/repositorios/client_auth_repository_impl.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/dominio/entidades/client_user_entity.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/dominio/casos_uso/complete_client_profile_usecase.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/dominio/casos_uso/get_client_user_usecase.dart';
 import 'package:taxi_app/caracteristicas/autenticacion/dominio/validar_perfil_cliente.dart';
-import 'package:taxi_app/core/services/services.dart';
+import 'package:taxi_app/data/repositories/user/user_repository.dart';
+import 'package:taxi_app/domain/models/app_user.dart';
+import 'package:taxi_app/domain/use_cases/complete_profile_use_case.dart';
+import 'package:taxi_app/utils/app_exception.dart';
+import 'package:taxi_app/utils/result.dart';
 
+// ponytail: controller legacy adaptado a UserRepository y
+// CompleteProfileUseCase; en la fase 2 de docs/plans/auth-session-migration.md
+// lo reemplaza ui/auth/complete_profile/view_models/complete_profile_view_model.dart.
 class CompleteProfileController extends ChangeNotifier {
   CompleteProfileController({
     required this.uid,
-    GetClientUserUseCase? getClientUserUseCase,
-    CompleteClientProfileUseCase? completeClientProfileUseCase,
-    ClientAuthRepository? clientAuthRepository,
+    required UserRepository users,
+    required CompleteProfileUseCase completeProfile,
     ImageCropperService? imageCropperService,
     ImagePicker? imagePicker,
-    AuthService? authService,
     FaceDetectionService? faceDetectionService,
-  }) : _faceDetectionInyectado = faceDetectionService,
-       _getClientUserUseCase =
-           getClientUserUseCase ??
-           GetClientUserUseCase(
-             clientAuthRepository ?? ClientAuthRepositoryImpl(),
-           ),
-       _completeClientProfileUseCase =
-           completeClientProfileUseCase ??
-           CompleteClientProfileUseCase(
-             clientAuthRepository ?? ClientAuthRepositoryImpl(),
-           ),
+  }) : _users = users,
+       _completeProfile = completeProfile,
+       _faceDetectionInyectado = faceDetectionService,
        _imageCropperService =
            imageCropperService ?? const ImageCropperService(),
-       _imagePicker = imagePicker ?? ImagePicker(),
-       _authService = authService ?? AuthService();
+       _imagePicker = imagePicker ?? ImagePicker();
 
   final String uid;
-  final GetClientUserUseCase _getClientUserUseCase;
-  final CompleteClientProfileUseCase _completeClientProfileUseCase;
+  final UserRepository _users;
+  final CompleteProfileUseCase _completeProfile;
   final ImageCropperService _imageCropperService;
   final ImagePicker _imagePicker;
-  final AuthService _authService;
 
   // Perezoso: el detector de ML Kit solo se crea si el usuario elige una
   // foto, no al abrir la pantalla.
@@ -58,13 +48,13 @@ class CompleteProfileController extends ChangeNotifier {
   bool _validandoRostro = false;
   bool get validandoRostro => _validandoRostro;
 
-  ClientUserEntity? _currentUser;
+  AppUser? _currentUser;
   XFile? _selectedImage;
   bool _loadingInitial = true;
   bool _saving = false;
   String? _errorMessage;
 
-  ClientUserEntity? get currentUser => _currentUser;
+  AppUser? get currentUser => _currentUser;
   XFile? get selectedImage => _selectedImage;
   bool get loadingInitial => _loadingInitial;
   bool get saving => _saving;
@@ -153,14 +143,14 @@ class CompleteProfileController extends ChangeNotifier {
     _errorMessage = null;
     _safeNotify();
 
-    try {
-      _currentUser = await _getClientUserUseCase(uid);
-    } catch (_) {
-      _errorMessage = 'No fue posible cargar la informacion inicial.';
-    } finally {
-      _loadingInitial = false;
-      _safeNotify();
+    switch (await _users.getUser(uid)) {
+      case Ok(:final value):
+        _currentUser = value;
+      case Error():
+        _errorMessage = 'No fue posible cargar la información inicial.';
     }
+    _loadingInitial = false;
+    _safeNotify();
   }
 
   /// Toma o elige la foto de perfil (cámara o galería, a elección del
@@ -256,7 +246,7 @@ class CompleteProfileController extends ChangeNotifier {
   /// falta tomar una nueva. Nunca viene del proveedor: ni Google ni Apple
   /// entregan foto en el sign-in (ambos usecases pasan `photoUrl: null` a
   /// propósito), así que en un alta nueva esto siempre es `false`.
-  bool get tieneFotoPrevia => (_currentUser?.fotoUrl ?? '').trim().isNotEmpty;
+  bool get tieneFotoPrevia => (_currentUser?.photoUrl ?? '').trim().isNotEmpty;
 
   Future<String?> saveProfile({
     required String nombre,
@@ -267,7 +257,7 @@ class CompleteProfileController extends ChangeNotifier {
   }) async {
     var telefonoNormalizado = normalizarTelefono10(telefono);
     if (telefonoNormalizado.isEmpty) {
-      telefonoNormalizado = normalizarTelefono10(_currentUser?.telefono);
+      telefonoNormalizado = normalizarTelefono10(_currentUser?.phone);
     }
 
     // Solo se exige foto nueva si el usuario tampoco tiene una previa
@@ -304,36 +294,29 @@ class CompleteProfileController extends ChangeNotifier {
     _errorMessage = null;
     _safeNotify();
 
-    try {
-      final updated = await _completeClientProfileUseCase(
-        CompleteClientProfileParams(
-          uid: uid,
-          nombre: nombre.trim(),
-          apellido: apellido.trim(),
-          telefono: telefonoNormalizado,
-          profileImageFile: _selectedImage != null
-              ? File(_selectedImage!.path)
-              : null,
-          email: correo?.trim().isNotEmpty == true ? correo!.trim() : null,
-        ),
-      );
+    // La sesión (rol + perfil completo en caché) la guarda el caso de uso.
+    final result = await _completeProfile(
+      CompleteProfileParams(
+        uid: uid,
+        firstName: nombre.trim(),
+        lastName: apellido.trim(),
+        phone: telefonoNormalizado,
+        photo: _selectedImage != null ? File(_selectedImage!.path) : null,
+        email: correo?.trim().isNotEmpty == true ? correo!.trim() : null,
+      ),
+    );
 
-      _currentUser = updated;
-      await _authService.saveUserSession(role: 'cliente', isLoggedIn: true);
-      await _authService.marcarPerfilCompleto();
-
-      return null;
-    } catch (error) {
-      _errorMessage = error
-          .toString()
-          .replaceFirst('Bad state: ', '')
-          .replaceFirst('Exception: ', '')
-          .trim();
-      return _errorMessage;
-    } finally {
-      _saving = false;
-      _safeNotify();
+    _saving = false;
+    switch (result) {
+      case Ok(:final value):
+        _currentUser = value;
+      case Error(:final error):
+        _errorMessage = error is AppException
+            ? error.message
+            : 'No se pudo guardar tu perfil. Intenta de nuevo.';
     }
+    _safeNotify();
+    return _errorMessage;
   }
 
   // Antes este controller llamaba `notifyListeners()` directo en sus 6

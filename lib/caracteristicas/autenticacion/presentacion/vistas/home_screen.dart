@@ -4,14 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/dominio/modelos/auth_flow_result.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/dominio/repositorios/client_auth_repository.dart';
 import 'package:taxi_app/caracteristicas/autenticacion/presentacion/controladores/home_auth_controller.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/dominio/casos_uso/sign_in_google_client_usecase.dart';
 import 'package:taxi_app/caracteristicas/autenticacion/presentacion/vistas/complete_profile_page.dart';
 import 'package:taxi_app/caracteristicas/autenticacion/presentacion/vistas/cuenta_deshabilitada_page.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
-import 'package:taxi_app/core/utils/error_reporter.dart';
+import 'package:taxi_app/domain/models/auth_flow_result.dart';
 
 /// Pantalla de inicio de sesión del cliente.
 /// Diseño pulido: hero de marca + accesos sociales (Google / Apple).
@@ -41,7 +38,8 @@ class _HomeViewState extends State<HomeView> {
 
     if (result == null) {
       setState(() {
-        _error = authVm.errorMessage ?? 'No se pudo iniciar sesión con Google.';
+        // Sin mensaje = el usuario canceló: no se muestra error.
+        _error = authVm.errorMessage;
         _proveedorCargando = null;
       });
       return;
@@ -61,7 +59,8 @@ class _HomeViewState extends State<HomeView> {
 
     if (result == null) {
       setState(() {
-        _error = authVm.errorMessage ?? 'Apple Sign-in no disponible.';
+        // Sin mensaje = el usuario canceló: no se muestra error.
+        _error = authVm.errorMessage;
         _proveedorCargando = null;
       });
       return;
@@ -70,115 +69,55 @@ class _HomeViewState extends State<HomeView> {
   }
 
   /// Navegación directa tras un login exitoso (sin diálogos ni snackbars).
+  ///
+  /// El destino ya lo decidió `SignInUseCase.destinationFor` (cuenta
+  /// deshabilitada → rol → perfil), la misma regla que usa el arranque en
+  /// frío: aquí solo se navega.
   Future<void> _navegarTrasLogin(AuthFlowResult result) async {
     if (!mounted) return;
+    final nav = Navigator.of(context);
+    final user = result.user;
 
-    // Enrutar según rol: admin → panel admin, conductor → inicio conductor,
-    // cliente (o desconocido) → home cliente.
-    //
-    // Los tres roles se deciden de la MISMA forma: el campo `usuarios/{uid}
-    // .rol` (`resolveUserRole`, que acepta 'admin'/'administrador' y
-    // normaliza a 'administrador'). Coincide con `firestore.rules
-    // isAdminRole()` y con `initial_screen_resolver.dart` (cold-start), que
-    // usan el mismo campo — así el rol que se ve en Firestore console es
-    // literalmente el que decide a qué pantalla entra el usuario, sin una
-    // colección aparte (`administradores`) que pueda desalinearse.
-    //
-    // El rol se resuelve ANTES de mirar `result.destination` — antes era al
-    // revés: `sign_in_google_client_usecase.dart` decide ese destino mirando
-    // solo `isProfileComplete`, sin saber nada de roles, así que un admin
-    // dado de alta a mano en consola (que nunca pasó por "completar perfil"
-    // y por lo tanto tiene `isProfileComplete` en `false`/ausente) quedaba
-    // atrapado en `CompleteProfilePage` y nunca llegaba a esta rama. El
-    // cold-start (`initial_screen_resolver.dart:257`) ya hacía bien este
-    // orden — solo manda a completar perfil cuando `role == 'cliente'`; acá
-    // faltaba la misma excepción (auditoría de bugs).
-    String rol = '';
-    bool deshabilitado = false;
-    try {
-      final authRepository = Provider.of<ClientAuthRepository>(
-        context,
-        listen: false,
-      );
-      rol = await authRepository.resolveUserRole(result.user.id);
-      deshabilitado = await authRepository.isDisabled(result.user.id);
-    } catch (e, st) {
-      ErrorReporter.report(e, st, reason: 'home_screen');
-    }
-
-    if (!mounted) return;
-
-    // Mismo chequeo que hace `initial_screen_resolver.dart` en el
-    // cold-start — este es un camino de enrutado SEPARADO (login
-    // interactivo con Google/Apple sin matar el proceso de la app) que
-    // antes no lo miraba en absoluto: una cuenta deshabilitada por un admin
-    // podía cerrar sesión y volver a entrar sin ningún bloqueo.
-    if (deshabilitado) {
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const CuentaDeshabilitadaPage()),
-        (route) => false,
-      );
-      return;
-    }
-
-    // Solo un cliente (o un rol que no resolvió a nada reconocible) puede
-    // necesitar completar su perfil — admin/conductor se gestionan aparte y
-    // nunca deben caer acá, tengan o no `isProfileComplete` en su doc.
-    if (rol != 'administrador' &&
-        rol != 'conductor' &&
-        result.destination == AuthFlowDestination.completeProfile) {
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(
-          builder: (_) => CompleteProfilePage(
-            uid: result.user.id,
-            initialNombre: result.user.nombre,
-            initialApellido: result.user.apellido,
-            initialTelefono: result.user.telefono,
-            initialCorreo: result.user.email,
+    switch (result.destination) {
+      case AuthDestination.accountDisabled:
+        nav.pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => const CuentaDeshabilitadaPage()),
+          (route) => false,
+        );
+      case AuthDestination.completeProfile:
+        nav.pushAndRemoveUntil(
+          MaterialPageRoute(
+            builder: (_) => CompleteProfilePage(
+              uid: user.id,
+              initialNombre: user.firstName,
+              initialApellido: user.lastName,
+              initialTelefono: user.phone,
+              initialCorreo: user.email,
+            ),
           ),
-        ),
-        (route) => false,
-      );
-      return;
+          (route) => false,
+        );
+      case AuthDestination.adminHome:
+        nav.pushNamedAndRemoveUntil(
+          RutasApp.adminHome,
+          (route) => false,
+          arguments: {'adminId': user.id},
+        );
+      case AuthDestination.driverHome:
+        nav.pushNamedAndRemoveUntil(RutasApp.conductorInicio, (route) => false);
+      case AuthDestination.clientHome:
+        nav.pushNamedAndRemoveUntil(
+          RutasApp.clienteInicio,
+          (route) => false,
+          arguments: {'authUid': user.id, 'transicionInicio': true},
+        );
     }
-
-    if (rol == 'administrador') {
-      Navigator.of(context).pushNamedAndRemoveUntil(
-        RutasApp.adminHome,
-        (route) => false,
-        arguments: {'adminId': result.user.id},
-      );
-      return;
-    }
-    if (rol == 'conductor') {
-      Navigator.of(
-        context,
-      ).pushNamedAndRemoveUntil(RutasApp.conductorInicio, (route) => false);
-      return;
-    }
-
-    Navigator.of(context).pushNamedAndRemoveUntil(
-      RutasApp.clienteInicio,
-      (route) => false,
-      arguments: {'authUid': result.user.id, 'transicionInicio': true},
-    );
   }
 
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider<HomeAuthController>(
-      create: (context) {
-        try {
-          return HomeAuthController(
-            signInGoogleClientUseCase: Provider.of<SignInGoogleClientUseCase>(
-              context,
-              listen: false,
-            ),
-          );
-        } catch (_) {
-          return HomeAuthController();
-        }
-      },
+      create: (context) => HomeAuthController(signIn: context.read()),
       child: Consumer<HomeAuthController>(
         builder: (context, authVm, _) {
           final bool isBusy = _proveedorCargando != null || authVm.loading;
