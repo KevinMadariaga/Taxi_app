@@ -1,3 +1,10 @@
+@AGENTS.md
+@MEMORY.md
+
+> **Leer primero `AGENTS.md`** (importado arriba): manda en estructura, arquitectura y forma
+> de trabajar. Este archivo es referencia extendida; si lo contradice, vale `AGENTS.md`.
+> La sección "Arquitectura" de abajo describe el estado **legacy** actual, no el objetivo.
+
 # CLAUDE.md — Ride
 
 ## Descripción del proyecto
@@ -68,18 +75,9 @@ View → ViewModel/Controller → UseCase/Repository/Service → Firebase → no
 
 ## Patrón arquitectónico oficial
 
-Todo código **nuevo** debe seguir el patrón de `caracteristicas/` (ver `caracteristicas/autenticacion/` como referencia — ejemplo concreto: `dominio/repositorios/client_auth_repository.dart` es la interfaz abstracta, `datos/repositorios/client_auth_repository_impl.dart` es su implementación separada, y `dominio/casos_uso/sign_in_google_client_usecase.dart` es un caso de uso que depende solo de la interfaz):
-
-- Capas separadas de datos/dominio/presentación.
-- Repositorios abstractos con implementación inyectada (nunca una clase concreta usada directo como si fuera el contrato).
-- ViewModels sin lógica de negocio — excepto ifs simples de UI, lógica de animación propia del widget, lógica de layout por tamaño/orientación, y routing simple.
-- Modelos inmutables.
-
-`features/` es el árbol donde vive hoy la mayoría del código funcional en producción, pero **no** es el patrón a replicar en código nuevo — su arquitectura interna es inconsistente entre módulos (algunos sin repository abstracto, algunos sin ViewModel).
-
-Esta es una regla para desarrollo futuro; no implica una migración ni refactorización obligatoria del código existente en `features/` en este momento.
-
-`presentation/` es el shell de arranque de la app (splash + update gate), no una arquitectura alternativa.
+Reemplazado: la estructura objetivo y las reglas de arquitectura están en `AGENTS.md`
+("Estructura objetivo" y "Reglas de arquitectura"). `caracteristicas/` ya **no** es el
+patrón a seguir: es legacy y se migra feature por feature.
 
 ---
 
@@ -209,6 +207,25 @@ El proyecto tiene un grafo de conocimiento del código generado con Graphify en 
 - `android/local.properties` / `android/gradle.properties` — `MAPS_API_KEY`. NO en git.
 
 ---
+
+## Documentación de dependencias (Context7)
+
+Antes de escribir o cambiar código que use la API de Flutter, Dart o un paquete
+del `pubspec.yaml`, consultar la documentación actual con el MCP **Context7**
+(`resolve-library-id` → `query-docs`) en vez de confiar en la memoria del modelo.
+
+- **La versión manda el `pubspec.lock`**, no el rango `^` del `pubspec.yaml`:
+  leer la versión resuelta (`grep -A6 '  <paquete>:' pubspec.lock`) y pasarla en el
+  parámetro `version` de `query-docs` (no como sufijo del library ID). Si la doc es de una versión
+  más nueva, no usar APIs que no existan en la bloqueada.
+- Versión de Flutter/Dart: `flutter --version` (hoy Flutter 3.44.x, Dart ≥3.12).
+- Aplica sobre todo a: Flutter SDK, Dart, `firebase_*` / `cloud_firestore` /
+  `cloud_functions`, `provider`, `google_maps_flutter`, `geolocator`,
+  `permission_handler`, `flutter_local_notifications`,
+  `flutter_background_service`, `google_sign_in`, `sign_in_with_apple`,
+  `flutter_screenutil`.
+- Si Context7 no responde (sin auth, caído), decirlo y seguir con el código fuente
+  del paquete en `~/.pub-cache` (MCP `dart`: `read_package_uris`), no inventar API.
 
 ## Convenciones de código
 

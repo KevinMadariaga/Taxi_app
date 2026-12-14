@@ -1,293 +1,185 @@
-# AGENTS.md
+# AGENTS.md — Ride
 
-> Guía para Claude Code al trabajar en este repositorio.
-> Léelo completo antes de hacer cualquier cambio. Estas reglas tienen prioridad
-> sobre suposiciones por defecto.
+App móvil de transporte bajo demanda (carro o moto) en Flutter para iOS y Android: el
+**cliente** pide un viaje y sigue al conductor en el mapa en tiempo real, el **conductor**
+recibe solicitudes, contraoferta y acepta, y un **administrador** gestiona usuarios,
+activaciones y soporte. **Enfoque: producción** — publicada en Google Play y App Store con
+usuarios reales. **Fase actual: reestructuración** del código hacia la arquitectura de la
+guía oficial de Flutter, feature por feature (mover, renombrar, ajustar y eliminar).
 
----
+Este archivo manda en estructura, arquitectura y forma de trabajar. `CLAUDE.md` es
+referencia extendida (colecciones, auditorías, riesgos); si contradice a este, vale este.
+El progreso de la reestructuración se lleva en `MEMORY.md`.
 
-## 1. Qué es este proyecto
+## Stack y estructura
+- Flutter 3.44 / Dart ≥3.12. Android `com.taxiya.taxiapp`, iOS `com.taxiya.app`
+  (**ids de tienda: no se cambian nunca**). Paquete Dart: `taxi_app`.
+- Estado: `provider` + `ChangeNotifier`. Versiones reales de paquetes: `pubspec.lock`.
+- Backend 100 % Firebase (`aplicacion-taxi-fd0a7`): Auth (Google, Apple, OTP),
+  Firestore, Storage, FCM, Crashlytics, Remote Config, App Check. Cloud Functions Node 22
+  en `functions/`. Reglas en `firestore.rules` / `storage.rules`, tests en `rules-tests/`.
 
-Aplicación móvil de transporte (tipo ride-hailing) con dos roles:
-
-- **Cliente:** crea una solicitud de viaje, ve al conductor que la acepta acercándose
-  en el mapa en tiempo real, sigue el trayecto hacia su destino, chatea con el
-  conductor y consulta su información.
-- **Conductor:** encuentra solicitudes disponibles, ve la ubicación del cliente,
-  navega hasta el punto de recogida con Google Maps, lo recoge y lo lleva al destino
-  marcado de la forma más rápida. También chatea con el cliente y ve su información.
-
-El núcleo del producto es: **matching cliente–conductor, tracking de ubicación en
-tiempo real sobre el mapa, navegación, y chat entre ambas partes.**
-
-**Estado actual:** MVP a medias, sin usuarios reales todavía. El objetivo es pulirlo,
-endurecer la seguridad y **llevarlo a producción**. Trabajas sobre código que YA
-existe: respétalo y mejóralo, no lo reinventes sin necesidad.
-
----
-
-## 2. Stack tecnológico
-
-- **Móvil:** Flutter + Dart (iOS y Android).
-- **Backend / base de datos:** Firebase (Firestore/Realtime Database, Auth,
-  Cloud Messaging para notificaciones).
-- **Mapas y ubicación:** Google Maps SDK, GPS del dispositivo, y APIs de Google
-  (Directions, Distance Matrix, Geocoding) para la trazabilidad de rutas en el mapa.
-
-**No cambies** la versión de Flutter ni las dependencias core (Firebase, Google Maps,
-Provider) sin avisar y justificarlo primero.
-
----
-
-## 3. Arquitectura y estructura de carpetas
-
-El proyecto usa **Clean Architecture + MVVM con Provider** como gestor de estado.
-
-> ⚠️ Hoy hay carpetas en `lib/` que NO están bien ordenadas. Tienes permiso para
-> mover y reorganizar archivos hacia la estructura objetivo de abajo cuando toques
-> un área. Hazlo **por áreas/features, no todo de golpe**, y después de cada
-> reorganización corre `flutter analyze` y verifica que siga limpio (no rompas
-> imports).
-
-### Estructura objetivo (feature-first + capas)
+### Estructura objetivo (guía oficial de Flutter, app Compass)
+`data/` se organiza **por tipo** (compartido entre features); `ui/` **por feature**.
 
 ```
 lib/
-├── core/                  # Código transversal compartido
-│   ├── constantes/        # Constantes, claves de rutas, enums globales
-│   ├── errores/           # Manejo de errores y excepciones
-│   ├── servicios/         # Servicios base (Firebase, ubicación, mapas, notificaciones)
-│   ├── utilidades/        # Helpers, extensiones, formateadores
-│   └── tema/              # Colores, tipografía, tema de la app
-│
-├── caracteristicas/       # Una carpeta por feature
-│   ├── autenticacion/
-│   │   ├── datos/          # Capa de datos: modelos, fuentes (Firebase), repos impl.
-│   │   ├── dominio/        # Entidades, contratos de repositorio, casos de uso
-│   │   └── presentacion/   # Vistas (UI) + ViewModels (Provider/ChangeNotifier)
-│   ├── solicitud_viaje/
-│   ├── mapa_seguimiento/
-│   ├── chat/
-│   └── perfil/
-│
+├── config/dependencies.dart        # MultiProvider: services, repositorios, casos de uso
+├── data/
+│   ├── services/                   # ÚNICO lugar que importa Firebase y plugins
+│   │   └── <servicio>/<nombre>_service.dart
+│   └── repositories/
+│       └── <recurso>/
+│           ├── <recurso>_repository.dart           # contrato abstracto
+│           └── <recurso>_repository_firebase.dart  # implementación
+├── domain/
+│   ├── models/                     # inmutables, sin imports de Firebase
+│   └── use_cases/                  # opcional (ver regla 3)
+├── routing/                        # rutas, nombres de ruta, resolver de arranque
+├── ui/
+│   ├── core/{themes,widgets}/      # tema y widgets compartidos
+│   └── <feature>/
+│       ├── view_models/<feature>_view_model.dart
+│       └── widgets/<feature>_screen.dart (+ widgets propios)
+├── utils/{command,result,app_exception}.dart
 └── main.dart
+test/                               # espejo de lib/
+testing/fakes/                      # Fake<Recurso>Repository reutilizables
 ```
 
-### Reglas de las capas (Clean Architecture)
-
-- **`dominio`** no depende de nada externo (ni Flutter, ni Firebase). Solo lógica de
-  negocio pura: entidades, casos de uso y contratos (interfaces) de repositorio.
-- **`datos`** implementa los contratos de `dominio` y habla con Firebase / Google APIs.
-- **`presentacion`** contiene la UI y los **ViewModels** (`ChangeNotifier` expuestos
-  con Provider). La UI no llama a Firebase directamente: pasa por el ViewModel → caso
-  de uso → repositorio.
-- La dependencia siempre apunta hacia adentro: `presentacion → dominio ← datos`.
-
----
-
-## 4. Comandos
-
-```bash
-flutter pub get        # Instalar dependencias
-flutter run            # Correr la app
-flutter analyze        # Análisis estático — DEBE quedar limpio antes de terminar
-dart format .          # Formatear el código
-flutter test           # Correr tests
+#### Ya migrado (archivos reales)
 ```
-
-**Antes de dar por terminado cualquier cambio**, corre como mínimo:
-`dart format .` → `flutter analyze` → `flutter test`. Los tres deben pasar sin errores.
-
----
-
-## 5. Convenciones de código
-
-- **Idioma: ESPAÑOL.** Nombres de variables, clases, métodos, archivos, carpetas,
-  campos de Firestore y comentarios van en español.
-  - Clases en `PascalCase`: `SolicitudViaje`, `RepositorioConductor`.
-  - Variables y métodos en `camelCase`: `crearSolicitud()`, `ubicacionActual`.
-  - Archivos en `snake_case`: `solicitud_viaje.dart`, `repositorio_conductor.dart`.
-  - Estados y valores del dominio en español: `buscando`, `asignado`, `en_ruta`.
-- Sigue el linter del proyecto (`analysis_options.yaml`). Si no existe uno con reglas
-  estrictas, créalo basándote en `flutter_lints` y avísame.
-- Evita la lógica de negocio dentro de los widgets: vive en casos de uso / ViewModels.
-- Comentarios solo donde aporten; el código en español ya debe leerse claro.
-
----
-
-## 6. Tests — OBLIGATORIOS
-
-**Todo cambio nuevo (feature o fix) DEBE venir acompañado de sus tests.** No se
-considera terminado un cambio sin tests que pasen.
-
-- **Unitarios:** para casos de uso y lógica de negocio (cancelaciones, transiciones de
-  estado, cálculos de ruta/tarifa).
-- **De widget:** para la UI relevante del cambio.
-- **De integración:** para los flujos críticos — crear solicitud, matching, tracking
-  en el mapa, y chat.
-
-Como hoy NO hay tests, ve creando la base de testing a medida que tocas cada área.
-
----
-
-## 7. Firebase, seguridad y secretos
-
-### 🔴 TAREA CRÍTICA PENDIENTE: no existen `firestore.rules`
-
-El proyecto **no tiene reglas de seguridad de Firestore escritas todavía**. Esto es
-**bloqueante para producción**: sin reglas, cualquiera podría leer ubicaciones en
-tiempo real, chats y datos personales de otros usuarios.
-
-- Antes de producción hay que escribir `firestore.rules` que garanticen, como mínimo:
-  - Un usuario solo lee/escribe sus propios datos.
-  - La ubicación de un viaje solo es legible por el cliente y el conductor de ESE viaje.
-  - Los mensajes de chat solo son accesibles para los dos participantes del viaje.
-- **NUNCA toques ni relajes las reglas de Firestore sin avisarme primero.**
-
-### Secretos y claves
-
-- **NUNCA** hagas commit de claves, secretos ni credenciales (API keys de Google Maps,
-  config de Firebase con datos sensibles, archivos de servicio).
-- Las API keys y configuración sensible deben ir por `--dart-define` / variables de
-  entorno y/o archivos ignorados en `.gitignore`, nunca hardcodeadas en el código.
-- Si encuentras un secreto commiteado, avísame de inmediato; no lo dejes pasar.
-
----
-
-## 8. Reglas de negocio
-
-### Estados de la solicitud / viaje
-
-Flujo propuesto (CONFIRMAR — ver nota abajo):
-
+lib/
+├── config/dependencies.dart
+├── data/
+│   ├── services/
+│   │   ├── auth/{firebase_auth,google_sign_in,apple_sign_in}_service.dart
+│   │   ├── user/{user_firestore,profile_image_storage}_service.dart
+│   │   └── session/session_cache_service.dart          # SharedPreferences
+│   └── repositories/
+│       ├── auth/auth_repository{,_firebase}.dart
+│       ├── user/user_repository{,_firebase}.dart
+│       └── session/session_repository{,_local}.dart     # _local: no usa Firebase
+├── domain/
+│   ├── models/{app_user,auth_identity,auth_flow_result,user_snapshot,
+│   │           startup_session,auth_cancelled_exception}.dart
+│   └── use_cases/{sign_in,complete_profile,restore_session}_use_case.dart
+└── utils/{command,result,app_exception}.dart
+test/domain/use_cases/  test/data/services/user/  test/utils/
+testing/fakes/fake_{auth,user,session}_repository.dart
 ```
-buscando → asignado → en_camino → en_espera → en_ruta → completado
-                                                      ↘ cancelado
-```
+Pendiente de auth: la UI sigue en `caracteristicas/autenticacion/presentacion/` (fase 2) y el
+arranque en `routes/initial_screen_resolver.dart` (fase 3). Plan: `docs/plans/auth-session-migration.md`.
 
-- `buscando` — solicitud creada, esperando que un conductor la acepte.
-- `asignado` — un conductor aceptó la solicitud.
-- `en_camino` — el conductor va en camino al punto de recogida.
-- `en_espera` — el conductor llegó y espera al cliente.
-- `en_ruta` — viaje en curso hacia el destino.
-- `completado` — viaje finalizado.
-- `cancelado` — solicitud cancelada.
+Flujo: Firebase → `data/services` → `data/repositories` → (`domain/use_cases`) →
+`ui/<feature>/view_models` → `ui/<feature>/widgets`. Nunca al revés ni saltando capas.
 
-> ⚠️ **CONFIRMAR:** en la lista original que diste apareció **"en ruta" dos veces**.
-> Arriba propuse un orden lógico. Antes de codificar las transiciones de estado,
-> confirma la lista y el orden definitivos. No inventes transiciones sin confirmación.
+**Legacy** (sigue en producción, se vacía feature por feature): `caracteristicas/`,
+`features/`, `screens/`, `presentation/`, `core/`, `widgets/`, `data/solicitud_repository.dart`,
+`data/models/`, `routes/`. No se agrega nada nuevo ahí. Este árbol se amplía con cada
+feature migrada (carpetas y archivos reales).
 
-Una vez confirmados, las transiciones deben respetarse estrictamente: un estado no
-puede saltarse pasos (p. ej. no se pasa a `completado` sin haber estado `en_ruta`).
+## Comandos
+- `make run`: desarrollo (= `flutter run --dart-define-from-file=env.json`). VS Code: config "Ride".
+- `make build-android` / `make build-ios` / `make build-ipa`: release ofuscado; luego `make upload-symbols`.
+- `flutter analyze` · `flutter test` · `cd functions && npm test` · `cd rules-tests && npm test`
+  (este último necesita el emulador: Java 21 + firebase-tools).
+- `env.json`: copiar de `env.json.example` (no está en git). **Un release sin él sale con la
+  key del mapa estático vacía y solo se arregla publicando otra versión.**
+- Los `--dart-define` no se recargan con hot reload: reinicio completo.
 
-### Compartir ubicación
+## Convenciones
+- **Idioma:** carpetas, archivos, clases, métodos y variables **en inglés**
+  (`snake_case` archivos, `PascalCase` clases, `camelCase` miembros). Comentarios,
+  documentación, textos de interfaz, logs y commits **en español**. El legacy en español
+  se renombra solo al migrarlo.
+- Lints: `flutter_lints`. Comentar solo el *por qué* cuando no sea obvio.
+- Responsive con `flutter_screenutil` (base 390×844: `.w`, `.h`, `.sp`); cada cambio de UI
+  debe verse bien en teléfono pequeño, grande y tablet, y en modo oscuro.
 
-- La ubicación **solo se comparte cuando el estado de la solicitud es `asignado` o
-  `en_ruta`** (y los estados intermedios del viaje activo que se confirmen).
-- En cualquier otro estado, **NO se comparte ubicación**. Esto es una regla de
-  privacidad: no rastrees ni expongas la ubicación de un usuario fuera de un viaje activo.
+### Reglas de arquitectura (obligatorias)
+1. Todo archivo nuevo o migrado va en su carpeta de la estructura objetivo.
+2. Solo `data/services/` importa Firebase (`cloud_firestore`, `firebase_auth`,
+   `firebase_storage`, `firebase_messaging`) y plugins (`google_sign_in`,
+   `sign_in_with_apple`, `geolocator`…). Lo verifica `test/arquitectura_capas_test.dart`.
+3. Caso de uso **solo si** combina 2+ repositorios, la lógica es compleja o lo usan 2+
+   ViewModels. Si no, el ViewModel llama al repositorio abstracto.
+4. Un repositorio **por recurso, no por pantalla**. Antes de crear uno, buscar en
+   `data/repositories/`.
+5. El ViewModel recibe **interfaces** por constructor, expone estado y `Command`s, sin
+   lógica de negocio. La View solo habla con su ViewModel.
+6. Tiempo real = `Stream` desde el repositorio; el ViewModel cancela en `dispose()`.
+7. Acciones que escriben (iniciar sesión, aceptar, cancelar…) = `Command` que devuelve
+   `Result`; nada de `throw` hacia la UI.
+8. Modelos de `domain/models/` inmutables (`final`, `const`, `copyWith`).
 
-### Cancelaciones del cliente
+## Datos
+- `usuarios/{uid}`: perfil de cliente, conductor **y** admin; el rol lo decide
+  `usuarios/{uid}.rol`. `solicitudes`: viajes (`estado`, `cliente{}`, `conductor{}`,
+  `tarifa{}`, `destino{}`). `conductores_conectados/{uid}`: posición en vivo del conductor.
+- Esquema de `solicitudes` denormalizado (origen ×3, precio ×4): al leer, probar todas las
+  variantes; al escribir, no cambiar claves. Contrato fijado en
+  `test/esquema_solicitud_contrato_test.dart`.
+- Versiones viejas de la app siguen leyendo y escribiendo lo mismo: un campo nuevo se
+  agrega sin quitar el viejo.
+- Campos con espacios: `'fecha de terminacion'`, `'fecha de aceptacion conductor'`.
+- Sin Point-in-Time Recovery y con borrados duros: un dato borrado no se recupera.
 
-- El cliente puede cancelar hasta **5 solicitudes** creadas.
-- A la **6ª** se activa un **cooldown (timeout) de 5 minutos** durante el cual NO
-  puede crear nuevas solicitudes.
-- Implementa esto de forma robusta (el contador y el cooldown deben sobrevivir a
-  reinicios de la app; valídalo también del lado de Firestore, no solo en el cliente).
+## Reestructuración y Firebase (fácil equivocarse)
+- Mover o renombrar un archivo **no** puede cambiar nombres de colecciones, campos,
+  canales de notificación, claves de `SharedPreferences` ni nombres de ruta: los usan
+  apps ya instaladas y el backend.
+- Estados de solicitud siempre con `SolicitudEstado.normalize()`
+  (`lib/core/constants/solicitud_estado.dart`); los valores llevan **espacio**
+  (`en camino`), no guion bajo.
+- `conductores` no es el perfil del conductor (legacy, solo lectura).
+  `usuarios/{uid}.ubicacion` no lo escribe nadie.
+- `solicitudes/{id}.conductor.nombre` es copia congelada al aceptar: el cliente no puede
+  leer el `usuarios/` de otro.
+- Un usuario no puede autoasignarse `rol: admin` (lo impiden las reglas).
+  `usuarios/{uid}.deshabilitado` solo bloquea navegación, no es seguridad.
+- Handler FCM en background: top-level con `@pragma('vm:entry-point')`; no llamar
+  `Firebase.initializeApp` ahí salvo que use Firestore (corta listeners en Android).
+- Canales de notificación: deben coincidir `lib/core/constants/canales_notificacion.dart`
+  y `canalPara` (`functions/notificaciones.js`). Un canal creado no se modifica: id nuevo (`_v2`).
+- Sign in with Apple y Google dependen del bundle id / SHA-1 registrados en Firebase y en
+  las consolas: no tocar configuración nativa (`ios/`, `android/`) al migrar auth.
 
----
+## Forma de trabajar
+- Haz solo lo que se pide: no añadas funcionalidades por tu cuenta.
+- **Alcance estricto:** modifica solo los archivos de la tarea en curso. Permitido fuera de
+  eso, lo mínimo: actualizar imports de archivos movidos, registrar en
+  `config/dependencies.dart` y rutas en `routing/`. Cualquier otro archivo: preguntar.
+- **Migración por feature:** auditar → proponer (archivos origen → destino) → aprobar →
+  mover/renombrar/ajustar → borrar los originales en el mismo cambio (sin copias
+  paralelas) → `flutter analyze` y `flutter test` en verde → anotar en `MEMORY.md` y
+  ampliar el árbol de "Estructura objetivo".
+- Mostrar el plan antes de mover o eliminar archivos.
+- Antes de usar una API de Flutter, Firebase o un paquete: versión en `pubspec.lock` y
+  documentación actual (Context7).
+- Al terminar, resume qué cambiaste y cualquier decisión a revisar.
 
-## 8b. Sonidos de notificación
+## Límites
+- ✅ Siempre: `flutter analyze` limpio y `flutter test` en verde; un test por fix o feature;
+  tests de `functions/` o `rules-tests/` si se tocaron; trabajar en la rama `dev`.
+- ⚠️ Pregunta antes: eliminar archivos; dependencias nuevas o cambios de versión;
+  `firestore.rules` / `storage.rules`; formato de `solicitudes` o `usuarios`; canales de
+  notificación nuevos; tocar archivos fuera de la tarea; commits (español, Conventional Commits).
+- 🚫 Nunca: cambiar `applicationId`, bundle id, `google-services.json`,
+  `GoogleService-Info.plist` o `firebase_options.dart`; push o merge a `main`; desplegar
+  (`firebase deploy`); borrar o editar datos de producción; commitear `env.json`,
+  `android/key.properties`, `android/local.properties`, `android/gradle.properties`;
+  relajar reglas de seguridad.
 
-| Canal Android | Sonido (familia Ride: marimba, motivo sol–si–re, ≈1 s) | Eventos | Quién |
-|---|---|---|---|
-| `solicitudes_conductor_v1` | `nueva_solicitud` (motivo + remate arriba; en bucle en Android) | `nueva_solicitud` | Conductor |
-| `estado_viaje_v1` | `estado_viaje` (motivo subiendo) | `trip_status_change` buscando (programado activado) / asignado / en espera / en camino / en ruta / completado, `conductor_cerca`, `contraoferta` | Ambos |
-| `viaje_cancelado_v1` | `viaje_cancelado` (motivo bajando) | `trip_status_change` cancelado / sin respuesta | Ambos |
-| `mensajes_v1` | `mensaje` (dos notas, suave) | `trip_chat_message`, `soporte_chat`, `soporte_chat_respuesta` | Ambos |
-| `promociones_v2` | `mensaje` | `promo` | Ambos |
-| `avisos_v1` | `mensaje` | todo lo demás (membresía, método de pago, admin, avisos locales) | Ambos |
-| `taxi_emergencia_channel` | del sistema, a propósito | `emergencia` | Admin |
-
-Canales retirados (se borran al iniciar): `promociones_v1`. Los `taxi_*` viejos
-quedan creados pero sin uso, salvo emergencias y progreso del viaje (silencioso).
-
-- La regla evento → canal vive en dos lados que deben coincidir:
-  `lib/core/constants/canales_notificacion.dart` y `canalPara` en
-  `functions/notificaciones.js`. Lo fijan `test/canales_notificacion_test.dart`
-  y `functions/notificaciones.test.js`.
-- **Un canal Android no se modifica una vez creado**: para cambiar sonido o
-  importancia, crear un id nuevo (`_v2`) en los dos lados y borrar el viejo.
-- El backend manda el canal nuevo en `data.canal` y deja `data.channelId` con
-  el de siempre: una app vieja que viera el id nuevo crearía el canal sin el
-  sonido y en ese teléfono ya no se podría corregir.
-- Audios: se generan con `tool/generar_sonidos.py` en `assets/sonidos/` (ver su `LEEME.md`);
-  Android `android/app/src/main/res/raw/*.mp3` (listados en `keep.xml`, el
-  release usa `shrinkResources`); iOS `ios/Runner/Sonidos/*.caf` (PCM 16 bits,
-  < 30 s, en Copy Bundle Resources). Nombres en minúsculas, sin espacios ni
-  guiones.
-- En segundo plano la solicitud suena en bucle (`FLAG_INSISTENT`) hasta que el
-  conductor la toca o la descarta, la solicitud deja de estar disponible
-  (push de retirada) o pasan 90 s. Con la app abierta suena una vez. iOS no
-  permite bucle: suena una vez.
-
----
-
-## 9. Reglas duras — NUNCA hagas esto
-
-- ❌ **Nunca** hagas commit de claves, secretos ni credenciales.
-- ❌ **Nunca** toques ni relajes las reglas de Firestore sin avisar primero.
-- ❌ **Nunca** borres datos de producción.
-- ❌ **Nunca** hagas push directo a `main`.
-- ❌ **No** añadas paquetes/dependencias pesadas sin justificarlo y consultarlo.
-- ❌ **No** cambies la versión de Flutter ni las dependencias core (Firebase, Google
-  Maps, Provider) sin avisar.
-- ❌ **No** des por terminado un cambio si `flutter analyze` o `flutter test` fallan.
-- ❌ **No** muevas archivos masivamente sin verificar después que `flutter analyze`
-  queda limpio.
-- ❌ **No** metas lógica de negocio dentro de los widgets.
-- ❌ **No** llames a Firebase/Google APIs directamente desde la capa de presentación.
-
----
-
-## 10. Commits y ramas
-
-Aún no hay convención definida. Usa esta (todo en **español**):
-
-### Commits — Conventional Commits
-
-```
-feat: agregar cancelacion con cooldown de 5 minutos
-fix: corregir ubicacion que no se ocultaba al completar viaje
-refactor: reorganizar carpeta de chat segun clean architecture
-test: agregar tests del caso de uso crear solicitud
-docs: actualizar AGENTS.md
-```
-
-Tipos: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`.
-
-### Ramas
-
-```
-feature/descripcion-corta
-fix/descripcion-corta
-refactor/descripcion-corta
-```
-
-Nunca trabajes ni hagas push directo sobre `main`.
-
----
-
-## 11. Checklist antes de producción (pendientes detectados)
-
-- [ ] Escribir `firestore.rules` (🔴 crítico — seguridad de datos y ubicación).
-- [ ] Confirmar y codificar la lista/orden definitivos de estados del viaje.
-- [ ] Reorganizar `lib/` a la estructura objetivo de la sección 3.
-- [ ] Crear la base de tests (unitarios, widget, integración) e ir cubriendo lo crítico.
-- [ ] Asegurar que ninguna clave/secreto esté en el repo; mover a `--dart-define`/env.
-- [ ] Validar la regla de cancelaciones (5 + cooldown) del lado servidor.
-- [ ] Definir `analysis_options.yaml` con reglas de lint estrictas.
-
----
-
-_Si algo no está cubierto en este documento, pregunta antes de asumir._
+## Verificación
+- Automática: `flutter analyze && flutter test` (+ `npm test` en `functions/` y
+  `rules-tests/`). La CI (`.github/workflows/flutter-ci.yml`) corre lo mismo en push/PR a
+  `dev` y `main`.
+- Manual: `make run` en dispositivo real y flujo completo con dos teléfonos (cliente pide →
+  conductor acepta → en espera → en ruta → completado → calificación). Tras migrar auth:
+  login con Google y con Apple, cerrar sesión, reabrir la app (cold start) y cuenta nueva.
+  Agente de QA: `.claude/agents/khodazz.md`.
+- **Debug usa el Firebase de producción**: solo cuentas de prueba. OTP sin SMS:
+  `flutter run --dart-define=PHONE_AUTH_TEST_MODE=true` (no release).
+- Empezar de cero: desinstalar la app o `adb shell pm clear com.taxiya.taxiapp`. Un viaje
+  atascado se cancela desde la app, no borrando el documento.
