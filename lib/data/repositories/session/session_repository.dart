@@ -32,4 +32,8 @@ abstract class SessionRepository {
 
   /// Guarda el nombre confirmado en Firestore. Nunca falla.
   Future<void> cacheName(String name);
+
+  /// `true` solo la primera vez para este usuario en este teléfono (y la
+  /// marca como vista). Si falla, `false`: mejor no mostrarla que repetirla.
+  Future<bool> takeFirstWelcome(String uid);
 }

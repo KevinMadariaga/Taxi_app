@@ -150,6 +150,24 @@ void main() {
     expect(find.text('promociona'), findsNothing, reason: 'vuelve al inicio');
   });
 
+  testWidgets('sin anuncios ni tarjeta final el carrusel no ocupa espacio', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              CarruselAnuncios(alto: 180, repositorio: _RepoFalso(const [])),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.getSize(find.byType(CarruselAnuncios)).height, 0);
+  });
+
   for (final ancho in [320.0, 360.0, 1200.0]) {
     testWidgets('pantallas del admin sin desbordes a ${ancho.toInt()} px', (
       tester,

@@ -31,9 +31,14 @@ class DeviceLocationService {
   /// Abre los ajustes de ubicación del sistema.
   Future<void> openSettings() => Geolocator.openLocationSettings();
 
-  /// `null` si no hay permiso o el GPS no responde.
+  /// `null` si no hay permiso o el GPS no responde en 15 s: bajo techo
+  /// `getCurrentPosition` puede no terminar nunca y el inicio queda tapado
+  /// por "Obteniendo ubicación...".
   Future<Coordinates?> currentPosition() async {
-    final p = await _gps.obtenerUbicacionActual();
+    final p = await _gps.obtenerUbicacionActual().timeout(
+      const Duration(seconds: 15),
+      onTimeout: () => null,
+    );
     return p == null ? null : Coordinates(p.latitude, p.longitude);
   }
 

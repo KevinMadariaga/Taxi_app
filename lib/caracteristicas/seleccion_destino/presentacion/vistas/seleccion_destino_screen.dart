@@ -11,6 +11,7 @@ import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/core/modelos/location_model.dart';
+import 'package:taxi_app/core/modelos/vehicle_type.dart';
 import 'package:taxi_app/caracteristicas/confirmar_solicitud/presentacion/vistas/confirmar_solicitud_view.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 
@@ -30,10 +31,14 @@ class SeleccionDestinoScreen extends StatefulWidget {
     super.key,
     this.currentLocation,
     this.origenDireccionInicial,
+    this.vehiculoInicial = VehicleType.carro,
   });
 
   final LatLng? currentLocation;
   final String? origenDireccionInicial;
+
+  /// Se pasa tal cual a confirmar solicitud.
+  final VehicleType vehiculoInicial;
 
   @override
   State<SeleccionDestinoScreen> createState() => _SeleccionDestinoScreenState();
@@ -249,8 +254,11 @@ class _SeleccionDestinoScreenState extends State<SeleccionDestinoScreen> {
 
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) =>
-            ConfirmarSolicitudView(origen: origenModel, destino: destinoModel),
+        builder: (_) => ConfirmarSolicitudView(
+          origen: origenModel,
+          destino: destinoModel,
+          vehiculoInicial: widget.vehiculoInicial,
+        ),
       ),
     );
   }

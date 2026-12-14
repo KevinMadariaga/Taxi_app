@@ -8,7 +8,7 @@ import 'package:taxi_app/features/phone_auth/screens/admin_hub_screen.dart';
 import 'package:taxi_app/routes/app_routes.dart';
 import 'package:taxi_app/screens/usuario_cliente/presentacion/view/ResumenClienteView.dart';
 import 'package:taxi_app/screens/usuario_cliente/presentacion/view/buscando_taxi_view.dart';
-import 'package:taxi_app/screens/usuario_cliente/presentacion/view/home_cliente_view.dart';
+import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
 import 'package:taxi_app/screens/usuario_conductor/presentacion/view/InicioConductorView.dart';
 import 'package:taxi_app/screens/usuario_conductor/presentacion/view/resumen_conductor_view.dart';
 
@@ -151,7 +151,7 @@ void main() {
 
       expect(
         (construir(RutasApp.clienteInicio, {'authUid': 'u1'})
-                as HomeClienteView)
+                as ClientHomeScreen)
             .authUid,
         'u1',
       );

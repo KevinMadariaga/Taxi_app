@@ -51,7 +51,14 @@ class HistorialClienteState extends State<HistorialCliente> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 700),
                 child: ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+                  // + padding inferior: dentro del inicio del cliente la barra
+                  // flota encima (extendBody) y la lista pasa por detrás.
+                  padding: EdgeInsets.fromLTRB(
+                    12,
+                    12,
+                    12,
+                    24 + MediaQuery.paddingOf(context).bottom,
+                  ),
                   itemCount: 6,
                   itemBuilder: (context, index) =>
                       const _HistorialViajeCardSkeleton(),
@@ -80,7 +87,14 @@ class HistorialClienteState extends State<HistorialCliente> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 700),
               child: ListView.builder(
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+                // + padding inferior: dentro del inicio del cliente la barra
+                // flota encima (extendBody) y la lista pasa por detrás.
+                padding: EdgeInsets.fromLTRB(
+                  12,
+                  12,
+                  12,
+                  24 + MediaQuery.paddingOf(context).bottom,
+                ),
                 itemCount: viajes.length,
                 itemBuilder: (context, index) {
                   final data = viajes[index];

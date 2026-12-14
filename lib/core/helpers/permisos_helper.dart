@@ -98,7 +98,7 @@ class PermissionsHelper {
       // `openAppSettings()` acá expulsaba al usuario fuera de la app ~1 s
       // después de tocar el ícono, sin explicación y antes de ver contenido.
       // Abrir Ajustes debe ser consecuencia de un tap explícito: de eso ya se
-      // encarga `InicioClienteView._ensureLocationServiceAndPermission`, que
+      // encarga `ClientHomeScreen` (`_ensureGpsAndPermission`), que
       // lo ofrece con su propio diálogo.
       if (permission == LocationPermission.deniedForever) {
         debugPrint('⚠️ Permiso de ubicación denegado permanentemente');

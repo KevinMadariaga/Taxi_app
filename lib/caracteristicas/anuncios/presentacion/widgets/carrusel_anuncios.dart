@@ -12,18 +12,21 @@ import 'detalle_anuncio.dart';
 import 'tarjeta_anuncio.dart';
 
 /// Carrusel del inicio del cliente: los anuncios vigentes que sube el admin
-/// y al final [tarjetaFinal] ("¿Quieres promocionar tu negocio?"). Pasa
+/// y al final [tarjetaFinal], si la hay. Sin nada que mostrar no ocupa
+/// espacio; con algo, mide [alto]. Pasa
 /// solo cada [intervalo]; si la persona lo desliza, el conteo vuelve a
 /// empezar.
 class CarruselAnuncios extends StatefulWidget {
   const CarruselAnuncios({
     super.key,
-    required this.tarjetaFinal,
+    this.tarjetaFinal,
+    this.alto,
     this.intervalo = const Duration(seconds: 10),
     AnunciosRepository? repositorio,
   }) : _repositorio = repositorio;
 
-  final Widget tarjetaFinal;
+  final Widget? tarjetaFinal;
+  final double? alto;
   final Duration intervalo;
   final AnunciosRepository? _repositorio;
 
@@ -60,7 +63,7 @@ class _CarruselAnunciosState extends State<CarruselAnuncios> {
   void _avanzar() {
     // Re-filtra en cada vuelta: un anuncio que venció deja de salir.
     setState(() {});
-    final total = _vigentes.length + 1;
+    final total = _vigentes.length + (widget.tarjetaFinal == null ? 0 : 1);
     if (total < 2 || !_controller.hasClients) return;
     final siguiente = (_pagina + 1) % total;
     _controller.animateToPage(
@@ -82,32 +85,36 @@ class _CarruselAnunciosState extends State<CarruselAnuncios> {
       builder: (context, snap) {
         if (snap.hasData) _todos = snap.data!;
         final anuncios = _vigentes;
-        final total = anuncios.length + 1;
+        final total = anuncios.length + (widget.tarjetaFinal == null ? 0 : 1);
+        if (total == 0) return const SizedBox.shrink();
         if (_pagina >= total) _pagina = 0;
-        return Stack(
-          children: [
-            NotificationListener<ScrollStartNotification>(
-              onNotification: (n) {
-                if (n.dragDetails != null) _reiniciarTimer();
-                return false;
-              },
-              child: PageView.builder(
-                controller: _controller,
-                itemCount: total,
-                onPageChanged: (i) => setState(() => _pagina = i),
-                itemBuilder: (context, i) => i < anuncios.length
-                    ? _ImagenAnuncio(anuncios[i])
-                    : widget.tarjetaFinal,
+        return SizedBox(
+          height: widget.alto,
+          child: Stack(
+            children: [
+              NotificationListener<ScrollStartNotification>(
+                onNotification: (n) {
+                  if (n.dragDetails != null) _reiniciarTimer();
+                  return false;
+                },
+                child: PageView.builder(
+                  controller: _controller,
+                  itemCount: total,
+                  onPageChanged: (i) => setState(() => _pagina = i),
+                  itemBuilder: (context, i) => i < anuncios.length
+                      ? _ImagenAnuncio(anuncios[i])
+                      : widget.tarjetaFinal!,
+                ),
               ),
-            ),
-            if (total > 1)
-              Positioned(
-                bottom: 10,
-                left: 0,
-                right: 0,
-                child: _Puntos(total: total, actual: _pagina),
-              ),
-          ],
+              if (total > 1)
+                Positioned(
+                  bottom: 10,
+                  left: 0,
+                  right: 0,
+                  child: _Puntos(total: total, actual: _pagina),
+                ),
+            ],
+          ),
         );
       },
     );

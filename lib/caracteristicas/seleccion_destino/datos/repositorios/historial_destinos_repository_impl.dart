@@ -10,7 +10,7 @@ import '../../dominio/repositorios/historial_destinos_repository.dart';
 /// Historial local (no Firestore): es una comodidad de UX, no un dato de
 /// negocio que valga la pena sincronizar entre dispositivos ni cubrir con
 /// reglas de seguridad — vive en `SharedPreferences`, con la key aislada por
-/// uid (mismo criterio que `bienvenida_vista_$uid` en `InicioClienteView`)
+/// uid (mismo criterio que `bienvenida_vista_$uid` en `SessionCacheService`)
 /// para no mezclar historiales si dos cuentas comparten el dispositivo.
 class HistorialDestinosRepositoryImpl implements HistorialDestinosRepository {
   HistorialDestinosRepositoryImpl({FirebaseAuth? auth})

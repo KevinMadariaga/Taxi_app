@@ -46,4 +46,10 @@ class FakeSessionRepository implements SessionRepository {
 
   @override
   Future<void> cacheName(String value) async => name = value;
+
+  /// Usuarios que ya vieron la bienvenida.
+  final Set<String> welcomed = {};
+
+  @override
+  Future<bool> takeFirstWelcome(String uid) async => welcomed.add(uid);
 }

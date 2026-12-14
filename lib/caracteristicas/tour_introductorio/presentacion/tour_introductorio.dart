@@ -113,7 +113,21 @@ class _TourIntroductorioState extends State<TourIntroductorio>
     }
   }
 
-  void _irA(int indice) {
+  Future<void> _irA(int indice) async {
+    // Si el elemento está dentro de una lista, se desplaza hasta que se vea
+    // antes de medirlo (el inicio del cliente es desplazable).
+    final ctx = widget.pasos[indice].objetivo.currentContext;
+    if (ctx != null && Scrollable.maybeOf(ctx) != null) {
+      await Scrollable.ensureVisible(
+        ctx,
+        alignment: 0.3,
+        duration: _sinAnimaciones
+            ? Duration.zero
+            : const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+      );
+      if (!mounted) return;
+    }
     final destino = _rectConMargen(widget.pasos[indice]);
     setState(() {
       _desde = _rectActual ?? _desde;

@@ -177,7 +177,7 @@ flutter build appbundle --release --dart-define-from-file=env.json
 flutter build ios --release --dart-define-from-file=env.json
 ```
 
-**`env.json`** (no trackeado en git, copiar de `env.json.example`): contiene `STATIC_MAPS_API_KEY`, la key de Google Static Maps API usada por el mapa estático del home de cliente (`InicioClienteView`). Es una key HTTP distinta de la nativa de Android/iOS (esa está restringida por package/bundle id y no sirve para peticiones HTTP planas desde Dart) — necesita "Maps Static API" habilitada en Cloud Console y sin restricción de aplicación Android/iOS. VS Code: usar la config "Ride" en `.vscode/launch.json` (ya incluye el flag).
+**`env.json`** (no trackeado en git, copiar de `env.json.example`): contiene `STATIC_MAPS_API_KEY`, la key de Google Static Maps API usada por el mapa estático del inicio del conductor y la vista previa de solicitud (el inicio del cliente ya no tiene mapa). Es una key HTTP distinta de la nativa de Android/iOS (esa está restringida por package/bundle id y no sirve para peticiones HTTP planas desde Dart) — necesita "Maps Static API" habilitada en Cloud Console y sin restricción de aplicación Android/iOS. VS Code: usar la config "Ride" en `.vscode/launch.json` (ya incluye el flag).
 
 **Para no tener que escribir `--dart-define-from-file=env.json` cada vez** (el flag es fácil de olvidar y sin él el mapa estático cae al placeholder):
 - **VS Code**: `.vscode/launch.json` ya trae el flag — correr con F5/Run usando la config "Ride" en vez de un `flutter run` suelto en la terminal integrada.
@@ -275,9 +275,9 @@ comprobarlas contra el proyecto real, no contra los comentarios:
   contra `firebase functions:list`.
 - Que un índice compuesto declarado en `firestore.indexes.json` esté desplegado.
   Estaban los dos declarados y **ninguno** desplegado (`firebase firestore:indexes`).
-- Que un campo de Firestore lo escriba alguien. `usuarios/{uid}.ubicacion` se leía en
-  dos sitios y **no lo escribe nadie**; la posición real vive en
-  `conductores_conectados/{uid}`.
+- Que un campo de Firestore lo escriba alguien. Se decía que `usuarios/{uid}.ubicacion`
+  no lo escribía nadie; sí lo escribe el inicio del cliente (su última posición,
+  verificado 2026-12-13). La posición del conductor vive en `conductores_conectados/{uid}`.
 - Que `firebase.json` apunte a las apps correctas: apuntaba a apps fósiles
   (`com.example.taxi_app`) en ambas plataformas. La fuente de verdad es
   `firebase_options.dart` + los archivos nativos.

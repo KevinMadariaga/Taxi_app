@@ -68,8 +68,8 @@ const List<PreguntaFrecuente> preguntasConductor = [
   (
     pregunta: '¿Cómo veo mi historial de viajes?',
     respuesta:
-        'En "Más opciones" elige Historial para ver tus viajes con tarifa '
-        'y ganancias.',
+        'Pasajero: en la pestaña "Actividad". Conductor: en "Más opciones" '
+        'elige Historial para ver tus viajes con tarifa y ganancias.',
   ),
 ];
 

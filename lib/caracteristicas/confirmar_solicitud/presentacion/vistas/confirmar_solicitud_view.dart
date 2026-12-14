@@ -27,10 +27,14 @@ class ConfirmarSolicitudView extends StatefulWidget {
     super.key,
     required this.origen,
     required this.destino,
+    this.vehiculoInicial = VehicleType.carro,
   });
 
   final LocationModel origen;
   final LocationModel destino;
+
+  /// Vehículo elegido desde el inicio ("Elige tu vehículo", "Servicios").
+  final VehicleType vehiculoInicial;
 
   @override
   State<ConfirmarSolicitudView> createState() => _ConfirmarSolicitudViewState();
@@ -49,7 +53,7 @@ class _ConfirmarSolicitudViewState extends State<ConfirmarSolicitudView>
     _vm = ConfirmarSolicitudViewModel(
       origenInicial: widget.origen,
       destinoInicial: widget.destino,
-    );
+    )..setTipoVehiculo(widget.vehiculoInicial);
     _vm.init();
   }
 

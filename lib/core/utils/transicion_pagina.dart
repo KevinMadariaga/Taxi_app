@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 /// (ajustar ubicación, ir a confirmar solicitud, etc.).
 ///
 /// Única fuente: antes vivía duplicada byte a byte como `_buildSmoothRoute`
-/// en `InicioClienteNavigation` y en la vista de "Confirmar solicitud".
+/// en `ClientHomeNavigation` y en la vista de "Confirmar solicitud".
 PageRouteBuilder<T> transicionSuave<T>(Widget pagina) {
   return PageRouteBuilder<T>(
     pageBuilder: (context, animation, secondaryAnimation) => pagina,

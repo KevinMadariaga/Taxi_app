@@ -1,8 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:taxi_app/screens/usuario_cliente/presentacion/view/historial_viaje_cliente.dart';
-import 'package:taxi_app/screens/usuario_cliente/presentacion/view/InicioClienteView.dart';
 import 'test_helpers/firebase_test_setup.dart';
 
 void main() {
@@ -13,22 +11,6 @@ void main() {
     testWidgets('HistorialCliente se puede construir', (tester) async {
       await tester.pumpWidget(MaterialApp(home: HistorialCliente()));
       expect(find.byType(HistorialCliente), findsOneWidget);
-    });
-    testWidgets('InicioClienteView se puede construir', (tester) async {
-      tester.view.physicalSize = const Size(1440, 2960);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() {
-        tester.view.resetPhysicalSize();
-        tester.view.resetDevicePixelRatio();
-      });
-
-      await tester.pumpWidget(
-        ScreenUtilInit(
-          designSize: const Size(390, 844),
-          builder: (context, child) => MaterialApp(home: InicioClienteView()),
-        ),
-      );
-      expect(find.byType(InicioClienteView), findsOneWidget);
     });
   });
 }

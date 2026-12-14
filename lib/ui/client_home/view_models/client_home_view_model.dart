@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:taxi_app/core/constants/app_constants.dart';
 import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
+import 'package:taxi_app/data/repositories/external_apps/external_apps_repository.dart';
 import 'package:taxi_app/data/repositories/favorite_places/favorite_places_repository.dart';
 import 'package:taxi_app/data/repositories/location/location_repository.dart';
 import 'package:taxi_app/data/repositories/session/session_repository.dart';
@@ -12,7 +14,6 @@ import 'package:taxi_app/utils/command.dart';
 import 'package:taxi_app/utils/result.dart';
 
 /// Datos de un favorito nuevo.
-typedef NewFavorite = ({String name, String address, Coordinates position});
 
 /// Estado del inicio del cliente: nombre, ubicación y favoritos.
 class ClientHomeViewModel extends ChangeNotifier {
@@ -22,12 +23,14 @@ class ClientHomeViewModel extends ChangeNotifier {
     required SessionRepository session,
     required LocationRepository location,
     required FavoritePlacesRepository favorites,
+    required ExternalAppsRepository externalApps,
     String? initialUserId,
   }) : _auth = auth,
        _users = users,
        _session = session,
        _location = location,
        _favorites = favorites,
+       _externalApps = externalApps,
        _initialUserId = initialUserId {
     load = Command0<void>(_load)..addListener(notifyListeners);
     refreshLocation = Command0<void>(() => _refreshLocation(force: false))
@@ -35,8 +38,6 @@ class ClientHomeViewModel extends ChangeNotifier {
     forceRefreshLocation = Command0<void>(() => _refreshLocation(force: true))
       ..addListener(notifyListeners);
     loadFavorites = Command0<void>(_loadFavorites)
-      ..addListener(notifyListeners);
-    addFavorite = Command1<String, NewFavorite>(_addFavorite)
       ..addListener(notifyListeners);
     removeFavorite = Command1<void, String>(_removeFavorite)
       ..addListener(notifyListeners);
@@ -47,6 +48,7 @@ class ClientHomeViewModel extends ChangeNotifier {
   final SessionRepository _session;
   final LocationRepository _location;
   final FavoritePlacesRepository _favorites;
+  final ExternalAppsRepository _externalApps;
   final String? _initialUserId;
 
   /// Por debajo de esto la posición del GPS se considera la misma: no se
@@ -65,9 +67,6 @@ class ClientHomeViewModel extends ChangeNotifier {
 
   late final Command0<void> loadFavorites;
 
-  /// Devuelve el id del favorito creado y recarga la lista.
-  late final Command1<String, NewFavorite> addFavorite;
-
   late final Command1<void, String> removeFavorite;
 
   String _clientName = 'Cliente';
@@ -81,6 +80,10 @@ class ClientHomeViewModel extends ChangeNotifier {
   /// Buscando una ubicación distinta a la mostrada (muestra el aviso).
   bool _locating = false;
   bool get isLocating => _locating;
+
+  /// Nombre del punto de recogida elegido a mano; `null` = el del GPS.
+  String? _manualPickupName;
+  String? get manualPickupName => _manualPickupName;
 
   /// La última actualización trajo una ubicación nueva (para el aviso
   /// "Ubicación encontrada").
@@ -101,9 +104,42 @@ class ClientHomeViewModel extends ChangeNotifier {
   Future<bool> requestLocationPermission() => _location.requestPermission();
   Future<void> openLocationSettings() => _location.openSettings();
 
+  /// `true` solo la primera vez que este cliente entra en este teléfono.
+  Future<bool> shouldShowWelcome() async {
+    final uid = clientId;
+    return uid != null && await _session.takeFirstWelcome(uid);
+  }
+
+  /// Chat de WhatsApp para negocios que quieren anunciarse.
+  Future<bool> contactAdvertising(String message) => _externalApps.openWhatsApp(
+    phone: AppConstants.whatsappContacto,
+    message: message,
+  );
+
   bool _disposed = false;
   void _notify() {
-    if (!_disposed) notifyListeners();
+    if (_disposed) return;
+    _resolvePickupAddress();
+    notifyListeners();
+  }
+
+  /// Dirección del punto de recogida, resuelta en segundo plano cada vez que
+  /// cambia: así "¿A dónde vamos?" navega sin esperar al geocoding.
+  /// `null` mientras se resuelve o si falló.
+  String? get pickupAddress => _pickupAddress;
+  String? _pickupAddress;
+  Coordinates? _pickupAddressOf;
+
+  void _resolvePickupAddress() {
+    final position = _currentLocation;
+    if (position == null || position == _pickupAddressOf) return;
+    _pickupAddressOf = position;
+    _pickupAddress = null;
+    _location.addressFor(position).then((address) {
+      if (_disposed || _pickupAddressOf != position) return;
+      final trimmed = address.trim();
+      _pickupAddress = trimmed.isEmpty ? null : trimmed;
+    }, onError: (_) {});
   }
 
   Future<Result<void>> _load() async {
@@ -134,7 +170,17 @@ class ClientHomeViewModel extends ChangeNotifier {
     return _loadFavorites();
   }
 
+  /// Fija la recogida en un punto elegido (el GPS deja de moverla) o, con
+  /// `name == null`, vuelve a seguir el GPS.
+  void setManualPickup(Coordinates position, {required String? name}) {
+    _manualPickupName = name;
+    _currentLocation = position;
+    _notify();
+  }
+
   Future<Result<void>> _refreshLocation({required bool force}) async {
+    // Punto elegido a mano: el GPS no lo cambia.
+    if (_manualPickupName != null) return const Result.ok(null);
     _locationChanged = false;
     final cached = force ? null : await _location.lastKnownPosition();
     if (cached != null && _currentLocation == null) {
@@ -142,8 +188,17 @@ class ClientHomeViewModel extends ChangeNotifier {
       _notify();
     }
 
+    // "Buscando ubicación…" solo si aún no hay ninguna: con una ya mostrada
+    // se actualiza en silencio (si se movió más de [locationChangeMeters]).
+    _locating = _currentLocation == null;
+    if (_locating) _notify();
     final gps = await _location.currentPosition();
-    if (gps == null || _disposed) return const Result.ok(null);
+    _locating = false;
+    if (_disposed) return const Result.ok(null);
+    if (gps == null) {
+      _notify();
+      return const Result.ok(null);
+    }
 
     final shown = cached ?? _currentLocation;
     final isNew =
@@ -151,16 +206,13 @@ class ClientHomeViewModel extends ChangeNotifier {
     final position = isNew ? gps : shown;
 
     if (isNew) {
-      _locating = true;
-      _notify();
       _currentLocation = gps;
       await _location.rememberPosition(gps);
       _locationChanged = true;
-      _locating = false;
-      _notify();
     } else {
       _currentLocation = shown;
     }
+    _notify();
 
     // Sin `await`: sin red, Firestore no confirma hasta que vuelve la
     // conexión y la pantalla se quedaba en "Buscando ubicación".
@@ -178,16 +230,6 @@ class ClientHomeViewModel extends ChangeNotifier {
       return const Result.ok(null);
     }
     return Result.error((result as Error).error);
-  }
-
-  Future<Result<String>> _addFavorite(NewFavorite place) async {
-    final result = await _favorites.add(
-      name: place.name,
-      address: place.address,
-      position: place.position,
-    );
-    if (result is Ok) await _loadFavorites();
-    return result;
   }
 
   Future<Result<void>> _removeFavorite(String id) async {
@@ -214,7 +256,6 @@ class ClientHomeViewModel extends ChangeNotifier {
       refreshLocation,
       forceRefreshLocation,
       loadFavorites,
-      addFavorite,
       removeFavorite,
     ]) {
       c.removeListener(notifyListeners);

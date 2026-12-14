@@ -15,6 +15,20 @@ class SessionCacheService {
   Future<bool?> readProfileComplete() async =>
       (await SharedPreferences.getInstance()).getBool(_profileCompleteKey);
 
+  /// Clave de siempre (`bienvenida_vista_<uid>`): cambiarla volvería a
+  /// mostrar la bienvenida a todos al actualizar.
+  Future<bool> readWelcomeShown(String uid) async =>
+      (await SharedPreferences.getInstance()).getBool(
+        'bienvenida_vista_$uid',
+      ) ==
+      true;
+
+  Future<void> writeWelcomeShown(String uid) async =>
+      (await SharedPreferences.getInstance()).setBool(
+        'bienvenida_vista_$uid',
+        true,
+      );
+
   /// Escribe solo lo que no es `null`.
   Future<void> write({String? role, bool? profileComplete}) async {
     final prefs = await SharedPreferences.getInstance();

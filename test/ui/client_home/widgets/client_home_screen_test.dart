@@ -1,0 +1,325 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:taxi_app/core/app_colores.dart';
+import 'package:taxi_app/core/theme/app_theme.dart';
+import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
+import 'package:taxi_app/data/repositories/external_apps/external_apps_repository.dart';
+import 'package:taxi_app/data/repositories/favorite_places/favorite_places_repository.dart';
+import 'package:taxi_app/data/repositories/location/location_repository.dart';
+import 'package:taxi_app/data/repositories/place_search/place_search_repository.dart';
+import 'package:taxi_app/data/repositories/recent_places/recent_places_repository.dart';
+import 'package:taxi_app/data/repositories/session/session_repository.dart';
+import 'package:taxi_app/data/repositories/user/user_repository.dart';
+import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/domain/models/favorite_place.dart';
+import 'package:taxi_app/domain/models/recent_place.dart';
+import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
+
+import '../../../../testing/fakes/fake_auth_repository.dart';
+import '../../../../testing/fakes/fake_external_apps_repository.dart';
+import '../../../../testing/fakes/fake_favorite_places_repository.dart';
+import '../../../../testing/fakes/fake_location_repository.dart';
+import '../../../../testing/fakes/fake_place_search_repository.dart';
+import '../../../../testing/fakes/fake_recent_places_repository.dart';
+import '../../../../testing/fakes/fake_session_repository.dart';
+import '../../../../testing/fakes/fake_user_repository.dart';
+import '../../../test_helpers/firebase_test_setup.dart';
+
+// El tema usa `.sp`: se construye dentro de ScreenUtilInit.
+Widget _app(
+  ThemeData Function() theme, {
+  required FakeSessionRepository session,
+  List<FavoritePlace> favorites = const [],
+  List<RecentPlace> recent = const [],
+  FakeLocationRepository? location,
+}) {
+  return MultiProvider(
+    providers: [
+      Provider<AuthRepository>.value(
+        value: FakeAuthRepository(currentUserId: 'u1'),
+      ),
+      Provider<UserRepository>.value(
+        value: FakeUserRepository(user: fakeAppUser(firstName: 'ANA maría')),
+      ),
+      Provider<SessionRepository>.value(value: session),
+      Provider<LocationRepository>.value(
+        value:
+            location ??
+            FakeLocationRepository(gps: const Coordinates(8.24, -73.35)),
+      ),
+      Provider<FavoritePlacesRepository>.value(
+        value: FakeFavoritePlacesRepository(places: List.of(favorites)),
+      ),
+      Provider<PlaceSearchRepository>.value(value: FakePlaceSearchRepository()),
+      Provider<RecentPlacesRepository>.value(
+        value: FakeRecentPlacesRepository(places: List.of(recent)),
+      ),
+      Provider<ExternalAppsRepository>.value(
+        value: FakeExternalAppsRepository(),
+      ),
+    ],
+    child: ScreenUtilInit(
+      designSize: const Size(390, 844),
+      builder: (_, _) => MaterialApp(
+        theme: theme(),
+        home: const ClientHomeScreen(authUid: 'u1'),
+      ),
+    ),
+  );
+}
+
+/// El inicio tiene animaciones que se repiten (flecha de búsqueda): se
+/// avanza el reloj en vez de esperar a que todo se detenga.
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 10; i++) {
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+}
+
+void main() {
+  setUpAll(setupFirebaseForTests);
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  for (final (name, theme) in [
+    ('claro', () => AppThemeConfig.lightTheme),
+    ('oscuro', () => AppThemeConfig.darkTheme),
+  ]) {
+    for (final size in [
+      const Size(360, 640),
+      const Size(430, 932),
+      const Size(800, 1280),
+    ]) {
+      testWidgets('modo $name ${size.width.toInt()}px: sin desbordes', (
+        tester,
+      ) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        // Ya vio la bienvenida: se prueba la pantalla, no el diálogo.
+        final session = FakeSessionRepository()..welcomed.add('u1');
+        await tester.pumpWidget(
+          _app(
+            theme,
+            session: session,
+            favorites: const [
+              FavoritePlace(
+                id: 'f1',
+                name: 'Casa',
+                address: 'Cra 7',
+                position: Coordinates(8.25, -73.35),
+              ),
+            ],
+            recent: const [
+              RecentPlace(
+                name: 'Universidad Francisco de Paula Santander Ocaña',
+                address: 'Vía Acolsure, Ocaña, Norte de Santander',
+                position: Coordinates(8.24, -73.32),
+              ),
+            ],
+          ),
+        );
+        await _settle(tester);
+
+        expect(find.text('Hola, Ana'), findsOneWidget);
+        expect(find.text('¿A dónde vamos?'), findsOneWidget);
+        expect(find.text('Ubicaciones favoritas'), findsOneWidget);
+        expect(find.text('Casa'), findsOneWidget);
+        // El inicio ya no muestra el último destino.
+        expect(
+          find.text('Universidad Francisco de Paula Santander Ocaña'),
+          findsNothing,
+        );
+        expect(find.text('Ubicación actual'), findsOneWidget);
+        if (size.width >= 800) {
+          // Tablet: contenido centrado con ancho máximo, no estirado.
+          final box = tester.getRect(find.text('¿A dónde vamos?'));
+          expect(box.left, greaterThan(80));
+        }
+        // Sin mapa; la promoción y "Elige tu vehículo" van más abajo.
+        // La primera Scrollable es la lista del inicio (las otras van dentro).
+        await tester.scrollUntilVisible(
+          find.text('Elige tu vehículo'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('¿Quieres promocionar tu negocio?'), findsOneWidget);
+        expect(find.byType(Image), findsAtLeastNWidgets(2));
+        for (final tab in ['Inicio', 'Servicios', 'Actividad', 'Cuenta']) {
+          expect(find.text(tab), findsOneWidget);
+        }
+        expect(tester.takeException(), isNull);
+
+        // Pestaña Servicios.
+        await tester.tap(find.text('Servicios'));
+        await _settle(tester);
+        expect(
+          find.text('Elige cómo quieres moverte por Ocaña.'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
+  testWidgets('sin favoritos no muestra sección ni sugerencias', (
+    tester,
+  ) async {
+    final session = FakeSessionRepository()..welcomed.add('u1');
+    await tester.pumpWidget(
+      _app(() => AppThemeConfig.lightTheme, session: session),
+    );
+    await _settle(tester);
+
+    expect(find.text('Ubicaciones favoritas'), findsNothing);
+    expect(find.textContaining('Sugerencias'), findsNothing);
+    expect(find.text('Trabajo'), findsNothing);
+  });
+
+  testWidgets('la barra flota: el contenido sigue por detrás', (tester) async {
+    final session = FakeSessionRepository()..welcomed.add('u1');
+    await tester.pumpWidget(
+      _app(() => AppThemeConfig.lightTheme, session: session),
+    );
+    await _settle(tester);
+
+    final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
+    expect(scaffold.extendBody, isTrue);
+    await tester.scrollUntilVisible(
+      find.text('Carro'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Carro'), findsOneWidget);
+    expect(find.text('Moto'), findsOneWidget);
+  });
+
+  for (final size in [const Size(360, 640), const Size(800, 1280)]) {
+    testWidgets(
+      'bienvenida ${size.width.toInt()}px: "No, gracias" cierra sin recorrido',
+      (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          _app(
+            () => AppThemeConfig.lightTheme,
+            session: FakeSessionRepository(),
+          ),
+        );
+        await _settle(tester);
+
+        expect(find.text('Te damos la bienvenida a Ride'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.text('No, gracias'));
+        await _settle(tester);
+        expect(find.text('Te damos la bienvenida a Ride'), findsNothing);
+        expect(find.text('Tu ubicación'), findsNothing);
+      },
+    );
+  }
+
+  testWidgets('"Sí, necesito ayuda" abre el recorrido de la pantalla', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(() => AppThemeConfig.lightTheme, session: FakeSessionRepository()),
+    );
+    await _settle(tester);
+
+    await tester.tap(find.text('Sí, necesito ayuda'));
+    await _settle(tester);
+    expect(find.text('Te damos la bienvenida a Ride'), findsNothing);
+    expect(find.text('Tu ubicación'), findsOneWidget);
+  });
+
+  testWidgets('barra de estado del color de fondo, sin hueco arriba', (
+    tester,
+  ) async {
+    // Pantalla alta: el contenido no la llena y antes quedaba centrado en
+    // vertical, con un hueco bajo la barra de estado.
+    tester.view.physicalSize = const Size(390, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final session = FakeSessionRepository()..welcomed.add('u1');
+    await tester.pumpWidget(
+      _app(() => AppThemeConfig.lightTheme, session: session),
+    );
+    await _settle(tester);
+
+    final region = tester.widget<AnnotatedRegion<SystemUiOverlayStyle>>(
+      find.byType(AnnotatedRegion<SystemUiOverlayStyle>).first,
+    );
+    expect(region.value.statusBarColor, isNot(AppColores.primary));
+    // Sin AppBar y con la campana compacta, el encabezado arranca arriba.
+    expect(find.byType(AppBar), findsNothing);
+    expect(tester.getTopLeft(find.text('Ubicación actual')).dy, lessThan(24));
+  });
+
+  testWidgets('el GPS se pide otra vez solo al volver de segundo plano', (
+    tester,
+  ) async {
+    final location = FakeLocationRepository(
+      gps: const Coordinates(8.24, -73.35),
+    );
+    final session = FakeSessionRepository()..welcomed.add('u1');
+    await tester.pumpWidget(
+      _app(
+        () => AppThemeConfig.lightTheme,
+        session: session,
+        location: location,
+      ),
+    );
+    await _settle(tester);
+    final initial = location.gpsRequests;
+
+    // Diálogo del sistema o cambio de foco: inactive → resumed.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await _settle(tester);
+    expect(location.gpsRequests, initial);
+
+    // Segundo plano de verdad: sí vuelve a pedirlo.
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await _settle(tester);
+    expect(location.gpsRequests, initial + 1);
+  });
+
+  testWidgets('tocar "Ubicación actual" abre la pantalla de recogida', (
+    tester,
+  ) async {
+    final session = FakeSessionRepository()..welcomed.add('u1');
+    await tester.pumpWidget(
+      _app(() => AppThemeConfig.lightTheme, session: session),
+    );
+    await _settle(tester);
+    await tester.tap(find.text('Ubicación actual'));
+    await _settle(tester);
+    expect(find.text('¿Dónde te recogemos?'), findsOneWidget);
+  });
+
+  testWidgets('sin primera vez no sale bienvenida ni recorrido', (
+    tester,
+  ) async {
+    final session = FakeSessionRepository()..welcomed.add('u1');
+    await tester.pumpWidget(
+      _app(() => AppThemeConfig.lightTheme, session: session),
+    );
+    await _settle(tester);
+    expect(find.text('Te damos la bienvenida a Ride'), findsNothing);
+    expect(find.text('Tu ubicación'), findsNothing);
+  });
+}

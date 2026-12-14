@@ -29,7 +29,7 @@ import 'package:taxi_app/caracteristicas/anuncios/presentacion/widgets/oyente_pr
 import 'package:taxi_app/widgets/preview_solicitud/preview_solicitud_card.dart';
 import 'package:taxi_app/widgets/solicitud_card.dart';
 import 'package:taxi_app/screens/usuario_conductor/presentacion/view/activacion_servicio_view.dart';
-import 'package:taxi_app/screens/usuario_cliente/presentacion/view/home_cliente_view.dart';
+import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/features/phone_auth/services/user_data_service.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
@@ -1880,7 +1880,7 @@ class _InicioConductorState extends State<InicioConductor>
 
     if (!mounted) return;
     navigator.pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const HomeClienteView()),
+      MaterialPageRoute(builder: (_) => const ClientHomeScreen()),
       (route) => false,
     );
     if (!escrito && uid != null) {
@@ -2456,8 +2456,7 @@ class _InicioConductorState extends State<InicioConductor>
 
 /// Imagen estática centrada en la ubicación actual del conductor, usada
 /// mientras no hay ninguna solicitud en preview (`vm.selectedPreview == null`).
-/// Mismo patrón que `_HomeClienteMap` en
-/// `usuario_cliente/presentacion/view/InicioClienteView.dart`: reemplaza al
+/// Mismo patrón que tenía el inicio del cliente (ya sin mapa): reemplaza al
 /// `GoogleMap` nativo embebido que antes se montaba también en este estado
 /// solo para mostrar "estás aquí", con el costo de GPU/RAM de un mapa en vivo
 /// (tiles renderizados, gestos de rotación, botón de mi ubicación) sin que

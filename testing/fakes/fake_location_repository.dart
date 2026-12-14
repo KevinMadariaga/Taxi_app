@@ -16,6 +16,9 @@ class FakeLocationRepository implements LocationRepository {
   bool grantOnRequest = true;
   int settingsOpened = 0;
 
+  /// Veces que se pidió posición al GPS.
+  int gpsRequests = 0;
+
   @override
   Future<bool> isServiceEnabled() async => serviceEnabled;
 
@@ -29,7 +32,10 @@ class FakeLocationRepository implements LocationRepository {
   Future<void> openSettings() async => settingsOpened++;
 
   @override
-  Future<Coordinates?> currentPosition() async => gps;
+  Future<Coordinates?> currentPosition() async {
+    gpsRequests++;
+    return gps;
+  }
 
   @override
   Future<Coordinates?> lastKnownPosition() async => lastKnown;

@@ -1,0 +1,694 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
+import 'package:provider/provider.dart';
+import 'package:taxi_app/caracteristicas/anuncios/dominio/entidades/promocion.dart';
+import 'package:taxi_app/caracteristicas/anuncios/presentacion/widgets/carrusel_anuncios.dart';
+import 'package:taxi_app/caracteristicas/anuncios/presentacion/widgets/oyente_promociones.dart';
+import 'package:taxi_app/caracteristicas/tour_introductorio/presentacion/paso_tour.dart';
+import 'package:taxi_app/caracteristicas/tour_introductorio/presentacion/tour_introductorio.dart'
+    show mostrarTourIntroductorio;
+import 'package:taxi_app/caracteristicas/viaje_pendiente/presentacion/banner_viaje_pendiente.dart';
+import 'package:taxi_app/core/modelos/location_model.dart';
+import 'package:taxi_app/core/modelos/vehicle_type.dart';
+import 'package:taxi_app/core/services/soporte_notification_service.dart';
+import 'package:taxi_app/core/theme/app_palette.dart';
+import 'package:taxi_app/core/utils/error_reporter.dart';
+import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/domain/models/favorite_place.dart';
+import 'package:taxi_app/features/resumen_viaje/services/resumen_viaje_firestore_service.dart';
+import 'package:taxi_app/screens/perfil/perfil.dart';
+import 'package:taxi_app/screens/usuario_cliente/presentacion/view/ResumenClienteView.dart';
+import 'package:taxi_app/screens/usuario_cliente/presentacion/view/historial_viaje_cliente.dart';
+import 'package:taxi_app/ui/client_home/view_models/client_home_view_model.dart';
+import 'package:taxi_app/utils/result.dart';
+import 'package:taxi_app/widgets/ajustes_ui.dart';
+import 'package:taxi_app/widgets/confirmar_dialog.dart';
+
+import 'advertise_business.dart';
+import 'client_home_navigation.dart';
+import 'destination_search_box.dart';
+import 'favorites_section.dart';
+import 'for_you_section.dart';
+import 'home_bottom_nav_bar.dart';
+import 'home_header.dart';
+import 'pending_rating_dialog.dart';
+import 'services_tab.dart';
+import 'welcome_dialog.dart';
+
+/// Inicio del cliente con cuatro pestañas: Inicio (búsqueda, favoritos,
+/// último destino, promoción de negocios, "Elige tu vehículo" y anuncios), Servicios, Actividad
+/// (historial de viajes) y Cuenta (perfil, ayuda y seguridad).
+class ClientHomeScreen extends StatelessWidget {
+  const ClientHomeScreen({super.key, this.authUid});
+
+  /// Uid recibido tras el login, por si Firebase Auth aún no lo expone.
+  final String? authUid;
+
+  @override
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider(
+      create: (c) => ClientHomeViewModel(
+        auth: c.read(),
+        users: c.read(),
+        session: c.read(),
+        location: c.read(),
+        favorites: c.read(),
+        externalApps: c.read(),
+        initialUserId: authUid,
+      )..load.execute(),
+      child: const _ClientHomeView(),
+    );
+  }
+}
+
+class _ClientHomeView extends StatefulWidget {
+  const _ClientHomeView();
+
+  @override
+  State<_ClientHomeView> createState() => _ClientHomeViewState();
+}
+
+class _ClientHomeViewState extends State<_ClientHomeView>
+    with WidgetsBindingObserver {
+  late final ClientHomeViewModel _vm = context.read();
+
+  int _tab = HomeBottomNavBar.home;
+
+  /// Pestañas ya abiertas: Actividad y Cuenta leen Firestore al crearse, así
+  /// que se construyen recién la primera vez que se visitan.
+  final _visitedTabs = {HomeBottomNavBar.home};
+
+  /// Se enciende al terminar la entrada (bienvenida → recorrido →
+  /// calificación pendiente): recién ahí puede salir una promoción.
+  final _promotionsEnabled = ValueNotifier(false);
+
+  bool _gpsPromptShown = false;
+  bool _requestingPermissions = false;
+  bool _gpsDialogOpen = false;
+
+  // Tras más de 3 min en segundo plano el cliente pudo moverse: al volver se
+  // fuerza una ubicación nueva en vez del refresco liviano.
+  DateTime? _backgroundedAt;
+  static const _longBackground = Duration(minutes: 3);
+
+  // Partes que ilumina el recorrido de la primera vez.
+  final _tourLocation = GlobalKey(debugLabel: 'tour-ubicacion');
+  final _tourSearch = GlobalKey(debugLabel: 'tour-buscador');
+  final _tourFavorites = GlobalKey(debugLabel: 'tour-favoritos');
+  final _tourAds = GlobalKey(debugLabel: 'tour-publicidad');
+  final _tourForYou = GlobalKey(debugLabel: 'tour-para-ti');
+  final _tourMenu = GlobalKey(debugLabel: 'tour-menu');
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final uid = _vm.clientId;
+    if (uid != null) {
+      SoporteNotificationService.instance.iniciarEscuchaUsuario(uid);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _startLocation();
+      // En cadena, no en paralelo: cada uno puede abrir algo encima del
+      // inicio y no deben apilarse. La promoción va al final de todo.
+      _maybeShowWelcome().then((_) => _maybeShowPendingRating()).whenComplete(
+        () {
+          if (mounted) _promotionsEnabled.value = true;
+        },
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    SoporteNotificationService.instance.detenerEscuchaUsuario();
+    _promotionsEnabled.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      _backgroundedAt = DateTime.now();
+    } else if (state == AppLifecycleState.resumed) {
+      final since = _backgroundedAt;
+      // Solo al volver de segundo plano: `resumed` también llega tras un
+      // `inactive` corto (diálogos del sistema, cortina de notificaciones,
+      // cambio de foco) y pedía el GPS otra vez sin motivo.
+      if (since == null) return;
+      _backgroundedAt = null;
+      _onResumed(
+        longBackground: DateTime.now().difference(since) >= _longBackground,
+      );
+    }
+  }
+
+  // ── Barra de estado ──────────────────────────────────────────────────────
+
+  /// Con `AnnotatedRegion` Flutter la vuelve a aplicar sola al regresar de
+  /// otra pantalla (con `SystemChrome` quedaba el color de la anterior).
+  SystemUiOverlayStyle get _statusBarStyle {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return SystemUiOverlayStyle(
+      statusBarColor: _tabBackground,
+      statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+      statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+    );
+  }
+
+  /// Actividad y Cuenta usan el fondo de sus pantallas; Inicio y Servicios,
+  /// el de superficie.
+  Color get _tabBackground =>
+      _tab == HomeBottomNavBar.activity || _tab == HomeBottomNavBar.account
+      ? context.palette.background
+      : context.palette.surface;
+
+  // ── Entrada: bienvenida, recorrido, calificación pendiente ───────────────
+
+  /// Solo la primera vez en este teléfono. El recorrido sale únicamente si
+  /// el cliente pide ayuda.
+  Future<void> _maybeShowWelcome() async {
+    if (!await _vm.shouldShowWelcome() || !mounted) return;
+    final wantsHelp = await showWelcomeDialog(context);
+    if (wantsHelp && mounted) await _showTour();
+  }
+
+  Future<void> _showTour() async {
+    if (_tab != HomeBottomNavBar.home) return;
+    // Que termine de cerrarse la bienvenida antes de medir.
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    if (!mounted) return;
+    await mostrarTourIntroductorio(context, [
+      PasoTour(
+        objetivo: _tourLocation,
+        icono: Icons.my_location_rounded,
+        titulo: 'Tu ubicación',
+        descripcion:
+            'Es tu punto de recogida. Tócalo para buscar otro lugar, '
+            'elegir un favorito o marcarlo en el mapa.',
+      ),
+
+      PasoTour(
+        objetivo: _tourSearch,
+        icono: Icons.search_rounded,
+        titulo: '¿A dónde vamos?',
+        descripcion:
+            'Toca aquí para escribir tu destino o elegirlo en el mapa. '
+            'Luego confirmas el punto de recogida, el vehículo y tu oferta.',
+      ),
+      if (_vm.favorites.isNotEmpty)
+        PasoTour(
+          objetivo: _tourFavorites,
+          icono: Icons.star_rounded,
+          titulo: 'Tus lugares',
+          descripcion:
+              'Guarda tus sitios frecuentes, como casa o trabajo, y pide un '
+              'viaje con un solo toque.',
+        ),
+      PasoTour(
+        objetivo: _tourAds,
+        icono: Icons.campaign_rounded,
+        titulo: 'Tu negocio en Ride',
+        descripcion:
+            '¿Tienes un negocio? Toca aquí y escríbenos para promocionarlo. '
+            'Los anuncios aparecen más abajo, en el inicio.',
+      ),
+      PasoTour(
+        objetivo: _tourForYou,
+        icono: Icons.two_wheeler_rounded,
+        titulo: 'Elige tu vehículo',
+        descripcion:
+            'Elige carro o moto y luego tu destino: el vehículo ya queda '
+            'marcado cuando confirmas el viaje.',
+      ),
+      PasoTour(
+        objetivo: _tourMenu,
+        icono: Icons.menu_rounded,
+        titulo: 'Menú',
+        descripcion:
+            'En "Servicios" ves los vehículos y precios, en "Actividad" tus '
+            'viajes y en "Cuenta" tus datos, la ayuda y la seguridad.',
+        margen: 2,
+        radio: 12,
+      ),
+    ]);
+  }
+
+  // ponytail: consulta legacy de "viaje sin calificar"; pasa a un repositorio
+  // de viajes con la feature "Historial".
+  Future<void> _maybeShowPendingRating() async {
+    final uid = _vm.clientId;
+    if (uid == null) return;
+    try {
+      final tripId = await ResumenViajeFirebaseService()
+          .buscarViajeCompletadoSinCalificar(uid);
+      if (tripId == null || !mounted) return;
+      await showPendingRatingDialog(
+        context,
+        onRate: () => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => ResumenClienteView(solicitudId: tripId),
+          ),
+        ),
+      );
+    } catch (e, st) {
+      ErrorReporter.report(e, st, reason: 'ClientHomeScreen');
+    }
+  }
+
+  // ── Ubicación y GPS ──────────────────────────────────────────────────────
+
+  /// "Ubicación actual" en el encabezado: elegir otro punto de recogida o
+  /// volver al GPS.
+  Future<void> _changePickup() async {
+    FocusScope.of(context).unfocus();
+    final choice = await ClientHomeNavigation.toPickupLocation(
+      context,
+      _vm.currentLocation,
+    );
+    if (choice == null || !mounted) return;
+    if (choice.isCurrentLocation) {
+      if (choice.position case final here?) {
+        _vm.setManualPickup(here, name: null);
+      }
+      // Vuelve al GPS: pide permiso si falta y trae la posición nueva.
+      if (await _ensureGpsAndPermission()) await _refreshLocation(force: true);
+      return;
+    }
+    if (choice.position case final p?) {
+      _vm.setManualPickup(p, name: choice.name);
+    }
+  }
+
+  Future<void> _startLocation() async {
+    if (await _ensureGpsAndPermission()) await _refreshLocation();
+  }
+
+  Future<void> _refreshLocation({bool force = false}) async {
+    await (force ? _vm.forceRefreshLocation : _vm.refreshLocation).execute();
+  }
+
+  Future<bool> _ensureGpsAndPermission() async {
+    if (!mounted || _requestingPermissions) return false;
+    _requestingPermissions = true;
+    try {
+      if (!await _ensureGpsOn()) return false;
+      if (!await _vm.hasLocationPermission()) {
+        if (!mounted) return false;
+        final ask = await mostrarConfirmacion(
+          context,
+          titulo: 'Permiso de ubicación',
+          mensaje:
+              'Necesitamos permiso de ubicación para mostrar tu posición en '
+              'el mapa.',
+          accion: 'Permitir',
+          icono: Icons.my_location_rounded,
+        );
+        if (!ask) return false;
+        if (!await _vm.requestLocationPermission()) {
+          _snack('Permiso de ubicación no concedido.');
+          return false;
+        }
+      }
+      return true;
+    } finally {
+      _requestingPermissions = false;
+    }
+  }
+
+  /// `true` si el GPS está encendido (o el cliente lo encendió desde ajustes).
+  Future<bool> _ensureGpsOn() async {
+    if (await _vm.isLocationServiceEnabled()) {
+      _gpsPromptShown = false;
+      return true;
+    }
+    if (!mounted) return false;
+    _gpsDialogOpen = true;
+    final open = await mostrarConfirmacion(
+      context,
+      titulo: 'GPS desactivado',
+      mensaje: 'Activa el GPS para que la app pueda obtener tu ubicación.',
+      accion: 'Activar',
+      icono: Icons.location_off_rounded,
+    );
+    _gpsDialogOpen = false;
+    if (open) {
+      await _vm.openLocationSettings();
+      await Future<void>.delayed(const Duration(milliseconds: 800));
+      if (await _vm.isLocationServiceEnabled()) {
+        _gpsPromptShown = false;
+        return true;
+      }
+    }
+    _gpsPromptShown = true;
+    _snack('GPS no está activo. Actívalo para continuar.');
+    return false;
+  }
+
+  Future<void> _onResumed({bool longBackground = false}) async {
+    if (!mounted) return;
+    // El diálogo de GPS quedó abierto y el cliente volvió de ajustes.
+    if (_gpsDialogOpen && Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+      _gpsDialogOpen = false;
+    }
+    if (_gpsPromptShown && !await _vm.isLocationServiceEnabled()) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('El GPS sigue desactivado.'),
+          action: SnackBarAction(label: 'Reintentar', onPressed: _onResumed),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    if (await _ensureGpsAndPermission()) {
+      await _refreshLocation(force: longBackground);
+    }
+  }
+
+  // ── Acciones ─────────────────────────────────────────────────────────────
+
+  void _snack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+    );
+  }
+
+  LatLng _latLng(Coordinates c) => LatLng(c.latitude, c.longitude);
+
+  Future<void> _onFavoriteTap(FavoritePlace place) async {
+    final destination = place.position;
+    if (destination == null) {
+      _snack('Ubicación no disponible');
+      return;
+    }
+    await _requestTripTo(
+      name: place.name.isNotEmpty ? place.name : place.address,
+      address: place.address,
+      destination: destination,
+    );
+  }
+
+  /// Del inicio directo a confirmar viaje, con la ubicación actual como
+  /// recogida.
+  Future<void> _requestTripTo({
+    required String name,
+    required String address,
+    required Coordinates destination,
+  }) async {
+    // Sin GPS no hay punto de recogida: usar el destino creaba un viaje con
+    // recogida == destino. Se va al flujo normal, que lo pide en el mapa.
+    final origin = _vm.currentLocation;
+    if (origin == null) {
+      await _openDestinationSearch();
+      return;
+    }
+    // Ya resuelta en segundo plano; solo si aún no llegó se espera aquí.
+    final originAddress = _vm.pickupAddress ?? await _vm.addressFor(origin);
+    if (!mounted) return;
+    FocusScope.of(context).unfocus();
+    await ClientHomeNavigation.toConfirmTrip(
+      context,
+      origin: LocationModel(
+        position: _latLng(origin),
+        title: originAddress,
+        subtitle: originAddress,
+      ),
+      destination: LocationModel(
+        position: _latLng(destination),
+        title: name,
+        subtitle: address,
+      ),
+    );
+  }
+
+  bool _navigating = false;
+
+  Future<void> _openDestinationSearch({
+    VehicleType vehicle = VehicleType.carro,
+  }) async {
+    // Doble toque rápido: no abrir la búsqueda dos veces.
+    if (_navigating) return;
+    _navigating = true;
+    FocusScope.of(context).unfocus();
+    // Sin esperar al geocoding: si la dirección aún no está, la búsqueda la
+    // resuelve sola.
+    await ClientHomeNavigation.toDestinationSearch(
+      context,
+      _vm.currentLocation,
+      originAddress: _vm.pickupAddress,
+      vehicle: vehicle,
+    );
+    _navigating = false;
+    // Desde la búsqueda se pueden crear o borrar favoritos.
+    if (mounted) {
+      unawaited(_vm.loadFavorites.execute());
+    }
+  }
+
+  Future<void> _onRemoveFavorite(FavoritePlace place) async {
+    final ok = await mostrarConfirmacion(
+      context,
+      titulo: 'Eliminar favorito',
+      mensaje: '¿Eliminar "${place.name}" de tus favoritos?',
+      accion: 'Eliminar',
+      peligro: true,
+    );
+    if (!ok) return;
+    await _vm.removeFavorite.execute(place.id);
+    if (_vm.removeFavorite.result is Error) _snack('No se pudo eliminar.');
+  }
+
+  void _onTabTap(int index) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _tab = index;
+      _visitedTabs.add(index);
+    });
+  }
+
+  Future<void> _showAdvertising() {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.palette.sheetBackground,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheet) => AdvertiseBusinessSheet(
+        onContact: () async {
+          Navigator.of(sheet).pop();
+          final opened = await _vm.contactAdvertising(
+            advertisingWhatsAppMessage,
+          );
+          if (!opened) _snack('No se pudo abrir WhatsApp');
+        },
+      ),
+    );
+  }
+
+  // ── Build ────────────────────────────────────────────────────────────────
+
+  static const _maxContentWidth = 640.0;
+
+  /// Las pestañas no visitadas no se construyen (ver [_visitedTabs]).
+  Widget _lazyTab(int index, Widget Function() build) =>
+      _visitedTabs.contains(index) ? build() : const SizedBox.shrink();
+
+  @override
+  Widget build(BuildContext context) {
+    final isTablet = MediaQuery.sizeOf(context).width >= 600;
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: _statusBarStyle,
+      child: PopScope(
+        // Atrás en otra pestaña vuelve a Inicio; en Inicio no sale de la app.
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && _tab != HomeBottomNavBar.home) {
+            _onTabTap(HomeBottomNavBar.home);
+          }
+        },
+        child: Scaffold(
+          backgroundColor: _tabBackground,
+          // La barra flota sobre el contenido: el body sigue por detrás y
+          // recibe en `MediaQuery.padding.bottom` el alto de la barra.
+          extendBody: true,
+          body: SafeArea(
+            bottom: false,
+            child: Stack(
+              children: [
+                IndexedStack(
+                  index: _tab,
+                  children: [
+                    _buildHomeTab(isTablet),
+                    _lazyTab(
+                      HomeBottomNavBar.services,
+                      () => ServicesTab(
+                        onSelect: (v) => _openDestinationSearch(vehicle: v),
+                      ),
+                    ),
+                    _lazyTab(
+                      HomeBottomNavBar.activity,
+                      () => const HistorialCliente(),
+                    ),
+                    _lazyTab(HomeBottomNavBar.account, _buildAccountTab),
+                  ],
+                ),
+                OyentePromociones(
+                  publico: AudienciaPromocion.clientes,
+                  habilitado: _promotionsEnabled,
+                ),
+              ],
+            ),
+          ),
+          bottomNavigationBar: KeyedSubtree(
+            key: _tourMenu,
+            child: HomeBottomNavBar(selectedIndex: _tab, onTap: _onTabTap),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Perfil de siempre con las opciones que antes estaban en "Más opciones".
+  /// El historial ahora es la pestaña "Actividad".
+  Widget _buildAccountTab() {
+    return PaginaPerfilUsuario(
+      tipoUsuario: 'cliente',
+      seccionesExtra: [
+        SeccionAgrupada(
+          titulo: 'Ayuda y seguridad',
+          children: [
+            FilaOpcion(
+              icono: Icons.notifications_none_rounded,
+              titulo: 'Bandeja de entrada',
+              subtitulo: 'Notificaciones y avisos de Ride',
+              onTap: () => ClientHomeNavigation.toNotifications(context),
+            ),
+            FilaOpcion(
+              icono: Icons.help_outline_rounded,
+              titulo: 'Ayuda',
+              subtitulo: 'Preguntas frecuentes',
+              onTap: () => ClientHomeNavigation.toHelp(context),
+            ),
+            FilaOpcion(
+              icono: Icons.shield_outlined,
+              titulo: 'Seguridad',
+              subtitulo: 'Contactos de emergencia y consejos',
+              onTap: () => ClientHomeNavigation.toSafety(context),
+            ),
+            FilaOpcion(
+              icono: Icons.support_agent_rounded,
+              titulo: 'Soporte',
+              subtitulo: 'Escríbenos si tienes un problema',
+              onTap: () => ClientHomeNavigation.toSupport(context),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// Separación única entre secciones del inicio: mismo ritmo en todas.
+  static const sectionGap = 20.0;
+
+  Widget _buildHomeTab(bool isTablet) {
+    final carouselHeight = (MediaQuery.sizeOf(context).height * 0.24).clamp(
+      150.0,
+      220.0,
+    );
+    // Centrado con ancho máximo: en tablet no se estira de borde a borde.
+    // `topCenter` y no `Center`: con poco contenido, `Center` lo centraba
+    // también en vertical y dejaba un hueco bajo la barra de estado.
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _maxContentWidth),
+        // Pocos elementos: todos construidos para que el recorrido los
+        // encuentre aunque estén más abajo.
+        child: SingleChildScrollView(
+          // Poco aire arriba: separado de la barra de estado sin hueco.
+          padding: EdgeInsets.fromLTRB(
+            isTablet ? 32 : 20,
+            8,
+            isTablet ? 32 : 20,
+            // Alto de la barra flotante (extendBody) + aire.
+            MediaQuery.paddingOf(context).bottom + 24,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Selector<ClientHomeViewModel, (String, bool, bool, String?)>(
+                selector: (_, vm) => (
+                  vm.clientName,
+                  vm.currentLocation != null,
+                  vm.isLocating,
+                  vm.manualPickupName,
+                ),
+                builder: (_, data, _) => HomeHeader(
+                  locationKey: _tourLocation,
+                  clientName: data.$1,
+                  hasLocation: data.$2,
+                  isLocating: data.$3,
+                  pickupName: data.$4,
+                  onLocationTap: _changePickup,
+                  isTablet: isTablet,
+                ),
+              ),
+              const SizedBox(height: 16),
+              KeyedSubtree(
+                key: _tourSearch,
+                child: DestinationSearchBox(
+                  isTablet: isTablet,
+                  onTap: _openDestinationSearch,
+                ),
+              ),
+              // Viaje programado o búsqueda con "Avísame".
+              const BannerViajePendiente(),
+              KeyedSubtree(
+                key: _tourFavorites,
+                child:
+                    Selector<ClientHomeViewModel, (List<FavoritePlace>, bool)>(
+                      selector: (_, vm) =>
+                          (vm.favorites, vm.isLoadingFavorites),
+                      builder: (_, data, _) => FavoritesSection(
+                        isTablet: isTablet,
+                        favorites: data.$1,
+                        isLoading: data.$2,
+                        onFavoriteTap: _onFavoriteTap,
+                        onRemove: _onRemoveFavorite,
+                      ),
+                    ),
+              ),
+              const SizedBox(height: sectionGap),
+              KeyedSubtree(
+                key: _tourAds,
+                child: AdvertiseBusinessCard(onTap: _showAdvertising),
+              ),
+              // El título de la sección ya trae 6 de aire (zona táctil).
+              const SizedBox(height: sectionGap - 6),
+              KeyedSubtree(
+                key: _tourForYou,
+                child: ForYouSection(
+                  onSelect: (v) => _openDestinationSearch(vehicle: v),
+                  onSeeAll: () => _onTabTap(HomeBottomNavBar.services),
+                ),
+              ),
+              const SizedBox(height: sectionGap),
+              // Solo los anuncios del admin; sin anuncios no ocupa espacio.
+              CarruselAnuncios(alto: carouselHeight),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

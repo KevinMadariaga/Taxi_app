@@ -55,31 +55,50 @@ lib/
 │   ├── services/
 │   │   ├── auth/{firebase_auth,google_sign_in,apple_sign_in}_service.dart
 │   │   ├── user/{user_firestore,profile_image_storage}_service.dart
-│   │   └── session/session_cache_service.dart          # SharedPreferences
+│   │   ├── session/session_cache_service.dart          # SharedPreferences
+│   │   ├── location/device_location_service.dart       # GPS, geocoding
+│   │   └── external/external_app_service.dart          # url_launcher
 │   └── repositories/
 │       ├── auth/auth_repository{,_firebase}.dart
 │       ├── user/user_repository{,_firebase}.dart
-│       └── session/session_repository{,_local}.dart     # _local: no usa Firebase
+│       ├── session/session_repository{,_local}.dart     # _local: no usa Firebase
+│       ├── location/location_repository{,_device}.dart
+│       ├── recent_places/recent_places_repository{,_legacy}.dart  # historial local (pantalla de recogida)
+│       ├── place_search/place_search_repository{,_legacy}.dart    # Places + guardadas
+│       ├── external_apps/external_apps_repository{,_device}.dart
+│       └── favorite_places/favorite_places_repository{,_legacy}.dart  # delega en seleccion_destino
 ├── domain/
 │   ├── models/{app_user,auth_identity,auth_flow_result,user_snapshot,
-│   │           startup_session,auth_cancelled_exception}.dart
+│   │           startup_session,auth_cancelled_exception,
+│   │           coordinates,favorite_place,recent_place,place_suggestion}.dart
 │   └── use_cases/{sign_in,complete_profile,restore_session}_use_case.dart
 ├── ui/
 │   ├── core/widgets/app_button.dart          # botón de Ride para pantallas nuevas
-│   └── auth/
-│       ├── login/
-│       │   ├── view_models/login_view_model.dart
-│       │   └── widgets/{login_screen,social_sign_in_button,login_error_banner}.dart
-│       ├── complete_profile/
-│       │   ├── view_models/{complete_profile_view_model,profile_form_validator}.dart
-│       │   └── widgets/{complete_profile_screen,avatar_picker,profile_text_field,
-│       │                step_progress,step_header,photo_tips,shake}.dart
-│       └── account_disabled/
-│           ├── view_models/account_disabled_view_model.dart
-│           └── widgets/account_disabled_screen.dart
+│   ├── auth/
+│   │   ├── login/
+│   │   │   ├── view_models/login_view_model.dart
+│   │   │   └── widgets/{login_screen,social_sign_in_button,login_error_banner}.dart
+│   │   ├── complete_profile/
+│   │   │   ├── view_models/{complete_profile_view_model,profile_form_validator}.dart
+│   │   │   └── widgets/{complete_profile_screen,avatar_picker,profile_text_field,
+│   │   │                step_progress,step_header,photo_tips,shake}.dart
+│   │   └── account_disabled/
+│   │       ├── view_models/account_disabled_view_model.dart
+│   │       └── widgets/account_disabled_screen.dart
+│   ├── pickup_location/                      # "¿Dónde te recogemos?"
+│   │   ├── view_models/pickup_location_view_model.dart
+│   │   └── widgets/pickup_location_screen.dart
+│   └── client_home/                          # inicio del cliente
+│       ├── view_models/client_home_view_model.dart
+│       └── widgets/{client_home_screen,client_home_navigation,home_header,
+│                    destination_search_box,favorites_section,
+│                    for_you_section,services_tab,ride_services,
+│                    home_bottom_nav_bar,advertise_business,
+│                    welcome_dialog,pending_rating_dialog}.dart
 └── utils/{command,result,app_exception}.dart
-test/domain/use_cases/  test/data/services/user/  test/ui/auth/  test/utils/
-testing/fakes/fake_{auth,user,session}_repository.dart
+test/domain/  test/data/  test/ui/{auth,client_home,pickup_location}/  test/utils/
+testing/fakes/fake_{auth,user,session,location,favorite_places,recent_places,place_search,
+                external_apps}_repository.dart
 ```
 Auth migrada (plan: `docs/plans/auth-session-migration.md`). El arranque legacy
 `routes/initial_screen_resolver.dart` ya decide rol y perfil con `RestoreSessionUseCase`;
@@ -127,7 +146,17 @@ Se revisan en **cada** cambio de UI antes de darlo por terminado:
    secundario con borde), radios de 16, títulos en `w800`, y modo claro y oscuro. Las
    pantallas de terceros que se pueden configurar (recortar foto, selectores) también se
    ajustan a esos colores. Referencia visual: `ui/auth/complete_profile/`.
-5. Verificar en dispositivo real abriendo y cerrando el teclado en cada campo.
+5. **Barra de estado del color de la pantalla:** la franja de la hora y las notificaciones
+   nunca sale en el amarillo de marca. El `AppBarTheme` de la app es amarillo: en pantallas
+   nuevas usar `appBarNeutra` (`widgets/ajustes_ui.dart`) en vez de un `AppBar` suelto, y
+   en pantallas sin AppBar envolver en `AnnotatedRegion<SystemUiOverlayStyle>` con el
+   color de fondo (no `SystemChrome.setSystemUIOverlayStyle`: no se reaplica al volver
+   de otra pantalla). Íconos oscuros en claro, claros en oscuro.
+6. **Sin huecos arriba:** sin AppBar, el contenido empieza pegado a la barra de estado
+   (solo `SafeArea`); revisar que botones de 48 px no agreguen espacio de más. Para
+   centrar con ancho máximo usar `Align(alignment: Alignment.topCenter)`, no `Center`:
+   con poco contenido `Center` también lo centra en vertical y deja un hueco arriba.
+7. Verificar en dispositivo real abriendo y cerrando el teclado en cada campo.
 
 ### Reglas de arquitectura (obligatorias)
 1. Todo archivo nuevo o migrado va en su carpeta de la estructura objetivo.
@@ -165,7 +194,8 @@ Se revisan en **cada** cambio de UI antes de darlo por terminado:
   (`lib/core/constants/solicitud_estado.dart`); los valores llevan **espacio**
   (`en camino`), no guion bajo.
 - `conductores` no es el perfil del conductor (legacy, solo lectura).
-  `usuarios/{uid}.ubicacion` no lo escribe nadie.
+  `usuarios/{uid}.ubicacion` solo lo escribe el inicio del cliente (última posición);
+  la del conductor vive en `conductores_conectados/{uid}`.
 - `solicitudes/{id}.conductor.nombre` es copia congelada al aceptar: el cliente no puede
   leer el `usuarios/` de otro.
 - Un usuario no puede autoasignarse `rol: admin` (lo impiden las reglas).

@@ -6,7 +6,7 @@ import 'package:taxi_app/presentation/viewmodels/splash/splash_viewmodel.dart';
 import 'package:taxi_app/ui/auth/login/widgets/login_screen.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/core/utils/transicion_pagina.dart';
-import 'package:taxi_app/screens/usuario_cliente/presentacion/view/home_cliente_view.dart';
+import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
 import 'package:taxi_app/screens/usuario_cliente/presentacion/view/buscando_taxi_view.dart';
 import 'package:taxi_app/screens/usuario_cliente/presentacion/view/ResumenClienteView.dart';
 import 'package:taxi_app/screens/usuario_conductor/presentacion/view/resumen_conductor_view.dart';
@@ -64,11 +64,11 @@ class AppRoutes {
       case RutasApp.clienteInicio:
         final authUid = args['authUid'] as String?;
         if (args['transicionInicio'] == true) {
-          return transicionInicioCliente(HomeClienteView(authUid: authUid));
+          return transicionInicioCliente(ClientHomeScreen(authUid: authUid));
         }
         return MaterialPageRoute(
           settings: settings,
-          builder: (_) => HomeClienteView(authUid: authUid),
+          builder: (_) => ClientHomeScreen(authUid: authUid),
         );
       case RutasApp.buscandoTaxi:
         return MaterialPageRoute(

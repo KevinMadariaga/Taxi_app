@@ -9,6 +9,7 @@ import 'package:taxi_app/utils/app_exception.dart';
 import 'package:taxi_app/utils/result.dart';
 
 import '../../../../testing/fakes/fake_auth_repository.dart';
+import '../../../../testing/fakes/fake_external_apps_repository.dart';
 import '../../../../testing/fakes/fake_favorite_places_repository.dart';
 import '../../../../testing/fakes/fake_location_repository.dart';
 import '../../../../testing/fakes/fake_session_repository.dart';
@@ -21,6 +22,15 @@ const _nearHome = Coordinates(4.6098, -74.0817);
 const _office = Coordinates(4.6197, -74.0817);
 
 /// Firestore sin red: `set()` no completa nunca.
+/// GPS que tarda: responde cuando el test completa el future.
+class _SlowGps extends FakeLocationRepository {
+  _SlowGps(this._gps);
+  final Future<Coordinates?> _gps;
+
+  @override
+  Future<Coordinates?> currentPosition() => _gps;
+}
+
 class _OfflineUsers extends FakeUserRepository {
   _OfflineUsers() : super(user: fakeAppUser());
 
@@ -35,13 +45,18 @@ void main() {
   late FakeSessionRepository session;
   late FakeLocationRepository location;
   late FakeFavoritePlacesRepository favorites;
+  late FakeExternalAppsRepository externalApps;
 
-  ClientHomeViewModel build({UserRepository? userRepo}) => ClientHomeViewModel(
+  ClientHomeViewModel build({
+    UserRepository? userRepo,
+    FakeLocationRepository? locationRepo,
+  }) => ClientHomeViewModel(
     auth: auth,
     users: userRepo ?? users,
     session: session,
-    location: location,
+    location: locationRepo ?? location,
     favorites: favorites,
+    externalApps: externalApps,
   );
 
   setUp(() {
@@ -49,6 +64,7 @@ void main() {
     users = FakeUserRepository(user: fakeAppUser(firstName: 'Ana'));
     session = FakeSessionRepository();
     location = FakeLocationRepository();
+    externalApps = FakeExternalAppsRepository();
     favorites = FakeFavoritePlacesRepository(
       places: [const FavoritePlace(id: 'f1', name: 'Casa', address: 'Cra 7')],
     );
@@ -115,6 +131,69 @@ void main() {
       },
     );
 
+    test('muestra el aviso mientras el GPS busca', () async {
+      final gps = Completer<Coordinates?>();
+      final vm = build(locationRepo: _SlowGps(gps.future));
+      final running = vm.refreshLocation.execute();
+      await Future<void>.delayed(Duration.zero);
+      expect(vm.isLocating, isTrue);
+
+      gps.complete(_office);
+      await running;
+      expect(vm.isLocating, isFalse);
+      expect(vm.currentLocation, _office);
+    });
+
+    test('resuelve la dirección de recogida en segundo plano', () async {
+      location.gps = _office;
+      location.address = 'Calle 11 # 12-30';
+      final vm = build();
+      expect(vm.pickupAddress, isNull);
+      await vm.refreshLocation.execute();
+      await Future<void>.delayed(Duration.zero);
+      expect(vm.pickupAddress, 'Calle 11 # 12-30');
+
+      // Punto nuevo: descarta la dirección anterior hasta tener la suya.
+      location.address = 'Cra 7';
+      vm.setManualPickup(_home, name: 'Casa');
+      expect(vm.pickupAddress, isNull);
+      await Future<void>.delayed(Duration.zero);
+      expect(vm.pickupAddress, 'Cra 7');
+    });
+
+    test(
+      'con una ubicación ya mostrada actualiza sin "Buscando ubicación"',
+      () async {
+        final gps = Completer<Coordinates?>();
+        final vm = build(locationRepo: _SlowGps(gps.future));
+        vm.setManualPickup(_home, name: null);
+        final pending = vm.refreshLocation.execute();
+        await Future<void>.delayed(Duration.zero);
+        expect(vm.isLocating, isFalse);
+        gps.complete(_office);
+        await pending;
+        expect(vm.currentLocation, _office);
+      },
+    );
+
+    test(
+      'punto elegido a mano: el GPS no lo cambia hasta volver al GPS',
+      () async {
+        location.gps = _office;
+        final vm = build();
+        vm.setManualPickup(_home, name: 'Casa');
+        await vm.refreshLocation.execute();
+        expect(vm.currentLocation, _home);
+        expect(vm.manualPickupName, 'Casa');
+        expect(users.savedLocations, isEmpty);
+
+        vm.setManualPickup(_home, name: null);
+        await vm.forceRefreshLocation.execute();
+        expect(vm.currentLocation, _office);
+        expect(vm.manualPickupName, isNull);
+      },
+    );
+
     test('misma ubicación (< 35 m): conserva la mostrada, sin aviso', () async {
       location
         ..lastKnown = _home
@@ -160,17 +239,6 @@ void main() {
   });
 
   group('favoritos', () {
-    test('addFavorite crea, recarga y devuelve el id', () async {
-      final vm = build();
-      await vm.addFavorite.execute((
-        name: 'Trabajo',
-        address: 'Calle 100',
-        position: _office,
-      ));
-      expect((vm.addFavorite.result as Ok<String>).value, 'fav1');
-      expect(vm.favorites.first.name, 'Trabajo');
-    });
-
     test('removeFavorite lo quita de la lista', () async {
       final vm = build();
       await vm.load.execute();
@@ -195,5 +263,18 @@ void main() {
     session.emitName('Otro');
     await Future<void>.delayed(Duration.zero);
     expect(vm.clientName, 'Ana');
+  });
+
+  test('la bienvenida sale solo la primera vez', () async {
+    final vm = build();
+    expect(await vm.shouldShowWelcome(), isTrue);
+    expect(await vm.shouldShowWelcome(), isFalse);
+  });
+
+  test('contactAdvertising abre WhatsApp al número de Ride', () async {
+    final vm = build();
+    expect(await vm.contactAdvertising('Hola'), isTrue);
+    expect(externalApps.opened.single.phone, '573151770319');
+    expect(externalApps.opened.single.message, 'Hola');
   });
 }

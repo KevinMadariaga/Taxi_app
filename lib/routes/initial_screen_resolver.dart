@@ -13,7 +13,7 @@ import 'package:taxi_app/ui/auth/login/widgets/login_screen.dart';
 import 'package:taxi_app/ui/auth/complete_profile/widgets/complete_profile_screen.dart';
 import 'package:taxi_app/ui/auth/account_disabled/widgets/account_disabled_screen.dart';
 import 'package:taxi_app/features/admin/admin_home_screen.dart';
-import 'package:taxi_app/screens/usuario_cliente/presentacion/view/home_cliente_view.dart';
+import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
 import 'package:taxi_app/screens/usuario_conductor/presentacion/view/InicioConductorView.dart';
 import 'package:taxi_app/caracteristicas/viaje_cliente/presentacion/vistas/viaje_cliente_screen.dart';
 import 'package:taxi_app/caracteristicas/viaje_conductor/presentacion/vistas/viaje_conductor_screen.dart';
@@ -200,7 +200,7 @@ class InitialScreenResolver {
         }
       }
 
-      // Si el usuario es cliente y está autenticado, siempre restaurar InicioClienteView
+      // Si el usuario es cliente y está autenticado, siempre restaurar ClientHomeScreen
       if (currentUser != null && (role == 'cliente' || role == null)) {
         // Si hay una solicitud activa, seguir el flujo normal
         if (candidateSolicitudId != null && candidateSolicitudId.isNotEmpty) {
@@ -212,8 +212,8 @@ class InitialScreenResolver {
             return screen;
           }
         }
-        // Si no hay solicitud activa, ir siempre a InicioClienteView
-        return const HomeClienteView();
+        // Si no hay solicitud activa, ir siempre a ClientHomeScreen
+        return const ClientHomeScreen();
       }
 
       // Si el usuario está autenticado
@@ -299,7 +299,7 @@ class InitialScreenResolver {
       return const InicioConductor();
     } else {
       // Usuario cliente (rol == 'cliente' o null) sin solicitud activa
-      return const HomeClienteView();
+      return const ClientHomeScreen();
     }
   }
 

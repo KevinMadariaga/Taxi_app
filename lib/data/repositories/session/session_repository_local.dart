@@ -78,6 +78,18 @@ class SessionRepositoryLocal implements SessionRepository {
   }
 
   @override
+  Future<bool> takeFirstWelcome(String uid) async {
+    try {
+      if (await _cache.readWelcomeShown(uid)) return false;
+      await _cache.writeWelcomeShown(uid);
+      return true;
+    } catch (e, st) {
+      ErrorReporter.report(e, st, reason: 'session_repository_local');
+      return false;
+    }
+  }
+
+  @override
   Future<void> remember({required UserRole role, bool? profileComplete}) async {
     try {
       await _cache.write(role: role.value, profileComplete: profileComplete);

@@ -14,7 +14,7 @@ import 'package:taxi_app/core/helpers/responsive_helper.dart';
 import 'package:taxi_app/core/helpers/session_helper.dart';
 import 'package:taxi_app/features/phone_auth/services/user_data_service.dart';
 import 'package:taxi_app/screens/usuario_cliente/presentacion/view/configuracion_aplicacion_view.dart';
-import 'package:taxi_app/screens/usuario_cliente/presentacion/view/home_cliente_view.dart';
+import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
 import 'package:taxi_app/screens/usuario_conductor/presentacion/view/completar_registro_conductor_view.dart';
 import 'package:taxi_app/screens/usuario_conductor/presentacion/view/InicioConductorView.dart';
 import 'package:taxi_app/screens/usuario_conductor/presentacion/view/membresia_detalle_view.dart';
@@ -29,7 +29,15 @@ import 'package:taxi_app/widgets/ajustes_ui.dart';
 class PaginaPerfilUsuario extends StatefulWidget {
   final String tipoUsuario; // 'cliente' o 'conductor'
 
-  const PaginaPerfilUsuario({super.key, required this.tipoUsuario});
+  const PaginaPerfilUsuario({
+    super.key,
+    required this.tipoUsuario,
+    this.seccionesExtra = const [],
+  });
+
+  /// Secciones que agrega quien la muestra (el inicio del cliente pone
+  /// Ayuda, Seguridad y Bandeja de entrada). Van antes de "Ajustes".
+  final List<Widget> seccionesExtra;
 
   @override
   State<PaginaPerfilUsuario> createState() => _PaginaPerfilUsuarioState();
@@ -460,7 +468,7 @@ class _PaginaPerfilUsuarioState extends State<PaginaPerfilUsuario> {
     _cambiarRol(
       rol: 'cliente',
       escribir: _userDataService.volverACliente,
-      destino: () => const HomeClienteView(),
+      destino: () => const ClientHomeScreen(),
       rootNavigator: true,
     );
   }
@@ -488,8 +496,16 @@ class _PaginaPerfilUsuarioState extends State<PaginaPerfilUsuario> {
           ? const Center(child: CircularProgressIndicator())
           : SafeArea(
               top: false,
+              // El borde inferior va dentro de la lista: en el inicio del
+              // cliente la barra flota encima y el contenido pasa por detrás.
+              bottom: false,
               child: ListView(
-                padding: EdgeInsets.fromLTRB(horizontal, 4, horizontal, 28),
+                padding: EdgeInsets.fromLTRB(
+                  horizontal,
+                  4,
+                  horizontal,
+                  28 + MediaQuery.paddingOf(context).bottom,
+                ),
                 children: [
                   Center(
                     child: ConstrainedBox(
@@ -569,6 +585,10 @@ class _PaginaPerfilUsuarioState extends State<PaginaPerfilUsuario> {
                                 ),
                             ],
                           ),
+                          for (final seccion in widget.seccionesExtra) ...[
+                            const SizedBox(height: 18),
+                            seccion,
+                          ],
                           const SizedBox(height: 18),
                           SeccionAgrupada(
                             titulo: 'Ajustes',

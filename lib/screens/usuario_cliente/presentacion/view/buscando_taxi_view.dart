@@ -19,7 +19,7 @@ import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/core/services/map_service_adapter.dart' as adapter;
 import 'package:taxi_app/caracteristicas/viaje_cliente/presentacion/vistas/viaje_cliente_screen.dart';
 import 'package:taxi_app/screens/usuario_cliente/presentacion/view/editar_oferta_busqueda_view.dart';
-import 'package:taxi_app/screens/usuario_cliente/presentacion/view/home_cliente_view.dart';
+import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
 import 'package:taxi_app/screens/usuario_cliente/presentacion/viewmodels/buscando_taxi_viewmodel.dart'
     show BuscandoTaxiViewModel, ConductorConectado, EventoBusqueda;
 import 'package:taxi_app/screens/usuario_cliente/presentacion/widgets/cambiar_oferta_dialog.dart';
@@ -276,7 +276,7 @@ class _BuscandoTaxiViewState extends State<BuscandoTaxiView>
     unawaited(
       navigateWithIntermediateLoader(
         context: context,
-        nextBuilder: (_) => const HomeClienteView(),
+        nextBuilder: (_) => const ClientHomeScreen(),
         title: esSinRespuesta
             ? 'Sin conductores disponibles'
             : 'Búsqueda finalizada',
@@ -312,7 +312,7 @@ class _BuscandoTaxiViewState extends State<BuscandoTaxiView>
     unawaited(
       navigateWithIntermediateLoader(
         context: context,
-        nextBuilder: (_) => const HomeClienteView(),
+        nextBuilder: (_) => const ClientHomeScreen(),
         title: 'Viaje cancelado',
         subtitle: 'Has cancelado la búsqueda.',
         icon: Icons.close_rounded,
@@ -738,7 +738,7 @@ class _BuscandoTaxiViewState extends State<BuscandoTaxiView>
     unawaited(
       navigateWithIntermediateLoader(
         context: context,
-        nextBuilder: (_) => const HomeClienteView(),
+        nextBuilder: (_) => const ClientHomeScreen(),
         title: canceloDeVerdad ? 'Búsqueda cancelada' : 'Búsqueda finalizada',
         subtitle: canceloDeVerdad
             ? 'Se canceló tu solicitud automáticamente por inactividad.'

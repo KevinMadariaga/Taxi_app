@@ -9,6 +9,7 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
 - Migración por feature (☐ pendiente · ◐ en curso · ☑ hecha):
   - ◐ 1. Autenticación + sesión persistente — plan: `docs/plans/auth-session-migration.md`
     (fases 0-3 ☑; falta verificación manual completa: Apple, modo avión, admin/conductor)
+  - ◐ Inicio del cliente → `ui/client_home/` (fases 1-3 ☑; falta prueba en dispositivo)
   - ☐ 2. Solicitud de viaje (crear, buscar conductor, contraofertas)
   - ☐ 3. Presencia y despacho del conductor
   - ☐ 4. Historial (cliente, conductor, perfil, comentarios)
@@ -37,8 +38,17 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
 
 - No llamar `dispose()` de un `Command` en el `dispose()` del ViewModel: si la vista se
   cierra con el Command corriendo, su `notifyListeners` final revienta. Solo `removeListener`.
+- `AppLifecycleState.resumed` llega también tras un `inactive` corto (diálogos,
+  cortina, foco): refrescar datos solo si antes hubo `paused` (segundo plano real).
 - Fotos de perfil (ImagePicker, cropper, ML Kit) siguen en `core/services/`: migrarlas
   a `data/services/` con la feature "fotos".
+- Un `set()` de Firestore con `await` sin red no termina hasta que vuelve la conexión:
+  no esperarlo si la UI queda en carga (pasaba en el inicio del cliente y del conductor;
+  el del conductor sigue pendiente).
+- Inicio del cliente rediseñado (2026-12-14): sin mapa; pestañas Inicio, Servicios,
+  Actividad (historial) y Cuenta (perfil + ayuda/seguridad/bandeja). Bienvenida solo la
+  primera vez (`bienvenida_vista_$uid`); el recorrido sale solo si pide ayuda.
+  Siguiente: funciones nuevas en Cuenta/perfil.
 
 ## Próximos pasos
 - Cerrar auth: verificación manual del plan (Apple en iPhone, modo avión, admin, conductor).
