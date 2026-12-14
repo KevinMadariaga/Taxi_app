@@ -75,4 +75,12 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
       ),
     ),
   );
+
+  @override
+  void screenOpened(String requestId) =>
+      FcmService.instance.registrarPantallaDeViaje(requestId);
+
+  @override
+  void screenClosed(String requestId) =>
+      FcmService.instance.limpiarPantallaDeViaje(requestId);
 }

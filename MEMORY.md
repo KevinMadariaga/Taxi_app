@@ -16,7 +16,10 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
   - ◐ Mapa con pin → `ui/map_picker/` y "Detalle de la solicitud" → `ui/confirm_trip/`
     (2026-12-14; falta probar en dispositivo). Repos `route`/`trip_request` delegan en
     `confirmar_solicitud/` (dominio y datos siguen legacy hasta "Solicitud de viaje")
-  - ☐ 2. Solicitud de viaje (crear, buscar conductor, contraofertas)
+  - ◐ 2. Solicitud de viaje: "Buscando conductor" → `ui/trip_search/` (2026-12-14; falta
+    probar en dispositivo). "Editar oferta" ya no es pantalla: reutiliza la modal de
+    vehículo (`ui/core/widgets/vehicle_fare_sheet.dart`). Falta: crear solicitud
+    (`CrearSolicitudUseCase` legacy) y la restauración del viaje en el arranque
   - ☐ 3. Presencia y despacho del conductor
   - ☐ 4. Historial (cliente, conductor, perfil, comentarios)
 

@@ -9,6 +9,7 @@ import 'package:taxi_app/domain/models/trip_search.dart';
 import 'package:taxi_app/ui/trip_search/view_models/trip_search_view_model.dart';
 import 'package:taxi_app/utils/result.dart';
 
+import '../../../../testing/fakes/fake_auth_repository.dart';
 import '../../../../testing/fakes/fake_driver_presence_repository.dart';
 import '../../../../testing/fakes/fake_location_repository.dart';
 import '../../../../testing/fakes/fake_route_repository.dart';
@@ -61,6 +62,7 @@ void main() {
       session: session,
       routes: FakeRouteRepository(),
       location: FakeLocationRepository(),
+      auth: FakeAuthRepository(),
       pickup: pickup,
     );
   });
@@ -159,6 +161,34 @@ void main() {
       trips.emit(search(offers: [offer('a', 8500)]));
       await pumpEventQueue();
       expect(vm.offers.single.fare, 8500);
+    });
+
+    test('editar oferta escribe solo lo que cambió', () async {
+      start();
+      trips.emit(search());
+      await pumpEventQueue();
+      expect(vm.fareFor(VehicleType.carro), '9000');
+      await vm.editOffer.execute((vehicle: VehicleType.carro, digits: '9.000'));
+      expect(trips.calls, isEmpty);
+      await vm.editOffer.execute((vehicle: VehicleType.moto, digits: '7.500'));
+      expect(trips.calls, ['vehiculo:moto', 'valor:7500']);
+    });
+
+    test('la pantalla abierta silencia el push del mismo viaje', () {
+      start();
+      expect(alerts.openScreens, ['s1']);
+      vm.dispose();
+      expect(alerts.openScreens, isEmpty);
+      vm = TripSearchViewModel(
+        requestId: 's1',
+        trips: trips,
+        presence: presence,
+        alerts: alerts,
+        session: session,
+        routes: FakeRouteRepository(),
+        location: FakeLocationRepository(),
+        auth: FakeAuthRepository(),
+      );
     });
 
     test('aceptar escribe en el repositorio', () async {

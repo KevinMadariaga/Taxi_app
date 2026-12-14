@@ -3,11 +3,11 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:taxi_app/ui/trip_search/widgets/trip_search_screen.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/features/phone_auth/screens/admin_hub_screen.dart';
 import 'package:taxi_app/routes/app_routes.dart';
 import 'package:taxi_app/screens/usuario_cliente/presentacion/view/ResumenClienteView.dart';
-import 'package:taxi_app/screens/usuario_cliente/presentacion/view/buscando_taxi_view.dart';
 import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
 import 'package:taxi_app/screens/usuario_conductor/presentacion/view/InicioConductorView.dart';
 import 'package:taxi_app/screens/usuario_conductor/presentacion/view/resumen_conductor_view.dart';
@@ -172,9 +172,9 @@ void main() {
                 'solicitudId': 's3',
                 'initialClientLocation': const LatLng(8.2, -73.3),
               })
-              as BuscandoTaxiView;
-      expect(buscando.solicitudId, 's3');
-      expect(buscando.initialClientLocation, const LatLng(8.2, -73.3));
+              as TripSearchScreen;
+      expect(buscando.requestId, 's3');
+      expect(buscando.pickup, const LatLng(8.2, -73.3));
     });
 
     test('clienteInicio tras login conserva la transición de entrada', () {

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:taxi_app/screens/usuario_cliente/presentacion/widgets/cambiar_oferta_dialog.dart';
+import 'package:taxi_app/ui/trip_search/widgets/change_offer_dialog.dart';
 
 /// Diálogo "¿Sigues buscando?" — sale cada 5 min de búsqueda sin conductor.
 ///
@@ -23,10 +23,10 @@ void main() {
           body: Builder(
             builder: (ctx) => ElevatedButton(
               onPressed: () async {
-                resultado = await mostrarCambiarOfertaDialog(
+                resultado = await showChangeOfferDialog(
                   ctx,
-                  valorActual: 11000,
-                  validar: validar ?? (_) => null,
+                  currentFare: 11000,
+                  validate: validar ?? (_) => null,
                 );
                 cerrado = true;
               },

@@ -2,11 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState;
+import 'package:taxi_app/caracteristicas/confirmar_solicitud/dominio/casos_uso/calcular_tarifa_base_usecase.dart';
 import 'package:taxi_app/caracteristicas/confirmar_solicitud/dominio/validar_valor_servicio.dart'
     as fare_rules;
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
+import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
 import 'package:taxi_app/data/repositories/driver_presence/driver_presence_repository.dart';
 import 'package:taxi_app/data/repositories/location/location_repository.dart';
 import 'package:taxi_app/data/repositories/route/route_repository.dart';
@@ -41,6 +43,7 @@ class TripSearchViewModel extends ChangeNotifier {
     required SessionRepository session,
     required RouteRepository routes,
     required LocationRepository location,
+    required AuthRepository auth,
     Coordinates? pickup,
   }) : _trips = trips,
        _presence = presence,
@@ -48,6 +51,7 @@ class TripSearchViewModel extends ChangeNotifier {
        _session = session,
        _routes = routes,
        _location = location,
+       _auth = auth,
        _pickup = pickup {
     changeFare = Command1(_changeFare)..addListener(_notify);
     changeVehicle = Command1(_changeVehicle)..addListener(_notify);
@@ -55,6 +59,7 @@ class TripSearchViewModel extends ChangeNotifier {
     rejectOffer = Command1(_rejectOffer)..addListener(_notify);
     cancel = Command0(_cancel)..addListener(_notify);
     enableNotify = Command0(_enableNotify)..addListener(_notify);
+    editOffer = Command1(_editOffer)..addListener(_notify);
   }
 
   final String requestId;
@@ -64,6 +69,8 @@ class TripSearchViewModel extends ChangeNotifier {
   final SessionRepository _session;
   final RouteRepository _routes;
   final LocationRepository _location;
+  final AuthRepository _auth;
+  static const _baseFare = CalcularTarifaBaseUseCase();
 
   /// A los 3 min se pregunta qué hacer: cambiar la oferta, seguir buscando
   /// o que le avisen.
@@ -93,6 +100,9 @@ class TripSearchViewModel extends ChangeNotifier {
 
   /// "Avísame cuando haya un conductor".
   late final Command0<void> enableNotify;
+
+  /// Vehículo y valor a la vez ("Editar oferta").
+  late final Command1<void, ({VehicleType vehicle, String digits})> editOffer;
 
   TripSearch? _search;
   Coordinates? _pickup;
@@ -132,6 +142,7 @@ class TripSearchViewModel extends ChangeNotifier {
   int get driverViews => _search?.driverViews ?? 0;
   bool get notifyWhenFound => _search?.notifyWhenFound ?? false;
   int get seconds => _seconds;
+  String get userId => _auth.currentUserId ?? '';
 
   /// Ya salió por algún camino (asignado, cancelado, aviso): los relojes y
   /// los hitos no deben actuar sobre una solicitud cerrada.
@@ -171,6 +182,7 @@ class TripSearchViewModel extends ChangeNotifier {
     required Future<void> Function(String status) onEnded,
   }) {
     unawaited(_session.rememberActiveTrip(requestId));
+    _alerts.screenOpened(requestId);
     _searchSub = _trips
         .watch(requestId)
         .listen(
@@ -282,6 +294,12 @@ class TripSearchViewModel extends ChangeNotifier {
         techoMinimo: fare.round(),
       );
 
+  /// El valor actual para el vehículo de la solicitud; para el otro, su
+  /// precio sugerido según la distancia.
+  String fareFor(VehicleType type) => type == vehicle && fare > 0
+      ? fare.round().toString()
+      : _baseFare(type, distanciaKm: _routeKm);
+
   // ── Escrituras ───────────────────────────────────────────────────────────
 
   Future<Result<void>> _changeFare(double value) =>
@@ -290,6 +308,18 @@ class TripSearchViewModel extends ChangeNotifier {
   Future<Result<void>> _changeVehicle(VehicleType value) async {
     if (value == vehicle) return const Result.ok(null);
     return _trips.changeVehicle(requestId, value);
+  }
+
+  Future<Result<void>> _editOffer(
+    ({VehicleType vehicle, String digits}) offer,
+  ) async {
+    if (offer.vehicle != vehicle) {
+      final result = await _trips.changeVehicle(requestId, offer.vehicle);
+      if (result is Error) return result;
+    }
+    final value = double.parse(offer.digits.replaceAll(RegExp(r'[^0-9]'), ''));
+    if (value == fare) return const Result.ok(null);
+    return _trips.changeFare(requestId, value);
   }
 
   Future<Result<void>> _acceptOffer(String driverId) =>
@@ -443,6 +473,7 @@ class TripSearchViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _alerts.screenClosed(requestId);
     _searchSub?.cancel();
     _driversSub?.cancel();
     _ticker?.cancel();
@@ -457,6 +488,7 @@ class TripSearchViewModel extends ChangeNotifier {
       rejectOffer,
       cancel,
       enableNotify,
+      editOffer,
     ]) {
       c.removeListener(_notify);
     }

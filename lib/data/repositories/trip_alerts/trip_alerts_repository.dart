@@ -10,4 +10,10 @@ abstract class TripAlertsRepository {
   Future<void> suggestNewOffer();
 
   Future<void> cancelledForInactivity(String requestId);
+
+  /// La pantalla de [requestId] ya avisa por su cuenta: mientras esté abierta,
+  /// el push en primer plano del mismo viaje no sale (si no, salen dos).
+  void screenOpened(String requestId);
+
+  void screenClosed(String requestId);
 }
