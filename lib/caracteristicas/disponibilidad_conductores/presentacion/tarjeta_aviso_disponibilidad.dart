@@ -114,9 +114,10 @@ class _BotonCambio extends StatelessWidget {
         visualDensity: VisualDensity.compact,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
-      icon: Icon(
-        moto ? Icons.two_wheeler_rounded : Icons.directions_car_rounded,
-        size: 16,
+      icon: Image.asset(
+        moto ? 'assets/img/icon_mapa_moto.png' : 'assets/img/icon_mapa.png',
+        height: 22,
+        fit: BoxFit.contain,
       ),
       label: Text(
         moto ? 'Pedir moto' : 'Pedir carro',
