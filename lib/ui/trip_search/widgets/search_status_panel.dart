@@ -8,8 +8,9 @@ import 'package:taxi_app/core/utils/moneda_format.dart';
 import 'package:taxi_app/ui/core/widgets/app_button.dart';
 import 'package:taxi_app/ui/trip_search/view_models/trip_search_view_model.dart';
 
-/// Panel de abajo: estado de la búsqueda, contador, la oferta (tocable para
-/// editarla), el aviso para cambiar de vehículo y las salidas.
+/// Panel de abajo, de lo más importante a lo menos: qué está pasando con la
+/// búsqueda, la oferta (tocable para editarla), el aviso para cambiar de
+/// vehículo y las salidas.
 class SearchStatusPanel extends StatelessWidget {
   const SearchStatusPanel({
     super.key,
@@ -54,7 +55,6 @@ class SearchStatusPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
     final availability = _availability;
     final isMoto = vm.vehicle == VehicleType.moto;
     final eta = availability == null
@@ -76,31 +76,13 @@ class SearchStatusPanel extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Buscando conductor',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  color: palette.textPrimary,
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            _Timer(seconds: vm.seconds),
-          ],
+        _Status(
+          vehicle: vm.vehicle,
+          seconds: vm.seconds,
+          notified: vm.notifiedDrivers,
+          views: vm.driverViews,
+          eta: eta,
         ),
-        const SizedBox(height: 10),
-        _Progress(notified: vm.notifiedDrivers, views: vm.driverViews),
-        if (eta != null) ...[
-          const SizedBox(height: 4),
-          Text(
-            'Tiempo estimado: $eta',
-            style: TextStyle(color: palette.textSecondary, fontSize: 13),
-          ),
-        ],
         SizedBox(height: margin),
         _OfferTile(
           vehicle: vm.vehicle,
@@ -115,7 +97,7 @@ class SearchStatusPanel extends StatelessWidget {
             onCambiarVehiculo: updating || busy ? null : onChangeVehicle,
           ),
         ],
-        SizedBox(height: margin),
+        SizedBox(height: margin + 4),
         if (vm.notifyWhenFound) ...[
           AppButton(
             label: 'Volver al inicio, avísame después',
@@ -134,6 +116,88 @@ class SearchStatusPanel extends StatelessWidget {
   }
 }
 
+/// Cabecera: el vehículo latiendo (la búsqueda está viva), el título con el
+/// tiempo a un lado y, debajo, qué está pasando y cuándo llegaría.
+class _Status extends StatelessWidget {
+  const _Status({
+    required this.vehicle,
+    required this.seconds,
+    required this.notified,
+    required this.views,
+    required this.eta,
+  });
+
+  final VehicleType vehicle;
+  final int seconds;
+  final int? notified;
+  final int views;
+  final String? eta;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final eta = this.eta;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _Pulse(vehicle: vehicle),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Buscando conductor',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  _Timer(seconds: seconds),
+                ],
+              ),
+              const SizedBox(height: 6),
+              _Progress(notified: notified, views: views),
+              if (eta != null) ...[
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.schedule_rounded,
+                      size: 15,
+                      color: palette.textSecondary,
+                    ),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        'Llegada estimada $eta',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Tiempo buscando, discreto: informa sin presionar.
 class _Timer extends StatelessWidget {
   const _Timer({required this.seconds});
 
@@ -141,30 +205,42 @@ class _Timer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final m = (seconds ~/ 60).toString().padLeft(2, '0');
     final s = (seconds % 60).toString().padLeft(2, '0');
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: AppColores.primary,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        '$m:$s',
-        style: const TextStyle(
-          fontSize: 15,
-          fontWeight: FontWeight.w800,
-          color: AppColores.ink900,
-          fontFeatures: [FontFeature.tabularFigures()],
+    return Semantics(
+      label: 'Tiempo buscando $m:$s',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+        decoration: BoxDecoration(
+          color: palette.surface,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: palette.borderSubtle),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.timer_outlined, size: 14, color: palette.textSecondary),
+            const SizedBox(width: 4),
+            Text(
+              '$m:$s',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: palette.textSecondary,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// Puntos que laten mientras se busca. Apenas un conductor ve la solicitud
-/// pasa a insignia: es la señal de que la búsqueda va bien, y da un salto
-/// cada vez que sube el número.
+/// Qué está pasando, en tono tranquilo. Apenas un conductor ve la solicitud
+/// pasa a insignia: es la señal de que va bien, y salta al subir el número.
 class _Progress extends StatelessWidget {
   const _Progress({required this.notified, required this.views});
 
@@ -176,85 +252,79 @@ class _Progress extends StatelessWidget {
     final palette = context.palette;
     final text = textoProgresoBusqueda(notificados: notified, vistas: views);
     if (views < 1) {
-      return Row(
-        children: [
-          const _SearchingDots(),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(
-                color: palette.textSecondary,
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
+      return Text(
+        text,
+        style: TextStyle(
+          color: palette.textSecondary,
+          fontSize: 14,
+          height: 1.3,
+        ),
       );
     }
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: TweenAnimationBuilder<double>(
-        key: ValueKey(views),
-        tween: Tween(begin: 0.85, end: 1),
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 350),
-        curve: Curves.easeOutBack,
-        builder: (_, scale, child) => Transform.scale(
-          scale: scale,
-          alignment: Alignment.centerLeft,
-          child: child,
-        ),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-          decoration: BoxDecoration(
-            color: Color.alphaBlend(
-              AppColores.primary.withValues(alpha: 0.16),
-              palette.surface,
-            ),
-            borderRadius: BorderRadius.circular(999),
+    return TweenAnimationBuilder<double>(
+      key: ValueKey(views),
+      tween: Tween(begin: 0.85, end: 1),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 350),
+      curve: Curves.easeOutBack,
+      builder: (_, scale, child) => Transform.scale(
+        scale: scale,
+        alignment: Alignment.centerLeft,
+        child: child,
+      ),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: Color.alphaBlend(
+            AppColores.primary.withValues(alpha: 0.18),
+            palette.surface,
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.visibility_rounded,
-                size: 18,
-                color: palette.textPrimary,
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  text,
-                  style: TextStyle(
-                    color: palette.textPrimary,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
-                  ),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.visibility_rounded,
+              size: 16,
+              color: palette.textPrimary,
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                text,
+                style: TextStyle(
+                  color: palette.textPrimary,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _SearchingDots extends StatefulWidget {
-  const _SearchingDots();
+/// El vehículo pedido con ondas suaves: la búsqueda sigue viva. Quieto si
+/// el sistema pide menos animaciones.
+class _Pulse extends StatefulWidget {
+  const _Pulse({required this.vehicle});
+
+  final VehicleType vehicle;
 
   @override
-  State<_SearchingDots> createState() => _SearchingDotsState();
+  State<_Pulse> createState() => _PulseState();
 }
 
-class _SearchingDotsState extends State<_SearchingDots>
-    with SingleTickerProviderStateMixin {
+class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
+  static const double _size = 56;
+
   late final _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 900),
+    duration: const Duration(milliseconds: 1800),
   );
 
   @override
@@ -275,24 +345,63 @@ class _SearchingDotsState extends State<_SearchingDots>
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (var i = 0; i < 3; i++)
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: 2.5),
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppColores.primary.withValues(
-                  alpha: (_controller.value + i * 0.2) % 1 < 0.5 ? 1 : 0.35,
-                ),
-              ),
-            ),
-        ],
+    final palette = context.palette;
+    final core = Container(
+      width: 44,
+      height: 44,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Color.alphaBlend(
+          AppColores.primary.withValues(alpha: 0.22),
+          palette.surface,
+        ),
+      ),
+      // Ilustraciones 512×512 sin fondo, más anchas que altas: se limitan
+      // por ancho para que entren en el círculo.
+      child: Image.asset(
+        widget.vehicle == VehicleType.moto
+            ? 'assets/img/moto.png'
+            : 'assets/img/carro.png',
+        width: 34,
+        fit: BoxFit.contain,
+      ),
+    );
+    return SizedBox.square(
+      dimension: _size,
+      child: AnimatedBuilder(
+        animation: _controller,
+        child: core,
+        builder: (context, child) => Stack(
+          alignment: Alignment.center,
+          children: [
+            for (final offset in const [0.0, 0.5])
+              _Wave(progress: (_controller.value + offset) % 1),
+            child!,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Wave extends StatelessWidget {
+  const _Wave({required this.progress});
+
+  final double progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = 44 + 12 * progress;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: AppColores.primary.withValues(alpha: 0.6 * (1 - progress)),
+          width: 2,
+        ),
       ),
     );
   }
@@ -325,18 +434,9 @@ class _OfferTile extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
           child: Row(
             children: [
-              Image.asset(
-                vehicle == VehicleType.moto
-                    ? 'assets/img/icon_mapa_moto.png'
-                    : 'assets/img/icon_mapa.png',
-                height: 40,
-                width: 40,
-                fit: BoxFit.contain,
-              ),
-              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -347,7 +447,7 @@ class _OfferTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                         color: palette.textSecondary,
                       ),
@@ -358,7 +458,7 @@ class _OfferTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 20,
+                        fontSize: 22,
                         fontWeight: FontWeight.w800,
                         color: palette.textPrimary,
                       ),
@@ -366,33 +466,47 @@ class _OfferTile extends StatelessWidget {
                   ],
                 ),
               ),
+              const SizedBox(width: 12),
               if (updating)
                 const SizedBox.square(
-                  dimension: 18,
+                  dimension: 20,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
                     color: AppColores.primary,
                   ),
                 )
               else
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.edit_rounded,
-                      size: 16,
-                      color: palette.textPrimary,
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Color.alphaBlend(
+                      AppColores.primary.withValues(alpha: 0.18),
+                      palette.surface,
                     ),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Editar',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w800,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.edit_rounded,
+                        size: 15,
                         color: palette.textPrimary,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 5),
+                      Text(
+                        'Editar',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
             ],
           ),

@@ -340,8 +340,8 @@ class _VehicleOption extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final image = type == VehicleType.moto
-        ? 'assets/img/icon_mapa_moto.png'
-        : 'assets/img/icon_mapa.png';
+        ? 'assets/img/moto.png'
+        : 'assets/img/carro.png';
 
     return Semantics(
       button: true,
@@ -371,7 +371,8 @@ class _VehicleOption extends StatelessWidget {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Image.asset(image, height: 64, fit: BoxFit.contain),
+                      // Ilustraciones 512×512 con aire alrededor: un poco más altas.
+                      Image.asset(image, height: 76, fit: BoxFit.contain),
                       const SizedBox(height: 10),
                       Text(
                         type.label,

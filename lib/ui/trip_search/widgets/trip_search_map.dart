@@ -230,7 +230,7 @@ class _TripSearchMapState extends State<TripSearchMap> {
       child: Container(
         decoration: BoxDecoration(
           color: palette.cardBackground,
-          border: Border.all(color: palette.textPrimary, width: 1.5),
+          border: Border.all(color: palette.borderSubtle),
           borderRadius: BorderRadius.circular(16),
           boxShadow: const [
             BoxShadow(
@@ -244,7 +244,7 @@ class _TripSearchMapState extends State<TripSearchMap> {
         // El mapa se recorta por DENTRO del borde (radio menos su grosor): con
         // solo el recorte exterior, sus esquinas tapaban la curva del borde.
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(16 - 1.5),
+          borderRadius: BorderRadius.circular(16 - 1),
           child: pickup == null
               ? Center(
                   child: SizedBox.square(

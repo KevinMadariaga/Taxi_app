@@ -268,7 +268,7 @@ void main() {
         await tester.tap(find.text('vehiculo'));
         await tester.pumpAndSettle();
         expect(
-          find.image(const AssetImage('assets/img/icon_mapa.png')),
+          find.image(const AssetImage('assets/img/carro.png')),
           findsOneWidget,
         );
 
