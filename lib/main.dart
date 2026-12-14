@@ -11,25 +11,18 @@ import 'package:provider/provider.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_maps_flutter_android/google_maps_flutter_android.dart';
 import 'package:google_maps_flutter_platform_interface/google_maps_flutter_platform_interface.dart';
-import 'package:taxi_app/caracteristicas/calificacion_cliente/datos/repositorios/calificacion_cliente_repository_impl.dart';
-import 'package:taxi_app/caracteristicas/calificacion_cliente/presentacion/viewmodels/calificaciones_clientes_viewmodel.dart';
 import 'package:taxi_app/core/helpers/firebase_helper.dart';
 import 'package:taxi_app/core/helpers/permisos_helper.dart';
 import 'package:taxi_app/core/constants/app_constants.dart';
 import 'package:taxi_app/core/theme/app_theme.dart';
 import 'package:taxi_app/core/theme/theme_controller.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/dominio/casos_uso/sign_in_google_client_usecase.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/dominio/casos_uso/sign_in_apple_client_usecase.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/dominio/casos_uso/get_client_user_usecase.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/dominio/casos_uso/complete_client_profile_usecase.dart';
+import 'package:taxi_app/config/dependencies.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/routes/app_routes.dart';
 import 'package:taxi_app/presentation/widgets/app_update_gate.dart';
 import 'package:taxi_app/core/widgets/conectividad_gate.dart';
 import 'package:taxi_app/features/client/data/firebaseDB.dart';
 import 'package:taxi_app/caracteristicas/autenticacion/datos/repositorios/app_auth_adapter.dart';
-import 'package:taxi_app/caracteristicas/autenticacion/dominio/repositorios/client_auth_repository.dart';
-import 'package:taxi_app/presentation/viewmodels/auth_view_model.dart';
 import 'package:taxi_app/core/services/background_tracking_service.dart';
 import 'package:taxi_app/core/services/notificacion_servicio.dart';
 import 'package:taxi_app/core/services/tracking_service.dart';
@@ -337,41 +330,10 @@ class MyApp extends StatelessWidget {
       splitScreenMode: true,
       builder: (context, child) {
         return MultiProvider(
-          providers: [
-            Provider<ClientAuthRepository>.value(value: _authAdapter),
-
-            // Domain usecases provided centrally so consumers can obtain them
-            Provider<SignInGoogleClientUseCase>(
-              create: (ctx) =>
-                  SignInGoogleClientUseCase(ctx.read<ClientAuthRepository>()),
-            ),
-            Provider<SignInAppleClientUseCase>(
-              create: (ctx) =>
-                  SignInAppleClientUseCase(ctx.read<ClientAuthRepository>()),
-            ),
-            Provider<GetClientUserUseCase>(
-              create: (ctx) =>
-                  GetClientUserUseCase(ctx.read<ClientAuthRepository>()),
-            ),
-            Provider<CompleteClientProfileUseCase>(
-              create: (ctx) => CompleteClientProfileUseCase(
-                ctx.read<ClientAuthRepository>(),
-              ),
-            ),
-
-            ChangeNotifierProvider(create: (_) => AuthViewModel(_authAdapter)),
-            // Promedios de clientes (calificaciones de los conductores):
-            // caché global compartida por las tarjetas del conductor y el
-            // perfil del cliente.
-            ChangeNotifierProvider(
-              create: (_) => CalificacionesClientesViewModel(
-                CalificacionClienteRepositoryImpl(),
-              ),
-            ),
-            ChangeNotifierProvider<ThemeController>.value(
-              value: _themeController,
-            ),
-          ],
+          providers: buildProviders(
+            authAdapter: _authAdapter,
+            themeController: _themeController,
+          ),
           child: Consumer<ThemeController>(
             builder: (context, themeController, _) {
               return MaterialApp(

@@ -12,13 +12,21 @@ import 'package:taxi_app/screens/usuario_cliente/presentacion/view/home_cliente_
 import 'package:taxi_app/screens/usuario_conductor/presentacion/view/InicioConductorView.dart';
 import 'package:taxi_app/screens/usuario_conductor/presentacion/view/resumen_conductor_view.dart';
 
-/// Imports de [carpeta] que cumplen [patron] (relativo a `package:taxi_app/`).
-List<String> importsProhibidos(String carpeta, String patron) {
+/// Imports de [carpeta] que cumplen [patron] (relativo a `package:[paquete]`).
+///
+/// Si [carpeta] todavía no existe no hay violaciones: las reglas de la
+/// estructura objetivo se activan solas con el primer archivo que se cree.
+List<String> importsProhibidos(
+  String carpeta,
+  String patron, {
+  String paquete = 'taxi_app/',
+}) {
   final prohibido = RegExp(
-    "^import 'package:taxi_app/$patron",
+    "^import 'package:$paquete$patron",
     multiLine: true,
   );
   final violaciones = <String>[];
+  if (!Directory(carpeta).existsSync()) return violaciones;
   for (final f in Directory(carpeta).listSync(recursive: true)) {
     if (f is! File || !f.path.endsWith('.dart')) continue;
     for (final m in prohibido.allMatches(f.readAsStringSync())) {
@@ -28,7 +36,47 @@ List<String> importsProhibidos(String carpeta, String patron) {
   return violaciones;
 }
 
+/// Firebase y plugins nativos: solo `lib/data/services/` puede importarlos
+/// (AGENTS.md, "Reglas de arquitectura", regla 2).
+const firebaseYPlugins =
+    '(cloud_firestore|firebase_auth|firebase_storage|firebase_messaging'
+    '|firebase_core|google_sign_in|sign_in_with_apple|geolocator'
+    '|shared_preferences)/';
+
 void main() {
+  group('estructura objetivo (AGENTS.md)', () {
+    test('solo data/services importa Firebase y plugins', () {
+      for (final carpeta in [
+        'lib/data/repositories',
+        'lib/domain',
+        'lib/ui',
+        'lib/utils',
+        'lib/config',
+      ]) {
+        expect(
+          importsProhibidos(carpeta, firebaseYPlugins, paquete: ''),
+          isEmpty,
+          reason: carpeta,
+        );
+      }
+    });
+
+    test('domain no depende de data ni de ui', () {
+      expect(importsProhibidos('lib/domain', '(data|ui)/'), isEmpty);
+    });
+
+    test('ui no usa services ni implementaciones *_firebase', () {
+      expect(
+        importsProhibidos('lib/ui', r'data/(services/|.*_firebase\.dart)'),
+        isEmpty,
+      );
+    });
+
+    test('utils no depende de ninguna capa de la app', () {
+      expect(importsProhibidos('lib/utils', ''), isEmpty);
+    });
+  });
+
   test('core no importa capas superiores (pantallas, features, rutas)', () {
     expect(
       importsProhibidos(
