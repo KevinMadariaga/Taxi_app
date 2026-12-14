@@ -9,6 +9,24 @@ class FakeLocationRepository implements LocationRepository {
   Coordinates? gps;
   Coordinates? lastKnown;
   String address;
+  bool serviceEnabled = true;
+  bool permissionGranted = true;
+
+  /// Lo que responde el diálogo del sistema al pedir permiso.
+  bool grantOnRequest = true;
+  int settingsOpened = 0;
+
+  @override
+  Future<bool> isServiceEnabled() async => serviceEnabled;
+
+  @override
+  Future<bool> hasPermission() async => permissionGranted;
+
+  @override
+  Future<bool> requestPermission() async => permissionGranted = grantOnRequest;
+
+  @override
+  Future<void> openSettings() async => settingsOpened++;
 
   @override
   Future<Coordinates?> currentPosition() async => gps;

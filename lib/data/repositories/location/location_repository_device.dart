@@ -21,6 +21,18 @@ class LocationRepositoryDevice implements LocationRepository {
   }
 
   @override
+  Future<bool> isServiceEnabled() => _safe(_service.isServiceEnabled, false);
+
+  @override
+  Future<bool> hasPermission() => _safe(_service.hasPermission, false);
+
+  @override
+  Future<bool> requestPermission() => _safe(_service.requestPermission, false);
+
+  @override
+  Future<void> openSettings() => _safe(_service.openSettings, null);
+
+  @override
   Future<Coordinates?> currentPosition() =>
       _safe(_service.currentPosition, null);
 

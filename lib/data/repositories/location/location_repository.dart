@@ -3,6 +3,17 @@ import 'package:taxi_app/domain/models/coordinates.dart';
 /// Ubicación del teléfono. Ningún método falla: sin dato devuelve `null` o
 /// el texto genérico, porque la pantalla siempre puede seguir sin él.
 abstract class LocationRepository {
+  /// El GPS del teléfono está encendido.
+  Future<bool> isServiceEnabled();
+
+  Future<bool> hasPermission();
+
+  /// Muestra el diálogo del sistema. `true` si quedó concedido.
+  Future<bool> requestPermission();
+
+  /// Abre los ajustes de ubicación del sistema.
+  Future<void> openSettings();
+
   /// Pide permiso si hace falta. `null` sin permiso o sin respuesta del GPS.
   Future<Coordinates?> currentPosition();
 

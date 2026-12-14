@@ -1,5 +1,7 @@
 import 'package:geocoding/geocoding.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:taxi_app/core/helpers/permisos_helper.dart';
 import 'package:taxi_app/core/services/ubicacion_servicio.dart';
 import 'package:taxi_app/core/utils/direccion_format.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
@@ -17,6 +19,17 @@ class DeviceLocationService {
   // ponytail: el GPS y el permiso siguen en `UbicacionService` (legacy, lo
   // usan otras pantallas); se mueve aquí cuando se migren.
   final UbicacionService _gps;
+
+  Future<bool> isServiceEnabled() =>
+      PermissionsHelper.isLocationServiceEnabled();
+
+  Future<bool> hasPermission() => PermissionsHelper.hasLocationPermission();
+
+  Future<bool> requestPermission() =>
+      PermissionsHelper.requestLocationPermission();
+
+  /// Abre los ajustes de ubicación del sistema.
+  Future<void> openSettings() => Geolocator.openLocationSettings();
 
   /// `null` si no hay permiso o el GPS no responde.
   Future<Coordinates?> currentPosition() async {
