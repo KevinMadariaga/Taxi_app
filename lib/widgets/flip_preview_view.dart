@@ -131,6 +131,7 @@ class _FlipPreviewViewState extends State<FlipPreviewView> {
                             child: AppButton(
                               label: 'Continuar',
                               icon: Icons.arrow_forward_rounded,
+                              dark: true,
                               loading: _saving,
                               onPressed: _confirm,
                             ),

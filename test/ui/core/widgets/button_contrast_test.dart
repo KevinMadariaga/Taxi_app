@@ -27,10 +27,15 @@ void main() {
             home: Builder(
               builder: (c) {
                 ctx = c;
-                return AppButton(
-                  label: 'Ofertar',
-                  secondary: true,
-                  onPressed: () {},
+                return Column(
+                  children: [
+                    AppButton(
+                      label: 'Ofertar',
+                      secondary: true,
+                      onPressed: () {},
+                    ),
+                    AppButton(label: 'Aceptar', onPressed: () {}),
+                  ],
                 );
               },
             ),
@@ -46,6 +51,20 @@ void main() {
       final background = style.backgroundColor!.resolve({})!;
       final text = style.foregroundColor!.resolve({})!;
       expect(contrast(text, background), greaterThan(4.5));
+
+      final primary = tester
+          .widget<ElevatedButton>(find.byType(ElevatedButton))
+          .style!;
+      final fill = primary.backgroundColor!.resolve({})!;
+      expect(
+        contrast(primary.foregroundColor!.resolve({})!, fill),
+        greaterThan(4.5),
+      );
+      // En oscuro lo distingue el borde, no el relleno.
+      expect(
+        contrast(primary.side!.resolve({})!.color, ctx.palette.surface),
+        greaterThan(3),
+      );
 
       if (dark) {
         for (final ground in darkMap) {

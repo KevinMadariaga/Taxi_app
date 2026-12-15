@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
+import 'package:taxi_app/ui/core/themes/control_colors.dart';
 
-/// Botón de Ride para pantallas nuevas: el principal va en el color de marca
-/// con texto negro; el secundario, con borde y fondo de superficie.
+/// Botón de Ride (estándar "Negro y ámbar"): el principal va casi negro con
+/// texto blanco e ícono ámbar; el secundario, con borde y fondo de superficie.
 ///
 /// Usarlo en vez de `ElevatedButton`/`OutlinedButton` sueltos para que todas
 /// las pantallas tengan el mismo alto, radio, tipografía y carga.
@@ -31,7 +32,8 @@ class AppButton extends StatelessWidget {
   final bool loading;
   final bool secondary;
 
-  /// Sobre fondo oscuro fijo (editor de fotos): el secundario va en blanco.
+  /// Sobre fondo oscuro fijo (editor de fotos): no depende del tema del
+  /// teléfono, así que el botón tampoco.
   final bool dark;
   final double height;
 
@@ -40,9 +42,12 @@ class AppButton extends StatelessWidget {
     final palette = context.palette;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final enabled = onPressed != null && !loading;
-    final Color foreground = secondary
-        ? (dark ? Colors.white : palette.textPrimary)
-        : Colors.black;
+    final colors = controlColors(context);
+    final foreground = secondary && !dark ? palette.textPrimary : Colors.white;
+    // Cargando conserva sus colores: gris parecería que dejó de funcionar.
+    final dimmed = onPressed == null && !loading;
+    final primaryBorder = dark ? AppColores.primary : colors.primaryBorder;
+    final primaryFill = dark ? AppColores.ink700 : colors.primary;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(16),
     );
@@ -69,7 +74,11 @@ class AppButton extends StatelessWidget {
                   Text(label, style: textStyle),
                   if (icon != null) ...[
                     const SizedBox(width: 8),
-                    Icon(icon, size: 20),
+                    Icon(
+                      icon,
+                      size: 20,
+                      color: secondary || dimmed ? null : AppColores.primary,
+                    ),
                   ],
                 ],
               ),
@@ -90,10 +99,8 @@ class AppButton extends StatelessWidget {
                     // no se distinguía.
                     : (isDark ? palette.grey200 : palette.surface),
                 side: BorderSide(
-                  color: dark
-                      ? Colors.white38
-                      : (isDark ? palette.grey600 : palette.grey300),
-                  width: 1.4,
+                  color: dark ? Colors.white38 : colors.border,
+                  width: 1.5,
                 ),
                 shape: shape,
               ),
@@ -102,12 +109,15 @@ class AppButton extends StatelessWidget {
           : ElevatedButton(
               onPressed: enabled ? onPressed : null,
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColores.buttonPrimary,
+                backgroundColor: primaryFill,
                 foregroundColor: foreground,
-                disabledBackgroundColor: AppColores.buttonPrimary.withValues(
-                  alpha: 0.6,
-                ),
-                disabledForegroundColor: foreground.withValues(alpha: 0.7),
+                disabledBackgroundColor: dimmed ? colors.disabled : primaryFill,
+                disabledForegroundColor: dimmed
+                    ? colors.onDisabled
+                    : foreground,
+                side: dimmed
+                    ? BorderSide.none
+                    : BorderSide(color: primaryBorder, width: 2),
                 elevation: 0,
                 shape: shape,
               ),

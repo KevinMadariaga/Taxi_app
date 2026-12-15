@@ -3,6 +3,7 @@ import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/utils/moneda_format.dart';
+import 'package:taxi_app/ui/core/themes/control_colors.dart';
 import 'package:taxi_app/ui/core/widgets/app_button.dart';
 import 'package:taxi_app/ui/core/widgets/fare_field.dart';
 
@@ -130,6 +131,7 @@ class _VehicleFareSheetState extends State<_VehicleFareSheet> {
               children: [
                 Text(
                   widget.title,
+                  textAlign: TextAlign.center,
                   style: TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 20,
@@ -139,6 +141,7 @@ class _VehicleFareSheetState extends State<_VehicleFareSheet> {
                 const SizedBox(height: 4),
                 Text(
                   widget.subtitle,
+                  textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 13.5,
                     color: palette.textSecondary,
@@ -164,6 +167,7 @@ class _VehicleFareSheetState extends State<_VehicleFareSheet> {
                 const SizedBox(height: 20),
                 Text(
                   'Valor del servicio',
+                  textAlign: TextAlign.center,
                   style: TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 15,
@@ -173,6 +177,7 @@ class _VehicleFareSheetState extends State<_VehicleFareSheet> {
                 const SizedBox(height: 2),
                 Text(
                   'Puedes ajustar el monto antes de confirmar.',
+                  textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 12.5,
                     color: palette.textSecondary,
@@ -214,6 +219,7 @@ class _VehicleOption extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final colors = controlColors(context);
     final image = type == VehicleType.moto
         ? 'assets/img/moto.png'
         : 'assets/img/carro.png';
@@ -231,8 +237,8 @@ class _VehicleOption extends StatelessWidget {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
           side: BorderSide(
-            color: selected ? AppColores.primary : palette.borderSubtle,
-            width: selected ? 2 : 1.2,
+            color: selected ? colors.focus : colors.border,
+            width: selected ? 2 : 1.5,
           ),
         ),
         clipBehavior: Clip.antiAlias,
@@ -275,13 +281,13 @@ class _VehicleOption extends StatelessWidget {
                 ),
               ),
               if (selected)
-                const Positioned(
+                Positioned(
                   top: 10,
                   right: 10,
                   child: Icon(
                     Icons.check_circle_rounded,
                     size: 22,
-                    color: AppColores.primary,
+                    color: colors.focus,
                   ),
                 ),
             ],

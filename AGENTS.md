@@ -82,6 +82,7 @@ lib/
 │   │           open_trip_request,driver_request_exceptions}.dart
 │   └── use_cases/{sign_in,complete_profile,restore_session}_use_case.dart
 ├── ui/
+│   ├── core/themes/control_colors.dart       # colores del estándar: botones, cuadros, opciones
 │   ├── core/widgets/app_button.dart          # botón de Ride para pantallas nuevas
 │   ├── core/widgets/map_button_colors.dart   # botones sobre un mapa, claro y oscuro
 │   ├── core/widgets/fare_field.dart          # campo del valor en pesos (modales de oferta)
@@ -240,8 +241,8 @@ título de 19-20 `w800` centrado; dos acciones cortas van lado a lado (secundari
 izquierda, principal o peligro a la derecha) y, si el texto no cabe, apiladas con la
 principal arriba.
 
-**Textos grandes:** con la letra del sistema ampliada, botones y cuadros crecen en alto; el
-texto no se corta.
+**Textos grandes:** con la letra del sistema ampliada los cuadros de texto crecen y el texto
+de los botones se ajusta al botón; nada se corta.
 
 ### Reglas de arquitectura (obligatorias)
 1. Todo archivo nuevo o migrado va en su carpeta de la estructura objetivo.

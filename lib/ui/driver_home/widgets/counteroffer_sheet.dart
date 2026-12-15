@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/utils/moneda_format.dart';
+import 'package:taxi_app/ui/core/themes/control_colors.dart';
 import 'package:taxi_app/ui/core/widgets/app_button.dart';
 import 'package:taxi_app/ui/core/widgets/fare_field.dart';
 import 'package:taxi_app/ui/driver_home/view_models/driver_home_view_model.dart';
@@ -147,6 +147,7 @@ class _CounterofferSheetState extends State<_CounterofferSheet> {
                   children: [
                     Text(
                       'Tu contraoferta',
+                      textAlign: TextAlign.center,
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 20,
@@ -168,6 +169,7 @@ class _CounterofferSheetState extends State<_CounterofferSheet> {
                             ),
                           ],
                         ),
+                        textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 15,
                           color: palette.textSecondary,
@@ -176,6 +178,7 @@ class _CounterofferSheetState extends State<_CounterofferSheet> {
                     ],
                     const SizedBox(height: 14),
                     Wrap(
+                      alignment: WrapAlignment.center,
                       spacing: 8,
                       children: [
                         for (final option in _options)
@@ -189,6 +192,7 @@ class _CounterofferSheetState extends State<_CounterofferSheet> {
                     const SizedBox(height: 14),
                     Text(
                       'O escribe otro valor',
+                      textAlign: TextAlign.center,
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 15,
@@ -241,6 +245,7 @@ class _FareOption extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = controlColors(context);
     return ChoiceChip(
       label: Text('\$${formatCurrency(fare)}'),
       selected: selected,
@@ -249,22 +254,20 @@ class _FareOption extends StatelessWidget {
       labelStyle: TextStyle(
         fontSize: 15,
         fontWeight: FontWeight.w800,
-        color: selected ? AppColores.ink900 : palette.textPrimary,
+        color: selected ? Colors.white : palette.textPrimary,
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-      // Mismos tonos que el `AppButton` secundario.
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
+      // Mismos tonos que `AppButton`: principal la elegida, secundario el resto.
       color: WidgetStatePropertyAll(
         selected
-            ? AppColores.primary
+            ? colors.primary
             : (isDark ? palette.grey200 : palette.surface),
       ),
       side: BorderSide(
-        color: selected
-            ? AppColores.primary
-            : (isDark ? palette.grey600 : palette.grey300),
-        width: 1.4,
+        color: selected ? colors.primaryBorder : colors.border,
+        width: selected ? 2 : 1.5,
       ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     );
   }
 }
@@ -304,7 +307,7 @@ class _SentDialogState extends State<_SentDialog> {
   Widget build(BuildContext context) => AlertDialog(
     backgroundColor: context.palette.surface,
     constraints: const BoxConstraints(maxWidth: 420),
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
     content: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
