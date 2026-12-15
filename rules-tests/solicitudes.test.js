@@ -364,6 +364,66 @@ describe('solicitudes — actualizar', () => {
     );
   });
 
+  describe('valor pactado y penalización', () => {
+    const viaje = (estado) =>
+      sembrar(env, 'solicitudes/s1', solicitud({ estado, conductorId: CONDUCTOR }));
+    const cancelar = (uid, cancelledBy, extra = {}) =>
+      como(env, uid).doc('solicitudes/s1').update({
+        estado: 'cancelado',
+        cancelledBy,
+        cancelReason: 'Otro motivo',
+        avisoPenalizacion: true,
+        ...extra,
+      });
+
+    test('con conductor asignado nadie cambia el valor', async () => {
+      await viaje('en ruta');
+      for (const uid of [CLIENTE, CONDUCTOR]) {
+        const ref = como(env, uid).doc('solicitudes/s1');
+        await assertFails(ref.update({ 'tarifa.total': 1 }));
+        await assertFails(ref.update({ valorServicioPropuesto: 1 }));
+        await assertFails(ref.update({ ajustePenalizacion: { valor: 0 } }));
+        await assertFails(ref.update({ avisoPenalizacion: true }));
+      }
+    });
+
+    test('buscando, el cliente sí cambia su oferta, pero no el ajuste', async () => {
+      await sembrar(env, 'solicitudes/s1', solicitud());
+      const ref = como(env, CLIENTE).doc('solicitudes/s1');
+      await assertSucceeds(
+        ref.update({ tarifa: { total: 15000 }, valorServicioPropuesto: 15000 }),
+      );
+      await assertFails(ref.update({ ajustePenalizacion: { valor: 0 } }));
+    });
+
+    test('cada uno cancela a su nombre', async () => {
+      await viaje('en ruta');
+      await assertFails(cancelar(CONDUCTOR, 'cliente'));
+      await assertFails(cancelar(CLIENTE, 'conductor'));
+      await assertFails(cancelar(CLIENTE, 'cliente', { 'tarifa.total': 1 }));
+      await assertSucceeds(cancelar(CLIENTE, 'cliente'));
+      await viaje('en ruta');
+      await assertSucceeds(cancelar(CONDUCTOR, 'conductor'));
+    });
+
+    test('no se crea una solicitud con el ajuste ya puesto', async () => {
+      const ref = como(env, CLIENTE).collection('solicitudes');
+      await assertFails(ref.add({ ...solicitud(), ajustePenalizacion: { valor: 0 } }));
+      await assertFails(ref.add({ ...solicitud(), avisoPenalizacion: true }));
+      await assertSucceeds(ref.add(solicitud()));
+    });
+
+    test('la deuda la lee su dueño o un admin, y nadie la escribe', async () => {
+      await sembrar(env, `penalizaciones/${CLIENTE}`, { cliente: { solicitudId: 's0' } });
+      const ruta = `penalizaciones/${CLIENTE}`;
+      await assertSucceeds(como(env, CLIENTE).doc(ruta).get());
+      await assertSucceeds(como(env, ADMIN).doc(ruta).get());
+      await assertFails(como(env, CONDUCTOR).doc(ruta).get());
+      await assertFails(como(env, CLIENTE).doc(ruta).set({}));
+      await assertFails(como(env, CLIENTE).doc(ruta).delete());
+    });
+  });
+
   test('un anónimo NO puede modificar nada', async () => {
     await sembrar(env, 'solicitudes/s1', solicitud());
     await assertFails(comoAnonimo(env).doc('solicitudes/s1').update({ estado: 'cancelado' }));

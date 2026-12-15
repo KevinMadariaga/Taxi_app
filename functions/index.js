@@ -34,6 +34,7 @@ const {
 const { calificacionNueva, acumular } = require("./calificaciones");
 const { esRegistroDeClienteCompletado } = require("./usuarios");
 const { canceladoPorConductor, registrarCancelacion } = require("./sanciones");
+const { procesarPenalizacion } = require("./penalizaciones");
 
 /**
  * Destinatarios del aviso "Solicitud entrante" de cada solicitud.
@@ -500,6 +501,23 @@ exports.onSolicitudEstadoChange = onDocumentUpdated(
     console.log(
       `Solicitud ${event.params.solicitudId}: ${estadoAnterior} → ${estadoNuevo}`
     );
+
+    // Va aquí y no en un trigger propio: `solicitudes` cambia con cada punto
+    // del GPS y cada trigger extra se cobra. Si falla, el viaje se cobra normal
+    // y el aviso sale igual.
+    try {
+      await procesarPenalizacion(getFirestore(), {
+        solicitudId: event.params.solicitudId,
+        estadoAnterior,
+        estadoNuevo,
+        data: afterData,
+        normalizar: normalizeEstado,
+        unaVez: () => unaVez(event, "anotarPenalizacion"),
+        ahora: Timestamp.now(),
+      });
+    } catch (err) {
+      console.error(`❌ Penalización de ${event.params.solicitudId}: ${err.message}`);
+    }
 
     // Verificar si tenemos un mensaje configurado para este estado
     // Cancelar un viaje programado lo hace el propio cliente desde su inicio:

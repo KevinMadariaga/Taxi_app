@@ -200,6 +200,26 @@ service cloud.firestore {
               resource.data.get('conductor', {}).get('id', null));
       }
 
+      // Con conductor asignado el valor ya está pactado: solo lo ajusta el
+      // servidor (`functions/penalizaciones.js`). Si lo pudieran cambiar, se
+      // quitarían la penalización por cancelar en ruta.
+      function noTocaElValor() {
+        let cambios = request.resource.data.diff(resource.data).affectedKeys();
+        return !cambios.hasAny(['ajustePenalizacion']) &&
+          (isOpenForConductores() || resource.data.estado == 'programada' ||
+            !cambios.hasAny(['tarifa', 'valorServicioPropuesto']));
+      }
+
+      // `avisoPenalizacion` hace que se cobre: solo al cancelar, y a nombre
+      // propio. Sin esto, uno cancelaba marcando al otro y lo hacía pagar.
+      function penalizacionANombrePropio() {
+        return !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['avisoPenalizacion']) ||
+          (request.resource.data.estado == 'cancelado' &&
+            ((isOwner() && request.resource.data.cancelledBy == 'cliente') ||
+              (isAssignedConductor() && request.resource.data.cancelledBy == 'conductor')));
+      }
+
       // Lo único que puede escribir un conductor que todavía no es el
       // asignado sobre una solicitud abierta. Espejo exacto de las dos
       // escrituras reales del código:
@@ -249,6 +269,7 @@ service cloud.firestore {
       // la pasa a 'buscando' un rato antes de la hora.
       allow create: if isSignedIn() &&
         request.resource.data.cliente.id == request.auth.uid &&
+        !request.resource.data.keys().hasAny(['ajustePenalizacion', 'avisoPenalizacion']) &&
         (request.resource.data.estado == 'buscando' ||
           (request.resource.data.estado == 'programada' &&
             request.resource.data.programadaPara is timestamp &&
@@ -267,6 +288,7 @@ service cloud.firestore {
               (isConductorRole() && isOpenForConductores() &&
                 escrituraDeConductorAjeno())) &&
             sinReasignar() && noTocaCalificacionCliente() &&
+            noTocaElValor() && penalizacionANombrePropio() &&
             (!esNuevaAsignacion() ||
               (membresiaVigente(request.resource.data.conductor.id) &&
                 sinPausaPorCancelaciones(request.resource.data.conductor.id))))
@@ -341,6 +363,16 @@ service cloud.firestore {
     // la cuenta regresiva) y los admins.
     // ---------------------------------------------------------------
     match /sanciones_conductores/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isAdminRole());
+      allow write: if false;
+    }
+
+    // ---------------------------------------------------------------
+    // penalizaciones: el 10 % que debe quien canceló con el pasajero a bordo.
+    // Solo la escribe el servidor: si no, cada uno se la borraría. La lee su
+    // dueño, para avisarle antes del siguiente viaje.
+    // ---------------------------------------------------------------
+    match /penalizaciones/{uid} {
       allow read: if isSignedIn() && (request.auth.uid == uid || isAdminRole());
       allow write: if false;
     }
