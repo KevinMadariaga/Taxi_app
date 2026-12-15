@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 /// Diálogo de confirmación estándar de la app. Un solo estilo para toda
 /// acción destructiva o que necesite doble check antes de ejecutarse
@@ -76,13 +77,6 @@ Future<bool> mostrarConfirmacion(
                         height: 48,
                         child: OutlinedButton(
                           onPressed: () => Navigator.pop(ctx, false),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: palette.textPrimary,
-                            side: BorderSide(color: palette.grey300),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
                           child: const Text(
                             'Cancelar',
                             style: TextStyle(fontWeight: FontWeight.w700),
@@ -96,18 +90,7 @@ Future<bool> mostrarConfirmacion(
                         height: 48,
                         child: ElevatedButton(
                           onPressed: () => Navigator.pop(ctx, true),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: peligro
-                                ? AppColores.error
-                                : AppColores.buttonPrimary,
-                            foregroundColor: peligro
-                                ? Colors.white
-                                : Colors.black,
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
+                          style: peligro ? dangerButtonStyle : null,
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
                             child: Text(

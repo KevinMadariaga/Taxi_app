@@ -6,6 +6,7 @@ import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/screens/usuario_conductor/presentacion/viewmodels/historial_conductor_viewmodel.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
 import 'package:taxi_app/widgets/historial/historial_widgets.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 import 'historial_detalle_conductor.dart';
 
 class HistorialConductor extends StatefulWidget {
@@ -93,13 +94,20 @@ class HistorialConductorState extends State<HistorialConductor> {
       backgroundColor: context.palette.background,
       appBar: appBarNeutra(context, titulo: 'Historial de viajes'),
       floatingActionButton: FloatingActionButton.extended(
-        icon: const Icon(Icons.analytics_rounded),
+        icon: const Icon(Icons.analytics_rounded, color: AppColores.primary),
         label: const Text(
           'Ver ganancias',
           style: TextStyle(fontWeight: FontWeight.w800),
         ),
-        backgroundColor: AppColores.buttonPrimary,
-        foregroundColor: Colors.black,
+        backgroundColor: controlColors(context).primary,
+        foregroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: controlColors(context).primaryBorder,
+            width: 2,
+          ),
+        ),
         elevation: 2,
         onPressed: () {
           Navigator.of(context).push(
@@ -262,19 +270,21 @@ class _FiltroHistorialChips extends StatelessWidget {
                 selected: filtro == opcion,
                 onSelected: (_) => onChanged(opcion),
                 showCheckmark: false,
-                selectedColor: AppColores.buttonPrimary,
+                selectedColor: controlColors(context).primary,
                 backgroundColor: context.palette.surface,
-                shape: const StadiumBorder(),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
                 labelStyle: TextStyle(
                   fontWeight: FontWeight.w700,
                   color: filtro == opcion
-                      ? Colors.black
+                      ? Colors.white
                       : context.palette.textPrimary,
                 ),
                 side: BorderSide(
                   color: filtro == opcion
-                      ? AppColores.primary
-                      : context.palette.borderSubtle,
+                      ? controlColors(context).primaryBorder
+                      : controlColors(context).border,
                 ),
               ),
               if (opcion != FiltroHistorial.values.last)

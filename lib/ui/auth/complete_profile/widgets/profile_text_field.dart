@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 import 'shake.dart';
 
 class ProfileTextField extends StatelessWidget {
@@ -53,14 +54,13 @@ class ProfileTextField extends StatelessWidget {
         final isDark = Theme.of(context).brightness == Brightness.dark;
         final focused = focusNode.hasFocus;
         final hasError = error != null;
-        // En oscuro el borde del campo en reposo (`grey300`) casi desaparece
-        // contra `surface`; el foco necesita borde + halo para distinguirse.
-        final accentColor = hasError ? AppColores.error : AppColores.primary;
+        final colors = controlColors(context);
+        final accentColor = hasError ? colors.error : AppColores.primary;
         final borderColor = hasError
-            ? AppColores.error
+            ? colors.error
             : focused
-            ? AppColores.primary
-            : palette.grey300;
+            ? colors.focus
+            : colors.border;
 
         return Shake(
           active: hasError,
@@ -74,7 +74,7 @@ class ProfileTextField extends StatelessWidget {
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
                   color: hasError
-                      ? AppColores.error
+                      ? colors.error
                       : focused
                       ? (isDark ? AppColores.primary : palette.textPrimary)
                       : palette.textPrimary,
@@ -105,7 +105,7 @@ class ProfileTextField extends StatelessWidget {
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
                     color: borderColor,
-                    width: focused || hasError ? 1.8 : 1.2,
+                    width: focused || hasError ? 2 : 1.5,
                   ),
                   boxShadow: [
                     if (focused)
@@ -128,7 +128,6 @@ class ProfileTextField extends StatelessWidget {
                   inputFormatters: inputFormatters,
                   onChanged: onChanged,
                   onSubmitted: onSubmitted,
-                  cursorColor: AppColores.primary,
                   style: TextStyle(
                     fontSize: 15.5,
                     fontWeight: FontWeight.w600,
@@ -147,9 +146,9 @@ class ProfileTextField extends StatelessWidget {
                         key: ValueKey(focused || hasError),
                         size: 21,
                         color: hasError
-                            ? AppColores.error
+                            ? colors.error
                             : focused
-                            ? AppColores.primary
+                            ? colors.focus
                             : palette.textSecondary,
                       ),
                     ),
@@ -189,19 +188,19 @@ class ProfileTextField extends StatelessWidget {
                         padding: const EdgeInsets.only(top: 6, left: 4),
                         child: Row(
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.info_outline_rounded,
                               size: 15,
-                              color: AppColores.error,
+                              color: colors.error,
                             ),
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
                                 error!,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w600,
-                                  color: AppColores.error,
+                                  color: colors.error,
                                 ),
                               ),
                             ),

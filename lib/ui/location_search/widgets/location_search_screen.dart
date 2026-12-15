@@ -521,25 +521,17 @@ class _SearchField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(16),
-      borderSide: BorderSide(color: palette.grey300),
-    );
     return TextField(
       controller: controller,
       onChanged: onChanged,
       textInputAction: TextInputAction.search,
-      cursorColor: AppColores.primary,
       style: TextStyle(fontSize: 15, color: palette.textPrimary),
       decoration: InputDecoration(
         hintText: hint,
-        hintStyle: TextStyle(color: palette.textSecondary),
-        filled: true,
-        fillColor: palette.surface,
-        prefixIcon: const Icon(
+        prefixIcon: Icon(
           Icons.search_rounded,
-          size: 20,
-          color: AppColores.primary,
+          size: 22,
+          color: palette.textPrimary,
         ),
         suffixIcon: controller.text.isEmpty
             ? null
@@ -548,12 +540,6 @@ class _SearchField extends StatelessWidget {
                 onPressed: onClear,
                 icon: Icon(Icons.close_rounded, color: palette.textSecondary),
               ),
-        border: border,
-        enabledBorder: border,
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: AppColores.primary, width: 1.4),
-        ),
         contentPadding: const EdgeInsets.symmetric(vertical: 12),
       ),
     );

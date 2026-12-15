@@ -82,9 +82,9 @@ lib/
 │   │           open_trip_request,driver_request_exceptions}.dart
 │   └── use_cases/{sign_in,complete_profile,restore_session}_use_case.dart
 ├── ui/
-│   ├── core/themes/control_colors.dart       # colores del estándar: botones, cuadros, opciones
 │   ├── core/widgets/app_button.dart          # botón de Ride para pantallas nuevas
 │   ├── core/widgets/map_button_colors.dart   # botones sobre un mapa, claro y oscuro
+│   ├── core/widgets/dialog_actions.dart      # las dos acciones de un diálogo
 │   ├── core/widgets/fare_field.dart          # campo del valor en pesos (modales de oferta)
 │   ├── core/widgets/vehicle_fare_sheet.dart  # carro/moto + valor (detalle y editar oferta)
 │   ├── auth/
@@ -200,8 +200,10 @@ Se revisan en **cada** cambio de UI antes de darlo por terminado:
 
 ### Estándar visual: Negro y ámbar, forma Suave (obligatorio en pantallas nuevas)
 Elegido el 2026-12-15. Manda sobre el estilo de las pantallas que aún no se han ajustado:
-no copiar de ellas el botón naranja con texto negro. Se usa con los widgets de
-`ui/core/widgets/`; si uno todavía no cumple el estándar, se ajusta el widget compartido
+no copiar de ellas el botón naranja con texto negro. Los colores están en
+`core/theme/control_colors.dart` y el tema ya los aplica: un botón de Material sin estilo
+propio sale bien (peligro y WhatsApp: `dangerButtonStyle`, `whatsAppButtonStyle`). En
+pantallas nuevas se usan los widgets de `ui/core/widgets/`; si uno todavía no cumple el estándar, se ajusta el widget compartido
 (avisando antes), no se crea una copia en la pantalla.
 
 **Botones** (radio 16; texto `w800`)

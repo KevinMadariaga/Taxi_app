@@ -9,6 +9,7 @@ import 'package:taxi_app/core/helpers/responsive_helper.dart';
 import 'package:taxi_app/features/phone_auth/services/user_data_service.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
 import 'package:taxi_app/screens/usuario_cliente/presentacion/view/soporte_chat_screen.dart';
+import 'package:taxi_app/ui/core/widgets/dialog_actions.dart';
 
 class SeguridadView extends StatefulWidget {
   const SeguridadView({super.key, this.userType = 'cliente'});
@@ -250,13 +251,6 @@ class _SeguridadViewState extends State<SeguridadView> {
                             ? null
                             : () =>
                                   _agregarContacto(sheetContext, setModalState),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColores.buttonPrimary,
-                          foregroundColor: Colors.black,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
                         icon: const Icon(Icons.person_add_alt_1_rounded),
                         label: Text(
                           lleno
@@ -385,7 +379,6 @@ class _NuevoContactoDialogState extends State<_NuevoContactoDialog> {
     return AlertDialog(
       scrollable: true,
       backgroundColor: context.palette.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       title: const Text('Nuevo contacto'),
       content: Form(
         key: _formKey,
@@ -436,17 +429,10 @@ class _NuevoContactoDialogState extends State<_NuevoContactoDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancelar'),
-        ),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: AppColores.buttonPrimary,
-            foregroundColor: Colors.black,
-          ),
-          onPressed: _guardar,
-          child: const Text('Guardar'),
+        DialogActions(
+          action: 'Guardar',
+          onCancel: () => Navigator.of(context).pop(),
+          onAction: _guardar,
         ),
       ],
     );

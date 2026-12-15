@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/utils/moneda_format.dart';
-import 'package:taxi_app/ui/core/themes/control_colors.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 import 'package:taxi_app/ui/core/widgets/app_button.dart';
 import 'package:taxi_app/ui/core/widgets/fare_field.dart';
 import 'package:taxi_app/ui/driver_home/view_models/driver_home_view_model.dart';

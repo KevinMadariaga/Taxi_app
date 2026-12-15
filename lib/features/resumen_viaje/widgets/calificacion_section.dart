@@ -209,27 +209,6 @@ class _CalificacionSectionState extends State<CalificacionSection> {
                         onEditingComplete: () => _focus.unfocus(),
                         decoration: InputDecoration(
                           hintText: 'Cuéntanos qué pasó (obligatorio)',
-                          filled: true,
-                          fillColor: context.palette.background,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide(
-                              color: context.palette.borderSubtle,
-                            ),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide(
-                              color: context.palette.borderSubtle,
-                            ),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(
-                              color: AppColores.primary,
-                              width: 1.5,
-                            ),
-                          ),
                         ),
                       ),
                     )

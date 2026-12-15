@@ -139,10 +139,6 @@ class _ListaPromociones extends StatelessWidget {
                   const SizedBox(height: 16),
                   FilledButton.icon(
                     onPressed: onCrear,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColores.primary,
-                      foregroundColor: Colors.black,
-                    ),
                     icon: const Icon(Icons.add_rounded),
                     label: const Text('Crear promoción'),
                   ),
@@ -513,13 +509,6 @@ class _DetallePromocionScreenState extends State<DetallePromocionScreen> {
           height: 52,
           child: OutlinedButton.icon(
             onPressed: () => mostrarVentanaPromocion(context, promo),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: palette.textPrimary,
-              side: const BorderSide(color: AppColores.primary, width: 1.5),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-            ),
             icon: const Icon(Icons.visibility_rounded),
             label: const Text(
               'Ver como la ven los usuarios',

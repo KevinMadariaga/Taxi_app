@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
-import 'package:taxi_app/ui/core/themes/control_colors.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 /// Botón de Ride (estándar "Negro y ámbar"): el principal va casi negro con
 /// texto blanco e ícono ámbar; el secundario, con borde y fondo de superficie.

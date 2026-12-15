@@ -146,11 +146,9 @@ class _AyudaViewState extends State<AyudaView> {
                     focusNode: _searchFocusNode,
                     onTapOutside: (_) => _searchFocusNode.unfocus(),
                     onChanged: (v) => setState(() => _query = v),
-                    cursorColor: AppColores.primary,
                     style: TextStyle(color: palette.textPrimary),
                     decoration: InputDecoration(
                       hintText: 'Buscar una pregunta',
-                      hintStyle: TextStyle(color: palette.textSecondary),
                       prefixIcon: Icon(
                         Icons.search_rounded,
                         color: palette.textSecondary,
@@ -165,20 +163,7 @@ class _AyudaViewState extends State<AyudaView> {
                                 setState(() => _query = '');
                               },
                             ),
-                      filled: true,
-                      fillColor: palette.surface,
                       contentPadding: const EdgeInsets.symmetric(vertical: 14),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide(color: palette.borderSubtle),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: const BorderSide(
-                          color: AppColores.primary,
-                          width: 1.8,
-                        ),
-                      ),
                     ),
                   ),
                   const SizedBox(height: 22),

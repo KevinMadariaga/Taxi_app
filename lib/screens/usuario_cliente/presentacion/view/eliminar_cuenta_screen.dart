@@ -9,6 +9,7 @@ import 'package:taxi_app/ui/auth/login/widgets/login_screen.dart';
 import 'package:taxi_app/core/app_navigator.dart';
 import 'package:taxi_app/core/services/services.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 class EliminarCuentaScreen extends StatefulWidget {
   const EliminarCuentaScreen({Key? key}) : super(key: key);
@@ -249,7 +250,6 @@ class _EliminarCuentaScreenState extends State<EliminarCuentaScreen> {
               textCapitalization: TextCapitalization.characters,
               decoration: const InputDecoration(
                 labelText: 'Escribe ELIMINAR para confirmar',
-                border: OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 8),
@@ -286,15 +286,7 @@ class _EliminarCuentaScreenState extends State<EliminarCuentaScreen> {
               width: double.infinity,
               child: ElevatedButton(
                 onPressed: _canDelete ? _eliminarCuenta : null,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColores.buttonPrimary,
-                  foregroundColor: AppColores.ink900,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                ),
+                style: dangerButtonStyle,
                 child: const Text(
                   'Eliminar mi cuenta',
                   style: TextStyle(fontSize: 18),

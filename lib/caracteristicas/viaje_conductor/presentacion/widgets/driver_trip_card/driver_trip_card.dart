@@ -81,15 +81,15 @@ class _DriverTripCardState extends State<DriverTripCard>
     super.dispose();
   }
 
-  ({String label, IconData icon, VoidCallback? onTap, bool pastel})
-  _accionPrimaria(ViajeConductorViewModel vm) {
+  ({String label, IconData icon, VoidCallback? onTap}) _accionPrimaria(
+    ViajeConductorViewModel vm,
+  ) {
     final estado = vm.viaje?.estado;
     if (estado == SolicitudEstado.enEspera) {
       return (
         label: 'Esperando confirmación...',
         icon: Icons.hourglass_top_rounded,
         onTap: null,
-        pastel: false,
       );
     }
     if (estado == SolicitudEstado.enCamino) {
@@ -97,7 +97,6 @@ class _DriverTripCardState extends State<DriverTripCard>
         label: 'Comenzar ruta',
         icon: Icons.route_rounded,
         onTap: widget.onComenzarRuta,
-        pastel: false,
       );
     }
     if (estado == SolicitudEstado.enRuta) {
@@ -112,7 +111,6 @@ class _DriverTripCardState extends State<DriverTripCard>
             : 'Acércate para terminar el viaje',
         icon: Icons.flag_rounded,
         onTap: dentroDeRango ? widget.onTerminarViaje : null,
-        pastel: false,
       );
     }
     // Estados terminales: el viaje ya cerró y la pantalla está saliendo (la
@@ -124,7 +122,6 @@ class _DriverTripCardState extends State<DriverTripCard>
         label: 'Viaje finalizado',
         icon: Icons.check_circle_outline_rounded,
         onTap: null,
-        pastel: false,
       );
     }
     // asignado (o cualquier otro): reportar llegada, solo dentro del radio.
@@ -139,7 +136,6 @@ class _DriverTripCardState extends State<DriverTripCard>
       onTap: (vm.hasReportedArrival || !dentroDeRango)
           ? null
           : widget.onReportarLlegada,
-      pastel: true,
     );
   }
 
@@ -262,7 +258,6 @@ class _DriverTripCardState extends State<DriverTripCard>
                       vm.isValidatingCodigo ||
                       vm.isFinalizandoViaje ||
                       vm.isCancelandoViaje,
-                  primaryPastel: accion.pastel,
                 ),
                 // "Cancelar viaje" vive en la hoja de Detalles
                 // (`ViajeConductorScreen._openDetails`) para no sumarle alto

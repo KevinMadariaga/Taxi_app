@@ -101,13 +101,6 @@ class UpdateAvailableDialog extends StatelessWidget {
                           Navigator.of(context).pop(UpdateDialogAction.later),
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size.fromHeight(48),
-                        // Sin esto toma `colorScheme.primary` (ámbar):
-                        // 1.96:1 sobre blanco en modo claro.
-                        foregroundColor: context.palette.textPrimary,
-                        side: BorderSide(color: context.palette.borderSubtle),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
                       ),
                       child: const Text('Más tarde'),
                     ),
@@ -119,11 +112,6 @@ class UpdateAvailableDialog extends StatelessWidget {
                         Navigator.of(context).pop(UpdateDialogAction.updateNow),
                     style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(48),
-                      backgroundColor: AppColores.primary,
-                      foregroundColor: AppColores.ink900,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
                     ),
                     child: const Text(
                       'Actualizar',

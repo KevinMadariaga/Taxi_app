@@ -12,6 +12,7 @@ import 'package:taxi_app/core/utils/notificacion_clave.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/caracteristicas/confirmar_solicitud/datos/repositorios/cliente_repository_impl.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 class SoporteChatScreen extends StatefulWidget {
   const SoporteChatScreen({super.key, this.userType});
@@ -374,12 +375,7 @@ class _SoporteChatScreenState extends State<SoporteChatScreen> {
                       width: double.infinity,
                       child: ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColores.buttonPrimary,
-                          foregroundColor: Colors.black,
                           minimumSize: const Size.fromHeight(46),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
                         ),
                         icon: const Icon(Icons.refresh, size: 18),
                         label: const Text(
@@ -413,12 +409,6 @@ class _SoporteChatScreenState extends State<SoporteChatScreen> {
                         onSubmitted: (_) => _send(),
                         decoration: InputDecoration(
                           hintText: 'Escribe tu mensaje...',
-                          filled: true,
-                          fillColor: context.palette.grey100,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide.none,
-                          ),
                           isDense: true,
                           contentPadding: const EdgeInsets.symmetric(
                             horizontal: 14,
@@ -431,8 +421,12 @@ class _SoporteChatScreenState extends State<SoporteChatScreen> {
                     IconButton(
                       onPressed: _send,
                       style: IconButton.styleFrom(
-                        backgroundColor: AppColores.buttonPrimary,
-                        foregroundColor: Colors.black,
+                        backgroundColor: controlColors(context).primary,
+                        foregroundColor: AppColores.primary,
+                        side: BorderSide(
+                          color: controlColors(context).primaryBorder,
+                          width: 2,
+                        ),
                       ),
                       icon: const Icon(Icons.send),
                     ),

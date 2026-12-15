@@ -9,6 +9,7 @@ import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/core/theme/ride_button_styles.dart';
 
 import 'package:taxi_app/caracteristicas/verificacion_recogida/dominio/entidades/codigo_verificacion_entity.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 import 'widgets/codigo_verificacion_banner.dart';
 import 'widgets/conductor_vehiculo_info.dart';
@@ -187,28 +188,13 @@ class _TripInfoCardState extends State<TripInfoCard>
                     width: double.infinity,
                     child: OutlinedButton.icon(
                       onPressed: widget.onEmergency,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: context.palette.dangerText,
-                        side: BorderSide(
-                          color: context.palette.dangerText,
-                          width: 1.2,
-                        ),
-                        padding: const EdgeInsets.symmetric(vertical: 11),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      icon: Icon(
-                        Icons.emergency_rounded,
-                        size: 18,
-                        color: context.palette.dangerText,
-                      ),
+                      style: dangerOutlinedStyle(context),
+                      icon: Icon(Icons.emergency_rounded, size: 18),
                       label: Text(
                         'Llamar emergencia',
                         style: TextStyle(
                           fontWeight: FontWeight.w700,
                           fontSize: 13,
-                          color: context.palette.dangerText,
                         ),
                       ),
                     ),

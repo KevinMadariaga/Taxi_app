@@ -7,6 +7,7 @@ import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/services/soporte_chat_service.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 class SoporteChatDetalleAdminScreen extends StatefulWidget {
   const SoporteChatDetalleAdminScreen({
@@ -284,21 +285,6 @@ class _SoporteChatDetalleAdminScreenState
                       onSubmitted: (_) => _send(),
                       decoration: InputDecoration(
                         hintText: 'Responder a ${widget.userName}...',
-                        filled: true,
-                        fillColor: context.palette.surface,
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(22),
-                          borderSide: BorderSide(
-                            color: context.palette.borderSubtle,
-                          ),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(22),
-                          borderSide: const BorderSide(
-                            color: AppColores.primary,
-                            width: 1.6,
-                          ),
-                        ),
                         isDense: true,
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 14,
@@ -312,8 +298,12 @@ class _SoporteChatDetalleAdminScreenState
                     onPressed: _send,
                     tooltip: 'Enviar',
                     style: IconButton.styleFrom(
-                      backgroundColor: AppColores.buttonPrimary,
-                      foregroundColor: Colors.black,
+                      backgroundColor: controlColors(context).primary,
+                      foregroundColor: AppColores.primary,
+                      side: BorderSide(
+                        color: controlColors(context).primaryBorder,
+                        width: 2,
+                      ),
                       fixedSize: const Size(46, 46),
                     ),
                     icon: const Icon(Icons.send_rounded),

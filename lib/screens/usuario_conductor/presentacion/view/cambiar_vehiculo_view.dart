@@ -17,6 +17,7 @@ import 'package:taxi_app/core/validators/vehiculo_validator.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
 import 'package:taxi_app/widgets/campos_modelo_color.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 /// Gestión de DOS vehículos (carro y moto).
 /// Cada tipo tiene su propia foto y placa almacenadas en
@@ -633,57 +634,62 @@ class _CambiarVehiculoViewState extends State<CambiarVehiculoView> {
 
   Widget _campoPlaca() {
     final palette = context.palette;
+    final colors = controlColors(context);
     final conError = _errorPlaca != null;
-    return TextField(
-      controller: _placas[_tipo],
-      enabled: !_guardando && !_activando,
-      textCapitalization: TextCapitalization.characters,
-      inputFormatters: [
-        FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
-        LengthLimitingTextInputFormatter(7),
-        TextInputFormatter.withFunction(
-          (_, nuevo) => nuevo.copyWith(text: nuevo.text.toUpperCase()),
-        ),
-      ],
-      onChanged: (_) => setState(() => _errorPlaca = null),
-      cursorColor: AppColores.primary,
-      style: TextStyle(
-        fontSize: 18,
-        fontWeight: FontWeight.w800,
-        letterSpacing: 2,
-        color: palette.textPrimary,
-      ),
-      decoration: InputDecoration(
-        hintText: 'ABC123',
-        hintStyle: TextStyle(
-          letterSpacing: 2,
-          fontWeight: FontWeight.w600,
-          color: palette.textSecondary.withValues(alpha: 0.6),
-        ),
-        prefixIcon: Icon(Icons.pin_outlined, color: palette.textSecondary),
-        filled: true,
-        fillColor: palette.surface,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: 16,
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(
-            color: conError ? AppColores.error : palette.grey300,
-            width: conError ? 1.8 : 1.2,
+    // Del ancho de una placa, no de la pantalla.
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: SizedBox(
+        width: 200,
+        child: TextField(
+          textAlign: TextAlign.center,
+          controller: _placas[_tipo],
+          enabled: !_guardando && !_activando,
+          textCapitalization: TextCapitalization.characters,
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
+            LengthLimitingTextInputFormatter(7),
+            TextInputFormatter.withFunction(
+              (_, nuevo) => nuevo.copyWith(text: nuevo.text.toUpperCase()),
+            ),
+          ],
+          onChanged: (_) => setState(() => _errorPlaca = null),
+          style: TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 3,
+            color: palette.textPrimary,
           ),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(
-            color: conError ? AppColores.error : AppColores.primary,
-            width: 1.8,
+          decoration: InputDecoration(
+            hintText: 'ABC123',
+            hintStyle: TextStyle(
+              letterSpacing: 3,
+              fontWeight: FontWeight.w600,
+              color: palette.textSecondary.withValues(alpha: 0.6),
+            ),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 16,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: BorderSide(
+                color: conError ? colors.error : colors.border,
+                width: conError ? 2 : 1.5,
+              ),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: BorderSide(
+                color: conError ? colors.error : colors.focus,
+                width: 2,
+              ),
+            ),
+            disabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: BorderSide(color: palette.grey200),
+            ),
           ),
-        ),
-        disabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: palette.grey200),
         ),
       ),
     );
@@ -708,18 +714,14 @@ class _CambiarVehiculoViewState extends State<CambiarVehiculoView> {
                 height: 52,
                 child: OutlinedButton(
                   onPressed: isBusy ? null : _guardarDatos,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: palette.textPrimary,
-                    side: BorderSide(color: palette.grey300),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                  ),
                   child: _guardando
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 20,
                           height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: controlColors(context).onDisabled,
+                          ),
                         )
                       : const Text(
                           'Guardar',
@@ -738,23 +740,13 @@ class _CambiarVehiculoViewState extends State<CambiarVehiculoView> {
                 height: 52,
                 child: ElevatedButton(
                   onPressed: isBusy ? null : _activarVehiculo,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColores.buttonPrimary,
-                    foregroundColor: Colors.black,
-                    disabledBackgroundColor: AppColores.buttonPrimary
-                        .withValues(alpha: 0.6),
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                  ),
                   child: _activando
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 20,
                           height: 20,
                           child: CircularProgressIndicator(
                             strokeWidth: 2.4,
-                            color: Colors.black,
+                            color: controlColors(context).onDisabled,
                           ),
                         )
                       : FittedBox(

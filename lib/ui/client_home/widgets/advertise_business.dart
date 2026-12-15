@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
-import 'package:taxi_app/ui/core/widgets/app_button.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 /// Mensaje con el que el negocio abre el chat de WhatsApp: ya trae lo que
 /// hace falta para responderle con una propuesta.
@@ -242,10 +242,17 @@ class AdvertiseBusinessSheet extends StatelessWidget {
                   ),
                 ),
                 SizedBox(height: 20.h),
-                AppButton(
-                  label: 'Contactar por WhatsApp',
-                  icon: Icons.chat_rounded,
-                  onPressed: onContact,
+                SizedBox(
+                  height: 54,
+                  child: ElevatedButton.icon(
+                    style: whatsAppButtonStyle,
+                    onPressed: onContact,
+                    icon: const Icon(Icons.chat_rounded),
+                    label: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Contactar por WhatsApp'),
+                    ),
+                  ),
                 ),
                 SizedBox(height: 10.h),
                 Text(

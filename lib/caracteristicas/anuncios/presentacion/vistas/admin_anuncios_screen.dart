@@ -138,10 +138,6 @@ class _AdminAnunciosScreenState extends State<AdminAnunciosScreen>
                           const SizedBox(height: 14),
                           FilledButton.icon(
                             onPressed: () => _tabs.animateTo(1),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: AppColores.primary,
-                              foregroundColor: AppColores.ink900,
-                            ),
                             icon: const Icon(Icons.add_rounded),
                             label: const Text('Crear anuncio'),
                           ),

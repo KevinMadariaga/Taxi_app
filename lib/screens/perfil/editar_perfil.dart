@@ -664,8 +664,7 @@ class _EditarPerfilScreenState extends State<EditarPerfilScreen> {
   }
 }
 
-/// Campo con etiqueta arriba y borde que se resalta en naranja al enfocar
-/// (visible también en modo oscuro).
+/// Campo con etiqueta arriba y borde del tema.
 class _Campo extends StatelessWidget {
   const _Campo({
     required this.etiqueta,
@@ -692,10 +691,6 @@ class _Campo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    OutlineInputBorder borde(Color color, double ancho) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
-      borderSide: BorderSide(color: color, width: ancho),
-    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
       child: Column(
@@ -716,7 +711,6 @@ class _Campo extends StatelessWidget {
             keyboardType: keyboardType,
             textCapitalization: textCapitalization,
             inputFormatters: inputFormatters,
-            cursorColor: AppColores.primary,
             style: TextStyle(
               fontSize: 15.5,
               fontWeight: FontWeight.w600,
@@ -735,15 +729,10 @@ class _Campo extends StatelessWidget {
                 fontWeight: FontWeight.w700,
                 color: palette.textSecondary,
               ),
-              filled: true,
-              fillColor: palette.background,
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: 14,
                 vertical: 15,
               ),
-              enabledBorder: borde(palette.grey300, 1.2),
-              disabledBorder: borde(palette.grey200, 1.2),
-              focusedBorder: borde(AppColores.primary, 1.8),
             ),
           ),
         ],

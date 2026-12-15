@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 /// Piezas comunes de las pantallas de cuenta (perfil, información del
 /// perfil, configuración, registro de conductor): AppBar del color del
@@ -334,24 +335,13 @@ class BarraAccionInferior extends StatelessWidget {
               height: 54,
               child: ElevatedButton(
                 onPressed: cargando ? null : onPressed,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColores.buttonPrimary,
-                  foregroundColor: Colors.black,
-                  disabledBackgroundColor: AppColores.buttonPrimary.withValues(
-                    alpha: 0.6,
-                  ),
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
                 child: cargando
-                    ? const SizedBox(
+                    ? SizedBox(
                         height: 22,
                         width: 22,
                         child: CircularProgressIndicator(
                           strokeWidth: 2.4,
-                          color: Colors.black,
+                          color: controlColors(context).onDisabled,
                         ),
                       )
                     : FittedBox(
@@ -609,19 +599,22 @@ class ChipSeleccion extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final colors = controlColors(context);
     return ChoiceChip(
       label: Text(texto),
       selected: seleccionado,
       onSelected: onSeleccionar == null ? null : (_) => onSeleccionar!(),
       showCheckmark: true,
-      checkmarkColor: AppColores.ink900,
-      selectedColor: AppColores.primary,
+      checkmarkColor: AppColores.primary,
+      selectedColor: colors.primary,
       backgroundColor: palette.surface,
       side: BorderSide(
-        color: seleccionado ? AppColores.primary : palette.borderSubtle,
+        color: seleccionado ? colors.primaryBorder : colors.border,
+        width: seleccionado ? 2 : 1.5,
       ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       labelStyle: TextStyle(
-        color: seleccionado ? AppColores.ink900 : palette.textPrimary,
+        color: seleccionado ? Colors.white : palette.textPrimary,
         fontWeight: seleccionado ? FontWeight.w800 : FontWeight.w600,
       ),
     );

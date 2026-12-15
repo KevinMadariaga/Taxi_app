@@ -48,13 +48,6 @@ class _MapaPreviewViewState extends State<MapaPreviewView> {
           width: double.infinity,
           height: 56,
           child: ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColores.buttonPrimary,
-              foregroundColor: Colors.black87,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(28),
-              ),
-            ),
             onPressed: () => _onDefinirDestinoPressed(context),
             child: const Text(
               'Definir destino',

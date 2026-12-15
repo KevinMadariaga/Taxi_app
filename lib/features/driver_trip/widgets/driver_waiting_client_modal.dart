@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 class DriverWaitingClientModal extends StatelessWidget {
   const DriverWaitingClientModal({
@@ -75,15 +75,6 @@ class DriverWaitingClientModal extends StatelessWidget {
                 onPressed: canStartTrip && !isLoading ? onStartTrip : null,
                 style: ElevatedButton.styleFrom(
                   minimumSize: const Size.fromHeight(52),
-                  backgroundColor: AppColores.buttonPrimary,
-                  // Fijo oscuro: `palette.textPrimary` en modo oscuro es casi
-                  // blanco y sobre el ámbar quedaba en 1.6:1.
-                  foregroundColor: AppColores.ink900,
-                  disabledBackgroundColor: context.palette.grey300,
-                  disabledForegroundColor: context.palette.textSecondary,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
                 ),
                 child: isLoading
                     ? SizedBox(
@@ -91,7 +82,7 @@ class DriverWaitingClientModal extends StatelessWidget {
                         height: 20,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: AppColores.ink900,
+                          color: controlColors(context).onDisabled,
                         ),
                       )
                     : const Text(

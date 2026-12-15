@@ -9,6 +9,7 @@ import 'package:taxi_app/core/utils/marker_icon_helper.dart';
 import 'package:taxi_app/core/utils/proyeccion_mercator.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/ui/core/widgets/map_button_colors.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 /// Del conductor al cliente, o del cliente a su destino.
 enum TripLeg { pickup, trip }
@@ -365,16 +366,22 @@ class _LegButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = mapButtonColors(context);
-    final color = selected ? AppColores.ink900 : colors.foreground;
+    final controls = controlColors(context);
+    final color = selected ? Colors.white : colors.foreground;
     return Semantics(
       selected: selected,
       child: Tooltip(
         message: tooltip,
         child: Material(
-          color: selected ? AppColores.primary : colors.background,
+          color: selected ? controls.primary : colors.background,
           elevation: 3,
           shadowColor: Colors.black45,
-          borderRadius: BorderRadius.circular(24),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+            side: selected
+                ? BorderSide(color: controls.primaryBorder, width: 2)
+                : BorderSide.none,
+          ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onPressed,
@@ -389,7 +396,11 @@ class _LegButton extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(icon, size: 16, color: color),
+                      Icon(
+                        icon,
+                        size: 16,
+                        color: selected ? AppColores.primary : color,
+                      ),
                       const SizedBox(width: 4),
                       Text(
                         label,

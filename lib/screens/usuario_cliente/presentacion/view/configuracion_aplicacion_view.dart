@@ -10,6 +10,8 @@ import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/screens/usuario_cliente/presentacion/view/eliminar_cuenta_screen.dart';
 import 'package:taxi_app/core/services/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
+import 'package:taxi_app/ui/core/widgets/dialog_actions.dart';
 
 class ConfiguracionAplicacionView extends StatefulWidget {
   const ConfiguracionAplicacionView({super.key});
@@ -116,13 +118,11 @@ class _ConfiguracionAplicacionViewState
             'Vas a iniciar el proceso para eliminar tu cuenta de forma permanente. ¿Deseas continuar?',
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('Continuar'),
+            DialogActions(
+              danger: true,
+              action: 'Continuar',
+              onCancel: () => Navigator.of(ctx).pop(false),
+              onAction: () => Navigator.of(ctx).pop(true),
             ),
           ],
         );
@@ -372,12 +372,7 @@ class _ConfirmarCerrarSesionDialog extends StatelessWidget {
                     child: OutlinedButton(
                       onPressed: () => Navigator.of(context).pop(false),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: context.palette.textPrimary,
                         padding: const EdgeInsets.symmetric(horizontal: 4),
-                        side: BorderSide(color: context.palette.divider),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
                       ),
                       child: const FittedBox(
                         fit: BoxFit.scaleDown,
@@ -396,15 +391,7 @@ class _ConfirmarCerrarSesionDialog extends StatelessWidget {
                     height: 48,
                     child: ElevatedButton(
                       onPressed: () => Navigator.of(context).pop(true),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColores.buttonCancel,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
+                      style: dangerButtonStyle,
                       child: const FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Text(

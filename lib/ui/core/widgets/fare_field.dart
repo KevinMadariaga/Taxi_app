@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/utils/moneda_format.dart';
-import 'package:taxi_app/ui/core/themes/control_colors.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 /// Valor en pesos con separador de miles mientras se escribe: un cuadro
 /// centrado que mide lo que mide el número. "Listo" en el teclado confirma,

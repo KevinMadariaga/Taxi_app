@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 /// Colores más comunes, para elegir con un toque. El campo sigue aceptando
 /// cualquier otro.
@@ -83,17 +83,21 @@ class CamposModeloColor extends StatelessWidget {
                 label: Text(nombre),
                 showCheckmark: false,
                 selected: colorActual == nombre.toLowerCase(),
-                selectedColor: AppColores.primary.withValues(alpha: 0.2),
+                selectedColor: controlColors(context).primary,
                 backgroundColor: palette.surface,
                 side: BorderSide(
                   color: colorActual == nombre.toLowerCase()
-                      ? AppColores.primary
-                      : palette.borderSubtle,
+                      ? controlColors(context).primaryBorder
+                      : controlColors(context).border,
                 ),
-                shape: const StadiumBorder(),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
                 labelStyle: TextStyle(
                   fontWeight: FontWeight.w600,
-                  color: palette.textPrimary,
+                  color: colorActual == nombre.toLowerCase()
+                      ? Colors.white
+                      : palette.textPrimary,
                 ),
                 onSelected: !enabled
                     ? null
@@ -182,6 +186,7 @@ class _Campo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final colors = controlColors(context);
     final conError = error != null;
     OutlineInputBorder borde(Color c, double w) => OutlineInputBorder(
       borderRadius: BorderRadius.circular(16),
@@ -193,7 +198,6 @@ class _Campo extends StatelessWidget {
       textCapitalization: capitalizacion,
       inputFormatters: formatters,
       onChanged: (_) => onChanged?.call(),
-      cursorColor: AppColores.primary,
       style: TextStyle(
         fontSize: 15.5,
         fontWeight: FontWeight.w600,
@@ -206,21 +210,16 @@ class _Campo extends StatelessWidget {
           color: palette.textSecondary.withValues(alpha: 0.7),
         ),
         prefixIcon: Icon(icono, color: palette.textSecondary),
-        filled: true,
-        fillColor: palette.surface,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 14,
           vertical: 16,
         ),
         enabledBorder: borde(
-          conError ? AppColores.error : palette.grey300,
-          conError ? 1.8 : 1.2,
+          conError ? colors.error : colors.border,
+          conError ? 2 : 1.5,
         ),
-        focusedBorder: borde(
-          conError ? AppColores.error : AppColores.primary,
-          1.8,
-        ),
-        disabledBorder: borde(palette.grey200, 1.2),
+        focusedBorder: borde(conError ? colors.error : colors.focus, 2),
+        disabledBorder: borde(palette.grey300, 1.5),
       ),
     );
   }
@@ -241,19 +240,19 @@ class _Error extends StatelessWidget {
               padding: const EdgeInsets.only(top: 6, left: 4),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.info_outline_rounded,
-                    size: 15,
-                    color: AppColores.error,
+                    size: 16,
+                    color: controlColors(context).error,
                   ),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       mensaje!,
-                      style: const TextStyle(
-                        fontSize: 12.5,
+                      style: TextStyle(
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: AppColores.error,
+                        color: controlColors(context).error,
                       ),
                     ),
                   ),

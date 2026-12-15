@@ -104,15 +104,11 @@ class _BotonCambio extends StatelessWidget {
     return FilledButton.icon(
       onPressed: onPressed,
       style: FilledButton.styleFrom(
-        backgroundColor: AppColores.primary,
-        foregroundColor: AppColores.ink900,
-        iconColor: AppColores.ink900,
         minimumSize: const Size(0, 36),
         // 48 de área táctil aunque el botón se vea de 36.
         tapTargetSize: MaterialTapTargetSize.padded,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         visualDensity: VisualDensity.compact,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
       icon: Image.asset(
         moto ? 'assets/img/icon_mapa_moto.png' : 'assets/img/icon_mapa.png',

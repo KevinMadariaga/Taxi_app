@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/helpers/responsive_helper.dart';
 import 'package:taxi_app/domain/models/create_trip_outcome.dart';
 import 'package:taxi_app/utils/app_exception.dart';
 import 'package:taxi_app/utils/result.dart';
 
 import 'package:taxi_app/ui/confirm_trip/view_models/confirm_trip_view_model.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
+import 'package:taxi_app/ui/core/widgets/dialog_actions.dart';
 import 'vehicle_type_sheet.dart';
 
 /// Botón "Buscar conductor" a todo el ancho. Pago y nota viven en
@@ -39,17 +40,6 @@ class ConfirmTripSubmitBar extends StatelessWidget {
       width: double.infinity,
       height: buttonHeight,
       child: ElevatedButton(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppColores.buttonPrimary,
-          foregroundColor: Colors.black,
-          disabledBackgroundColor: AppColores.buttonPrimary.withValues(
-            alpha: 0.6,
-          ),
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-        ),
         onPressed: vm.isSubmitting
             ? null
             : () async {
@@ -87,12 +77,12 @@ class ConfirmTripSubmitBar extends StatelessWidget {
                 }
               },
         child: vm.isSubmitting
-            ? const SizedBox(
+            ? SizedBox(
                 width: 22,
                 height: 22,
                 child: CircularProgressIndicator(
-                  color: Colors.black,
                   strokeWidth: 2.4,
+                  color: controlColors(context).onDisabled,
                 ),
               )
             : FittedBox(
@@ -122,13 +112,11 @@ Future<bool?> _confirmarViajeEnCurso(BuildContext context) {
         'tienes activo, o quedarte aquí y cancelarlo primero.',
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.of(ctx).pop(false),
-          child: const Text('Quedarme aquí'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.of(ctx).pop(true),
-          child: const Text('Ver viaje activo'),
+        DialogActions(
+          cancel: 'Quedarme aquí',
+          action: 'Ver viaje activo',
+          onCancel: () => Navigator.of(ctx).pop(false),
+          onAction: () => Navigator.of(ctx).pop(true),
         ),
       ],
     ),

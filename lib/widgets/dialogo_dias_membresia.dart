@@ -3,7 +3,8 @@ import 'package:flutter/services.dart';
 
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
-import 'package:taxi_app/widgets/boton.dart';
+import 'package:taxi_app/ui/core/widgets/app_button.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 /// "1 día" / "N días" (sin "1 días").
 String textoDias(Object? dias) => '$dias' == '1' ? '1 día' : '$dias días';
@@ -60,7 +61,7 @@ class _DialogoDiasMembresiaState extends State<_DialogoDiasMembresia> {
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       child: ConstrainedBox(
         // Tope de ancho: en tablet el diálogo no se estira de lado a lado.
         constraints: const BoxConstraints(maxWidth: 440),
@@ -99,34 +100,32 @@ class _DialogoDiasMembresiaState extends State<_DialogoDiasMembresia> {
                 style: TextStyle(fontSize: 15, color: palette.textSecondary),
               ),
               const SizedBox(height: 20),
-              TextField(
-                controller: _controller,
-                // Sin `autofocus`: el teclado no debe abrirse solo al aparecer
-                // el diálogo — la mayoría de las veces alcanza con tocar uno de
-                // los chips de días de abajo, sin necesidad de escribir nada.
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                textAlign: TextAlign.center,
-                onChanged: (_) => setState(() {}),
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  color: palette.textPrimary,
-                ),
-                decoration: InputDecoration(
-                  prefixIcon: const Icon(
-                    Icons.calendar_month_rounded,
-                    color: AppColores.primary,
-                  ),
-                  suffixText: _controller.text.trim() == '1' ? 'día' : 'días',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: const BorderSide(
-                      color: AppColores.primary,
-                      width: 2,
+              Center(
+                child: SizedBox(
+                  width: 164,
+                  child: TextField(
+                    controller: _controller,
+                    // Sin `autofocus`: el teclado no debe abrirse solo al aparecer
+                    // el diálogo — la mayoría de las veces alcanza con tocar uno de
+                    // los chips de días de abajo, sin necesidad de escribir nada.
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    textAlign: TextAlign.center,
+                    onChanged: (_) => setState(() {}),
+                    style: TextStyle(
+                      fontSize: 32,
+                      fontWeight: FontWeight.w800,
+                      color: palette.textPrimary,
+                    ),
+                    decoration: InputDecoration(
+                      suffixText: _controller.text.trim() == '1'
+                          ? 'día'
+                          : 'días',
+                      suffixStyle: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: palette.textPrimary,
+                      ),
                     ),
                   ),
                 ),
@@ -151,34 +150,18 @@ class _DialogoDiasMembresiaState extends State<_DialogoDiasMembresia> {
               Row(
                 children: [
                   Expanded(
-                    child: CustomButton(
-                      text: 'Cancelar',
-                      icon: Icon(
-                        Icons.close_rounded,
-                        color: context.palette.textPrimary,
-                        size: 20,
-                      ),
-                      color: palette.surface,
-                      textColor: context.palette.textPrimary,
-                      borderColor: context.palette.grey300,
+                    child: AppButton(
+                      label: 'Cancelar',
+                      secondary: true,
                       height: 48,
-                      fontSize: 15,
                       onPressed: () => Navigator.pop(context),
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: CustomButton(
-                      text: 'Aprobar',
-                      icon: const Icon(
-                        Icons.check_circle_rounded,
-                        color: Colors.black,
-                        size: 20,
-                      ),
-                      color: AppColores.buttonPrimary,
-                      textColor: Colors.black,
+                    child: AppButton(
+                      label: 'Aprobar',
                       height: 48,
-                      fontSize: 15,
                       onPressed: diasValidos
                           ? () => Navigator.pop(
                               context,
@@ -198,7 +181,7 @@ class _DialogoDiasMembresiaState extends State<_DialogoDiasMembresia> {
 }
 
 /// Opción rápida de días: cuadros iguales en fila. Seleccionado = relleno
-/// ámbar con texto negro (contraste alto en claro y en oscuro); el resto,
+/// del botón principal (contraste alto en claro y en oscuro); el resto,
 /// fondo y texto del tema.
 class _CuadroDias extends StatelessWidget {
   const _CuadroDias({
@@ -214,18 +197,19 @@ class _CuadroDias extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final colorTexto = seleccionado ? Colors.black : palette.textPrimary;
+    final colors = controlColors(context);
+    final colorTexto = seleccionado ? Colors.white : palette.textPrimary;
     return Semantics(
       button: true,
       selected: seleccionado,
       label: textoDias(dias),
       child: Material(
-        color: seleccionado ? AppColores.primary : palette.background,
+        color: seleccionado ? colors.primary : palette.background,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           side: BorderSide(
-            color: seleccionado ? AppColores.primary : palette.grey300,
-            width: seleccionado ? 2 : 1.2,
+            color: seleccionado ? colors.primaryBorder : colors.border,
+            width: seleccionado ? 2 : 1.5,
           ),
         ),
         clipBehavior: Clip.antiAlias,
@@ -253,9 +237,7 @@ class _CuadroDias extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
-                    color: seleccionado
-                        ? Colors.black87
-                        : palette.textSecondary,
+                    color: seleccionado ? Colors.white : palette.textSecondary,
                   ),
                 ),
               ],

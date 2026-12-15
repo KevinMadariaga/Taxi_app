@@ -9,6 +9,7 @@ import 'package:taxi_app/core/helpers/responsive_helper.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 // ============================================================================
 // Datos de pago del gremio.
@@ -158,14 +159,6 @@ Future<void> mostrarBienvenidaConductorDialog(
                   SizedBox(
                     height: 52,
                     child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColores.buttonPrimary,
-                        foregroundColor: Colors.black,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                      ),
                       onPressed: () async {
                         // Registrar solicitud (notifica al admin) y abrir pago
                         // ENCIMA del modal (no lo cierra).
@@ -192,13 +185,6 @@ Future<void> mostrarBienvenidaConductorDialog(
                     height: 48,
                     child: OutlinedButton.icon(
                       onPressed: onVolverCliente,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: palette.textPrimary,
-                        side: BorderSide(color: palette.grey300),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                      ),
                       icon: const Icon(Icons.person_outline_rounded, size: 20),
                       label: const Text(
                         'Volver a ser cliente',
@@ -356,14 +342,7 @@ class _ActivacionServicioViewState extends State<ActivacionServicioView> {
             height: 54,
             child: ElevatedButton.icon(
               onPressed: _abrirWhatsapp,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1FA855),
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-              ),
+              style: whatsAppButtonStyle,
               icon: const Icon(Icons.chat_rounded),
               label: const FittedBox(
                 fit: BoxFit.scaleDown,

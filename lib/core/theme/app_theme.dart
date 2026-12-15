@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/app_tamano.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 class AppThemeConfig {
   static ThemeData get lightTheme => _build(AppPalette.light, Brightness.light);
@@ -37,6 +38,38 @@ class AppThemeConfig {
             outline: p.divider,
             surfaceContainerHighest: p.cardBackground,
           );
+
+    // Estándar "Negro y ámbar" (`AGENTS.md`): un botón sin estilo propio ya
+    // sale bien. Solo se personaliza lo que cambia de significado (peligro,
+    // WhatsApp).
+    final controls = controlColorsFor(brightness);
+    final buttonShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+    );
+    OutlineInputBorder inputBorder(Color color, double width) =>
+        OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(color: color, width: width),
+        );
+    const buttonText = TextStyle(fontSize: 16, fontWeight: FontWeight.w800);
+    final primaryButton =
+        ElevatedButton.styleFrom(
+          backgroundColor: controls.primary,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: controls.disabled,
+          disabledForegroundColor: controls.onDisabled,
+          iconColor: AppColores.primary,
+          disabledIconColor: controls.onDisabled,
+          elevation: 0,
+          shape: buttonShape,
+          textStyle: buttonText,
+        ).copyWith(
+          side: WidgetStateProperty.resolveWith(
+            (states) => !isDark || states.contains(WidgetState.disabled)
+                ? BorderSide.none
+                : BorderSide(color: controls.primaryBorder, width: 2),
+          ),
+        );
 
     return ThemeData(
       useMaterial3: true,
@@ -96,21 +129,19 @@ class AppThemeConfig {
       ),
 
       elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          minimumSize: Size(double.infinity, AppTamano.buttonHeight),
-          backgroundColor: AppColores.buttonPrimary,
-          foregroundColor: colorContenidoSobre(AppColores.buttonPrimary),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppTamano.radiusMD),
-          ),
-          textStyle: TextStyle(
-            fontSize: AppTamano.subtitle,
-            fontWeight: FontWeight.w600,
+        style: primaryButton.copyWith(
+          minimumSize: WidgetStatePropertyAll(
+            Size(double.infinity, AppTamano.buttonHeight),
           ),
         ),
       ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: primaryButton.copyWith(
+          minimumSize: const WidgetStatePropertyAll(Size(64, 48)),
+        ),
+      ),
 
-      // Botones de texto y con borde: el naranja principal como texto sobre
+      // Botones de texto: el naranja principal como texto sobre
       // fondo claro no se lee; en claro va el naranja oscuro (5.3:1), en
       // oscuro el principal (9:1).
       // El ícono del botón sí va en el naranja principal en ambos modos (el
@@ -123,35 +154,54 @@ class AppThemeConfig {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: isDark ? AppColores.primary : AppColores.primaryDark,
-          iconColor: AppColores.primary,
+          foregroundColor: p.textPrimary,
+          // En oscuro, `surface` es el fondo de las hojas: no se distinguía.
+          backgroundColor: isDark ? p.grey200 : p.surface,
+          disabledForegroundColor: controls.onDisabled,
+          side: BorderSide(color: controls.border, width: 1.5),
+          minimumSize: const Size(64, 48),
+          shape: buttonShape,
+          textStyle: buttonText,
         ),
       ),
 
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: p.surface,
-        contentPadding: EdgeInsets.symmetric(
-          horizontal: AppTamano.paddingMD,
-          vertical: AppTamano.paddingSM,
+        fillColor: isDark ? p.background : p.surface,
+        hintStyle: TextStyle(color: p.textSecondary),
+        labelStyle: TextStyle(color: p.textSecondary),
+        floatingLabelStyle: TextStyle(
+          color: p.textPrimary,
+          fontWeight: FontWeight.w700,
         ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppTamano.radiusMD),
-          borderSide: BorderSide(color: p.divider),
+        prefixIconColor: p.textSecondary,
+        errorStyle: TextStyle(
+          color: controls.error,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
         ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppTamano.radiusMD),
-          borderSide: BorderSide(color: p.divider),
+        errorMaxLines: 2,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 15,
         ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppTamano.radiusMD),
-          borderSide: BorderSide(color: AppColores.primary),
-        ),
+        border: inputBorder(controls.border, 1.5),
+        enabledBorder: inputBorder(controls.border, 1.5),
+        disabledBorder: inputBorder(p.grey300, 1.5),
+        focusedBorder: inputBorder(controls.focus, 2),
+        errorBorder: inputBorder(controls.error, 2),
+        focusedErrorBorder: inputBorder(controls.error, 2),
+      ),
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: controls.focus,
+        selectionColor: AppColores.primary.withValues(alpha: 0.35),
+        selectionHandleColor: controls.focus,
       ),
 
       dialogTheme: DialogThemeData(
         backgroundColor: p.surface,
         surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         titleTextStyle: TextStyle(
           fontSize: AppTamano.subtitle,
           fontWeight: FontWeight.w800,

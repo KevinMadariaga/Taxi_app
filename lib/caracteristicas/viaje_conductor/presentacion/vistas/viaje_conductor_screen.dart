@@ -38,6 +38,7 @@ import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/widgets/confirmar_dialog.dart';
 import 'package:taxi_app/widgets/intermediate_transition_view.dart';
 import 'package:taxi_app/widgets/preview_solicitud/widgets/mapa_previsualizacion_solicitud.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 /// LA pantalla del conductor: reemplaza `DriverTripScreen` (fase de
 /// recogida) y `RutaDestinoView`/`RutaDestinoViewModel` (fase de destino),
@@ -449,10 +450,7 @@ class _ViajeConductorScreenState extends State<ViajeConductorScreen>
                             Navigator.pop(context);
                             _onCancelarViaje();
                           },
-                    icon: const Icon(
-                      Icons.close_rounded,
-                      color: AppColores.error,
-                    ),
+                    icon: const Icon(Icons.close_rounded),
                     label: const Text(
                       'Cancelar viaje',
                       style: TextStyle(
@@ -460,16 +458,7 @@ class _ViajeConductorScreenState extends State<ViajeConductorScreen>
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColores.error,
-                      // El tema global pinta los íconos de los botones en
-                      // ámbar; este va en rojo como el resto del botón.
-                      iconColor: AppColores.error,
-                      side: const BorderSide(color: AppColores.error),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
+                    style: dangerOutlinedStyle(context),
                   ),
                 )
               : null,

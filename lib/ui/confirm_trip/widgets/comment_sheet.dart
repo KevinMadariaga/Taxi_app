@@ -151,24 +151,9 @@ class _ComentarioSheetState extends State<_ComentarioSheet> {
               LengthLimitingTextInputFormatter(_maxCaracteresComentario),
             ],
             onChanged: (value) => setState(() => _draft = value.trim()),
-            cursorColor: AppColores.primary,
             style: TextStyle(color: palette.textPrimary),
             decoration: InputDecoration(
               hintText: 'Ej. Estoy en el portón blanco',
-              hintStyle: TextStyle(color: palette.textSecondary),
-              filled: true,
-              fillColor: palette.background,
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide: BorderSide(color: palette.grey300),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide: const BorderSide(
-                  color: AppColores.primary,
-                  width: 1.8,
-                ),
-              ),
             ),
           ),
           const SizedBox(height: 8),
@@ -179,14 +164,6 @@ class _ComentarioSheetState extends State<_ComentarioSheet> {
                 widget.vm.setComment(_draft);
                 Navigator.of(context).pop();
               },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColores.buttonPrimary,
-                foregroundColor: Colors.black,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-              ),
               child: const Text(
                 'Guardar nota',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),

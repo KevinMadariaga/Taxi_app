@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
+import 'package:taxi_app/ui/core/widgets/dialog_actions.dart';
 
 class PanicButtonFab extends StatefulWidget {
   const PanicButtonFab({super.key});
@@ -15,7 +16,6 @@ class _PanicButtonFabState extends State<PanicButtonFab> {
     final confirmar = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Row(
           children: [
             Container(
@@ -45,29 +45,11 @@ class _PanicButtonFabState extends State<PanicButtonFab> {
           style: TextStyle(fontSize: 15),
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(
-              'Cancelar',
-              style: TextStyle(color: context.palette.textSecondary),
-            ),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColores.error,
-              foregroundColor: AppColores.textWhite,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text(
-              'Llamar al 123',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
+          DialogActions(
+            danger: true,
+            action: 'Llamar al 123',
+            onCancel: () => Navigator.of(ctx).pop(false),
+            onAction: () => Navigator.of(ctx).pop(true),
           ),
         ],
       ),

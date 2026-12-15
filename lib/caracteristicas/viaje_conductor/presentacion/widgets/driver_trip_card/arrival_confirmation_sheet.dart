@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 
-import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
-import 'package:taxi_app/widgets/boton.dart';
+import 'package:taxi_app/ui/core/widgets/app_button.dart';
 
 /// Confirmación explícita antes de reportar "Ya llegué al punto" — antes
 /// era un tap sin confirmar sobre el botón principal de la tarjeta.
@@ -74,22 +73,16 @@ class ArrivalConfirmationSheet extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 18),
-          CustomButton(
-            text: 'Sí, ya llegué',
-            color: AppColores.success,
+          AppButton(
+            label: 'Sí, ya llegué',
             onPressed: () => Navigator.of(context).pop(true),
-            width: double.infinity,
-            height: 50,
           ),
           const SizedBox(height: 10),
-          CustomButton(
-            text: 'Todavía no',
-            color: context.palette.surface,
-            textColor: context.palette.textPrimary,
-            borderColor: context.palette.borderSubtle,
+          AppButton(
+            label: 'Todavía no',
+            secondary: true,
+            height: 48,
             onPressed: () => Navigator.of(context).pop(false),
-            width: double.infinity,
-            height: 46,
           ),
         ],
       ),

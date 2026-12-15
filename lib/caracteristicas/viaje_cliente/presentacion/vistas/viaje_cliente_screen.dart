@@ -32,6 +32,7 @@ import 'package:taxi_app/features/trip_tracking_cliente/widgets/trip_details_she
 import 'package:taxi_app/features/trip_tracking_cliente/widgets/waiting_driver_modal.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/widgets/intermediate_transition_view.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 /// LA pantalla del cliente: reemplaza `TripTrackingScreen`
 /// (`asignado`→`en camino`) y `RutaClienteDestinoView`
@@ -714,7 +715,6 @@ class _ViajeClienteScreenState extends State<ViajeClienteScreen>
     final confirmar = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text('¿Cancelar solicitud?'),
         content: const Text('Se cancelará el viaje con este conductor.'),
         actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
@@ -733,14 +733,7 @@ class _ViajeClienteScreenState extends State<ViajeClienteScreen>
                   height: 44,
                   child: ElevatedButton(
                     onPressed: () => Navigator.of(ctx).pop(true),
-                    style: ElevatedButton.styleFrom(
-                      elevation: 0,
-                      backgroundColor: AppColores.danger,
-                      foregroundColor: AppColores.textWhite,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
+                    style: dangerButtonStyle,
                     child: const Text(
                       'Sí, cancelar',
                       style: TextStyle(

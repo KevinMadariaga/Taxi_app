@@ -6,7 +6,6 @@ import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/theme/app_theme.dart';
 import 'package:taxi_app/core/theme/ride_button_styles.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
-import 'package:taxi_app/widgets/boton.dart';
 
 /// Contraste WCAG 2.x entre dos colores opacos.
 double contraste(Color a, Color b) {
@@ -76,17 +75,15 @@ void main() {
       WidgetTester tester, {
       required AppPalette palette,
       VoidCallback? onPressed,
-      bool pastel = false,
     }) async {
       await tester.pumpWidget(
         MaterialApp(
-          theme: ThemeData(extensions: [palette]),
+          theme: ThemeData(
+            brightness: palette == oscuro ? Brightness.dark : Brightness.light,
+            extensions: [palette],
+          ),
           home: Scaffold(
-            body: RidePrimaryButton(
-              text: 'Ya llegué',
-              onPressed: onPressed,
-              pastel: pastel,
-            ),
+            body: RidePrimaryButton(text: 'Ya llegué', onPressed: onPressed),
           ),
         ),
       );
@@ -95,28 +92,14 @@ void main() {
       return tester.widget<Text>(find.text('Ya llegué')).style?.color;
     }
 
-    testWidgets('deshabilitado usa ink500, no blanco sobre gris', (
-      tester,
-    ) async {
+    testWidgets('deshabilitado se lee, no blanco sobre gris', (tester) async {
       for (final p in [AppPalette.light, oscuro]) {
         final color = await colorTexto(tester, palette: p);
-        expect(color, p.ink500);
         expect(contraste(color!, p.ink200), greaterThanOrEqualTo(3));
       }
     });
 
-    testWidgets('pastel (ámbar) lleva texto oscuro; sólido, blanco', (
-      tester,
-    ) async {
-      expect(
-        await colorTexto(
-          tester,
-          palette: oscuro,
-          onPressed: () {},
-          pastel: true,
-        ),
-        AppColores.ink900,
-      );
+    testWidgets('habilitado, blanco sobre el color principal', (tester) async {
       expect(
         await colorTexto(tester, palette: oscuro, onPressed: () {}),
         AppColores.textWhite,
@@ -207,65 +190,13 @@ void main() {
     }
   });
 
-  group('CustomButton: texto legible según el fondo', () {
-    Future<Color?> colorTexto(
-      WidgetTester tester, {
-      ThemeData? tema,
-      VoidCallback? onPressed,
-      Color? color,
-      Color? textColor,
-    }) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: tema ?? ThemeData(extensions: const [AppPalette.light]),
-          home: Scaffold(
-            body: CustomButton(
-              text: 'Guardar cambios',
-              onPressed: onPressed,
-              color: color,
-              textColor: textColor,
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      return tester.widget<Text>(find.text('Guardar cambios')).style?.color;
-    }
-
-    testWidgets('ámbar por defecto → oscuro; verde → blanco', (tester) async {
-      expect(await colorTexto(tester, onPressed: () {}), AppColores.ink900);
-      expect(
-        await colorTexto(tester, onPressed: () {}, color: AppColores.success),
-        AppColores.textWhite,
-      );
-    });
-
-    testWidgets('deshabilitado legible en claro y en oscuro', (tester) async {
-      for (final p in [AppPalette.light, AppPalette.dark]) {
-        final color = await colorTexto(
-          tester,
-          tema: ThemeData(extensions: [p]),
-        );
-        expect(contraste(color!, p.grey400), greaterThanOrEqualTo(aa));
-        // Aunque el llamador pase `textColor` blanco (pensado para su fondo
-        // habilitado), deshabilitado el fondo es gris y manda el fondo.
-        final conTextColor = await colorTexto(
-          tester,
-          tema: ThemeData(extensions: [p]),
-          textColor: AppColores.textWhite,
-        );
-        expect(contraste(conTextColor!, p.grey400), greaterThanOrEqualTo(aa));
-      }
-    });
-  });
-
   group('defaults del tema sobre el ámbar', () {
     for (final (nombre, tema, palette) in [
       ('claro', () => AppThemeConfig.lightTheme, AppPalette.light),
       ('oscuro', () => AppThemeConfig.darkTheme, AppPalette.dark),
     ]) {
       testWidgets(
-        '$nombre: ElevatedButton/onPrimary oscuros, labelLarge del tema',
+        '$nombre: botón principal blanco sobre negro, onPrimary oscuro',
         (tester) async {
           late ThemeData t;
           await tester.pumpWidget(
@@ -278,7 +209,9 @@ void main() {
             ),
           );
           final fg = t.elevatedButtonTheme.style!.foregroundColor!.resolve({});
-          expect(fg, AppColores.ink900);
+          expect(fg, Colors.white);
+          final bg = t.elevatedButtonTheme.style!.backgroundColor!.resolve({})!;
+          expect(contraste(fg!, bg), greaterThanOrEqualTo(aa));
           expect(t.colorScheme.onPrimary, AppColores.ink900);
           expect(t.appBarTheme.foregroundColor, AppColores.ink900);
           expect(t.textTheme.labelLarge!.color, palette.textPrimary);

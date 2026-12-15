@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:taxi_app/data/solicitud_repository.dart';
 import 'package:taxi_app/screens/usuario_conductor/presentacion/viewmodels/historial_detalle_conductor_viewmodel.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 const Color _amberDark = AppColores.primary;
 
@@ -81,7 +82,6 @@ class _HistorialDetalleConductorState extends State<HistorialDetalleConductor> {
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         title: Text(
           DateFormat('EEEE, d/MM/yyyy', 'es').format(date),
           style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
@@ -541,12 +541,14 @@ class _SelectorMes extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: sel ? AppColores.buttonPrimary : context.palette.surface,
-                borderRadius: BorderRadius.circular(99),
+                color: sel
+                    ? controlColors(context).primary
+                    : context.palette.surface,
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: sel
-                      ? AppColores.primary
-                      : context.palette.borderSubtle,
+                      ? controlColors(context).primaryBorder
+                      : controlColors(context).border,
                 ),
               ),
               child: Text(
@@ -554,7 +556,7 @@ class _SelectorMes extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
-                  color: sel ? Colors.black : context.palette.textPrimary,
+                  color: sel ? Colors.white : context.palette.textPrimary,
                 ),
               ),
             ),

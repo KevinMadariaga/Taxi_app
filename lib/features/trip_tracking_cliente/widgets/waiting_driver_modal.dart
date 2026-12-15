@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 class WaitingDriverModal extends StatelessWidget {
   const WaitingDriverModal({
@@ -72,12 +72,7 @@ class WaitingDriverModal extends StatelessWidget {
               child: ElevatedButton(
                 onPressed: isUpdating ? null : onVoyEnCamino,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColores.buttonPrimary,
-                  foregroundColor: AppColores.ink900,
                   minimumSize: const Size.fromHeight(52),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
                 ),
                 child: isUpdating
                     ? SizedBox(
@@ -85,7 +80,7 @@ class WaitingDriverModal extends StatelessWidget {
                         height: 20,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: context.palette.textPrimary,
+                          color: controlColors(context).onDisabled,
                         ),
                       )
                     : const Text(

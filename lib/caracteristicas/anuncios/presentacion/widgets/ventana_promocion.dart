@@ -172,10 +172,7 @@ class _Tarjeta extends StatelessWidget {
                     child: FilledButton(
                       onPressed: () => Navigator.of(context).pop(),
                       style: FilledButton.styleFrom(
-                        backgroundColor: AppColores.primary,
-                        foregroundColor: AppColores.ink900,
                         padding: const EdgeInsets.symmetric(horizontal: 34),
-                        shape: const StadiumBorder(),
                       ),
                       child: const Text(
                         '¡Entendido!',

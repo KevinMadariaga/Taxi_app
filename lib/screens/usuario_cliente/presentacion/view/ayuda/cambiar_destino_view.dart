@@ -7,6 +7,7 @@ import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/features/trip_tracking_cliente/services/trip_tracking_firestore_service.dart';
 import 'package:taxi_app/widgets/MapaGoogle.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 /// Permite al cliente elegir un nuevo destino tocando el mapa. Hace
 /// reverse-geocoding para obtener la dirección y actualiza el campo `destino`
@@ -335,12 +336,7 @@ class _PanelConfirmacion extends StatelessWidget {
               child: ElevatedButton(
                 onPressed: (!habilitado || guardando) ? null : onConfirmar,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColores.buttonPrimary,
-                  foregroundColor: AppColores.ink900,
                   minimumSize: const Size.fromHeight(52),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
                 ),
                 child: guardando
                     ? SizedBox(
@@ -348,7 +344,7 @@ class _PanelConfirmacion extends StatelessWidget {
                         height: 22,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: context.palette.textPrimary,
+                          color: controlColors(context).onDisabled,
                         ),
                       )
                     : const Text(

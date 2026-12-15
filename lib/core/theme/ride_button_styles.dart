@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 /// Los tres únicos estilos de botón válidos para pantallas de viaje
 /// (conductor/pasajero) — reemplaza estilos inline sueltos por pantalla.
@@ -14,7 +15,6 @@ class RidePrimaryButton extends StatelessWidget {
     this.icon,
     required this.onPressed,
     this.isLoading = false,
-    this.pastel = false,
   });
 
   final String text;
@@ -22,55 +22,28 @@ class RidePrimaryButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final bool isLoading;
 
-  /// `true`: variante suave (fondo `brand400`, naranja suave, mismo que el
-  /// círculo del vehículo en `BarraProgresoDireccional`) en vez del sólido
-  /// `brand700` — para fases donde el CTA no debe leerse tan "urgente"
-  /// (ej. "Ya llegué al punto").
-  final bool pastel;
-
   @override
   Widget build(BuildContext context) {
     final disabled = onPressed == null || isLoading;
-    final palette = context.palette;
-    // `pastel` va sobre brand400 (naranja suave): blanco ahí no se lee, así que
-    // el contenido pasa a oscuro. El sólido (primaryDark) sí aguanta blanco (5.2:1).
-    final contentColor = pastel ? AppColores.ink900 : AppColores.textWhite;
-    // Texto/ícono/spinner llevan color explícito, que pisa el
-    // `foregroundColor` del estilo: sin esto, deshabilitado (o cargando)
-    // quedaba blanco sobre `ink200` — ~1.2:1 en modo claro.
-    final contenido = disabled ? palette.ink500 : contentColor;
+    final colors = controlColors(context);
+    // Cargando conserva sus colores; bloqueado va en gris.
+    final dimmed = onPressed == null && !isLoading;
+    final contenido = dimmed ? colors.onDisabled : Colors.white;
     return SizedBox(
       width: double.infinity,
-      height: 52,
+      height: 54,
       child: ElevatedButton(
         onPressed: disabled ? null : onPressed,
-        style: ButtonStyle(
-          elevation: const WidgetStatePropertyAll(0),
-          shape: WidgetStatePropertyAll(
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        style: ElevatedButton.styleFrom(
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
           ),
-          backgroundColor: WidgetStateProperty.resolveWith((states) {
-            if (states.contains(WidgetState.disabled)) {
-              return palette.ink200;
-            }
-            if (pastel) {
-              return states.contains(WidgetState.pressed)
-                  ? AppColores.primary
-                  : AppColores.brand400;
-            }
-            // Sólido: naranja oscuro de la familia del principal (blanco
-            // encima 5.3:1; presionado más oscuro).
-            if (states.contains(WidgetState.pressed)) {
-              return const Color(0xFF8A4700);
-            }
-            return AppColores.primaryDark;
-          }),
-          foregroundColor: WidgetStateProperty.resolveWith((states) {
-            if (states.contains(WidgetState.disabled)) {
-              return palette.ink500;
-            }
-            return contentColor;
-          }),
+          side: dimmed
+              ? BorderSide.none
+              : BorderSide(color: colors.primaryBorder, width: 2),
+          backgroundColor: colors.primary,
+          disabledBackgroundColor: dimmed ? colors.disabled : colors.primary,
         ),
         child: isLoading
             ? SizedBox(
@@ -85,7 +58,11 @@ class RidePrimaryButton extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   if (icon != null) ...[
-                    Icon(icon, size: 18, color: contenido),
+                    Icon(
+                      icon,
+                      size: 20,
+                      color: dimmed ? contenido : AppColores.primary,
+                    ),
                     const SizedBox(width: 8),
                   ],
                   // `Flexible` (no `Expanded`): un label corto se queda a su
@@ -100,8 +77,8 @@ class RidePrimaryButton extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w800,
                         color: contenido,
                       ),
                     ),
@@ -133,20 +110,23 @@ class RideSecondaryButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return SizedBox(
       height: 44,
       child: Material(
-        color: Colors.transparent,
+        color: isDark ? palette.grey200 : palette.surface,
+        borderRadius: BorderRadius.circular(16),
         child: InkWell(
           onTap: onPressed,
-          borderRadius: BorderRadius.circular(12),
-          highlightColor: palette.ink50,
+          borderRadius: BorderRadius.circular(16),
           child: Container(
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: palette.ink500, width: 1.2),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: controlColors(context).border,
+                width: 1.5,
+              ),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -156,7 +136,7 @@ class RideSecondaryButton extends StatelessWidget {
                   Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      Icon(icon, size: 17, color: AppColores.primary),
+                      Icon(icon, size: 18, color: palette.textPrimary),
                       if (badgeCount > 0)
                         Positioned(
                           top: -5,
@@ -190,9 +170,9 @@ class RideSecondaryButton extends StatelessWidget {
                 Text(
                   text,
                   style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13,
-                    color: palette.ink700,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
+                    color: palette.textPrimary,
                   ),
                 ),
               ],
@@ -218,25 +198,28 @@ class RidePillButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     return SizedBox(
-      height: 32,
+      height: 44,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
           onTap: onPressed,
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: BorderRadius.circular(16),
           child: Container(
             alignment: Alignment.center,
             padding: const EdgeInsets.symmetric(horizontal: 14),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: palette.ink200, width: 0.5),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: controlColors(context).border,
+                width: 1.5,
+              ),
             ),
             child: Text(
               text,
               style: TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 12,
-                color: palette.ink700,
+                fontWeight: FontWeight.w800,
+                fontSize: 14,
+                color: palette.textPrimary,
               ),
             ),
           ),

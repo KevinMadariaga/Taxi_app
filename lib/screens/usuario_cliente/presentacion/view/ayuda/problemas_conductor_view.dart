@@ -4,6 +4,7 @@ import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/services/reportes_service.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 /// Formulario para reportar problemas con el conductor. Guarda el reporte en la
 /// colección `reportes` de Firestore.
@@ -111,12 +112,7 @@ class _ProblemasConductorViewState extends State<ProblemasConductorView> {
                 child: ElevatedButton(
                   onPressed: () => Navigator.of(ctx).pop(),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColores.buttonPrimary,
-                    foregroundColor: AppColores.ink900,
                     minimumSize: const Size.fromHeight(48),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
                   ),
                   child: const Text(
                     'Entendido',
@@ -240,23 +236,7 @@ class _ProblemasConductorViewState extends State<ProblemasConductorView> {
             // "Listo" en el teclado lo cierra en vez de meter un salto de línea.
             textInputAction: TextInputAction.done,
             onTapOutside: (_) => FocusScope.of(context).unfocus(),
-            decoration: InputDecoration(
-              hintText: 'Cuéntanos qué pasó...',
-              filled: true,
-              fillColor: context.palette.surface,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: context.palette.borderSubtle),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: context.palette.borderSubtle),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(color: AppColores.buttonPrimary),
-              ),
-            ),
+            decoration: InputDecoration(hintText: 'Cuéntanos qué pasó...'),
           ),
           const SizedBox(height: 16),
           SizedBox(
@@ -264,20 +244,15 @@ class _ProblemasConductorViewState extends State<ProblemasConductorView> {
             child: ElevatedButton(
               onPressed: (_seleccionados.isEmpty || _enviando) ? null : _enviar,
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColores.error,
-                foregroundColor: AppColores.textWhite,
                 minimumSize: const Size.fromHeight(52),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
               ),
               child: _enviando
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 22,
                       height: 22,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: AppColores.textWhite,
+                        color: controlColors(context).onDisabled,
                       ),
                     )
                   : const Text(

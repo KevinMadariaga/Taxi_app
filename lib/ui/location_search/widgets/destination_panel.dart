@@ -3,6 +3,7 @@ import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/domain/models/favorite_place.dart';
 import 'package:taxi_app/domain/models/recent_place.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 // Diseño de "¿A dónde vamos?": tarjeta "Tu destino" con buscador y mapa,
 // botones Favoritos / Pegar ubicación e historial debajo.
@@ -90,8 +91,12 @@ class DestinationSearchCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(
-              color: palette.grey100,
-              borderRadius: BorderRadius.circular(12),
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: controlColors(context).border,
+                width: 1.5,
+              ),
             ),
             child: Row(
               children: [
@@ -106,7 +111,6 @@ class DestinationSearchCard extends StatelessWidget {
                     controller: controller,
                     onChanged: onChanged,
                     textInputAction: TextInputAction.search,
-                    cursorColor: AppColores.primary,
                     style: TextStyle(fontSize: 14, color: palette.textPrimary),
                     decoration: InputDecoration(
                       hintText: 'Escribe una dirección (ej. Carrera 10 # 5-20)',

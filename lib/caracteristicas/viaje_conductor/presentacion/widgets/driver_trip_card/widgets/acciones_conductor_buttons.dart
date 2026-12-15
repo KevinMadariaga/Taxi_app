@@ -17,7 +17,6 @@ class AccionesConductorButtons extends StatelessWidget {
     required this.primaryIcon,
     this.mostrarChat = true,
     this.primaryLoading = false,
-    this.primaryPastel = false,
     this.chatBadgeCount = 0,
   });
 
@@ -34,7 +33,6 @@ class AccionesConductorButtons extends StatelessWidget {
   final bool mostrarChat;
 
   final bool primaryLoading;
-  final bool primaryPastel;
 
   @override
   Widget build(BuildContext context) {
@@ -74,7 +72,6 @@ class AccionesConductorButtons extends StatelessWidget {
           icon: primaryIcon,
           isLoading: primaryLoading,
           onPressed: onAccionPrimaria,
-          pastel: primaryPastel,
         ),
       ],
     );

@@ -192,7 +192,7 @@ class _OfferCard extends StatelessWidget {
               Expanded(
                 child: AppButton(
                   label: 'Rechazar',
-                  height: 46,
+                  height: 48,
                   secondary: true,
                   onPressed: busy ? null : onReject,
                 ),
@@ -201,7 +201,7 @@ class _OfferCard extends StatelessWidget {
               Expanded(
                 child: AppButton(
                   label: 'Aceptar',
-                  height: 46,
+                  height: 48,
                   onPressed: busy ? null : onAccept,
                 ),
               ),

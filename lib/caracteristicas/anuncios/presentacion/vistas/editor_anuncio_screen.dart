@@ -7,6 +7,7 @@ import 'package:taxi_app/core/services/image_cropper_service.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 import '../../datos/repositorios/anuncios_repository_impl.dart';
 import '../../dominio/entidades/anuncio.dart';
@@ -388,18 +389,14 @@ class _EditorAnuncioScreenState extends State<EditorAnuncioScreen> {
       SizedBox(
         height: 52,
         child: FilledButton.icon(
-          style: FilledButton.styleFrom(
-            backgroundColor: AppColores.primary,
-            foregroundColor: Colors.black,
-          ),
           onPressed: _guardando ? null : _guardar,
           icon: _guardando
-              ? const SizedBox(
+              ? SizedBox(
                   width: 18,
                   height: 18,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: Colors.black,
+                    color: controlColors(context).onDisabled,
                   ),
                 )
               : Icon(_editando ? Icons.save_rounded : Icons.publish_rounded),

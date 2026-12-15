@@ -261,34 +261,15 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
                     child: TextField(
                       onChanged: (v) => setState(() => _query = v),
-                      cursorColor: AppColores.primary,
                       style: TextStyle(color: context.palette.textPrimary),
                       decoration: InputDecoration(
                         hintText: 'Buscar por nombre, teléfono o placa',
-                        hintStyle: TextStyle(
-                          color: context.palette.textSecondary,
-                        ),
                         prefixIcon: Icon(
                           Icons.search_rounded,
                           color: context.palette.textSecondary,
                         ),
-                        filled: true,
-                        fillColor: context.palette.surface,
                         contentPadding: const EdgeInsets.symmetric(
                           vertical: 14,
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          borderSide: BorderSide(
-                            color: context.palette.borderSubtle,
-                          ),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          borderSide: const BorderSide(
-                            color: AppColores.primary,
-                            width: 1.8,
-                          ),
                         ),
                       ),
                     ),
@@ -1476,14 +1457,6 @@ class _ConductorCard extends StatelessWidget {
                         width: double.infinity,
                         height: 46,
                         child: ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColores.success,
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
                           icon: const Icon(Icons.check_rounded),
                           label: const Text(
                             'Aprobar y activar membresía',

@@ -431,11 +431,6 @@ class _TarjetaPaso extends StatelessWidget {
                       minimumSize: const Size(0, 40),
                       padding: const EdgeInsets.symmetric(horizontal: 20),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      backgroundColor: AppColores.primary,
-                      foregroundColor: colorContenidoSobre(AppColores.primary),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
                     ),
                     child: Text(
                       ultimo ? '¡Listo!' : 'Siguiente',

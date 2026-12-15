@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
-import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/ui/core/widgets/app_button.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 const List<String> _etiquetasSugeridas = ['Casa', 'Trabajo', 'Otro'];
 
@@ -63,9 +63,10 @@ class _EtiquetaFavoritoDialogState extends State<_EtiquetaFavoritoDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = controlColors(context);
     return AlertDialog(
       backgroundColor: context.palette.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       title: Text(
         'Guardar como favorito',
         style: TextStyle(
@@ -87,7 +88,24 @@ class _EtiquetaFavoritoDialogState extends State<_EtiquetaFavoritoDialog> {
                 label: Text(etiqueta),
                 selected: _seleccionado == etiqueta,
                 onSelected: (_) => setState(() => _seleccionado = etiqueta),
-                selectedColor: AppColores.primary.withValues(alpha: 0.18),
+                showCheckmark: false,
+                selectedColor: colors.primary,
+                backgroundColor: context.palette.surface,
+                labelStyle: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: _seleccionado == etiqueta
+                      ? Colors.white
+                      : context.palette.textPrimary,
+                ),
+                side: BorderSide(
+                  color: _seleccionado == etiqueta
+                      ? colors.primaryBorder
+                      : colors.border,
+                  width: 1.5,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               );
             }).toList(),
           ),
@@ -114,7 +132,7 @@ class _EtiquetaFavoritoDialogState extends State<_EtiquetaFavoritoDialog> {
               child: AppButton(
                 label: 'Cancelar',
                 secondary: true,
-                height: 44,
+                height: 48,
                 onPressed: () => Navigator.of(context).pop(),
               ),
             ),
@@ -122,7 +140,7 @@ class _EtiquetaFavoritoDialogState extends State<_EtiquetaFavoritoDialog> {
             Expanded(
               child: AppButton(
                 label: 'Guardar',
-                height: 44,
+                height: 48,
                 onPressed: _nombreFinal == null
                     ? null
                     : () => Navigator.of(context).pop(_nombreFinal),

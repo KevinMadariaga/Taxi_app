@@ -17,6 +17,7 @@ import 'package:taxi_app/core/modelos/vehicle_type.dart';
 import 'package:taxi_app/widgets/MapaGoogle.dart';
 
 import 'package:taxi_app/ui/confirm_trip/view_models/confirm_trip_view_model.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 /// Tarjeta del mapa: marcador de origen (ícono de vehículo, según
 /// `tipoVehiculo`) + marcador de destino (pin) + ruta trazada entre ambos.
@@ -448,8 +449,8 @@ class _MapaRutaCardState extends State<RouteMapCard> {
                         heroTag: 'orientarMapaRuta',
                         mini: true,
                         tooltip: 'Orientar hacia el destino',
-                        backgroundColor: AppColores.buttonPrimary,
-                        foregroundColor: Colors.black,
+                        backgroundColor: controlColors(context).primary,
+                        foregroundColor: AppColores.primary,
                         onPressed: _reanudarSeguimiento,
                         child: const Icon(Icons.navigation_rounded),
                       );

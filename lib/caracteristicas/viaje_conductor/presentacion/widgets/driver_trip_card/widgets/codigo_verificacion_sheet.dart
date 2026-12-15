@@ -3,7 +3,8 @@ import 'package:flutter/services.dart';
 
 import 'package:taxi_app/caracteristicas/verificacion_recogida/dominio/casos_uso/validar_codigo_verificacion_usecase.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
-import 'package:taxi_app/widgets/boton.dart';
+import 'package:taxi_app/ui/core/widgets/app_button.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 /// Bottom sheet donde el conductor ingresa el código de 4 dígitos que el
 /// cliente le dijo de viva voz — reemplaza la transición directa
@@ -105,7 +106,7 @@ class _CodigoVerificacionSheetState extends State<CodigoVerificacionSheet> {
         padding: EdgeInsets.fromLTRB(20, 20, 20, 24 + insetSistema),
         decoration: BoxDecoration(
           color: context.palette.cardBackground,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -124,6 +125,7 @@ class _CodigoVerificacionSheetState extends State<CodigoVerificacionSheet> {
             ),
             Text(
               'Código de verificación',
+              textAlign: TextAlign.center,
               style: TextStyle(
                 fontWeight: FontWeight.w800,
                 fontSize: 18,
@@ -133,56 +135,128 @@ class _CodigoVerificacionSheetState extends State<CodigoVerificacionSheet> {
             const SizedBox(height: 6),
             Text(
               'Pídele al cliente el código de 4 dígitos que ve en su pantalla.',
+              textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 13,
                 color: context.palette.textSecondary,
               ),
             ),
             const SizedBox(height: 18),
-            TextField(
+            _CasillasCodigo(
               controller: _controller,
-              autofocus: true,
-              keyboardType: TextInputType.number,
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(4),
-              ],
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 12,
-                color: context.palette.textPrimary,
-              ),
-              decoration: InputDecoration(
-                counterText: '',
-                hintText: '0000',
-                filled: true,
-                fillColor: context.palette.grey100,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide.none,
-                ),
-              ),
-              onSubmitted: (_) => _submit(),
+              conError: _error != null,
+              onSubmitted: _submit,
             ),
             if (_error != null) ...[
               const SizedBox(height: 8),
               Text(
                 _error!,
+                textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: context.palette.errorText,
+                  fontWeight: FontWeight.w600,
+                  color: controlColors(context).error,
                   fontSize: 13,
                 ),
               ),
             ],
             const SizedBox(height: 18),
-            CustomButton(
-              text: 'Validar código',
-              isLoading: _validando,
-              onPressed: _validando ? null : _submit,
-              width: double.infinity,
-              height: 50,
+            AppButton(
+              label: 'Validar código',
+              loading: _validando,
+              onPressed: _submit,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Una casilla por dígito. Encima va un solo campo con el texto transparente:
+/// el teclado, pegar el código y el lector de pantalla siguen funcionando igual.
+class _CasillasCodigo extends StatelessWidget {
+  const _CasillasCodigo({
+    required this.controller,
+    required this.conError,
+    required this.onSubmitted,
+  });
+
+  final TextEditingController controller;
+  final bool conError;
+  final VoidCallback onSubmitted;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = controlColors(context);
+    final palette = context.palette;
+    return Center(
+      child: SizedBox(
+        width: 270,
+        height: 64,
+        child: Stack(
+          children: [
+            ExcludeSemantics(
+              child: ValueListenableBuilder(
+                valueListenable: controller,
+                builder: (context, value, _) => Row(
+                  spacing: 10,
+                  children: [
+                    for (var i = 0; i < 4; i++)
+                      Expanded(
+                        child: Container(
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: palette.background,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: conError
+                                  ? colors.error
+                                  : i == value.text.length
+                                  ? colors.focus
+                                  : colors.border,
+                              width: conError || i == value.text.length
+                                  ? 2
+                                  : 1.5,
+                            ),
+                          ),
+                          child: FittedBox(
+                            child: Text(
+                              i < value.text.length ? value.text[i] : '',
+                              style: TextStyle(
+                                fontSize: 30,
+                                fontWeight: FontWeight.w800,
+                                color: palette.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            Positioned.fill(
+              child: TextField(
+                controller: controller,
+                autofocus: true,
+                showCursor: false,
+                expands: true,
+                maxLines: null,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.done,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(4),
+                ],
+                style: const TextStyle(color: Colors.transparent),
+                decoration: const InputDecoration(
+                  filled: false,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                ),
+                onSubmitted: (_) => onSubmitted(),
+              ),
             ),
           ],
         ),

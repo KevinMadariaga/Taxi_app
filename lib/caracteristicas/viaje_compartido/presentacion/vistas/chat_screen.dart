@@ -4,6 +4,7 @@ import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/services/fcm_service.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 import '../controladores/chat_controller.dart';
 
@@ -191,30 +192,10 @@ class _ChatScreenState extends State<ChatScreen> {
                           style: TextStyle(color: context.palette.textPrimary),
                           decoration: InputDecoration(
                             hintText: 'Escribe un mensaje...',
-                            hintStyle: TextStyle(
-                              color: context.palette.textSecondary,
-                            ),
-                            filled: true,
-                            fillColor: context.palette.grey100,
                             isDense: true,
                             contentPadding: const EdgeInsets.symmetric(
                               horizontal: 16,
                               vertical: 12,
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(24),
-                              borderSide: BorderSide.none,
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(24),
-                              borderSide: BorderSide.none,
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(24),
-                              borderSide: const BorderSide(
-                                color: AppColores.primary,
-                                width: 1.5,
-                              ),
                             ),
                           ),
                         ),
@@ -224,9 +205,11 @@ class _ChatScreenState extends State<ChatScreen> {
                         tooltip: 'Enviar',
                         onPressed: _send,
                         style: IconButton.styleFrom(
-                          backgroundColor: AppColores.buttonPrimary,
-                          foregroundColor: colorContenidoSobre(
-                            AppColores.buttonPrimary,
+                          backgroundColor: controlColors(context).primary,
+                          foregroundColor: AppColores.primary,
+                          side: BorderSide(
+                            color: controlColors(context).primaryBorder,
+                            width: 2,
                           ),
                         ),
                         icon: const Icon(Icons.send_rounded),

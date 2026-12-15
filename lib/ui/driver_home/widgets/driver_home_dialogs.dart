@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
+import 'package:taxi_app/ui/core/widgets/dialog_actions.dart';
 
 Future<bool> _ask(
   BuildContext context, {
@@ -18,13 +19,10 @@ Future<bool> _ask(
         title: Text(title),
         content: Text(message),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialog).pop(false),
-            child: const Text('Cancelar'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialog).pop(true),
-            child: Text(action),
+          DialogActions(
+            action: action,
+            onCancel: () => Navigator.of(dialog).pop(false),
+            onAction: () => Navigator.of(dialog).pop(true),
           ),
         ],
       ),
@@ -130,7 +128,6 @@ class _IconDialog extends StatelessWidget {
     final palette = context.palette;
     return AlertDialog(
       scrollable: true,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20.r)),
       actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -190,13 +187,7 @@ class _IconDialog extends StatelessWidget {
           width: double.infinity,
           child: ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColores.buttonPrimary,
-              foregroundColor: AppColores.ink900,
               minimumSize: const Size.fromHeight(48),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(15.r),
-              ),
-              elevation: 0,
             ),
             onPressed: () => Navigator.of(context).pop(true),
             child: Text(

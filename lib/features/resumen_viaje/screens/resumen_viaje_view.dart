@@ -3,7 +3,6 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/core/utils/notificacion_clave.dart';
-import 'package:taxi_app/widgets/boton.dart';
 import 'package:taxi_app/widgets/sugerencia_modal.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
@@ -19,6 +18,7 @@ import '../widgets/calificacion_section.dart';
 import '../widgets/resumen_header.dart';
 import '../widgets/resumen_info_item.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
+import 'package:taxi_app/ui/core/widgets/app_button.dart';
 
 class ResumenViajeView extends StatelessWidget {
   const ResumenViajeView({
@@ -260,16 +260,13 @@ class _ResumenViajeBodyState extends State<_ResumenViajeBody> {
                       horizontalPadding,
                       20,
                     ),
-                    child: CustomButton(
-                      text: isCliente ? 'Continuar' : 'Volver al inicio',
+                    child: AppButton(
+                      label: isCliente ? 'Continuar' : 'Volver al inicio',
                       onPressed: vm.guardando
                           ? null
                           : () {
                               _onActionPressed(context, vm);
                             },
-                      width: double.infinity,
-                      height: 52,
-                      color: AppColores.buttonPrimary,
                     ),
                   ),
                 ),

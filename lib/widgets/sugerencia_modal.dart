@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/services/sugerencias_service.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 const _kKeyCliente = 'sugerencia_viajes_cliente';
 const _kKeyConductor = 'sugerencia_viajes_conductor';
@@ -186,30 +187,9 @@ class _SugerenciaSheetState extends State<_SugerenciaSheet> {
                   decoration: InputDecoration(
                     hintText:
                         'Escribe tu sugerencia o comentario (opcional)...',
-                    hintStyle: TextStyle(
-                      color: palette.textSecondary,
-                      fontSize: 14,
-                    ),
-                    filled: true,
-                    fillColor: palette.grey100,
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 14,
                       vertical: 12,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: palette.divider),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: palette.divider),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(
-                        color: AppColores.primary.withValues(alpha: 0.5),
-                        width: 1.5,
-                      ),
                     ),
                   ),
                 ),
@@ -220,22 +200,16 @@ class _SugerenciaSheetState extends State<_SugerenciaSheet> {
                   width: double.infinity,
                   child: FilledButton(
                     style: FilledButton.styleFrom(
-                      backgroundColor: _enviando
-                          ? AppColores.primary.withValues(alpha: 0.6)
-                          : AppColores.primary,
                       minimumSize: const Size.fromHeight(52),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
                     ),
                     onPressed: _enviando ? null : _enviar,
                     child: _enviando
-                        ? const SizedBox(
+                        ? SizedBox(
                             width: 22,
                             height: 22,
                             child: CircularProgressIndicator(
-                              color: Colors.white,
                               strokeWidth: 2.5,
+                              color: controlColors(context).onDisabled,
                             ),
                           )
                         : const Text(
