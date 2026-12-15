@@ -107,6 +107,7 @@ class DriverTripViewModel extends ChangeNotifier {
   String? _error;
   String? _paymentChange;
   bool _tracing = false;
+  DateTime? _lastTrace;
   bool _validating = false;
   bool _cancelledByMe = false;
   bool _inBackground = false;
@@ -120,6 +121,9 @@ class DriverTripViewModel extends ChangeNotifier {
   LatLng? get driverPosition => trip?.driver.position?.latLng;
   LatLng? get target =>
       (onBoard ? trip?.destination : trip?.client.position)?.latLng;
+
+  /// Sin la ubicación del destino, el mapa se queda en la recogida.
+  LatLng? get mapTarget => target ?? trip?.client.position?.latLng;
   String get targetAddress =>
       (onBoard ? trip?.destinationAddress : trip?.client.address) ?? '';
 
@@ -297,13 +301,17 @@ class DriverTripViewModel extends ChangeNotifier {
 
   // ── Ruta ───────────────────────────────────────────────────────────────
 
-  Future<void> _traceRoute({bool force = false}) async {
+  Future<void> _traceRoute() async {
     final from = driverPosition;
     final to = target;
     if (from == null || to == null || _tracing) return;
-    if (!force && !leg.needsRoute(from, to)) return;
+    final now = _now();
+    final last = _lastTrace;
+    final canRetrace = last == null || now.difference(last).inSeconds >= 8;
+    if (!leg.needsRoute(to) && !(leg.offRoute && canRetrace)) return;
 
     _tracing = true;
+    _lastTrace = now;
     final traced = await _routes.traceRoad(from.coordinates, to.coordinates);
     _tracing = false;
     // Sin un camino de verdad, o si ya se cambió de tramo, se reintenta con el
@@ -320,7 +328,13 @@ class DriverTripViewModel extends ChangeNotifier {
 
   Future<void> openNavigation() async {
     final to = target;
-    if (to != null) await _externalApps.openNavigation(to.coordinates);
+    if (to == null) {
+      return _fail(
+        'Este viaje no trae la ubicación en el mapa. Guíate por la dirección.',
+      );
+    }
+    if (await _externalApps.openNavigation(to.coordinates) || _disposed) return;
+    _fail('No se pudo abrir el mapa de navegación.');
   }
 
   Future<bool> callEmergency() => _externalApps.dial('123');
@@ -412,7 +426,7 @@ class DriverTripViewModel extends ChangeNotifier {
     if (!_tracking.active) await _tracking.start();
     if (_disposed) return;
     await _tracking.sendCurrent();
-    await _traceRoute(force: true);
+    await _traceRoute();
   }
 
   Result<void> _orFail(Result<void> result, String message) {

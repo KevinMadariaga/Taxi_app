@@ -134,6 +134,13 @@ void main() {
     data = await saved();
     expect(data['cancelledBy'], 'cliente');
     expect(data.containsKey('cancelReason'), isFalse);
+
+    await seed(SolicitudEstado.enRuta);
+    await repo.cancelAsClient('v1', reason: 'Cambié de planes');
+    data = await saved();
+    expect(data['estado'], SolicitudEstado.cancelado);
+    expect(data['cancelledBy'], 'cliente');
+    expect(data['cancelReason'], 'Cambié de planes');
   });
 
   test('sin respuesta no pisa al cliente que alcanzó a confirmar', () async {

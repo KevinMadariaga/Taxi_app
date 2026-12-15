@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/theme/app_theme.dart';
-import 'package:taxi_app/core/theme/ride_button_styles.dart';
+import 'package:taxi_app/ui/core/widgets/app_button.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
 
 /// Contraste WCAG 2.x entre dos colores opacos.
@@ -70,7 +70,7 @@ void main() {
     );
   });
 
-  group('RidePrimaryButton: color del texto', () {
+  group('AppButton principal: color del texto', () {
     Future<Color?> colorTexto(
       WidgetTester tester, {
       required AppPalette palette,
@@ -83,13 +83,22 @@ void main() {
             extensions: [palette],
           ),
           home: Scaffold(
-            body: RidePrimaryButton(text: 'Ya llegué', onPressed: onPressed),
+            body: AppButton(label: 'Ya llegué', onPressed: onPressed),
           ),
         ),
       );
       // MaterialApp anima el cambio de tema entre llamadas: esperar al final.
       await tester.pumpAndSettle();
-      return tester.widget<Text>(find.text('Ya llegué')).style?.color;
+      return tester
+          .widget<RichText>(
+            find.descendant(
+              of: find.text('Ya llegué'),
+              matching: find.byType(RichText),
+            ),
+          )
+          .text
+          .style
+          ?.color;
     }
 
     testWidgets('deshabilitado se lee, no blanco sobre gris', (tester) async {

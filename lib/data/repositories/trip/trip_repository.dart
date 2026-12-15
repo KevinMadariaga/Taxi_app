@@ -31,7 +31,7 @@ abstract class TripRepository {
   /// "Voy en camino" al vehículo.
   Future<Result<void>> confirmOnMyWay(String tripId);
 
-  Future<Result<void>> cancelAsClient(String tripId);
+  Future<Result<void>> cancelAsClient(String tripId, {String? reason});
 
   Future<Result<void>> setPaymentMethod(String tripId, String method);
 

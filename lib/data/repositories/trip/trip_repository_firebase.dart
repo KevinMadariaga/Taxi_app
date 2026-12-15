@@ -70,8 +70,10 @@ class TripRepositoryFirebase implements TripRepository {
   );
 
   @override
-  Future<Result<void>> cancelAsClient(String tripId) =>
-      _run('cancelar cliente', () => _service.cancel(tripId, by: 'cliente'));
+  Future<Result<void>> cancelAsClient(String tripId, {String? reason}) => _run(
+    'cancelar cliente',
+    () => _service.cancel(tripId, by: 'cliente', reason: reason),
+  );
 
   /// El código va ANTES que el estado: son dos escrituras sueltas, y con el
   /// orden inverso un fallo dejaba el viaje en `en espera` sin código y sin

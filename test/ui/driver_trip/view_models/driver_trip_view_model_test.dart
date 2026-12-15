@@ -28,6 +28,7 @@ Trip _trip(
   String status, {
   DateTime? waitingSince,
   String payment = '',
+  Coordinates? destination = _destination,
   Coordinates driver = const Coordinates(4.60, -74.08),
 }) => Trip(
   id: 'v1',
@@ -35,7 +36,7 @@ Trip _trip(
   client: const TripParty(id: 'u1', name: 'Ana', position: _pickup),
   driver: TripParty(id: 'c1', name: 'Juan', position: driver),
   destinationAddress: 'Destino',
-  destination: _destination,
+  destination: destination,
   waitingSince: waitingSince,
   paymentMethod: payment,
 );
@@ -58,6 +59,8 @@ void main() {
   late FakeTripCacheRepository cache;
   late FakeTripAlertsRepository alerts;
   late DriverTripViewModel vm;
+  late FakeRouteRepository routes;
+  late FakeExternalAppsRepository apps;
   late DateTime now;
   late bool disposed;
 
@@ -67,18 +70,20 @@ void main() {
     tracking = FakeDriverTrackingRepository();
     cache = FakeTripCacheRepository();
     alerts = FakeTripAlertsRepository();
+    routes = FakeRouteRepository();
+    apps = FakeExternalAppsRepository();
     now = DateTime(2026, 1, 1, 12, 0, 30);
     disposed = false;
     vm = DriverTripViewModel(
       tripId: 'v1',
       driverId: 'c1',
       trips: trips,
-      routes: FakeRouteRepository(),
+      routes: routes,
       users: users,
       tracking: tracking,
       cache: cache,
       alerts: alerts,
-      externalApps: FakeExternalAppsRepository(),
+      externalApps: apps,
       penalties: _Penalties(),
       now: () => now,
       chat: TripChatViewModel(
@@ -238,6 +243,45 @@ void main() {
       expect(vm.canFinish, isTrue);
       await Future.wait([vm.finish.execute(), vm.finish.execute()]);
       expect(trips.statuses, [SolicitudEstado.completado]);
+    });
+
+    test('avanzar por la ruta no pide otra; desviarse sí, con pausa', () async {
+      // Primero al este y luego al norte (así la arma el repositorio falso).
+      Trip at(double lat, double lng) =>
+          _trip(SolicitudEstado.asignado, driver: Coordinates(lat, lng));
+      await emit(at(4.60, -74.08));
+      expect(routes.roadTraces, 1);
+      final whole = vm.leg.distanceMeters!;
+      for (final lng in [-74.078, -74.075, -74.071]) {
+        await emit(at(4.60, lng));
+      }
+      expect(routes.roadTraces, 1);
+      expect(vm.leg.distanceMeters, lessThan(whole));
+
+      await emit(at(4.598, -74.071));
+      expect(routes.roadTraces, 1, reason: 'aún en la pausa');
+      now = now.add(const Duration(seconds: 9));
+      await emit(at(4.598, -74.0705));
+      expect(routes.roadTraces, 2);
+    });
+
+    test(
+      'sin ubicación del destino: mapa, terminar y aviso al navegar',
+      () async {
+        await emit(_trip(SolicitudEstado.enRuta, destination: null));
+        expect(vm.mapTarget, _pickup.latLng);
+        expect(vm.canFinish, isTrue);
+        await vm.openNavigation();
+        expect(apps.navigations, isEmpty);
+        expect(vm.takeError(), contains('Guíate por la dirección'));
+      },
+    );
+
+    test('si no abre la navegación, lo dice', () async {
+      await emit(_trip(SolicitudEstado.enRuta));
+      apps.succeed = false;
+      await vm.openNavigation();
+      expect(vm.takeError(), contains('No se pudo abrir el mapa'));
     });
 
     test('si no se pudo terminar, lo dice', () async {

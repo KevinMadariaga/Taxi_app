@@ -53,8 +53,8 @@ class FakeTripRepository implements TripRepository {
       _run(() => statuses.add(SolicitudEstado.enCamino));
 
   @override
-  Future<Result<void>> cancelAsClient(String tripId) =>
-      _run(() => cancellations.add((by: 'cliente', reason: null)));
+  Future<Result<void>> cancelAsClient(String tripId, {String? reason}) =>
+      _run(() => cancellations.add((by: 'cliente', reason: reason)));
 
   @override
   Future<Result<void>> reportArrival(String tripId) =>

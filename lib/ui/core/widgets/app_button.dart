@@ -14,6 +14,9 @@ class AppButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.icon,
+    this.leading,
+    this.badgeCount = 0,
+    this.expand = true,
     this.loading = false,
     this.secondary = false,
     this.dark = false,
@@ -27,6 +30,15 @@ class AppButton extends StatelessWidget {
 
   /// Ícono después del texto (ej. flecha de "Continuar").
   final IconData? icon;
+
+  /// Ícono antes del texto, para las acciones del viaje.
+  final IconData? leading;
+
+  /// Pendientes (mensajes sin leer) sobre [leading]; 0 no muestra nada.
+  final int badgeCount;
+
+  /// `false` = del ancho del texto, para ir al lado de otra cosa.
+  final bool expand;
 
   /// Muestra la carga dentro del botón y lo deshabilita.
   final bool loading;
@@ -71,6 +83,20 @@ class AppButton extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (leading != null) ...[
+                    Badge.count(
+                      count: badgeCount,
+                      isLabelVisible: badgeCount > 0,
+                      backgroundColor: AppColores.error,
+                      textColor: Colors.white,
+                      child: Icon(
+                        leading,
+                        size: 20,
+                        color: secondary || dimmed ? null : AppColores.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   Text(label, style: textStyle),
                   if (icon != null) ...[
                     const SizedBox(width: 8),
@@ -86,12 +112,13 @@ class AppButton extends StatelessWidget {
     );
 
     return SizedBox(
-      width: double.infinity,
+      width: expand ? double.infinity : null,
       height: height,
       child: secondary
           ? OutlinedButton(
               onPressed: enabled ? onPressed : null,
               style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
                 foregroundColor: foreground,
                 backgroundColor: dark
                     ? Colors.white10

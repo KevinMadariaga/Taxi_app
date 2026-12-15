@@ -46,7 +46,9 @@ class ClientTripViewModel extends ChangeNotifier {
        _movement = movement ?? DriverMovement(),
        _now = now ?? DateTime.now {
     confirmOnMyWay = Command0(_confirmOnMyWay)..addListener(_notify);
-    cancel = Command0(() => _trips.cancelAsClient(tripId));
+    cancel = Command1(
+      (reason) => _trips.cancelAsClient(tripId, reason: reason),
+    );
     extendWait = Command0(() => _trips.extendWait(tripId, asClient: true))
       ..addListener(_notify);
     changePayment = Command1(
@@ -69,7 +71,9 @@ class ClientTripViewModel extends ChangeNotifier {
 
   /// "Voy en camino" al vehículo.
   late final Command0<void> confirmOnMyWay;
-  late final Command0<void> cancel;
+
+  /// Con el motivo, si se canceló ya a bordo.
+  late final Command1<void, String?> cancel;
 
   /// Pedir 3 minutos más: solo una vez por viaje.
   late final Command0<void> extendWait;

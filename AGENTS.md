@@ -104,6 +104,7 @@ lib/
 │   ├── core/widgets/waiting_sheet.dart       # espera en la recogida, cliente y conductor
 │   ├── core/widgets/payment_method_sheet.dart # con qué se paga, al pedir y durante el viaje
 │   ├── core/widgets/party_avatar.dart        # foto o iniciales del cliente o conductor
+│   ├── core/widgets/cancel_trip_sheet.dart   # motivo y confirmación de cancelar el viaje
 │   ├── core/widgets/sos_button.dart          # llamar al 123
 │   ├── core/widgets/leg_camera.dart          # cámara mirando del vehículo a su destino
 │   ├── core/widgets/vehicle_fare_sheet.dart  # carro/moto + valor (detalle y editar oferta)
@@ -150,8 +151,8 @@ lib/
 │   │                driver_report_screen}.dart
 │   ├── driver_trip/                          # viaje en curso del conductor
 │   │   ├── view_models/{driver_trip_view_model,driver_leg,pickup_wait,trip_simulation}.dart
-│   │   └── widgets/{driver_trip_screen,driver_trip_card,client_header,arrival_sheet,
-│   │                cancel_reason_sheet,pickup_code_sheet}.dart
+│   │   └── widgets/{driver_trip_screen,driver_trip_card,client_header,trip_confirm_sheets,
+│   │                pickup_code_sheet}.dart
 │   └── client_home/                          # inicio del cliente
 │       ├── view_models/client_home_view_model.dart
 │       └── widgets/{client_home_screen,client_home_navigation,home_header,

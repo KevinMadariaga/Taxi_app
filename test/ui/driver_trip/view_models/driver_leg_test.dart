@@ -71,11 +71,17 @@ void main() {
   test('avanza con el GPS y al cambiar de tramo no queda nada', () {
     const from = LatLng(4.66, -74.05);
     final leg = DriverLeg();
-    expect(leg.needsRoute(from, target), isTrue);
+    expect(leg.needsRoute(target), isTrue);
     leg.applyRoute([from, target], from, target);
     expect(leg.canFinish(from, target), isFalse);
-    expect(leg.needsRoute(from, target), isFalse);
+    expect(leg.needsRoute(target), isFalse);
     expect(leg.heading.abs() % 360, closeTo(180, 1));
+    final whole = leg.distanceMeters!;
+
+    leg.measure(const LatLng(4.655, -74.05), target);
+    expect(leg.distanceMeters, closeTo(whole / 2, 10));
+    expect(leg.needsRoute(target), isFalse, reason: 'cada ruta se paga');
+    expect(leg.offRoute, isFalse);
 
     leg.measure(const LatLng(4.6502, -74.05), target);
     expect(leg.progress, greaterThan(0.9));
@@ -85,6 +91,37 @@ void main() {
     expect(leg.eta, isNull);
     expect(leg.route, isEmpty);
     expect(leg.progress, 0);
-    expect(leg.needsRoute(from, target), isTrue);
+    expect(leg.needsRoute(target), isTrue);
+  });
+
+  test('desvío: marca que hace falta otra ruta y conserva la anterior', () {
+    const from = LatLng(4.66, -74.05);
+    final leg = DriverLeg()..applyRoute([from, target], from, target);
+    final before = leg.distanceMeters;
+    const away = LatLng(4.658, -74.049);
+    leg.measure(away, target);
+    expect(leg.offRoute, isTrue);
+    expect(leg.distanceMeters, before);
+
+    leg.applyRoute([away, target], away, target);
+    expect(leg.offRoute, isFalse);
+    expect(leg.distanceMeters, lessThan(before!));
+  });
+
+  test('un salto largo por el mismo camino también pide ruta', () {
+    const far = LatLng(4.70, -74.05);
+    final leg = DriverLeg()..applyRoute([far, target], far, target);
+    leg.measure(const LatLng(4.66, -74.05), target);
+    expect(leg.offRoute, isTrue);
+  });
+
+  test('quieto lejos del inicio de la ruta no pide otra sin parar', () {
+    const parking = LatLng(4.66, -74.051);
+    final leg = DriverLeg()
+      ..applyRoute([const LatLng(4.66, -74.05), target], parking, target);
+    leg.measure(const LatLng(4.66005, -74.051), target);
+    expect(leg.offRoute, isFalse);
+    leg.measure(const LatLng(4.6605, -74.051), target);
+    expect(leg.offRoute, isTrue);
   });
 }

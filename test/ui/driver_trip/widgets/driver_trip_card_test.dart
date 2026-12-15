@@ -110,6 +110,7 @@ Future<EdgeInsets> _mostrar(
               onDetails: () {},
               onArrival: () {},
               onEnterCode: () {},
+              onFinish: () {},
             ),
           ),
         ),

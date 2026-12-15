@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
-import 'package:taxi_app/core/theme/ride_button_styles.dart';
 import 'package:taxi_app/ui/client_trip/view_models/client_trip_view_model.dart';
+import 'package:taxi_app/ui/core/widgets/app_button.dart';
 import 'package:taxi_app/ui/core/widgets/trip_layout.dart';
 
 import 'driver_vehicle_info.dart';
@@ -64,9 +64,11 @@ class ClientTripCard extends StatelessWidget {
     return AnimatedBuilder(
       animation: vm,
       builder: (context, _) {
-        final help = RideSecondaryButton(
-          text: 'Ayuda',
-          icon: Icons.help_outline,
+        final help = AppButton(
+          secondary: true,
+          height: 44,
+          label: 'Ayuda',
+          leading: Icons.help_outline,
           onPressed: onHelp,
         );
         return Column(
@@ -120,9 +122,11 @@ class ClientTripCard extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: RideSecondaryButton(
-                      text: 'Chat',
-                      icon: Icons.chat_bubble_outline,
+                    child: AppButton(
+                      secondary: true,
+                      height: 44,
+                      label: 'Chat',
+                      leading: Icons.chat_bubble_outline,
                       onPressed: onChat,
                       badgeCount: vm.chat.unreadCount,
                     ),

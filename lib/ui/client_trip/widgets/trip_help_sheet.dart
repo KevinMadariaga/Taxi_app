@@ -4,10 +4,7 @@ import 'package:taxi_app/core/theme/app_palette.dart';
 enum TripHelpOption { status, payment, driverProblem, details, cancel }
 
 /// Menú de ayuda del viaje; `null` si se cerró sin elegir.
-Future<TripHelpOption?> showTripHelpSheet(
-  BuildContext context, {
-  required bool canCancel,
-}) {
+Future<TripHelpOption?> showTripHelpSheet(BuildContext context) {
   return showModalBottomSheet<TripHelpOption>(
     context: context,
     backgroundColor: context.palette.surface,
@@ -48,6 +45,18 @@ Future<TripHelpOption?> showTripHelpSheet(
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+                child: Text(
+                  '¿En qué te ayudamos?',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: palette.textPrimary,
+                  ),
+                ),
+              ),
               option(
                 TripHelpOption.status,
                 Icons.help_outline,
@@ -68,14 +77,12 @@ Future<TripHelpOption?> showTripHelpSheet(
                 Icons.info_outline,
                 'Ver detalles del viaje',
               ),
-              if (canCancel) ...[
-                const Divider(height: 1),
-                option(
-                  TripHelpOption.cancel,
-                  Icons.close_rounded,
-                  'Cancelar viaje',
-                ),
-              ],
+              const Divider(height: 1),
+              option(
+                TripHelpOption.cancel,
+                Icons.close_rounded,
+                'Cancelar viaje',
+              ),
             ],
           ),
         ),

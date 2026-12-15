@@ -7,6 +7,7 @@ import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/theme/control_colors.dart';
 import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
+import 'package:taxi_app/ui/core/widgets/cancel_trip_sheet.dart';
 import 'package:taxi_app/ui/core/widgets/sos_button.dart';
 import 'package:taxi_app/ui/core/widgets/trip_details_sheet.dart';
 import 'package:taxi_app/ui/core/widgets/trip_layout.dart';
@@ -16,13 +17,11 @@ import 'package:taxi_app/ui/driver_trip/view_models/driver_trip_view_model.dart'
 import 'package:taxi_app/ui/trip_chat/view_models/trip_chat_view_model.dart';
 import 'package:taxi_app/ui/trip_chat/widgets/chat_shortcut.dart';
 import 'package:taxi_app/ui/trip_chat/widgets/trip_chat_screen.dart';
-import 'package:taxi_app/widgets/confirmar_dialog.dart';
 import 'package:taxi_app/widgets/intermediate_transition_view.dart';
 
-import 'arrival_sheet.dart';
-import 'cancel_reason_sheet.dart';
 import 'driver_trip_card.dart';
 import 'pickup_code_sheet.dart';
+import 'trip_confirm_sheets.dart';
 
 /// El viaje en curso del conductor, de `asignado` a `completado`.
 class DriverTripScreen extends StatefulWidget {
@@ -210,21 +209,31 @@ class _DriverTripScreenState extends State<DriverTripScreen>
     }
   }
 
+  Future<void> _finish() async {
+    final confirmed = await showFinishSheet(
+      context,
+      fare: _vm.trip?.fare ?? 0,
+      method: _vm.trip?.paymentMethod ?? '',
+    );
+    if (confirmed == true && mounted) await _vm.finish.execute();
+  }
+
   /// Motivo → confirmación → cancelar. La salida llega con el cambio de estado.
   Future<void> _cancel() async {
-    final reason = await showCancelReasonSheet(context);
+    final reason = await showCancelReasonSheet(
+      context,
+      _vm.onBoard ? driverOnBoardCancelReasons : driverCancelReasons,
+    );
     if (reason == null || !mounted) return;
     final warning = await _vm.cancelWarning();
     if (!mounted) return;
-    final confirmed = await mostrarConfirmacion(
+    final confirmed = await confirmCancelTrip(
       context,
-      titulo: '¿Cancelar el viaje?',
-      mensaje: [
+      message: [
         'Le avisaremos al cliente que cancelaste el viaje.',
+        if (_vm.onBoard) onBoardPenaltyNotice,
         ?warning,
       ].join('\n\n'),
-      accion: 'Cancelar viaje',
-      peligro: true,
     );
     if (confirmed && mounted) await _vm.cancel.execute(reason);
   }
@@ -278,11 +287,12 @@ class _DriverTripScreenState extends State<DriverTripScreen>
             onDetails: _openDetails,
             onArrival: _arrive,
             onEnterCode: _enterCode,
+            onFinish: _finish,
           ),
           map: (context, covered) => AnimatedBuilder(
             animation: _vm,
             builder: (context, _) {
-              final target = _vm.target;
+              final target = _vm.mapTarget;
               return Stack(
                 fit: StackFit.expand,
                 children: [
@@ -293,7 +303,7 @@ class _DriverTripScreenState extends State<DriverTripScreen>
                       vehicle: _vm.driverPosition,
                       heading: _vm.leg.route.isEmpty ? null : _vm.leg.heading,
                       target: target,
-                      targetIsDestination: _vm.onBoard,
+                      targetIsDestination: _vm.onBoard && _vm.target != null,
                       route: _vm.leg.route,
                       isMoto: _vm.trip?.isMoto ?? false,
                       covered: covered,

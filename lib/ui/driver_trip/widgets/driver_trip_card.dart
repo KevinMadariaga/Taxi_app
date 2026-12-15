@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
-import 'package:taxi_app/core/theme/ride_button_styles.dart';
 import 'package:taxi_app/core/utils/moneda_format.dart';
+import 'package:taxi_app/ui/core/widgets/app_button.dart';
 import 'package:taxi_app/ui/core/widgets/trip_layout.dart';
 import 'package:taxi_app/ui/driver_trip/view_models/driver_trip_view_model.dart';
 
@@ -46,6 +46,7 @@ class DriverTripCard extends StatelessWidget {
     required this.onDetails,
     required this.onArrival,
     required this.onEnterCode,
+    required this.onFinish,
   });
 
   final DriverTripViewModel vm;
@@ -53,6 +54,7 @@ class DriverTripCard extends StatelessWidget {
   final VoidCallback onDetails;
   final VoidCallback onArrival;
   final VoidCallback onEnterCode;
+  final VoidCallback onFinish;
 
   ({String label, IconData icon, VoidCallback? onTap}) get _action {
     final status = vm.status;
@@ -76,7 +78,7 @@ class DriverTripCard extends StatelessWidget {
             ? 'Terminar viaje'
             : 'Acércate para terminar el viaje',
         icon: Icons.flag_rounded,
-        onTap: vm.canFinish ? vm.finish.execute : null,
+        onTap: vm.canFinish ? onFinish : null,
       );
     }
     // Mientras la pantalla sale: no se puede reportar la llegada a un viaje
@@ -107,9 +109,11 @@ class DriverTripCard extends StatelessWidget {
       builder: (context, _) {
         final action = _action;
         final fare = vm.trip?.fare ?? 0;
-        final navigate = RideSecondaryButton(
-          text: 'Navegar',
-          icon: Icons.navigation_rounded,
+        final navigate = AppButton(
+          secondary: true,
+          height: 44,
+          label: 'Navegar',
+          leading: Icons.navigation_rounded,
           onPressed: vm.openNavigation,
         );
         return Column(
@@ -129,7 +133,17 @@ class DriverTripCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 // "Cancelar viaje" vive ahí dentro.
-                RidePillButton(text: 'Detalles', onPressed: onDetails),
+                // Con letra grande no le quita el ancho al nombre.
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 112),
+                  child: AppButton(
+                    label: 'Detalles',
+                    secondary: true,
+                    height: 44,
+                    expand: false,
+                    onPressed: onDetails,
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 16),
@@ -144,9 +158,11 @@ class DriverTripCard extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: RideSecondaryButton(
-                      text: 'Chat',
-                      icon: Icons.chat_bubble_outline,
+                    child: AppButton(
+                      secondary: true,
+                      height: 44,
+                      label: 'Chat',
+                      leading: Icons.chat_bubble_outline,
                       onPressed: onChat,
                       badgeCount: vm.chat.unreadCount,
                     ),
@@ -156,10 +172,10 @@ class DriverTripCard extends StatelessWidget {
                 ],
               ),
             const SizedBox(height: 12),
-            RidePrimaryButton(
-              text: action.label,
-              icon: action.icon,
-              isLoading: vm.busy,
+            AppButton(
+              label: action.label,
+              leading: action.icon,
+              loading: vm.busy,
               onPressed: action.onTap,
             ),
           ],

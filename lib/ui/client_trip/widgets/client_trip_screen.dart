@@ -5,7 +5,7 @@ import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/ui/client_trip/view_models/client_trip_view_model.dart';
-import 'package:taxi_app/ui/core/widgets/dialog_actions.dart';
+import 'package:taxi_app/ui/core/widgets/cancel_trip_sheet.dart';
 import 'package:taxi_app/ui/core/widgets/payment_method_sheet.dart';
 import 'package:taxi_app/ui/core/widgets/sos_button.dart';
 import 'package:taxi_app/ui/core/widgets/trip_details_sheet.dart';
@@ -170,30 +170,25 @@ class _ClientTripScreenState extends State<ClientTripScreen>
     );
   }
 
+  /// Con el pasajero a bordo: motivo → aviso de la penalización → cancelar.
   Future<void> _cancel() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('¿Cancelar solicitud?', textAlign: TextAlign.center),
-        content: const Text(
-          'Se cancelará el viaje con este conductor.',
-          textAlign: TextAlign.center,
-        ),
-        actions: [
-          DialogActions(
-            danger: true,
-            cancel: 'No',
-            action: 'Sí, cancelar',
-            onCancel: () => Navigator.of(ctx).pop(false),
-            onAction: () => Navigator.of(ctx).pop(true),
-          ),
-        ],
-      ),
+    final onBoard = _vm.onBoard;
+    String? reason;
+    if (onBoard) {
+      reason = await showCancelReasonSheet(context, clientOnBoardCancelReasons);
+      if (reason == null || !mounted) return;
+    }
+    final confirmed = await confirmCancelTrip(
+      context,
+      message: [
+        'Le avisaremos al conductor que cancelaste el viaje.',
+        if (onBoard) onBoardPenaltyNotice,
+      ].join('\n\n'),
     );
-    // Con el pasajero ya a bordo no se cancela: pudo subirse con el diálogo
-    // abierto.
-    if (confirmed != true || _vm.onBoard) return;
-    await _vm.cancel.execute();
+    // Con el diálogo abierto pudo subirse (y no vio la penalización) o
+    // terminar el viaje.
+    if (!confirmed || _vm.onBoard != onBoard || _vm.shouldExit) return;
+    await _vm.cancel.execute(reason);
     if (!mounted || !_vm.cancel.error) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
@@ -236,7 +231,7 @@ class _ClientTripScreenState extends State<ClientTripScreen>
   }
 
   Future<void> _openHelp() async {
-    final option = await showTripHelpSheet(context, canCancel: !_vm.onBoard);
+    final option = await showTripHelpSheet(context);
     if (option == null || !mounted) return;
     void push(Widget screen) => Navigator.of(
       context,

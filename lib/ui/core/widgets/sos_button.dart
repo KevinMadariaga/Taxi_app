@@ -15,33 +15,15 @@ class SosButton extends StatelessWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: AppColores.error.withValues(alpha: 0.12),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.phone_in_talk_rounded,
-                color: context.palette.errorText,
-                size: 22,
-              ),
-            ),
-            const SizedBox(width: 12),
-            const Expanded(
-              child: Text(
-                'Llamar a emergencias',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-              ),
-            ),
-          ],
+        icon: Icon(
+          Icons.phone_in_talk_rounded,
+          color: ctx.palette.errorText,
+          size: 40,
         ),
+        title: const Text('Llamar a emergencias', textAlign: TextAlign.center),
         content: const Text(
           '¿Deseas llamar al 123 (Policía Nacional de Colombia)?',
-          style: TextStyle(fontSize: 15),
+          textAlign: TextAlign.center,
         ),
         actions: [
           DialogActions(
