@@ -1,0 +1,81 @@
+import 'dart:async';
+
+import 'package:taxi_app/core/constants/solicitud_estado.dart';
+import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
+import 'package:taxi_app/domain/models/pickup_code.dart';
+import 'package:taxi_app/domain/models/trip.dart';
+import 'package:taxi_app/utils/app_exception.dart';
+import 'package:taxi_app/utils/result.dart';
+
+/// [TripRepository] en memoria: se le dicta lo que llega y anota lo escrito.
+class FakeTripRepository implements TripRepository {
+  final _trips = StreamController<Trip>.broadcast();
+  final _codes = StreamController<PickupCode?>.broadcast();
+
+  /// Es broadcast: lo emitido antes de que alguien escuche se pierde.
+  void emit(Trip trip) => _trips.add(trip);
+  void emitError(Object error) => _trips.addError(error);
+  void emitCode(PickupCode? code) => _codes.add(code);
+
+  /// `true` = toda acción falla.
+  bool fail = false;
+
+  /// Código que tiene el viaje.
+  String? code;
+
+  /// Estados escritos, en orden.
+  final statuses = <String>[];
+  final cancellations = <({String by, String? reason})>[];
+  final driverChanges = <Map<String, dynamic>>[];
+
+  Future<Result<T>> _run<T>(T Function() action) async => fail
+      ? const Result.error(AppException('Revisa tu conexión.'))
+      : Result.ok(action());
+
+  @override
+  Stream<Trip> watch(String tripId) => _trips.stream;
+
+  @override
+  Stream<PickupCode?> watchPickupCode(String tripId) => _codes.stream;
+
+  @override
+  Future<Result<void>> updateDriverInfo(
+    String tripId,
+    Map<String, dynamic> changes,
+  ) => _run(() => driverChanges.add(changes));
+
+  @override
+  Future<Result<void>> confirmOnMyWay(String tripId) =>
+      _run(() => statuses.add(SolicitudEstado.enCamino));
+
+  @override
+  Future<Result<void>> cancelAsClient(String tripId) =>
+      _run(() => cancellations.add((by: 'cliente', reason: null)));
+
+  @override
+  Future<Result<void>> reportArrival(String tripId) =>
+      _run(() => statuses.add(SolicitudEstado.enEspera));
+
+  @override
+  Future<Result<PickupCodeResult>> startRide(String tripId, String code) =>
+      _run(() {
+        if (this.code == null) return PickupCodeResult.notGenerated;
+        if (this.code != code) return PickupCodeResult.incorrect;
+        statuses.add(SolicitudEstado.enRuta);
+        return PickupCodeResult.correct;
+      });
+
+  @override
+  Future<Result<void>> finish(String tripId) =>
+      _run(() => statuses.add(SolicitudEstado.completado));
+
+  @override
+  Future<Result<void>> markNoResponse(String tripId) =>
+      _run(() => statuses.add(SolicitudEstado.sinRespuesta));
+
+  @override
+  Future<Result<void>> cancelAsDriver(
+    String tripId, {
+    required String reason,
+  }) => _run(() => cancellations.add((by: 'conductor', reason: reason)));
+}

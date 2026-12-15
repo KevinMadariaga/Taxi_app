@@ -21,6 +21,21 @@ abstract class TripAlertsRepository {
 
   void screenClosed(String requestId);
 
+  /// Mensajes nuevos en el chat de [tripId], que le llegan a [userId]. [from]
+  /// es quien escribe: "conductor" o "cliente".
+  Future<void> chatMessage({
+    required String tripId,
+    required String userId,
+    required String from,
+    required String text,
+    int count = 1,
+  });
+
+  /// Con el chat abierto no salen los push de sus mensajes.
+  void chatOpened(String tripId);
+
+  void chatClosed(String tripId);
+
   /// Al conductor: un admin le activó la membresía con la app abierta.
   Future<void> membershipActivated(String driverId);
 

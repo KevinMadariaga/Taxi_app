@@ -31,6 +31,24 @@ class FakeTripAlertsRepository implements TripAlertsRepository {
   void screenClosed(String requestId) => openScreens.remove(requestId);
 
   @override
+  Future<void> chatMessage({
+    required String tripId,
+    required String userId,
+    required String from,
+    required String text,
+    int count = 1,
+  }) async => alerts.add('chat:$count:$text');
+
+  /// Chats abiertos ahora mismo.
+  final openChats = <String>[];
+
+  @override
+  void chatOpened(String tripId) => openChats.add(tripId);
+
+  @override
+  void chatClosed(String tripId) => openChats.remove(tripId);
+
+  @override
   Future<void> membershipActivated(String driverId) async =>
       alerts.add('membresia');
 

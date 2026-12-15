@@ -90,6 +90,34 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
       FcmService.instance.limpiarPantallaDeViaje(requestId);
 
   @override
+  Future<void> chatMessage({
+    required String tripId,
+    required String userId,
+    required String from,
+    required String text,
+    int count = 1,
+  }) => _show(
+    () => NotificacionesServicio.instance.showChatNotification(
+      senderName: count > 1
+          ? '\u{1F4AC} $count mensajes del $from'
+          : '\u{1F4AC} Nuevo mensaje del $from',
+      message: text,
+      // Formato que lee `_manejarTapNotificacion` (main.dart) para abrir el
+      // chat al tocar el aviso.
+      payload: 'viaje_chat:$tripId:$userId:$from',
+      push: AvisoPush('trip_chat_message', tripId),
+    ),
+  );
+
+  @override
+  void chatOpened(String tripId) =>
+      FcmService.instance.registrarChatAbierto(tripId);
+
+  @override
+  void chatClosed(String tripId) =>
+      FcmService.instance.limpiarChatAbierto(tripId);
+
+  @override
   Future<void> membershipActivated(String driverId) => _show(
     () => NotificacionesServicio.instance.showNotification(
       id: 'membresia_activada'.hashCode,

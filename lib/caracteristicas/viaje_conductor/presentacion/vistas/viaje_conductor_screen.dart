@@ -2,23 +2,12 @@ import 'dart:async' show unawaited;
 
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:taxi_app/ui/trip_chat/view_models/trip_chat_view_model.dart';
+import 'package:taxi_app/ui/trip_chat/widgets/trip_chat_screen.dart';
 
 import 'package:taxi_app/caracteristicas/sancion_conductor/datos/repositorios/sancion_conductor_repository_impl.dart';
-import 'package:taxi_app/caracteristicas/verificacion_recogida/datos/repositorios/codigo_verificacion_repository_impl.dart';
-import 'package:taxi_app/caracteristicas/verificacion_recogida/dominio/casos_uso/generar_codigo_verificacion_usecase.dart';
-import 'package:taxi_app/caracteristicas/verificacion_recogida/dominio/casos_uso/validar_codigo_verificacion_usecase.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/casos_uso/actualizar_estado_viaje_usecase.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/casos_uso/actualizar_info_conductor_usecase.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/casos_uso/watch_viaje_usecase.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/datos/fuentes/ruta_datasource.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/datos/repositorios/viaje_repository_impl.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/presentacion/vistas/chat_screen.dart';
 import 'package:taxi_app/caracteristicas/viaje_conductor/datos/fuentes/driver_ubicacion_datasource.dart';
-import 'package:taxi_app/caracteristicas/viaje_conductor/datos/fuentes/navegacion_externa_datasource.dart';
-import 'package:taxi_app/caracteristicas/viaje_conductor/dominio/casos_uso/cancelar_viaje_conductor_usecase.dart';
-import 'package:taxi_app/caracteristicas/viaje_conductor/dominio/casos_uso/finalizar_viaje_usecase.dart';
-import 'package:taxi_app/caracteristicas/viaje_conductor/dominio/casos_uso/iniciar_ruta_destino_usecase.dart';
-import 'package:taxi_app/caracteristicas/viaje_conductor/dominio/casos_uso/reportar_llegada_usecase.dart';
 import 'package:taxi_app/caracteristicas/viaje_conductor/presentacion/viewmodels/viaje_conductor_viewmodel.dart';
 import 'package:taxi_app/caracteristicas/viaje_conductor/presentacion/widgets/driver_trip_card/arrival_confirmation_sheet.dart';
 import 'package:taxi_app/caracteristicas/viaje_conductor/presentacion/widgets/driver_trip_card/driver_trip_card.dart';
@@ -74,33 +63,22 @@ class _ViajeConductorScreenState extends State<ViajeConductorScreen>
     WidgetsBinding.instance.addObserver(this);
 
     final conductorId = ViajeConductorViewModel.currentUid() ?? '';
-    final viajeRepository = ViajeRepositoryImpl();
-    final codigoRepository = CodigoVerificacionRepositoryImpl();
 
     _vm = ViajeConductorViewModel(
       viajeId: widget.viajeId,
       conductorId: conductorId,
-      watchViaje: WatchViajeUseCase(viajeRepository),
-      actualizarEstado: ActualizarEstadoViajeUseCase(viajeRepository),
-      reportarLlegada: ReportarLlegadaUseCase(
-        actualizarEstado: ActualizarEstadoViajeUseCase(viajeRepository),
-        generarCodigo: GenerarCodigoVerificacionUseCase(codigoRepository),
+      trips: context.read(),
+      routes: context.read(),
+      externalApps: context.read(),
+      chat: TripChatViewModel(
+        tripId: widget.viajeId,
+        currentUserId: conductorId,
+        otherPartyLabel: 'cliente',
+        chats: context.read(),
+        alerts: context.read(),
       ),
-      iniciarRutaDestino: IniciarRutaDestinoUseCase(
-        actualizarEstado: ActualizarEstadoViajeUseCase(viajeRepository),
-        validarCodigo: ValidarCodigoVerificacionUseCase(codigoRepository),
-      ),
-      finalizarViaje: FinalizarViajeUseCase(
-        ActualizarEstadoViajeUseCase(viajeRepository),
-      ),
-      cancelarViaje: CancelarViajeConductorUseCase(viajeRepository),
       sanciones: SancionConductorRepositoryImpl(),
-      actualizarInfoConductor: ActualizarInfoConductorEnViajeUseCase(
-        viajeRepository,
-      ),
       ubicacionDatasource: DriverUbicacionDatasource(),
-      rutaDatasource: RutaDatasource(),
-      navegacionDatasource: NavegacionExternaDatasource(),
     );
     _vm.addListener(_onVmChanged);
     final initFuture = _vm.init();
@@ -198,7 +176,7 @@ class _ViajeConductorScreenState extends State<ViajeConductorScreen>
   }
 
   void _persistOrClearSession() {
-    final estado = _vm.viaje?.estado;
+    final estado = _vm.viaje?.status;
     if (estado == null && !_vm.debeSalir) return;
 
     if (!_vm.debeSalir && SolicitudEstado.isSesionActiva(estado!)) {
@@ -207,8 +185,8 @@ class _ViajeConductorScreenState extends State<ViajeConductorScreen>
         role: 'conductor',
         clientName: _vm.clienteNombre,
         clientAddress: _vm.clienteDireccion,
-        clientLat: _vm.viaje?.cliente.ubicacion?.latitude,
-        clientLng: _vm.viaje?.cliente.ubicacion?.longitude,
+        clientLat: _vm.viaje?.client.position?.latitude,
+        clientLng: _vm.viaje?.client.position?.longitude,
         conductorId: _vm.conductorId,
       );
 
@@ -305,7 +283,7 @@ class _ViajeConductorScreenState extends State<ViajeConductorScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
 
-      final estado = _vm.viaje?.estado;
+      final estado = _vm.viaje?.status;
       if (estado == SolicitudEstado.completado) {
         await navigateWithIntermediateLoader(
           context: context,
@@ -399,13 +377,11 @@ class _ViajeConductorScreenState extends State<ViajeConductorScreen>
   void _openChat() {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => ChatScreen(
-          viajeId: widget.viajeId,
+        builder: (_) => TripChatScreen(
+          tripId: widget.viajeId,
           currentUserId: _vm.conductorId,
           otherPartyLabel: 'cliente',
-          // El controller del VM ya está bindeado a este viaje; crear otro
-          // duplicaba el listener y la notificación de cada mensaje.
-          controller: _vm.chat,
+          viewModel: _vm.chat,
         ),
       ),
     );

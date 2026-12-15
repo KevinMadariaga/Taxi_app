@@ -1,16 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:taxi_app/caracteristicas/verificacion_recogida/dominio/casos_uso/validar_codigo_verificacion_usecase.dart';
+import 'package:taxi_app/domain/models/pickup_code.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/theme/control_colors.dart';
 import 'package:taxi_app/ui/core/widgets/app_button.dart';
+import 'package:taxi_app/utils/result.dart';
 
 /// Pide el código de 4 dígitos que el cliente ve en su pantalla. `true` si se
 /// validó; `null` si el conductor cerró la hoja.
 Future<bool?> showPickupCodeSheet(
   BuildContext context, {
-  required Future<ResultadoValidacionCodigo> Function(String code) onValidate,
+  required Future<Result<PickupCodeResult>> Function(String code) onValidate,
 }) => showModalBottomSheet<bool>(
   context: context,
   isScrollControlled: true,
@@ -27,7 +28,7 @@ Future<bool?> showPickupCodeSheet(
 class _PickupCodeSheet extends StatefulWidget {
   const _PickupCodeSheet({required this.onValidate});
 
-  final Future<ResultadoValidacionCodigo> Function(String code) onValidate;
+  final Future<Result<PickupCodeResult>> Function(String code) onValidate;
 
   @override
   State<_PickupCodeSheet> createState() => _PickupCodeSheetState();
@@ -61,30 +62,29 @@ class _PickupCodeSheetState extends State<_PickupCodeSheet> {
       _error = null;
     });
 
-    String? error;
-    try {
-      switch (await widget.onValidate(code)) {
-        case ResultadoValidacionCodigo.correcto:
-          if (mounted) Navigator.of(context).pop(true);
-          return;
-        case ResultadoValidacionCodigo.incorrecto:
-          error = 'Código incorrecto, verifica con el cliente.';
-          // Vacío para escribirlo de nuevo, sin borrar dígito por dígito.
-          if (mounted) _controller.clear();
-        case ResultadoValidacionCodigo.noGenerado:
-          error = 'Todavía no se generó un código para este viaje.';
-        case ResultadoValidacionCodigo.enProceso:
+    final String? error;
+    switch (await widget.onValidate(code)) {
+      case Ok(value: PickupCodeResult.correct):
+        if (mounted) Navigator.of(context).pop(true);
+        return;
+      case Ok(value: PickupCodeResult.incorrect):
+        error = 'Código incorrecto, verifica con el cliente.';
+        // Vacío para escribirlo de nuevo, sin borrar dígito por dígito.
+        if (mounted) _controller.clear();
+      case Ok(value: PickupCodeResult.notGenerated):
+        error = 'Todavía no se generó un código para este viaje.';
+      case Ok(value: PickupCodeResult.inProgress):
         // Intento duplicado: la validación en vuelo ya va a resolver.
-      }
-    } catch (_) {
-      error = 'No se pudo validar. Revisa tu conexión e intenta de nuevo.';
+        error = null;
+      case Error():
+        error = 'No se pudo validar. Revisa tu conexión e intenta de nuevo.';
     }
     if (!mounted) return;
     setState(() {
       _validating = false;
       _error = error;
     });
-    if (error != null) _focusNode.requestFocus();
+    _focusNode.requestFocus();
   }
 
   @override

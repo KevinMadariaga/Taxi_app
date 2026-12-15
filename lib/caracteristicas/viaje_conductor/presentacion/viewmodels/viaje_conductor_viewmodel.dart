@@ -5,23 +5,21 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:taxi_app/core/helpers/map_helper.dart';
+import 'package:taxi_app/data/repositories/route/route_repository.dart';
+import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
+import 'package:taxi_app/data/repositories/external_apps/external_apps_repository.dart';
+import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/domain/models/pickup_code.dart';
+import 'package:taxi_app/domain/models/trip.dart';
+import 'package:taxi_app/domain/models/waiting_countdown.dart';
+import 'package:taxi_app/ui/core/trip_metrics.dart';
+import 'package:taxi_app/ui/trip_chat/view_models/trip_chat_view_model.dart';
+import 'package:taxi_app/utils/result.dart';
 
 import 'package:taxi_app/caracteristicas/sancion_conductor/dominio/repositorios/sancion_conductor_repository.dart';
-import 'package:taxi_app/caracteristicas/verificacion_recogida/dominio/casos_uso/validar_codigo_verificacion_usecase.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/entidades/viaje_entity.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/casos_uso/actualizar_estado_viaje_usecase.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/casos_uso/actualizar_info_conductor_usecase.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/casos_uso/watch_viaje_usecase.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/espera_countdown.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/datos/fuentes/ruta_datasource.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/presentacion/controladores/chat_controller.dart';
 import 'package:taxi_app/caracteristicas/viaje_conductor/datos/fuentes/conductor_perfil_datasource.dart';
 import 'package:taxi_app/caracteristicas/viaje_conductor/datos/fuentes/driver_ubicacion_datasource.dart';
-import 'package:taxi_app/caracteristicas/viaje_conductor/datos/fuentes/navegacion_externa_datasource.dart';
-import 'package:taxi_app/caracteristicas/viaje_conductor/dominio/casos_uso/cancelar_viaje_conductor_usecase.dart';
-import 'package:taxi_app/caracteristicas/viaje_conductor/dominio/casos_uso/finalizar_viaje_usecase.dart';
-import 'package:taxi_app/caracteristicas/viaje_conductor/dominio/casos_uso/iniciar_ruta_destino_usecase.dart';
-import 'package:taxi_app/caracteristicas/viaje_conductor/dominio/casos_uso/reportar_llegada_usecase.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/core/services/background_tracking_service.dart';
 import 'package:taxi_app/core/services/notificacion_servicio.dart';
@@ -41,62 +39,37 @@ class ViajeConductorViewModel extends ChangeNotifier {
   ViajeConductorViewModel({
     required this.viajeId,
     required this.conductorId,
-    required WatchViajeUseCase watchViaje,
-    required ActualizarEstadoViajeUseCase actualizarEstado,
-    required ReportarLlegadaUseCase reportarLlegada,
-    required IniciarRutaDestinoUseCase iniciarRutaDestino,
-    required FinalizarViajeUseCase finalizarViaje,
-    required CancelarViajeConductorUseCase cancelarViaje,
+    required TripRepository trips,
     required DriverUbicacionDatasource ubicacionDatasource,
-    required RutaDatasource rutaDatasource,
-    required NavegacionExternaDatasource navegacionDatasource,
-    ActualizarInfoConductorEnViajeUseCase? actualizarInfoConductor,
+    required RouteRepository routes,
+    required ExternalAppsRepository externalApps,
     ConductorPerfilDatasource? perfilDatasource,
-    ChatController? chatController,
+    required this.chat,
     SancionConductorRepository? sanciones,
     DateTime Function()? now,
-  }) : _watchViaje = watchViaje,
-       _actualizarEstado = actualizarEstado,
-       _reportarLlegada = reportarLlegada,
-       _iniciarRutaDestino = iniciarRutaDestino,
-       _finalizarViaje = finalizarViaje,
-       _cancelarViaje = cancelarViaje,
+  }) : _trips = trips,
        _sanciones = sanciones,
        _ubicacion = ubicacionDatasource,
-       _ruta = rutaDatasource,
-       _navegacion = navegacionDatasource,
-       _actualizarInfoConductor = actualizarInfoConductor,
+       _routes = routes,
+       _externalApps = externalApps,
        _perfil = perfilDatasource ?? ConductorPerfilDatasource(),
-       _now = now ?? DateTime.now,
-       chat =
-           chatController ??
-           ChatController(
-             viajeId: viajeId,
-             currentUserId: conductorId,
-             otherPartyLabel: 'cliente',
-           );
+       _now = now ?? DateTime.now;
 
   final String viajeId;
   final String conductorId;
 
-  final WatchViajeUseCase _watchViaje;
-  final ActualizarEstadoViajeUseCase _actualizarEstado;
-  final ReportarLlegadaUseCase _reportarLlegada;
-  final IniciarRutaDestinoUseCase _iniciarRutaDestino;
-  final FinalizarViajeUseCase _finalizarViaje;
-  final CancelarViajeConductorUseCase _cancelarViaje;
+  final TripRepository _trips;
   final SancionConductorRepository? _sanciones;
   final DriverUbicacionDatasource _ubicacion;
-  final RutaDatasource _ruta;
-  final NavegacionExternaDatasource _navegacion;
-  final ActualizarInfoConductorEnViajeUseCase? _actualizarInfoConductor;
+  final RouteRepository _routes;
+  final ExternalAppsRepository _externalApps;
   final ConductorPerfilDatasource _perfil;
   final TripRouteMathService _mathService = const TripRouteMathService();
   final DateTime Function() _now;
 
-  final ChatController chat;
+  final TripChatViewModel chat;
 
-  ViajeEntity? viaje;
+  Trip? viaje;
   bool isLoading = true;
   bool isRouteLoading = false;
   bool isSendingArrival = false;
@@ -146,7 +119,7 @@ class ViajeConductorViewModel extends ChangeNotifier {
 
   bool isAppInBackground = false;
 
-  StreamSubscription<ViajeEntity>? _viajeSub;
+  StreamSubscription<Trip>? _viajeSub;
   StreamSubscription<Map<String, dynamic>?>? _perfilSub;
 
   /// Última lectura de `usuarios/{conductorId}` — el primer snapshot es la
@@ -169,20 +142,20 @@ class ViajeConductorViewModel extends ChangeNotifier {
   bool _errorEsDeCarga = false;
 
   TramoViajeConductor get tramoActual {
-    final estado = viaje?.estado;
+    final estado = viaje?.status;
     return estado == SolicitudEstado.enRuta
         ? TramoViajeConductor.destino
         : TramoViajeConductor.recogida;
   }
 
-  LatLng? get driverLatLng => viaje?.conductor.ubicacion;
+  LatLng? get driverLatLng => viaje?.driver.position?.latLng;
 
   LatLng? get objetivoActual {
     final v = viaje;
     if (v == null) return null;
     return tramoActual == TramoViajeConductor.destino
-        ? v.destino.ubicacion
-        : v.cliente.ubicacion;
+        ? v.destination?.latLng
+        : v.client.position?.latLng;
   }
 
   bool get hasBothLocations => driverLatLng != null && objetivoActual != null;
@@ -295,29 +268,30 @@ class ViajeConductorViewModel extends ChangeNotifier {
     return progreso >= _progresoMinimoTerminarViaje;
   }
 
-  String get distanceText =>
-      distanceMeters == null ? '--' : _ruta.formatearDistancia(distanceMeters!);
-  String get etaText => eta == null ? '--' : _ruta.formatearEta(eta!);
+  String get distanceText => distanceMeters == null
+      ? '--'
+      : MapHelper.formatDistanceMeters(distanceMeters!);
+  String get etaText => eta == null ? '--' : formatEta(eta!);
 
   String get clienteNombre {
-    final n = viaje?.cliente.nombre ?? '';
+    final n = viaje?.client.name ?? '';
     return n.isNotEmpty ? n : 'Cliente';
   }
 
-  String? get clienteId => viaje?.cliente.id;
-  String get clienteDireccion => viaje?.cliente.direccion ?? '';
-  String get clientePhotoUrl => viaje?.cliente.fotoUrl ?? '';
-  String get destinoDireccion => viaje?.destino.direccion ?? '';
-  double get valorServicio => viaje?.valorServicio ?? 0;
-  String get metodoPago => viaje?.metodoPago ?? '';
+  String? get clienteId => viaje?.client.id;
+  String get clienteDireccion => viaje?.client.address ?? '';
+  String get clientePhotoUrl => viaje?.client.photoUrl ?? '';
+  String get destinoDireccion => viaje?.destinationAddress ?? '';
+  double get valorServicio => viaje?.fare ?? 0;
+  String get metodoPago => viaje?.paymentMethod ?? '';
   bool get isMoto => viaje?.isMoto ?? false;
 
   Future<void> init() async {
     await _ensureNotifications();
     _bindViaje();
     _bindPerfilConductor();
-    chat.onChanged = () => _safeNotify();
-    chat.bind();
+    chat.addListener(_safeNotify);
+    chat.init();
 
     try {
       await _ubicacion.iniciarEnvio(conductorId: conductorId, viajeId: viajeId);
@@ -334,7 +308,6 @@ class ViajeConductorViewModel extends ChangeNotifier {
   /// tiene un viaje asignado deja al cliente viendo el nombre viejo hasta
   /// el próximo viaje.
   void _bindPerfilConductor() {
-    if (_actualizarInfoConductor == null) return;
     _perfilSub?.cancel();
     _perfilSub = _perfil
         .watch(conductorId)
@@ -350,19 +323,7 @@ class ViajeConductorViewModel extends ChangeNotifier {
             final cambios = _diffInfoConductor(_perfilBaseline!, data);
             _perfilBaseline = data;
             if (cambios.isEmpty) return;
-            unawaited(
-              _actualizarInfoConductor(
-                viajeId: viajeId,
-                datosConductor: cambios,
-              ).catchError((e, st) {
-                ErrorReporter.report(
-                  e,
-                  st,
-                  reason:
-                      'ViajeConductorViewModel: fallo al propagar cambio de perfil al viaje activo',
-                );
-              }),
-            );
+            unawaited(_trips.updateDriverInfo(viajeId, cambios));
           },
           onError: (e, st) {
             ErrorReporter.report(
@@ -416,46 +377,48 @@ class ViajeConductorViewModel extends ChangeNotifier {
 
   void _bindViaje() {
     _viajeSub?.cancel();
-    _viajeSub = _watchViaje(viajeId).listen(
-      (incoming) async {
-        // Sin estado = el documento ya no existe. Solo si antes sí existía:
-        // sin red y sin copia local, el primero también llega vacío.
-        if (incoming.estado.isEmpty && (_lastEstado ?? '').isNotEmpty) {
-          _salirPorViajeBorrado();
-          return;
-        }
-        viaje = incoming;
-        isLoading = false;
-        // Solo se limpia el error DE CARGA. Antes se borraba `errorText`
-        // entero en cada snapshot, y como el tracking GPS del conductor
-        // escribe en esta misma solicitud, llega un snapshot cada pocos
-        // segundos: un error de "no se pudo terminar el viaje" se borraba
-        // antes de que la pantalla alcanzara a mostrarlo.
-        if (_errorEsDeCarga) {
-          errorText = null;
-          _errorEsDeCarga = false;
-        }
-        _sincronizarEsperaConServidor(incoming);
-        _detectarCambioMetodoPago(incoming);
-        _actualizarProgresoLiviano();
-        _safeNotify();
+    _viajeSub = _trips
+        .watch(viajeId)
+        .listen(
+          (incoming) async {
+            // Sin estado = el documento ya no existe. Solo si antes sí existía:
+            // sin red y sin copia local, el primero también llega vacío.
+            if (incoming.status.isEmpty && (_lastEstado ?? '').isNotEmpty) {
+              _salirPorViajeBorrado();
+              return;
+            }
+            viaje = incoming;
+            isLoading = false;
+            // Solo se limpia el error DE CARGA. Antes se borraba `errorText`
+            // entero en cada snapshot, y como el tracking GPS del conductor
+            // escribe en esta misma solicitud, llega un snapshot cada pocos
+            // segundos: un error de "no se pudo terminar el viaje" se borraba
+            // antes de que la pantalla alcanzara a mostrarlo.
+            if (_errorEsDeCarga) {
+              errorText = null;
+              _errorEsDeCarga = false;
+            }
+            _sincronizarEsperaConServidor(incoming);
+            _detectarCambioMetodoPago(incoming);
+            _actualizarProgresoLiviano();
+            _safeNotify();
 
-        _handleEstadoTransition(incoming.estado);
-        await _refreshRouteIfNeeded();
-      },
-      onError: (error) {
-        isLoading = false;
-        // Borrado o ya de otro: las reglas cortan la lectura y la escucha
-        // termina. Sin salir, el conductor quedaba atrapado en esta pantalla.
-        if (error is FirebaseException && error.code == 'permission-denied') {
-          _salirPorViajeBorrado();
-          return;
-        }
-        errorText = 'No se pudo cargar el viaje: $error';
-        _errorEsDeCarga = true;
-        _safeNotify();
-      },
-    );
+            _handleEstadoTransition(incoming.status);
+            await _refreshRouteIfNeeded();
+          },
+          onError: (error) {
+            isLoading = false;
+            // Borrado o ya de otro: las reglas cortan la lectura y la escucha
+            // termina. Sin salir, el conductor quedaba atrapado en esta pantalla.
+            if (error is TripUnavailableException) {
+              _salirPorViajeBorrado();
+              return;
+            }
+            errorText = 'No se pudo cargar el viaje: $error';
+            _errorEsDeCarga = true;
+            _safeNotify();
+          },
+        );
   }
 
   void _salirPorViajeBorrado() {
@@ -473,12 +436,12 @@ class ViajeConductorViewModel extends ChangeNotifier {
   /// conductor que reabre la pantalla vea el remanente real, no 180 de
   /// nuevo. No toca nada si la cuenta ya se detuvo (`waitingCanStartTrip`,
   /// PIN abierto) para no pisar un estado que el usuario ya avanzó.
-  void _sincronizarEsperaConServidor(ViajeEntity v) {
+  void _sincronizarEsperaConServidor(Trip v) {
     if (!waitingModalVisible || waitingCanStartTrip) return;
-    if (v.estado != SolicitudEstado.enEspera) return;
-    waitingRemainingSeconds = segundosRestantesEspera(
-      inicio: v.esperaIniciadaEn,
-      ahora: _now(),
+    if (v.status != SolicitudEstado.enEspera) return;
+    waitingRemainingSeconds = waitingSecondsLeft(
+      since: v.waitingSince,
+      now: _now(),
     );
   }
 
@@ -488,13 +451,13 @@ class ViajeConductorViewModel extends ChangeNotifier {
   /// leía al abrir el sheet. `_lastMetodoPago == null` es el primer snapshot
   /// (línea base, ya reflejada en lo que el conductor vio al aceptar) — no
   /// cuenta como cambio.
-  void _detectarCambioMetodoPago(ViajeEntity v) {
-    final actual = v.metodoPago.trim();
+  void _detectarCambioMetodoPago(Trip v) {
+    final actual = v.paymentMethod.trim();
     final anterior = _lastMetodoPago;
     _lastMetodoPago = actual;
     if (anterior == null || actual.isEmpty) return;
     if (anterior.toLowerCase() == actual.toLowerCase()) return;
-    if (SolicitudEstado.isTerminal(v.estado)) return;
+    if (SolicitudEstado.isTerminal(v.status)) return;
 
     _cambioMetodoPagoPendiente = true;
     _metodoPagoNuevo = actual;
@@ -537,44 +500,36 @@ class ViajeConductorViewModel extends ChangeNotifier {
 
     isSendingArrival = true;
     _safeNotify();
-    try {
-      await _reportarLlegada(viajeId);
-      hasReportedArrival = true;
-    } catch (e) {
-      errorText = 'No se pudo reportar la llegada: $e';
-    } finally {
-      isSendingArrival = false;
-      _safeNotify();
+    switch (await _trips.reportArrival(viajeId)) {
+      case Ok():
+        hasReportedArrival = true;
+      case Error(:final error):
+        errorText = 'No se pudo reportar la llegada. $error';
     }
+    isSendingArrival = false;
+    _safeNotify();
   }
 
   /// Valida el código que el conductor ingresó — si es correcto, la
-  /// transición enCamino→enRuta ocurre acá mismo (ver
-  /// `IniciarRutaDestinoUseCase`). El widget que llama decide qué mostrar
-  /// según el [ResultadoValidacionCodigo] devuelto.
-  Future<ResultadoValidacionCodigo> validarCodigoRecogida(
+  /// transición enCamino→enRuta ocurre acá mismo. El widget que llama decide
+  /// qué mostrar según el resultado.
+  Future<Result<PickupCodeResult>> validarCodigoRecogida(
     String codigoIngresado,
   ) async {
     // El sheet ya se protege en su botón, pero `onSubmitted` del teclado no
     // pasa por ahí: sin este guard, tocar "Listo" con una validación en vuelo
     // disparaba una segunda y escribía `validadoEn` y `en ruta` dos veces.
-    if (isValidatingCodigo) return ResultadoValidacionCodigo.enProceso;
+    if (isValidatingCodigo) {
+      return const Result.ok(PickupCodeResult.inProgress);
+    }
 
     isValidatingCodigo = true;
     _safeNotify();
-    try {
-      final resultado = await _iniciarRutaDestino(
-        viajeId: viajeId,
-        codigoIngresado: codigoIngresado,
-      );
-      if (resultado == ResultadoValidacionCodigo.correcto) {
-        _closeWaitingModal();
-      }
-      return resultado;
-    } finally {
-      isValidatingCodigo = false;
-      _safeNotify();
-    }
+    final result = await _trips.startRide(viajeId, codigoIngresado);
+    if (result case Ok(value: PickupCodeResult.correct)) _closeWaitingModal();
+    isValidatingCodigo = false;
+    _safeNotify();
+    return result;
   }
 
   /// Sin guard, cada tap repetía la escritura y pisaba `completedAt` y
@@ -587,14 +542,11 @@ class ViajeConductorViewModel extends ChangeNotifier {
     isFinalizandoViaje = true;
     errorText = null;
     _safeNotify();
-    try {
-      await _finalizarViaje(viajeId);
-    } catch (e) {
-      errorText = 'No se pudo terminar el viaje: $e';
-    } finally {
-      isFinalizandoViaje = false;
-      _safeNotify();
+    if (await _trips.finish(viajeId) case Error(:final error)) {
+      errorText = 'No se pudo terminar el viaje. $error';
     }
+    isFinalizandoViaje = false;
+    _safeNotify();
   }
 
   /// Borra el mensaje de error una vez que el conductor lo vio.
@@ -606,7 +558,7 @@ class ViajeConductorViewModel extends ChangeNotifier {
 
   /// `true` mientras el viaje siga activo: después ya no hay qué cancelar.
   bool get puedeCancelarViaje {
-    final estado = viaje?.estado;
+    final estado = viaje?.status;
     return estado != null &&
         SolicitudEstado.isSesionActiva(estado) &&
         !debeSalir;
@@ -638,25 +590,24 @@ class ViajeConductorViewModel extends ChangeNotifier {
     // snapshot `cancelado` puede llegar antes de que el `set` resuelva.
     _canceladoPorMi = true;
     _safeNotify();
-    try {
-      await _cancelarViaje(viajeId: viajeId, motivo: motivo);
-      // Deja de compartir ubicación ya: el viaje está cerrado y las reglas
-      // rechazarían cualquier escritura más sobre él.
-      unawaited(_ubicacion.detener());
-      unawaited(stopBackgroundTrackingService());
-    } catch (e) {
-      _canceladoPorMi = false;
-      errorText = 'No se pudo cancelar el viaje: $e';
-    } finally {
-      isCancelandoViaje = false;
-      _safeNotify();
+    switch (await _trips.cancelAsDriver(viajeId, reason: motivo)) {
+      case Ok():
+        // Deja de compartir ubicación ya: el viaje está cerrado y las reglas
+        // rechazarían cualquier escritura más sobre él.
+        unawaited(_ubicacion.detener());
+        unawaited(stopBackgroundTrackingService());
+      case Error(:final error):
+        _canceladoPorMi = false;
+        errorText = 'No se pudo cancelar el viaje. $error';
     }
+    isCancelandoViaje = false;
+    _safeNotify();
   }
 
   Future<void> abrirNavegacionExterna() async {
     final objetivo = objetivoActual;
     if (objetivo == null) return;
-    await _navegacion.abrirRutaHacia(objetivo);
+    await _externalApps.openNavigation(objetivo.coordinates);
   }
 
   /// Recorrido fijo para QA del movimiento del marcador en el cliente, sin
@@ -961,7 +912,10 @@ class ViajeConductorViewModel extends ChangeNotifier {
     _safeNotify();
 
     try {
-      final polyline = await _ruta.obtenerRuta(origen: from, destino: to);
+      final traced = await _routes.traceRoad(from.coordinates, to.coordinates);
+      // Sin ruta se reintenta con el próximo punto del GPS.
+      if (traced is! Ok<List<Coordinates>>) return;
+      final polyline = [for (final p in traced.value) p.latLng];
 
       // Menos de dos puntos no es una ruta: sin polilínea, con distancia y ETA
       // en 0. Si además se guardan `_lastFrom`/`_lastTo`, ese resultado queda
@@ -983,14 +937,14 @@ class ViajeConductorViewModel extends ChangeNotifier {
       // `??=`, no se corregía nunca más.
       if (objetivoActual != to) return;
 
-      final dist = _ruta.distanciaRuta(polyline);
+      final dist = MapHelper.routeDistanceMeters(polyline);
 
       routePoints = polyline;
       // Distancia y ETA, los dos por RUTA: la tarjeta los muestra juntos
       // ("1.4 km · 6 min"), así que medirlos distinto deja al conductor
       // viendo una distancia que no explica ese tiempo.
       distanceMeters = dist;
-      eta = _ruta.etaDesdeDistancia(dist);
+      eta = etaForDistance(dist);
 
       // El baseline del progreso, en cambio, va en LÍNEA RECTA: es la misma
       // unidad con la que `_actualizarProgresoLiviano` mide lo que falta en
@@ -1080,7 +1034,7 @@ class ViajeConductorViewModel extends ChangeNotifier {
     if (!codigoSheetVisible) return;
     codigoSheetVisible = false;
 
-    final estado = viaje?.estado;
+    final estado = viaje?.status;
     if (validado) {
       _safeNotify();
       return;
@@ -1107,14 +1061,14 @@ class ViajeConductorViewModel extends ChangeNotifier {
     waitingModalVisible = true;
     waitingCanStartTrip = false;
     if (reiniciarCuenta) {
-      // Con ancla de servidor (`viaje.esperaIniciadaEn`) arranca en el
+      // Con ancla de servidor (`viaje.waitingSince`) arranca en el
       // remanente real, no en 180 fijos — así un conductor que vuelve a
       // abrir esta pantalla ve la misma cuenta que ya venía corriendo. Sin
       // ancla (doc viejo, o el snapshot con el ancla aún no llegó) cae al
       // comportamiento previo: los 180 completos.
-      waitingRemainingSeconds = segundosRestantesEspera(
-        inicio: viaje?.esperaIniciadaEn,
-        ahora: _now(),
+      waitingRemainingSeconds = waitingSecondsLeft(
+        since: viaje?.waitingSince,
+        now: _now(),
         total: _segundosEspera,
       );
     }
@@ -1154,7 +1108,7 @@ class ViajeConductorViewModel extends ChangeNotifier {
 
   Future<void> _handleWaitingTimeoutNoResponse() async {
     if (_timeoutActualizandoEstado) return;
-    final estadoActual = viaje?.estado;
+    final estadoActual = viaje?.status;
     if (estadoActual == SolicitudEstado.enCamino ||
         estadoActual == SolicitudEstado.enRuta ||
         estadoActual == SolicitudEstado.cancelado ||
@@ -1163,19 +1117,11 @@ class ViajeConductorViewModel extends ChangeNotifier {
     }
 
     _timeoutActualizandoEstado = true;
-    try {
-      await _actualizarEstado(
-        ActualizarEstadoViajeParams(
-          viajeId: viajeId,
-          estado: SolicitudEstado.sinRespuesta,
-        ),
-      );
-    } catch (e) {
-      errorText = 'No se pudo marcar sin respuesta: $e';
+    if (await _trips.markNoResponse(viajeId) case Error(:final error)) {
+      errorText = 'No se pudo marcar sin respuesta. $error';
       _safeNotify();
-    } finally {
-      _timeoutActualizandoEstado = false;
     }
+    _timeoutActualizandoEstado = false;
   }
 
   /// Las notificaciones son accesorias al viaje: si el plugin no arranca, el

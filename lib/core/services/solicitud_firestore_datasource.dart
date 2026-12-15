@@ -52,7 +52,7 @@ class SolicitudFirestoreDatasource {
     // cliente y conductor calculaban el remanente contra el momento en que
     // CADA dispositivo veía `en espera` por primera vez, así que el cliente
     // que entraba tarde a la pantalla volvía a ver 3:00 completos.
-    // `ReportarLlegadaUseCase` es el único punto que escribe este estado,
+    // `TripRepository.reportArrival` es el único punto que escribe este estado,
     // así que el ancla no se mueve entre escrituras posteriores.
     if (normalized == SolicitudEstado.enEspera) {
       payload['esperaIniciadaEn'] = FieldValue.serverTimestamp();
@@ -68,7 +68,7 @@ class SolicitudFirestoreDatasource {
     // verdad con otro escritor: la dispara un `Timer.periodic` LOCAL del
     // conductor (`ViajeConductorViewModel._handleWaitingTimeoutNoResponse`)
     // contra el último snapshot que le llegó, no contra el servidor. Si el
-    // cliente confirma "voy en camino" (`ConfirmarVoyEnCaminoUseCase`, MISMO
+    // cliente confirma "voy en camino" (`TripRepository.confirmOnMyWay`, MISMO
     // método) justo cuando el timer local del conductor ya iba a disparar,
     // ganaba quien escribiera último — el viaje podía quedar marcado 'sin
     // respuesta' pese a que el cliente sí había respondido (auditoría de

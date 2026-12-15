@@ -1,0 +1,222 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:taxi_app/core/constants/solicitud_estado.dart';
+import 'package:taxi_app/core/services/solicitud_firestore_datasource.dart';
+import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/domain/models/pickup_code.dart';
+import 'package:taxi_app/domain/models/trip.dart';
+
+/// `solicitudes/{id}` con el viaje en curso, y su código de recogida
+/// (`verificacion`, en el mismo documento).
+///
+/// Claves y valores idénticos a los de la app publicada: los leen versiones
+/// viejas y las Cloud Functions.
+class TripFirestoreService {
+  TripFirestoreService({FirebaseFirestore? firestore})
+    : _requests = SolicitudFirestoreDatasource(firestore: firestore);
+
+  // ponytail: las escrituras de estado siguen en core porque las comparten las
+  // pantallas de ayuda; se traen aquí cuando esas se migren.
+  final SolicitudFirestoreDatasource _requests;
+
+  Stream<Trip> watch(String tripId) => _requests
+      .watch(tripId)
+      .map((doc) => parse(doc.id, doc.data() ?? const {}))
+      // Borrado o ya de otro: las reglas cortan la lectura.
+      .handleError(
+        (Object _) => throw const TripUnavailableException(),
+        test: (e) => e is FirebaseException && e.code == 'permission-denied',
+      );
+
+  Future<void> setStatus(String tripId, String status) =>
+      _requests.actualizarEstado(solicitudId: tripId, estado: status);
+
+  Future<void> cancel(String tripId, {required String by, String? reason}) =>
+      _requests.marcarCancelada(
+        solicitudId: tripId,
+        canceladoPor: by,
+        razon: reason,
+      );
+
+  Future<void> updateDriverInfo(String tripId, Map<String, dynamic> changes) =>
+      _requests.actualizarInfoConductor(
+        solicitudId: tripId,
+        datosConductor: changes,
+      );
+
+  // ── Código de recogida ─────────────────────────────────────────────────
+
+  Stream<PickupCode?> watchPickupCode(String tripId) =>
+      _requests.watch(tripId).map((doc) => parsePickupCode(doc.data()));
+
+  Future<PickupCode?> getPickupCode(String tripId) async =>
+      parsePickupCode((await _requests.ref(tripId).get()).data());
+
+  Future<void> savePickupCode(String tripId, String code) =>
+      _mergeCode(tripId, {
+        'codigo': code,
+        'generadoEn': FieldValue.serverTimestamp(),
+        'validadoEn': null,
+        'intentosFallidos': 0,
+      });
+
+  Future<void> markPickupCodeValidated(String tripId) =>
+      _mergeCode(tripId, {'validadoEn': FieldValue.serverTimestamp()});
+
+  /// Solo se anota, para revisarlo después: no bloquea tras varios intentos.
+  Future<void> countFailedAttempt(String tripId) =>
+      _mergeCode(tripId, {'intentosFallidos': FieldValue.increment(1)});
+
+  Future<void> _mergeCode(String tripId, Map<String, dynamic> code) => _requests
+      .ref(tripId)
+      .set({'verificacion': code}, SetOptions(merge: true));
+
+  static PickupCode? parsePickupCode(Map<String, dynamic>? data) {
+    final code = _asStringMap(data?['verificacion']);
+    final digits = (code?['codigo'] ?? '').toString();
+    if (digits.isEmpty) return null;
+    return PickupCode(
+      code: digits,
+      validated: code?['validadoEn'] is Timestamp,
+    );
+  }
+
+  // ── Lectura, con las mismas variantes de claves que acepta la app ──────
+
+  static Trip parse(String id, Map<String, dynamic> data) {
+    final waitingTs = data['esperaIniciadaEn'];
+    final destination = _asStringMap(data['destino']);
+    final fare = _asStringMap(data['tarifa']);
+
+    return Trip(
+      id: id,
+      status: SolicitudEstado.normalize(
+        (data['estado'] ?? data['status'] ?? '').toString(),
+      ),
+      client: _party(_asStringMap(data['cliente'])),
+      driver: _party(_asStringMap(data['conductor'])),
+      destinationAddress:
+          (data['destinoDireccion'] ??
+                  destination?['direccion'] ??
+                  destination?['title'] ??
+                  destination?['address'] ??
+                  '')
+              .toString(),
+      destination: _position(destination),
+      waitingSince: waitingTs is Timestamp ? waitingTs.toDate() : null,
+      fare:
+          _double(
+            fare?['total'] ??
+                data['valorServicio'] ??
+                data['valor'] ??
+                data['tarifaTotal'] ??
+                data['precio'],
+          ) ??
+          0,
+      paymentMethod:
+          (data['paymentMethod'] ??
+                  data['metodoPago'] ??
+                  data['metodo_pago'] ??
+                  '')
+              .toString(),
+      isMoto:
+          (data['tipoVehiculo'] ?? data['tipo_vehiculo'] ?? '')
+              .toString()
+              .trim()
+              .toLowerCase() ==
+          'moto',
+    );
+  }
+
+  static TripParty _party(Map<String, dynamic>? data) {
+    if (data == null) return const TripParty();
+    final place = _asStringMap(data['ubicacion']);
+
+    // Cada coordenada por separado: puede venir una en el submapa y la otra
+    // suelta.
+    final lat =
+        _double(place?['lat'] ?? place?['latitude']) ??
+        _double(data['lat'] ?? data['latitude']);
+    final lng =
+        _double(place?['lng'] ?? place?['longitude'] ?? place?['longitud']) ??
+        _double(data['lng'] ?? data['longitude'] ?? data['longitud']);
+
+    return TripParty(
+      id: (data['id'] ?? data['uid'] ?? data['conductorId'] ?? '').toString(),
+      name: (data['nombre'] ?? data['name'] ?? '').toString(),
+      photoUrl:
+          (data['foto'] ??
+                  data['photo'] ??
+                  data['photoUrl'] ??
+                  data['imagen'] ??
+                  '')
+              .toString(),
+      vehiclePhotoUrl:
+          (data['fotoVehiculo'] ??
+                  data['foto_carro'] ??
+                  data['vehiclePhotoUrl'] ??
+                  data['fotoAuto'] ??
+                  '')
+              .toString(),
+      plate:
+          (data['placa'] ??
+                  data['placaVehiculo'] ??
+                  data['vehiclePlate'] ??
+                  data['placa_auto'] ??
+                  '')
+              .toString(),
+      vehicleModel: (data['modeloVehiculo'] ?? '').toString(),
+      vehicleColor: (data['colorVehiculo'] ?? '').toString(),
+      rating:
+          _double(
+            data['calificacionPromedio'] ??
+                data['calificacion'] ??
+                data['rating'],
+          ) ??
+          0,
+      ratingCount:
+          _double(
+            data['totalCalificaciones'] ??
+                data['totalRatings'] ??
+                data['ratingCount'],
+          )?.toInt() ??
+          0,
+      address: _firstText([
+        place?['direccion'],
+        place?['address'],
+        place?['texto'],
+        place?['title'],
+        place?['address_text'],
+        place?['formatted_address'],
+        place?['descripcion'],
+        data['direccion'],
+        data['origenTitle'],
+        data['address'],
+        data['direccion_recoger'],
+        data['direccion_origen'],
+      ]),
+      position: lat != null && lng != null ? Coordinates(lat, lng) : null,
+    );
+  }
+
+  static Coordinates? _position(Map<String, dynamic>? map) {
+    final lat = _double(map?['lat'] ?? map?['latitude']);
+    final lng = _double(map?['lng'] ?? map?['longitude'] ?? map?['longitud']);
+    return lat != null && lng != null ? Coordinates(lat, lng) : null;
+  }
+
+  static String _firstText(Iterable<dynamic> candidates) {
+    for (final raw in candidates) {
+      final text = raw?.toString().trim() ?? '';
+      if (text.isNotEmpty) return text;
+    }
+    return '';
+  }
+
+  static Map<String, dynamic>? _asStringMap(dynamic value) => value is Map
+      ? value.map((key, val) => MapEntry(key.toString(), val))
+      : null;
+
+  static double? _double(dynamic value) => value is num
+      ? value.toDouble()
+      : double.tryParse(value?.toString() ?? '');
+}

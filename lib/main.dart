@@ -28,7 +28,7 @@ import 'package:taxi_app/core/services/fcm_service.dart';
 import 'package:taxi_app/core/app_navigator.dart';
 import 'package:taxi_app/features/phone_auth/screens/admin_hub_screen.dart';
 import 'package:taxi_app/core/services/soporte_notification_service.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/presentacion/vistas/chat_screen.dart';
+import 'package:taxi_app/ui/trip_chat/widgets/trip_chat_screen.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/widgets/barra_teclado.dart';
 
@@ -64,8 +64,8 @@ bool _esErrorBenignoMapas(Object error) {
 ///   'admin_hub:N'       → AdminHubScreen con pestaña N
 ///   'admin_conductores' → pop al root (AdminHomeScreen lista de conductores)
 ///   'soporte_chat'      → SoporteChatScreen (usuario)
-///   'viaje_chat:`viajeId`:`currentUserId`:`otherPartyLabel`' → ChatScreen
-///     del viaje (ver `ChatController._showMessageNotification`)
+///   'viaje_chat:`viajeId`:`currentUserId`:`otherPartyLabel`' → TripChatScreen
+///     del viaje (ver `TripAlertsRepositoryLocal.chatMessage`)
 void _manejarTapNotificacion(String? payload) {
   if (payload == null) return;
   final nav = appNavigatorKey.currentState;
@@ -96,8 +96,8 @@ void _manejarTapNotificacion(String? payload) {
     final otherPartyLabel = partes[3];
     nav.push(
       MaterialPageRoute(
-        builder: (_) => ChatScreen(
-          viajeId: viajeId,
+        builder: (_) => TripChatScreen(
+          tripId: viajeId,
           currentUserId: currentUserId,
           otherPartyLabel: otherPartyLabel,
         ),

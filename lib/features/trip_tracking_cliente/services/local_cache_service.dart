@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../models/mensaje_model.dart';
 import '../models/solicitud_model.dart';
 
 class CachedRouteData {
@@ -115,40 +114,6 @@ class LocalCacheService {
       );
     } catch (_) {
       return null;
-    }
-  }
-
-  Future<void> saveMessages({
-    required String solicitudId,
-    required List<MensajeModel> messages,
-    int maxMessages = 80,
-  }) async {
-    final prefs = await SharedPreferences.getInstance();
-    final key = '$_messagesPrefix$solicitudId';
-    final recent = messages.length > maxMessages
-        ? messages.sublist(messages.length - maxMessages)
-        : messages;
-
-    await prefs.setString(
-      key,
-      jsonEncode(recent.map((m) => m.toMap()).toList(growable: false)),
-    );
-  }
-
-  Future<List<MensajeModel>> readMessages(String solicitudId) async {
-    final prefs = await SharedPreferences.getInstance();
-    final key = '$_messagesPrefix$solicitudId';
-    final raw = prefs.getString(key);
-    if (raw == null || raw.isEmpty) return const [];
-
-    try {
-      final list = jsonDecode(raw) as List<dynamic>;
-      return list
-          .whereType<Map<String, dynamic>>()
-          .map(MensajeModel.fromMap)
-          .toList(growable: false);
-    } catch (_) {
-      return const [];
     }
   }
 

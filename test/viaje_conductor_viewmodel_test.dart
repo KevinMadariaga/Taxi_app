@@ -1,254 +1,79 @@
 import 'dart:async';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-import 'package:taxi_app/caracteristicas/verificacion_recogida/dominio/casos_uso/generar_codigo_verificacion_usecase.dart';
-import 'package:taxi_app/caracteristicas/verificacion_recogida/dominio/casos_uso/validar_codigo_verificacion_usecase.dart';
-import 'package:taxi_app/caracteristicas/verificacion_recogida/dominio/entidades/codigo_verificacion_entity.dart';
-import 'package:taxi_app/caracteristicas/verificacion_recogida/dominio/repositorios/codigo_verificacion_repository.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/datos/fuentes/ruta_datasource.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/casos_uso/actualizar_estado_viaje_usecase.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/casos_uso/actualizar_info_conductor_usecase.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/casos_uso/watch_viaje_usecase.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/entidades/participante_viaje_entity.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/entidades/viaje_entity.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/repositorios/viaje_repository.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/presentacion/controladores/chat_controller.dart';
-import 'package:taxi_app/core/services/chat_firestore_datasource.dart';
 import 'package:taxi_app/caracteristicas/viaje_conductor/datos/fuentes/conductor_perfil_datasource.dart';
 import 'package:taxi_app/caracteristicas/viaje_conductor/datos/fuentes/driver_ubicacion_datasource.dart';
-import 'package:taxi_app/caracteristicas/viaje_conductor/datos/fuentes/navegacion_externa_datasource.dart';
-import 'package:taxi_app/caracteristicas/viaje_conductor/dominio/casos_uso/cancelar_viaje_conductor_usecase.dart';
-import 'package:taxi_app/caracteristicas/viaje_conductor/dominio/casos_uso/finalizar_viaje_usecase.dart';
-import 'package:taxi_app/caracteristicas/viaje_conductor/dominio/casos_uso/iniciar_ruta_destino_usecase.dart';
-import 'package:taxi_app/caracteristicas/viaje_conductor/dominio/casos_uso/reportar_llegada_usecase.dart';
 import 'package:taxi_app/caracteristicas/viaje_conductor/presentacion/viewmodels/viaje_conductor_viewmodel.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 
+import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/domain/models/trip.dart';
+import 'package:taxi_app/ui/trip_chat/view_models/trip_chat_view_model.dart';
+
+import '../testing/fakes/fake_route_repository.dart';
+import '../testing/fakes/fake_trip_alerts_repository.dart';
+import '../testing/fakes/fake_trip_chat_repository.dart';
+import '../testing/fakes/fake_trip_repository.dart';
+import 'package:taxi_app/domain/models/pickup_code.dart';
+import 'package:taxi_app/utils/result.dart';
+import '../testing/fakes/fake_external_apps_repository.dart';
 import 'test_helpers/firebase_test_setup.dart';
 
 /// Cobertura de los guards del viaje del conductor: el flujo "Ya llegué al
 /// punto → modal de espera → PIN → en ruta → terminar". Antes no había
 /// ningún test de este viewmodel.
 
-/// Bitácora COMPARTIDA por los dos fakes. Sin esto no se puede verificar el
-/// orden entre repositorios distintos: un fake solo ve sus propias escrituras.
-class _Bitacora {
-  final escrituras = <String>[];
-}
-
-class _FakeViajeRepository implements ViajeRepository {
-  _FakeViajeRepository(this._bitacora);
-
-  final _Bitacora _bitacora;
-  final estados = <String>[];
-  Object? errorAlActualizar;
-  int llamadasActualizar = 0;
-
-  final _viajes = StreamController<ViajeEntity>.broadcast();
-
-  /// Empuja un snapshot como lo haría Firestore — necesario para ejercitar
-  /// `_handleEstadoTransition`, que es donde vive el guard de la modal.
-  void emitir(ViajeEntity viaje) => _viajes.add(viaje);
-  void emitirError(Object error) => _viajes.addError(error);
-
-  @override
-  Stream<ViajeEntity> watchViaje(String viajeId) => _viajes.stream;
-
-  @override
-  Future<void> actualizarEstado({
-    required String viajeId,
-    required String estado,
-    Map<String, dynamic>? extra,
-  }) async {
-    llamadasActualizar++;
-    if (errorAlActualizar != null) throw errorAlActualizar!;
-    estados.add(estado);
-    _bitacora.escrituras.add('estado:$estado');
-  }
-
-  @override
-  Future<void> cancelar({
-    required String viajeId,
-    required String canceladoPor,
-    String? motivo,
-  }) async {
-    if (errorAlActualizar != null) throw errorAlActualizar!;
-    cancelaciones.add((canceladoPor: canceladoPor, motivo: motivo));
-  }
-
-  final cancelaciones = <({String canceladoPor, String? motivo})>[];
-
-  final infoConductorActualizada = <Map<String, dynamic>>[];
-
-  @override
-  Future<void> actualizarInfoConductor({
-    required String viajeId,
-    required Map<String, dynamic> datosConductor,
-  }) async {
-    infoConductorActualizada.add(datosConductor);
-    _bitacora.escrituras.add('infoConductor:${datosConductor.keys.join(",")}');
-  }
-}
-
-class _FakeCodigoRepository implements CodigoVerificacionRepository {
-  _FakeCodigoRepository(this._bitacora);
-
-  final _Bitacora _bitacora;
-  CodigoVerificacionEntity? almacenado;
-  Object? errorAlGuardar;
-  int guardados = 0;
-  int validaciones = 0;
-
-  @override
-  Future<CodigoVerificacionEntity?> obtenerCodigo(String viajeId) async =>
-      almacenado;
-
-  @override
-  Stream<CodigoVerificacionEntity?> watchCodigo(String viajeId) =>
-      const Stream.empty();
-
-  @override
-  Future<void> guardarCodigo(
-    String viajeId,
-    CodigoVerificacionEntity codigo,
-  ) async {
-    guardados++;
-    if (errorAlGuardar != null) throw errorAlGuardar!;
-    almacenado = codigo;
-    _bitacora.escrituras.add('codigo');
-  }
-
-  @override
-  Future<void> marcarValidado(String viajeId) async {
-    validaciones++;
-    almacenado = almacenado?.copyWith(validadoEn: DateTime(2026, 1, 1));
-  }
-
-  @override
-  Future<void> incrementarIntentoFallido(String viajeId) async {}
-}
-
-/// Chat que nunca emite — el flujo bajo prueba no lo usa, pero `init()` lo
-/// enlaza y sin fake pega contra el canal real de Firestore.
-class _FakeChatDatasource extends ChatFirestoreDatasource {
-  @override
-  Stream<QuerySnapshot<Map<String, dynamic>>> watchOrderedMessages(
-    String solicitudId,
-  ) => const Stream.empty();
-}
-
-const _participante = ParticipanteViajeEntity(
+const _participante = TripParty(
   id: 'x',
-  nombre: 'Ana',
-  fotoUrl: '',
-  fotoVehiculoUrl: '',
-  placaVehiculo: '',
-  calificacion: 5,
-  totalCalificaciones: 1,
-  direccion: 'Calle 1',
-  ubicacion: LatLng(4.60, -74.08),
+  name: 'Ana',
+  rating: 5,
+  ratingCount: 1,
+  address: 'Calle 1',
+  position: Coordinates(4.60, -74.08),
 );
 
-ViajeEntity _viaje(
+Trip _viaje(
   String estado, {
   DateTime? esperaIniciadaEn,
   String metodoPago = '',
-}) => ViajeEntity(
+}) => Trip(
   id: 'v1',
-  estado: estado,
-  cliente: _participante,
-  conductor: _participante,
-  destino: const DestinoViajeEntity(
-    direccion: 'Destino',
-    ubicacion: LatLng(4.65, -74.05),
-  ),
-  updatedAt: DateTime(2026, 1, 1),
-  esperaIniciadaEn: esperaIniciadaEn,
-  metodoPago: metodoPago,
+  status: estado,
+  client: _participante,
+  driver: _participante,
+  destinationAddress: 'Destino',
+  destination: const Coordinates(4.65, -74.05),
+  waitingSince: esperaIniciadaEn,
+  paymentMethod: metodoPago,
 );
 
-/// `RutaDatasource` que devuelve la polilínea que le pongan, sin red. Es lo
-/// único que permite ejercitar el baseline del tramo: con el datasource real
-/// la ruta nunca resuelve en test, `_distanciaInicialTramo` queda en `null`
-/// y el piso de `_progresoEsMedible` no se toca nunca.
-///
-/// `distanciaRuta`/`etaDesdeDistancia` se heredan tal cual: son matemática
-/// pura sobre la polilínea, no pegan a ningún servicio.
-class _FakeRutaDatasource extends RutaDatasource {
-  List<LatLng> ruta = const [];
-
-  @override
-  Future<List<LatLng>> obtenerRuta({
-    required LatLng origen,
-    required LatLng destino,
-  }) async => ruta;
-}
-
 class _Fixture {
-  factory _Fixture({DateTime Function()? now}) {
-    final bitacora = _Bitacora();
-    return _Fixture._(
-      bitacora,
-      _FakeViajeRepository(bitacora),
-      _FakeCodigoRepository(bitacora),
-      _FakeRutaDatasource(),
-      now,
-    );
-  }
-
-  _Fixture._(
-    this.bitacora,
-    this.viajeRepo,
-    this.codigoRepo,
-    this.rutaFake,
-    DateTime Function()? now,
-  ) {
-    final actualizar = ActualizarEstadoViajeUseCase(viajeRepo);
+  _Fixture({DateTime Function()? now}) {
     vm = ViajeConductorViewModel(
       viajeId: 'v1',
       conductorId: 'c1',
-      watchViaje: WatchViajeUseCase(viajeRepo),
-      actualizarEstado: actualizar,
+      trips: trips,
+      routes: routes,
+      externalApps: FakeExternalAppsRepository(),
       now: now,
-      reportarLlegada: ReportarLlegadaUseCase(
-        actualizarEstado: actualizar,
-        generarCodigo: GenerarCodigoVerificacionUseCase(codigoRepo),
-      ),
-      iniciarRutaDestino: IniciarRutaDestinoUseCase(
-        actualizarEstado: actualizar,
-        validarCodigo: ValidarCodigoVerificacionUseCase(codigoRepo),
-      ),
-      finalizarViaje: FinalizarViajeUseCase(actualizar),
-      cancelarViaje: CancelarViajeConductorUseCase(viajeRepo),
-      actualizarInfoConductor: ActualizarInfoConductorEnViajeUseCase(viajeRepo),
-      // Firestore fake: sin esto, `_bindPerfilConductor` (que sí se activa
-      // porque `actualizarInfoConductor` está seteado arriba) pegaría contra
-      // el plugin real de `cloud_firestore`, no mockeado en este test.
       perfilDatasource: ConductorPerfilDatasource(
         firestore: FakeFirebaseFirestore(),
       ),
       ubicacionDatasource: DriverUbicacionDatasource(),
-      rutaDatasource: rutaFake,
-      navegacionDatasource: NavegacionExternaDatasource(),
-      chatController: ChatController(
-        viajeId: 'v1',
+      chat: TripChatViewModel(
+        tripId: 'v1',
         currentUserId: 'c1',
         otherPartyLabel: 'cliente',
-        // Sin esto, `init()` llama `chat.bind()` y pega contra el canal real
-        // de Firestore (`channel-error`), que en test no existe.
-        datasource: _FakeChatDatasource(),
+        chats: FakeTripChatRepository(),
+        alerts: FakeTripAlertsRepository(),
       ),
     );
   }
 
-  final _Bitacora bitacora;
-  final _FakeViajeRepository viajeRepo;
-  final _FakeCodigoRepository codigoRepo;
-  final _FakeRutaDatasource rutaFake;
+  final trips = FakeTripRepository();
+  final routes = FakeRouteRepository();
   late final ViajeConductorViewModel vm;
 }
 
@@ -260,48 +85,25 @@ void main() {
   setUpAll(setupFirebaseForTests);
 
   group('reportarLlegada', () {
-    test('genera el código ANTES de mover el estado', () async {
+    test('si falla, avisa y se puede reintentar', () async {
       final f = _Fixture();
+      f.trips.fail = true;
 
       await f.vm.reportarLlegada();
+      expect(f.vm.hasReportedArrival, isFalse);
+      expect(f.vm.isSendingArrival, isFalse);
+      expect(f.vm.errorText, contains('No se pudo reportar la llegada'));
 
-      // Bitácora compartida por los dos repos: es la única forma de ver el
-      // entrelazado real entre la escritura del código y la del estado.
-      expect(f.bitacora.escrituras, [
-        'codigo',
-        'estado:${SolicitudEstado.enEspera}',
-      ]);
+      f.trips.fail = false;
+      await f.vm.reportarLlegada();
       expect(f.vm.hasReportedArrival, isTrue);
+      expect(f.trips.statuses, [SolicitudEstado.enEspera]);
     });
-
-    test(
-      'si falla generar el código, el estado NO se mueve y se puede reintentar',
-      () async {
-        final f = _Fixture();
-        f.codigoRepo.errorAlGuardar = StateError('sin red');
-
-        await f.vm.reportarLlegada();
-
-        // El viaje sigue en `asignado`: el botón "Ya llegué al punto" queda
-        // activo en vez de dejarlo varado en `en espera` sin código.
-        expect(f.viajeRepo.estados, isEmpty);
-        expect(f.vm.hasReportedArrival, isFalse);
-        expect(f.vm.errorText, contains('No se pudo reportar la llegada'));
-
-        // Y el reintento funciona.
-        f.codigoRepo.errorAlGuardar = null;
-        await f.vm.reportarLlegada();
-        expect(f.viajeRepo.estados, [SolicitudEstado.enEspera]);
-      },
-    );
 
     test('no se dispara dos veces con doble tap', () async {
       final f = _Fixture();
-
       await Future.wait([f.vm.reportarLlegada(), f.vm.reportarLlegada()]);
-
-      expect(f.codigoRepo.guardados, 1);
-      expect(f.viajeRepo.estados, [SolicitudEstado.enEspera]);
+      expect(f.trips.statuses, [SolicitudEstado.enEspera]);
     });
   });
 
@@ -312,7 +114,7 @@ void main() {
       // sea real: un `notifyListeners()` pelado NO alcanza — el que reabría
       // la modal era `_handleEstadoTransition`, y sin cambio de estado ese
       // camino ni se ejecuta (el test anterior pasaba con y sin el fix).
-      f.viajeRepo.emitir(_viaje(SolicitudEstado.asignado));
+      f.trips.emit(_viaje(SolicitudEstado.asignado));
       await f.vm.init();
       await pumpEventQueue();
 
@@ -322,7 +124,7 @@ void main() {
 
       // Llega el snapshot con el estado que dispara la modal de espera,
       // justo con el sheet del PIN abierto.
-      f.viajeRepo.emitir(_viaje(SolicitudEstado.enEspera));
+      f.trips.emit(_viaje(SolicitudEstado.enEspera));
       await pumpEventQueue();
 
       expect(
@@ -390,10 +192,10 @@ void main() {
       await f.vm.init();
       // Snapshot en `asignado` para que la transición a `en espera` sea
       // real — mismo motivo que el primer test del grupo anterior.
-      f.viajeRepo.emitir(_viaje(SolicitudEstado.asignado));
+      f.trips.emit(_viaje(SolicitudEstado.asignado));
       await pumpEventQueue();
 
-      f.viajeRepo.emitir(
+      f.trips.emit(
         _viaje(
           SolicitudEstado.enEspera,
           esperaIniciadaEn: DateTime(2026, 1, 1, 12, 0, 0),
@@ -410,13 +212,11 @@ void main() {
       var ahora = DateTime(2026, 1, 1, 12, 0, 30);
       final f = _Fixture(now: () => ahora);
       await f.vm.init();
-      f.viajeRepo.emitir(_viaje(SolicitudEstado.asignado));
+      f.trips.emit(_viaje(SolicitudEstado.asignado));
       await pumpEventQueue();
 
       final inicio = DateTime(2026, 1, 1, 12, 0, 0);
-      f.viajeRepo.emitir(
-        _viaje(SolicitudEstado.enEspera, esperaIniciadaEn: inicio),
-      );
+      f.trips.emit(_viaje(SolicitudEstado.enEspera, esperaIniciadaEn: inicio));
       await pumpEventQueue();
       expect(f.vm.waitingRemainingSeconds, 150);
 
@@ -425,9 +225,7 @@ void main() {
       // solicitud) — el remanente se resincroniza contra el ancla real
       // en vez de seguir solo el conteo local.
       ahora = DateTime(2026, 1, 1, 12, 1, 0);
-      f.viajeRepo.emitir(
-        _viaje(SolicitudEstado.enEspera, esperaIniciadaEn: inicio),
-      );
+      f.trips.emit(_viaje(SolicitudEstado.enEspera, esperaIniciadaEn: inicio));
       await pumpEventQueue();
       expect(f.vm.waitingRemainingSeconds, 120);
     });
@@ -439,15 +237,11 @@ void main() {
       () async {
         final f = _Fixture();
         await f.vm.init();
-        f.viajeRepo.emitir(
-          _viaje(SolicitudEstado.asignado, metodoPago: 'Efectivo'),
-        );
+        f.trips.emit(_viaje(SolicitudEstado.asignado, metodoPago: 'Efectivo'));
         await pumpEventQueue();
         expect(f.vm.cambioMetodoPagoPendiente, isFalse);
 
-        f.viajeRepo.emitir(
-          _viaje(SolicitudEstado.asignado, metodoPago: 'Nequi'),
-        );
+        f.trips.emit(_viaje(SolicitudEstado.asignado, metodoPago: 'Nequi'));
         await pumpEventQueue();
 
         expect(f.vm.cambioMetodoPagoPendiente, isTrue);
@@ -463,14 +257,10 @@ void main() {
       () async {
         final f = _Fixture();
         await f.vm.init();
-        f.viajeRepo.emitir(
-          _viaje(SolicitudEstado.asignado, metodoPago: 'Efectivo'),
-        );
+        f.trips.emit(_viaje(SolicitudEstado.asignado, metodoPago: 'Efectivo'));
         await pumpEventQueue();
 
-        f.viajeRepo.emitir(
-          _viaje(SolicitudEstado.asignado, metodoPago: 'EFECTIVO'),
-        );
+        f.trips.emit(_viaje(SolicitudEstado.asignado, metodoPago: 'EFECTIVO'));
         await pumpEventQueue();
 
         expect(f.vm.cambioMetodoPagoPendiente, isFalse);
@@ -480,7 +270,7 @@ void main() {
     test('el primer snapshot (línea base) nunca cuenta como cambio', () async {
       final f = _Fixture();
       await f.vm.init();
-      f.viajeRepo.emitir(_viaje(SolicitudEstado.asignado, metodoPago: 'Nequi'));
+      f.trips.emit(_viaje(SolicitudEstado.asignado, metodoPago: 'Nequi'));
       await pumpEventQueue();
 
       expect(f.vm.cambioMetodoPagoPendiente, isFalse);
@@ -492,19 +282,20 @@ void main() {
         'veces', () async {
       final f = _Fixture();
       f.vm.viaje = _viaje(SolicitudEstado.enCamino);
-      f.codigoRepo.almacenado = CodigoVerificacionEntity(
-        codigo: '1234',
-        generadoEn: DateTime(2026, 1, 1),
-        validadoEn: null,
-      );
+      f.trips.code = '1234';
 
       final primero = f.vm.validarCodigoRecogida('1234');
       final segundo = f.vm.validarCodigoRecogida('1234');
 
-      expect(await segundo, ResultadoValidacionCodigo.enProceso);
-      expect(await primero, ResultadoValidacionCodigo.correcto);
-      expect(f.codigoRepo.validaciones, 1);
-      expect(f.viajeRepo.estados, [SolicitudEstado.enRuta]);
+      expect(
+        (await segundo as Ok<PickupCodeResult>).value,
+        PickupCodeResult.inProgress,
+      );
+      expect(
+        (await primero as Ok<PickupCodeResult>).value,
+        PickupCodeResult.correct,
+      );
+      expect(f.trips.statuses, [SolicitudEstado.enRuta]);
     });
   });
 
@@ -515,7 +306,7 @@ void main() {
 
       await Future.wait([f.vm.finalizarViaje(), f.vm.finalizarViaje()]);
 
-      expect(f.viajeRepo.estados, [SolicitudEstado.completado]);
+      expect(f.trips.statuses, [SolicitudEstado.completado]);
       expect(f.vm.isFinalizandoViaje, isFalse);
     });
 
@@ -524,7 +315,7 @@ void main() {
       () async {
         final f = _Fixture();
         f.vm.viaje = _viaje(SolicitudEstado.enRuta);
-        f.viajeRepo.errorAlActualizar = StateError('permiso denegado');
+        f.trips.fail = true;
 
         await f.vm.finalizarViaje();
 
@@ -536,7 +327,7 @@ void main() {
     test('limpiarError borra el mensaje una vez mostrado', () async {
       final f = _Fixture();
       f.vm.viaje = _viaje(SolicitudEstado.enRuta);
-      f.viajeRepo.errorAlActualizar = StateError('x');
+      f.trips.fail = true;
 
       await f.vm.finalizarViaje();
       expect(f.vm.errorText, isNotNull);
@@ -558,7 +349,7 @@ void main() {
       // El aviso local usa plugins que aquí no existen: su fallo no cuenta.
       await runZonedGuarded(() async {
         f = await abierto();
-        f.viajeRepo.emitir(_viaje(SolicitudEstado.cancelado));
+        f.trips.emit(_viaje(SolicitudEstado.cancelado));
         await pumpEventQueue();
       }, (_, _) {});
       expect(f.vm.debeSalir, isTrue);
@@ -567,9 +358,9 @@ void main() {
 
     test('la borraron con el viaje abierto', () async {
       final f = await abierto();
-      f.viajeRepo.emitir(_viaje(SolicitudEstado.asignado));
+      f.trips.emit(_viaje(SolicitudEstado.asignado));
       await pumpEventQueue();
-      f.viajeRepo.emitir(_viaje(''));
+      f.trips.emit(_viaje(''));
       await pumpEventQueue();
       expect(f.vm.debeSalir, isTrue);
       expect(f.vm.mensajeSalida, isNotNull);
@@ -577,9 +368,7 @@ void main() {
 
     test('la borraron y las reglas cortan la lectura', () async {
       final f = await abierto();
-      f.viajeRepo.emitirError(
-        FirebaseException(plugin: 'firestore', code: 'permission-denied'),
-      );
+      f.trips.emitError(const TripUnavailableException());
       await pumpEventQueue();
       expect(f.vm.debeSalir, isTrue);
       // Sin el texto técnico de Firestore.
@@ -588,10 +377,8 @@ void main() {
 
     test('un primer dato vacío o un corte de red no sacan del viaje', () async {
       final f = await abierto();
-      f.viajeRepo.emitir(_viaje(''));
-      f.viajeRepo.emitirError(
-        FirebaseException(plugin: 'firestore', code: 'unavailable'),
-      );
+      f.trips.emit(_viaje(''));
+      f.trips.emitError(Exception('unavailable'));
       await pumpEventQueue();
       expect(f.vm.debeSalir, isFalse);
     });
@@ -607,8 +394,8 @@ void main() {
         f.vm.cancelarViaje('El cliente no aparece'),
       ]);
 
-      expect(f.viajeRepo.cancelaciones, [
-        (canceladoPor: 'conductor', motivo: 'El cliente no aparece'),
+      expect(f.trips.cancellations, [
+        (by: 'conductor', reason: 'El cliente no aparece'),
       ]);
       expect(f.vm.isCancelandoViaje, isFalse);
     });
@@ -618,12 +405,12 @@ void main() {
       await f.vm.init();
       // Después de `init`: el stream del fake es broadcast y descarta lo que
       // se emite sin oyente.
-      f.viajeRepo.emitir(_viaje(SolicitudEstado.asignado));
+      f.trips.emit(_viaje(SolicitudEstado.asignado));
       await pumpEventQueue();
 
       await f.vm.cancelarViaje('Otro motivo');
-      expect(f.viajeRepo.cancelaciones, hasLength(1));
-      f.viajeRepo.emitir(_viaje(SolicitudEstado.cancelado));
+      expect(f.trips.cancellations, hasLength(1));
+      f.trips.emit(_viaje(SolicitudEstado.cancelado));
       await pumpEventQueue();
 
       expect(f.vm.debeSalir, isTrue);
@@ -633,7 +420,7 @@ void main() {
     test('un fallo deja error y permite reintentar', () async {
       final f = _Fixture();
       f.vm.viaje = _viaje(SolicitudEstado.asignado);
-      f.viajeRepo.errorAlActualizar = StateError('permiso denegado');
+      f.trips.fail = true;
 
       await f.vm.cancelarViaje('Otro motivo');
 
@@ -647,7 +434,7 @@ void main() {
 
       await f.vm.cancelarViaje('Otro motivo');
 
-      expect(f.viajeRepo.cancelaciones, isEmpty);
+      expect(f.trips.cancellations, isEmpty);
       expect(f.vm.puedeCancelarViaje, isFalse);
     });
   });
@@ -666,27 +453,20 @@ void main() {
 
     test('false si falta la ubicación del conductor pero hay destino', () {
       final f = _Fixture();
-      const sinUbicacion = ParticipanteViajeEntity(
+      const sinUbicacion = TripParty(
         id: 'x',
-        nombre: 'Ana',
-        fotoUrl: '',
-        fotoVehiculoUrl: '',
-        placaVehiculo: '',
-        calificacion: 5,
-        totalCalificaciones: 1,
-        direccion: 'Calle 1',
-        ubicacion: null,
+        name: 'Ana',
+        rating: 5,
+        ratingCount: 1,
+        address: 'Calle 1',
       );
-      f.vm.viaje = ViajeEntity(
+      f.vm.viaje = Trip(
         id: 'v1',
-        estado: SolicitudEstado.enRuta,
-        cliente: _participante,
-        conductor: sinUbicacion,
-        destino: const DestinoViajeEntity(
-          direccion: 'Destino',
-          ubicacion: LatLng(4.65, -74.05),
-        ),
-        updatedAt: DateTime(2026, 1, 1),
+        status: SolicitudEstado.enRuta,
+        client: _participante,
+        driver: sinUbicacion,
+        destinationAddress: 'Destino',
+        destination: const Coordinates(4.65, -74.05),
       );
 
       expect(f.vm.puedeTerminarViaje, isFalse);
@@ -694,15 +474,14 @@ void main() {
 
     test('true si el destino no trae coordenadas', () {
       final f = _Fixture();
-      f.vm.viaje = ViajeEntity(
+      f.vm.viaje = Trip(
         id: 'v1',
-        estado: SolicitudEstado.enRuta,
-        cliente: _participante,
-        conductor: _participante,
+        status: SolicitudEstado.enRuta,
+        client: _participante,
+        driver: _participante,
+
         // `destino` guardado como GeoPoint o sin lat/lng en Firestore
         // (`viaje_model._destinoFromMap` lo deja en null).
-        destino: DestinoViajeEntity.vacio,
-        updatedAt: DateTime(2026, 1, 1),
       );
 
       expect(f.vm.puedeTerminarViaje, isTrue);
@@ -738,28 +517,22 @@ void main() {
 
     test('true a pocos metros del destino', () {
       final f = _Fixture();
-      final conductorCerca = ParticipanteViajeEntity(
+      final conductorCerca = TripParty(
         id: _participante.id,
-        nombre: _participante.nombre,
-        fotoUrl: _participante.fotoUrl,
-        fotoVehiculoUrl: _participante.fotoVehiculoUrl,
-        placaVehiculo: _participante.placaVehiculo,
-        calificacion: _participante.calificacion,
-        totalCalificaciones: _participante.totalCalificaciones,
-        direccion: _participante.direccion,
+        name: _participante.name,
+        rating: _participante.rating,
+        ratingCount: _participante.ratingCount,
+        address: _participante.address,
         // ~7-8m del destino LatLng(4.65, -74.05) — dentro del radio de 60m.
-        ubicacion: const LatLng(4.65005, -74.05005),
+        position: const Coordinates(4.65005, -74.05005),
       );
-      f.vm.viaje = ViajeEntity(
+      f.vm.viaje = Trip(
         id: 'v1',
-        estado: SolicitudEstado.enRuta,
-        cliente: _participante,
-        conductor: conductorCerca,
-        destino: const DestinoViajeEntity(
-          direccion: 'Destino',
-          ubicacion: LatLng(4.65, -74.05),
-        ),
-        updatedAt: DateTime(2026, 1, 1),
+        status: SolicitudEstado.enRuta,
+        client: _participante,
+        driver: conductorCerca,
+        destinationAddress: 'Destino',
+        destination: const Coordinates(4.65, -74.05),
       );
 
       expect(f.vm.puedeTerminarViaje, isTrue);
@@ -768,7 +541,7 @@ void main() {
 
   // La política sola, sin viewmodel: es la parte con reglas de negocio y la
   // única forma de cubrir el caso "progreso medible", que en el fixture nunca
-  // se da porque `RutaDatasource` es real y la ruta no resuelve sin red.
+  // se da sin emitir un viaje.
   group('evaluarCierreDeTramo', () {
     bool evaluar({
       required double metros,
@@ -852,36 +625,29 @@ void main() {
   // el piso no lo tocaba ningún test — bajarlo a 0 dejaba la suite en verde.
   group('piso del baseline del tramo', () {
     /// Viaje con el conductor a [metrosDelDestino] del destino, ya en ruta.
-    ViajeEntity viajeEnRuta({required double gradosDeSeparacion}) {
-      final conductor = ParticipanteViajeEntity(
+    Trip viajeEnRuta({required double gradosDeSeparacion}) {
+      final conductor = TripParty(
         id: _participante.id,
-        nombre: _participante.nombre,
-        fotoUrl: _participante.fotoUrl,
-        fotoVehiculoUrl: _participante.fotoVehiculoUrl,
-        placaVehiculo: _participante.placaVehiculo,
-        calificacion: _participante.calificacion,
-        totalCalificaciones: _participante.totalCalificaciones,
-        direccion: _participante.direccion,
-        ubicacion: LatLng(4.65 + gradosDeSeparacion, -74.05),
+        name: _participante.name,
+        rating: _participante.rating,
+        ratingCount: _participante.ratingCount,
+        address: _participante.address,
+        position: Coordinates(4.65 + gradosDeSeparacion, -74.05),
       );
-      return ViajeEntity(
+      return Trip(
         id: 'v1',
-        estado: SolicitudEstado.enRuta,
-        cliente: _participante,
-        conductor: conductor,
-        destino: const DestinoViajeEntity(
-          direccion: 'Destino',
-          ubicacion: LatLng(4.65, -74.05),
-        ),
-        updatedAt: DateTime(2026, 1, 1),
+        status: SolicitudEstado.enRuta,
+        client: _participante,
+        driver: conductor,
+        destinationAddress: 'Destino',
+        destination: const Coordinates(4.65, -74.05),
       );
     }
 
     /// Emite el viaje y deja que el listener resuelva la ruta.
-    Future<void> correr(_Fixture f, ViajeEntity viaje) async {
-      f.rutaFake.ruta = [viaje.conductor.ubicacion!, viaje.destino.ubicacion!];
+    Future<void> correr(_Fixture f, Trip viaje) async {
       await f.vm.init();
-      f.viajeRepo.emitir(viaje);
+      f.trips.emit(viaje);
       await pumpEventQueue();
     }
 

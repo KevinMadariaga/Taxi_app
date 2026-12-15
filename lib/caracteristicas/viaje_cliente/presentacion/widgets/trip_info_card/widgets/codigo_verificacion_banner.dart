@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:taxi_app/domain/models/pickup_code.dart';
 
-import 'package:taxi_app/caracteristicas/verificacion_recogida/dominio/entidades/codigo_verificacion_entity.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 
@@ -19,11 +19,11 @@ import 'package:taxi_app/core/theme/app_palette.dart';
 class CodigoVerificacionBanner extends StatelessWidget {
   const CodigoVerificacionBanner({super.key, required this.codigo});
 
-  final CodigoVerificacionEntity? codigo;
+  final PickupCode? codigo;
 
   /// El banner ocupa espacio solo entre que el código se genera y se valida.
-  static bool esVisible(CodigoVerificacionEntity? codigo) =>
-      codigo != null && codigo.generado && !codigo.validado;
+  static bool esVisible(PickupCode? codigo) =>
+      codigo != null && !codigo.validated;
 
   @override
   Widget build(BuildContext context) {
@@ -31,7 +31,7 @@ class CodigoVerificacionBanner extends StatelessWidget {
     if (!esVisible(codigo)) return const SizedBox.shrink();
 
     final palette = context.palette;
-    final digitos = codigo!.codigo.split('');
+    final digitos = codigo!.code.split('');
 
     return Column(
       children: [

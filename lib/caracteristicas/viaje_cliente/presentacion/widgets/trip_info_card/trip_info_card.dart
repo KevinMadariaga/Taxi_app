@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:taxi_app/domain/models/pickup_code.dart';
 
 import 'package:taxi_app/caracteristicas/viaje_cliente/presentacion/viewmodels/viaje_cliente_viewmodel.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/core/theme/ride_button_styles.dart';
 
-import 'package:taxi_app/caracteristicas/verificacion_recogida/dominio/entidades/codigo_verificacion_entity.dart';
 import 'package:taxi_app/ui/core/widgets/trip_layout.dart';
 
 import 'widgets/codigo_verificacion_banner.dart';
@@ -16,20 +16,20 @@ class TripInfoStatus extends StatelessWidget {
   const TripInfoStatus({super.key, required this.vm, this.codigoVerificacion});
 
   final ViajeClienteViewModel vm;
-  final CodigoVerificacionEntity? codigoVerificacion;
+  final PickupCode? codigoVerificacion;
 
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: vm,
       builder: (context, _) {
-        final estado = vm.viaje?.estado;
+        final estado = vm.viaje?.status;
         final llego =
             estado == SolicitudEstado.enEspera ||
             estado == SolicitudEstado.enCamino;
         if (llego) {
           // Solo el primer nombre, o "Tu conductor" si el viaje no lo trae.
-          final nombre = (vm.viaje?.conductor.nombre ?? '').trim();
+          final nombre = (vm.viaje?.driver.name ?? '').trim();
           return TripStatusCard(
             title: nombre.isEmpty
                 ? 'Tu conductor ya llegó'
@@ -67,7 +67,7 @@ class TripInfoCard extends StatelessWidget {
   final VoidCallback onHelp;
 
   /// Código PIN ya resuelto por `ViajeClienteScreen`, dueña del stream.
-  final CodigoVerificacionEntity? codigoVerificacion;
+  final PickupCode? codigoVerificacion;
 
   @override
   Widget build(BuildContext context) {
@@ -75,7 +75,7 @@ class TripInfoCard extends StatelessWidget {
     return AnimatedBuilder(
       animation: vm,
       builder: (context, _) {
-        final enRuta = vm.viaje?.estado == SolicitudEstado.enRuta;
+        final enRuta = vm.viaje?.status == SolicitudEstado.enRuta;
         final ayuda = RideSecondaryButton(
           text: 'Ayuda',
           icon: Icons.help_outline,

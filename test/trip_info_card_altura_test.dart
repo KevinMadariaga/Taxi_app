@@ -1,118 +1,76 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-import 'package:taxi_app/caracteristicas/verificacion_recogida/dominio/entidades/codigo_verificacion_entity.dart';
-import 'package:taxi_app/caracteristicas/viaje_cliente/dominio/casos_uso/cancelar_viaje_usecase.dart';
-import 'package:taxi_app/caracteristicas/viaje_cliente/dominio/casos_uso/confirmar_voy_en_camino_usecase.dart';
 import 'package:taxi_app/caracteristicas/viaje_cliente/presentacion/viewmodels/viaje_cliente_viewmodel.dart';
 import 'package:taxi_app/caracteristicas/viaje_cliente/presentacion/widgets/trip_info_card/trip_info_card.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/datos/fuentes/ruta_datasource.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/casos_uso/actualizar_estado_viaje_usecase.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/casos_uso/watch_viaje_usecase.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/entidades/participante_viaje_entity.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/entidades/viaje_entity.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/repositorios/viaje_repository.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/presentacion/controladores/chat_controller.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/ui/core/widgets/trip_layout.dart';
 
+import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/domain/models/trip.dart';
+import 'package:taxi_app/ui/trip_chat/view_models/trip_chat_view_model.dart';
+
+import '../testing/fakes/fake_route_repository.dart';
+import '../testing/fakes/fake_trip_alerts_repository.dart';
+import '../testing/fakes/fake_trip_chat_repository.dart';
+import '../testing/fakes/fake_trip_repository.dart';
+import 'package:taxi_app/domain/models/pickup_code.dart';
 import 'test_helpers/firebase_test_setup.dart';
 
 /// La hoja del cliente mide lo que su contenido: en cualquier pantalla cabe sin
 /// deslizar y el mapa conserva espacio entre ella y la tarjeta del tiempo.
-class _FakeViajeRepository implements ViajeRepository {
-  @override
-  Stream<ViajeEntity> watchViaje(String viajeId) => const Stream.empty();
-
-  @override
-  Future<void> actualizarEstado({
-    required String viajeId,
-    required String estado,
-    Map<String, dynamic>? extra,
-  }) async {}
-
-  @override
-  Future<void> cancelar({
-    required String viajeId,
-    required String canceladoPor,
-    String? motivo,
-  }) async {}
-
-  @override
-  Future<void> actualizarInfoConductor({
-    required String viajeId,
-    required Map<String, dynamic> datosConductor,
-  }) async {}
-}
-
-const _conductor = ParticipanteViajeEntity(
+const _conductor = TripParty(
   id: 'c1',
-  nombre: 'Juan Carlos Rodríguez',
-  fotoUrl: '',
-  fotoVehiculoUrl: '',
-  placaVehiculo: 'ABC123',
-  calificacion: 4.87,
-  totalCalificaciones: 42,
-  direccion: 'Calle 1',
-  ubicacion: LatLng(4.60, -74.08),
+  name: 'Juan Carlos Rodríguez',
+  plate: 'ABC123',
+  rating: 4.87,
+  ratingCount: 42,
+  address: 'Calle 1',
+  position: Coordinates(4.60, -74.08),
 );
 
-const _cliente = ParticipanteViajeEntity(
+const _cliente = TripParty(
   id: 'u1',
-  nombre: 'Ana',
-  fotoUrl: '',
-  fotoVehiculoUrl: '',
-  placaVehiculo: '',
-  calificacion: 5,
-  totalCalificaciones: 3,
-  direccion: 'Calle 2',
-  ubicacion: LatLng(4.61, -74.07),
+  name: 'Ana',
+  rating: 5,
+  ratingCount: 3,
+  address: 'Calle 2',
+  position: Coordinates(4.61, -74.07),
 );
 
 ViajeClienteViewModel _buildVm([String estado = SolicitudEstado.asignado]) {
-  final repo = _FakeViajeRepository();
   final vm = ViajeClienteViewModel(
     viajeId: 'v1',
     clienteId: 'u1',
-    watchViaje: WatchViajeUseCase(repo),
-    confirmarVoyEnCamino: ConfirmarVoyEnCaminoUseCase(
-      ActualizarEstadoViajeUseCase(repo),
-    ),
-    cancelarViaje: CancelarViajeUseCase(repo),
-    rutaDatasource: RutaDatasource(),
-    chatController: ChatController(
-      viajeId: 'v1',
+    trips: FakeTripRepository(),
+    routes: FakeRouteRepository(),
+    chat: TripChatViewModel(
+      tripId: 'v1',
       currentUserId: 'u1',
       otherPartyLabel: 'conductor',
+      chats: FakeTripChatRepository(),
+      alerts: FakeTripAlertsRepository(),
     ),
   );
-  vm.viaje = ViajeEntity(
+  vm.viaje = Trip(
     id: 'v1',
-    estado: estado,
-    cliente: _cliente,
-    conductor: _conductor,
-    destino: const DestinoViajeEntity(
-      direccion: 'Cl. 7 # 29-14',
-      ubicacion: LatLng(4.65, -74.05),
-    ),
-    updatedAt: DateTime(2026, 1, 1),
+    status: estado,
+    client: _cliente,
+    driver: _conductor,
+    destinationAddress: 'Cl. 7 # 29-14',
+    destination: const Coordinates(4.65, -74.05),
   );
   return vm;
 }
 
-final _codigo = CodigoVerificacionEntity(
-  codigo: '4827',
-  generadoEn: DateTime(2026, 1, 1),
-  validadoEn: null,
-);
+const _codigo = PickupCode(code: '4827');
 
 /// Muestra la pantalla y devuelve lo que tapan la tarjeta y la hoja.
 Future<EdgeInsets> _mostrar(
   WidgetTester tester, {
   Size pantalla = const Size(390, 844),
   String estado = SolicitudEstado.asignado,
-  CodigoVerificacionEntity? codigo,
+  PickupCode? codigo,
   double letra = 1,
 }) async {
   tester.view.physicalSize = pantalla;

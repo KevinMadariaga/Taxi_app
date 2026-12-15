@@ -1,0 +1,111 @@
+import 'dart:math';
+
+import 'package:taxi_app/core/constants/solicitud_estado.dart';
+import 'package:taxi_app/core/utils/error_reporter.dart';
+import 'package:taxi_app/data/services/trip/trip_firestore_service.dart';
+import 'package:taxi_app/domain/models/pickup_code.dart';
+import 'package:taxi_app/domain/models/trip.dart';
+import 'package:taxi_app/utils/app_exception.dart';
+import 'package:taxi_app/utils/result.dart';
+
+import 'trip_repository.dart';
+
+class TripRepositoryFirebase implements TripRepository {
+  TripRepositoryFirebase({
+    required TripFirestoreService service,
+    Random? random,
+  }) : _service = service,
+       _random = random ?? Random();
+
+  final TripFirestoreService _service;
+  final Random _random;
+
+  Future<Result<T>> _run<T>(String reason, Future<T> Function() action) async {
+    try {
+      return Result.ok(await action());
+    } catch (e, st) {
+      ErrorReporter.report(e, st, reason: 'trip: $reason');
+      return const Result.error(
+        AppException('Revisa tu conexión e intenta de nuevo.'),
+      );
+    }
+  }
+
+  @override
+  Stream<Trip> watch(String tripId) => _service.watch(tripId);
+
+  @override
+  Stream<PickupCode?> watchPickupCode(String tripId) =>
+      _service.watchPickupCode(tripId);
+
+  @override
+  Future<Result<void>> updateDriverInfo(
+    String tripId,
+    Map<String, dynamic> changes,
+  ) => _run(
+    'datos del conductor',
+    () => _service.updateDriverInfo(tripId, changes),
+  );
+
+  @override
+  Future<Result<void>> confirmOnMyWay(String tripId) => _run(
+    'voy en camino',
+    () => _service.setStatus(tripId, SolicitudEstado.enCamino),
+  );
+
+  @override
+  Future<Result<void>> cancelAsClient(String tripId) =>
+      _run('cancelar cliente', () => _service.cancel(tripId, by: 'cliente'));
+
+  /// El código va ANTES que el estado: son dos escrituras sueltas, y con el
+  /// orden inverso un fallo dejaba el viaje en `en espera` sin código y sin
+  /// botón para reintentar. Al revés solo sobra un código, que se reutiliza.
+  @override
+  Future<Result<void>> reportArrival(String tripId) =>
+      _run('llegada', () async {
+        if (await _service.getPickupCode(tripId) == null) {
+          await _service.savePickupCode(
+            tripId,
+            '${1000 + _random.nextInt(9000)}',
+          );
+        }
+        await _service.setStatus(tripId, SolicitudEstado.enEspera);
+      });
+
+  @override
+  Future<Result<PickupCodeResult>> startRide(String tripId, String code) =>
+      _run('validar código', () async {
+        final expected = await _service.getPickupCode(tripId);
+        if (expected == null) return PickupCodeResult.notGenerated;
+        if (expected.code.trim() != code.trim()) {
+          await _service.countFailedAttempt(tripId);
+          return PickupCodeResult.incorrect;
+        }
+        await _service.markPickupCodeValidated(tripId);
+        await _service.setStatus(tripId, SolicitudEstado.enRuta);
+        return PickupCodeResult.correct;
+      });
+
+  @override
+  Future<Result<void>> finish(String tripId) => _run(
+    'terminar',
+    () => _service.setStatus(tripId, SolicitudEstado.completado),
+  );
+
+  @override
+  Future<Result<void>> markNoResponse(String tripId) => _run(
+    'sin respuesta',
+    () => _service.setStatus(tripId, SolicitudEstado.sinRespuesta),
+  );
+
+  /// `conductor` lo lee la Cloud Function para avisar al cliente y contar la
+  /// cancelación en la pausa del conductor.
+  @override
+  Future<Result<void>> cancelAsDriver(
+    String tripId, {
+    required String reason,
+  }) => _run(
+    'cancelar conductor',
+    () => _service.cancel(tripId, by: 'conductor', reason: reason),
+  );
+}

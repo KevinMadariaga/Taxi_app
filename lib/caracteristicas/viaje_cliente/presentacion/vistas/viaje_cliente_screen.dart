@@ -1,18 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
+import 'package:taxi_app/domain/models/pickup_code.dart';
+import 'package:provider/provider.dart';
+import 'package:taxi_app/ui/trip_chat/view_models/trip_chat_view_model.dart';
+import 'package:taxi_app/ui/trip_chat/widgets/trip_chat_screen.dart';
 
-import 'package:taxi_app/caracteristicas/viaje_cliente/dominio/casos_uso/cancelar_viaje_usecase.dart';
-import 'package:taxi_app/caracteristicas/viaje_cliente/dominio/casos_uso/confirmar_voy_en_camino_usecase.dart';
 import 'package:taxi_app/caracteristicas/viaje_cliente/presentacion/viewmodels/viaje_cliente_viewmodel.dart';
 import 'package:taxi_app/caracteristicas/viaje_cliente/presentacion/widgets/trip_info_card/trip_info_card.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/datos/fuentes/ruta_datasource.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/casos_uso/actualizar_estado_viaje_usecase.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/casos_uso/watch_viaje_usecase.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/datos/repositorios/viaje_repository_impl.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/presentacion/vistas/chat_screen.dart';
-import 'package:taxi_app/caracteristicas/verificacion_recogida/datos/repositorios/codigo_verificacion_repository_impl.dart';
-import 'package:taxi_app/caracteristicas/verificacion_recogida/dominio/entidades/codigo_verificacion_entity.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/services/fcm_service.dart';
@@ -52,9 +48,8 @@ class _ViajeClienteScreenState extends State<ViajeClienteScreen>
   late final ViajeClienteViewModel _vm;
 
   /// Dueña del stream del código, que la tarjeta y la hoja solo pintan.
-  final _codigoRepository = CodigoVerificacionRepositoryImpl();
-  StreamSubscription<CodigoVerificacionEntity?>? _codigoSub;
-  CodigoVerificacionEntity? _codigo;
+  StreamSubscription<PickupCode?>? _codigoSub;
+  PickupCode? _codigo;
 
   bool _waitingSheetVisible = false;
   bool _hasNavigatedAway = false;
@@ -70,17 +65,18 @@ class _ViajeClienteScreenState extends State<ViajeClienteScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
 
-    final viajeRepository = ViajeRepositoryImpl();
-
     _vm = ViajeClienteViewModel(
       viajeId: widget.viajeId,
       clienteId: widget.currentUserId,
-      watchViaje: WatchViajeUseCase(viajeRepository),
-      confirmarVoyEnCamino: ConfirmarVoyEnCaminoUseCase(
-        ActualizarEstadoViajeUseCase(viajeRepository),
+      trips: context.read(),
+      routes: context.read(),
+      chat: TripChatViewModel(
+        tripId: widget.viajeId,
+        currentUserId: widget.currentUserId,
+        otherPartyLabel: 'conductor',
+        chats: context.read(),
+        alerts: context.read(),
       ),
-      cancelarViaje: CancelarViajeUseCase(viajeRepository),
-      rutaDatasource: RutaDatasource(),
     );
     _vm.addListener(_onVmChanged);
     _vm.init();
@@ -89,10 +85,13 @@ class _ViajeClienteScreenState extends State<ViajeClienteScreen>
     // Con esta pantalla montada, sus listeners avisan en tiempo real: el
     // handler de FCM en primer plano se hace a un lado para no duplicar.
     FcmService.instance.registrarPantallaDeViaje(widget.viajeId);
-    _codigoSub = _codigoRepository.watchCodigo(widget.viajeId).listen((codigo) {
-      if (!mounted) return;
-      setState(() => _codigo = codigo);
-    });
+    _codigoSub = context
+        .read<TripRepository>()
+        .watchPickupCode(widget.viajeId)
+        .listen((codigo) {
+          if (!mounted) return;
+          setState(() => _codigo = codigo);
+        });
   }
 
   @override
@@ -127,7 +126,7 @@ class _ViajeClienteScreenState extends State<ViajeClienteScreen>
   /// Solo en vivo: al reabrir la app con el viaje ya en ruta no hay nada que
   /// anunciar.
   void _detectarInicioDeRuta() {
-    final estado = _vm.viaje?.estado;
+    final estado = _vm.viaje?.status;
     if (estado == null || estado == _estadoAnterior) return;
     final anterior = _estadoAnterior;
     _estadoAnterior = estado;
@@ -145,7 +144,7 @@ class _ViajeClienteScreenState extends State<ViajeClienteScreen>
     if (!mounted || _avisoRumboDestinoMostrado) return;
     if (ModalRoute.of(context)?.isCurrent != true) return;
     _avisoRumboDestinoMostrado = true;
-    final destino = _vm.viaje?.destino.direccion.trim() ?? '';
+    final destino = _vm.viaje?.destinationAddress.trim() ?? '';
     await showIntermediateTransitionOverlay(
       context: context,
       delay: const Duration(milliseconds: 2200),
@@ -158,7 +157,7 @@ class _ViajeClienteScreenState extends State<ViajeClienteScreen>
   }
 
   void _persistOrClearSession() {
-    final estado = _vm.viaje?.estado;
+    final estado = _vm.viaje?.status;
     if (estado == null) return;
 
     if (SolicitudEstado.isSesionActiva(estado)) {
@@ -200,7 +199,8 @@ class _ViajeClienteScreenState extends State<ViajeClienteScreen>
                   isUpdating: _vm.isConfirmingVoyEnCamino,
                   onVoyEnCamino: () async {
                     await _vm.confirmarVoyEnCamino();
-                    _cerrarWaitingSheet();
+                    // Si falló, la modal queda abierta para reintentar.
+                    if (!_vm.waitingModalVisible) _cerrarWaitingSheet();
                   },
                 );
               },
@@ -244,7 +244,7 @@ class _ViajeClienteScreenState extends State<ViajeClienteScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
 
-      final estado = _vm.viaje?.estado;
+      final estado = _vm.viaje?.status;
       if (estado == SolicitudEstado.completado) {
         await navigateWithIntermediateLoader(
           context: context,
@@ -277,13 +277,11 @@ class _ViajeClienteScreenState extends State<ViajeClienteScreen>
   void _openChat() {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => ChatScreen(
-          viajeId: widget.viajeId,
+        builder: (_) => TripChatScreen(
+          tripId: widget.viajeId,
           currentUserId: widget.currentUserId,
           otherPartyLabel: 'conductor',
-          // El controller del VM ya está bindeado a este viaje; crear otro
-          // duplicaba el listener y la notificación de cada mensaje.
-          controller: _vm.chat,
+          viewModel: _vm.chat,
         ),
       ),
     );
@@ -301,15 +299,15 @@ class _ViajeClienteScreenState extends State<ViajeClienteScreen>
         tituloPersona: 'Conductor',
         nombrePersona: _vm.conductorNombre,
         fotoPersona: _vm.conductorFotoUrl,
-        calificacion: _vm.viaje?.conductor.calificacion ?? 0,
-        totalCalificaciones: _vm.viaje?.conductor.totalCalificaciones ?? 0,
+        calificacion: _vm.viaje?.driver.rating ?? 0,
+        totalCalificaciones: _vm.viaje?.driver.ratingCount ?? 0,
         fotoVehiculo: _vm.vehiculoFotoUrl,
         placa: _vm.placaVehiculo,
         descripcionVehiculo: _vm.descripcionVehiculo,
-        direccionRecoger: _vm.viaje?.cliente.direccion ?? '',
-        direccionDestino: _vm.viaje?.destino.direccion ?? '',
-        valorServicio: _vm.viaje?.valorServicio ?? 0,
-        metodoPago: _vm.viaje?.metodoPago ?? '',
+        direccionRecoger: _vm.viaje?.client.address ?? '',
+        direccionDestino: _vm.viaje?.destinationAddress ?? '',
+        valorServicio: _vm.viaje?.fare ?? 0,
+        metodoPago: _vm.viaje?.paymentMethod ?? '',
       ),
     );
   }
@@ -369,7 +367,7 @@ class _ViajeClienteScreenState extends State<ViajeClienteScreen>
                   RutasApp.ayudaMetodoPago,
                   arguments: {
                     'solicitudId': widget.viajeId,
-                    'metodoActual': _vm.viaje?.metodoPago ?? '',
+                    'metodoActual': _vm.viaje?.paymentMethod ?? '',
                   },
                 );
               },
@@ -406,7 +404,7 @@ class _ViajeClienteScreenState extends State<ViajeClienteScreen>
             ),
             // Una vez recogido (`en ruta`) el viaje ya no se puede cancelar
             // desde acá — por diseño del negocio, con el pasajero a bordo.
-            if (_vm.viaje?.estado != SolicitudEstado.enRuta) ...[
+            if (_vm.viaje?.status != SolicitudEstado.enRuta) ...[
               const Divider(height: 1),
               ListTile(
                 leading: Icon(
@@ -432,7 +430,7 @@ class _ViajeClienteScreenState extends State<ViajeClienteScreen>
   Future<void> _onCancelar() async {
     // Cinturón y tirantes: la regla de negocio vive acá, no solo en la
     // visibilidad del tile de Ayuda.
-    if (_vm.viaje?.estado == SolicitudEstado.enRuta) return;
+    if (_vm.viaje?.status == SolicitudEstado.enRuta) return;
     final confirmar = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -512,7 +510,7 @@ class _ViajeClienteScreenState extends State<ViajeClienteScreen>
                       heading: _vm.conductorHeadingNotifier.value,
                       target: objetivo,
                       targetIsDestination:
-                          _vm.viaje?.estado == SolicitudEstado.enRuta,
+                          _vm.viaje?.status == SolicitudEstado.enRuta,
                       route: _vm.routePointsNotifier.value,
                       isMoto: _vm.isMoto,
                       covered: covered,

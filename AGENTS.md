@@ -59,6 +59,8 @@ lib/
 │   │   ├── location/device_location_service.dart       # GPS, geocoding
 │   │   ├── external/external_app_service.dart          # url_launcher
 │   │   ├── driver_presence/driver_presence_firestore_service.dart  # publicar posición
+│   │   ├── trip/trip_firestore_service.dart            # viaje en curso y código de recogida
+│   │   ├── trip_chat/trip_chat_firestore_service.dart  # solicitudes/{id}/mensajes
 │   │   └── trip_request/{trip_request,driver_request}_firestore_service.dart  # lado cliente / lado conductor
 │   └── repositories/
 │       ├── auth/auth_repository{,_firebase}.dart
@@ -71,6 +73,8 @@ lib/
 │       ├── favorite_places/favorite_places_repository{,_legacy}.dart  # delega en seleccion_destino
 │       ├── route/route_repository{,_legacy}.dart          # ruta por calles (delega en confirmar_solicitud)
 │       ├── trip_request/trip_request_repository{,_firebase}.dart  # crear (aún delega en CrearSolicitudUseCase), seguir, ofertas, cancelar; conductor: abiertas, aceptar, contraofertar
+│       ├── trip/trip_repository{,_firebase}.dart         # viaje en curso: seguir, llegada, código, terminar, cancelar
+│       ├── trip_chat/trip_chat_repository{,_firebase}.dart
 │       ├── driver_presence/driver_presence_repository{,_legacy}.dart  # conductores_conectados
 │       └── trip_alerts/trip_alerts_repository{,_local}.dart  # avisos locales del viaje
 ├── domain/
@@ -79,9 +83,11 @@ lib/
 │   │           coordinates,favorite_place,recent_place,place_suggestion,
 │   │           route_info,trip_stop,trip_draft,create_trip_outcome,
 │   │           trip_search,connected_driver,driver_profile,
-│   │           open_trip_request,driver_request_exceptions}.dart
+│   │           open_trip_request,driver_request_exceptions,
+│   │           trip,pickup_code,waiting_countdown,chat_message}.dart
 │   └── use_cases/{sign_in,complete_profile,restore_session}_use_case.dart
 ├── ui/
+│   ├── core/trip_metrics.dart                # tiempo de llegada y Coordinates ↔ LatLng
 │   ├── core/widgets/app_button.dart          # botón de Ride para pantallas nuevas
 │   ├── core/widgets/map_button_colors.dart   # botones sobre un mapa, claro y oscuro
 │   ├── core/widgets/dialog_actions.dart      # las dos acciones de un diálogo
@@ -123,6 +129,9 @@ lib/
 │   │                home_entry_cover,
 │   │                incoming_requests_list,driver_bottom_bar,request_preview_card,
 │   │                request_preview_map,counteroffer_sheet}.dart
+│   ├── trip_chat/                            # chat del viaje, cliente y conductor
+│   │   ├── view_models/trip_chat_view_model.dart
+│   │   └── widgets/trip_chat_screen.dart
 │   ├── driver_trip/                          # viaje del conductor (pantalla aún legacy)
 │   │   └── widgets/pickup_code_sheet.dart    # código que dicta el cliente
 │   └── client_home/                          # inicio del cliente
@@ -133,9 +142,9 @@ lib/
 │                    home_bottom_nav_bar,advertise_business,
 │                    welcome_dialog,pending_rating_dialog}.dart
 └── utils/{command,result,app_exception}.dart
-test/domain/  test/data/  test/ui/{auth,client_home,driver_home,location_search,map_picker,confirm_trip,trip_search}/  test/utils/
+test/domain/  test/data/  test/ui/{auth,client_home,driver_home,location_search,map_picker,confirm_trip,trip_search,driver_trip,trip_chat}/  test/utils/
 testing/fakes/fake_{auth,user,session,location,favorite_places,recent_places,place_search,
-                external_apps,route,trip_request,driver_presence,trip_alerts}_repository.dart
+                external_apps,route,trip,trip_chat,trip_request,driver_presence,trip_alerts}_repository.dart
 ```
 Auth migrada (plan: `docs/plans/auth-session-migration.md`). El arranque legacy
 `routes/initial_screen_resolver.dart` ya decide rol y perfil con `RestoreSessionUseCase`;

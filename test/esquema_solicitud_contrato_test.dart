@@ -3,7 +3,7 @@
 // Hay UN solo sitio que crea el documento (`SolicitudRepositoryImpl.crear`) y
 // tres lectores independientes que lo interpretan: la lista del conductor
 // (`OpenTripRequest`), el seguimiento del cliente (`SolicitudModel`) y las
-// pantallas de viaje (`ViajeModel`). Cada uno resuelve los mismos datos por su
+// pantallas de viaje (`TripFirestoreService`). Cada uno resuelve los mismos datos por su
 // cuenta, probando varias claves alternativas.
 //
 // La auditoría encontró siete inconsistencias en ese esquema (origen escrito
@@ -30,18 +30,23 @@ import 'package:taxi_app/data/services/trip_request/trip_request_firestore_servi
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/create_trip_outcome.dart';
 import 'package:taxi_app/domain/models/open_trip_request.dart';
+import 'package:taxi_app/domain/models/trip.dart';
 import 'package:taxi_app/ui/confirm_trip/view_models/confirm_trip_view_model.dart';
 import 'package:taxi_app/ui/map_picker/view_models/map_picker_view_model.dart';
 import 'package:taxi_app/utils/result.dart';
 
 import '../testing/fakes/fake_location_repository.dart';
 import '../testing/fakes/fake_route_repository.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/datos/modelos/viaje_model.dart';
+import 'package:taxi_app/data/services/trip/trip_firestore_service.dart';
 import 'package:taxi_app/core/constants/estado_contraoferta.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/features/trip_tracking_cliente/models/solicitud_model.dart';
 import 'package:taxi_app/core/modelos/location_model.dart';
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
+
+/// Como lo leen las pantallas del viaje.
+Trip readTrip(DocumentSnapshot<Map<String, dynamic>> doc) =>
+    TripFirestoreService.parse(doc.id, doc.data()!);
 
 void main() {
   late FakeFirebaseFirestore firestore;
@@ -190,14 +195,14 @@ void main() {
       expect(model.destinoDireccion, 'Terminal de transportes');
     });
 
-    test('ViajeModel (pantallas de viaje)', () async {
+    test('TripFirestoreService (pantallas de viaje)', () async {
       final doc = await crearYLeer();
-      final viaje = ViajeModel.fromSnapshot(doc);
+      final viaje = readTrip(doc);
 
-      expect(viaje.estado, SolicitudEstado.buscando);
-      expect(viaje.valorServicio, 12000);
-      expect(viaje.cliente.ubicacion?.latitude, origen.position.latitude);
-      expect(viaje.destino.ubicacion?.latitude, destino.position.latitude);
+      expect(viaje.status, SolicitudEstado.buscando);
+      expect(viaje.fare, 12000);
+      expect(viaje.client.position?.latitude, origen.position.latitude);
+      expect(viaje.destination?.latitude, destino.position.latitude);
     });
 
     test('los tres coinciden en el precio', () async {
@@ -205,7 +210,7 @@ void main() {
 
       expect(openRequest(doc).fare, 9500);
       expect(SolicitudModel.fromFirestore(doc).valorServicio, 9500);
-      expect(ViajeModel.fromSnapshot(doc).valorServicio, 9500);
+      expect(readTrip(doc).fare, 9500);
     });
 
     test('los tres coinciden en el punto de recogida', () async {
@@ -213,10 +218,7 @@ void main() {
       final esperado = origen.position.latitude;
 
       expect(openRequest(doc).pickup.latitude, esperado);
-      expect(
-        ViajeModel.fromSnapshot(doc).cliente.ubicacion?.latitude,
-        esperado,
-      );
+      expect(readTrip(doc).client.position?.latitude, esperado);
     });
   });
 
@@ -225,8 +227,8 @@ void main() {
       final doc = await crearYLeer(tipo: VehicleType.moto);
       expect(doc.data()!['tipoVehiculo'], 'moto');
       // `nearbyRequests` compara en minúsculas contra el tipo
-      // del conductor, y `ViajeModel` deriva `isMoto` de este mismo campo.
-      expect(ViajeModel.fromSnapshot(doc).isMoto, isTrue);
+      // del conductor, y `TripFirestoreService` deriva `isMoto` de este mismo campo.
+      expect(readTrip(doc).isMoto, isTrue);
     });
   });
 
@@ -243,7 +245,7 @@ void main() {
   // completa que hoy no tenía cobertura, `MapPick` (lo que
   // devuelve el mapa con pin) → `LocationModel` →
   // `ConfirmTripViewModel` → `CrearSolicitudUseCase` → documento en
-  // Firestore → `ViajeModel`, verificando que la dirección y las
+  // Firestore → `TripFirestoreService`, verificando que la dirección y las
   // coordenadas del destino SELECCIONADO por el usuario (no solo el
   // `destino` fijo con el que ya prueba `crearYLeer`) llegan intactas.
   group('flujo de destino: de la selección al documento', () {
@@ -280,41 +282,44 @@ void main() {
       subtitle: 'Carrera 7 #21-100',
     );
 
-    test('la dirección y las coordenadas que devuelve el picker de mapa '
-        'llegan intactas al documento y ViajeModel las recupera', () async {
-      // Lo que devolvería `MapPickerViewModel.confirm()` tras mover el
-      // pin y resolver la dirección por geocoding inverso.
-      const MapPick resultado = (
-        position: Coordinates(8.2611, -73.3711),
-        address: 'Avenida Circunvalar #10-20',
-      );
-      final destinoVm = LocationModel(
-        position: LatLng(
-          resultado.position.latitude,
-          resultado.position.longitude,
-        ),
-        title: resultado.address,
-        subtitle: resultado.address,
-      );
+    test(
+      'la dirección y las coordenadas que devuelve el picker de mapa '
+      'llegan intactas al documento y TripFirestoreService las recupera',
+      () async {
+        // Lo que devolvería `MapPickerViewModel.confirm()` tras mover el
+        // pin y resolver la dirección por geocoding inverso.
+        const MapPick resultado = (
+          position: Coordinates(8.2611, -73.3711),
+          address: 'Avenida Circunvalar #10-20',
+        );
+        final destinoVm = LocationModel(
+          position: LatLng(
+            resultado.position.latitude,
+            resultado.position.longitude,
+          ),
+          title: resultado.address,
+          subtitle: resultado.address,
+        );
 
-      final vm = buildVm(origenInicial: origenVm, destinoInicial: destinoVm);
-      addTearDown(vm.dispose);
+        final vm = buildVm(origenInicial: origenVm, destinoInicial: destinoVm);
+        addTearDown(vm.dispose);
 
-      final doc = await firestore
-          .collection('solicitudes')
-          .doc(await crear(vm))
-          .get();
-      final d = data(doc);
+        final doc = await firestore
+            .collection('solicitudes')
+            .doc(await crear(vm))
+            .get();
+        final d = data(doc);
 
-      expect(d['destino']['direccion'], 'Avenida Circunvalar #10-20');
-      expect(d['destino']['lat'], 8.2611);
-      expect(d['destino']['lng'], -73.3711);
+        expect(d['destino']['direccion'], 'Avenida Circunvalar #10-20');
+        expect(d['destino']['lat'], 8.2611);
+        expect(d['destino']['lng'], -73.3711);
 
-      final viaje = ViajeModel.fromSnapshot(doc);
-      expect(viaje.destino.direccion, 'Avenida Circunvalar #10-20');
-      expect(viaje.destino.ubicacion?.latitude, 8.2611);
-      expect(viaje.destino.ubicacion?.longitude, -73.3711);
-    });
+        final viaje = readTrip(doc);
+        expect(viaje.destinationAddress, 'Avenida Circunvalar #10-20');
+        expect(viaje.destination?.latitude, 8.2611);
+        expect(viaje.destination?.longitude, -73.3711);
+      },
+    );
 
     test('si el picker no resuelve dirección (address vacía), el '
         'fallback de la pantalla (usar la dirección ya conocida) es lo que '
@@ -382,10 +387,7 @@ void main() {
       expect(d['destino']['direccion'], 'Parque Principal');
       expect(d['destino']['lat'], 8.2700);
       expect(d['destino']['lng'], -73.3400);
-      expect(
-        ViajeModel.fromSnapshot(doc).destino.direccion,
-        'Parque Principal',
-      );
+      expect(readTrip(doc).destinationAddress, 'Parque Principal');
     });
   });
 }

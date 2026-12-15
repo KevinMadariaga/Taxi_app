@@ -17,7 +17,7 @@ class DriverTripStatus extends StatelessWidget {
   final ViajeConductorViewModel vm;
 
   String get _titulo {
-    final nombre = (vm.viaje?.cliente.nombre ?? '').trim();
+    final nombre = (vm.viaje?.client.name ?? '').trim();
     final primero = nombre.split(RegExp(r'\s+')).first;
     return switch (vm.tramoActual) {
       TramoViajeConductor.recogida =>
@@ -63,7 +63,7 @@ class DriverTripCard extends StatelessWidget {
   ({String label, IconData icon, VoidCallback? onTap}) _accionPrimaria(
     ViajeConductorViewModel vm,
   ) {
-    final estado = vm.viaje?.estado;
+    final estado = vm.viaje?.status;
     if (estado == SolicitudEstado.enEspera) {
       return (
         label: 'Esperando confirmación...',
