@@ -15,7 +15,7 @@ import 'package:taxi_app/ui/auth/account_disabled/widgets/account_disabled_scree
 import 'package:taxi_app/features/admin/admin_home_screen.dart';
 import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
 import 'package:taxi_app/ui/driver_home/widgets/driver_home_screen.dart';
-import 'package:taxi_app/caracteristicas/viaje_cliente/presentacion/vistas/viaje_cliente_screen.dart';
+import 'package:taxi_app/ui/client_trip/widgets/client_trip_screen.dart';
 import 'package:taxi_app/caracteristicas/viaje_conductor/presentacion/vistas/viaje_conductor_screen.dart';
 
 import 'package:taxi_app/core/services/services.dart';
@@ -178,8 +178,8 @@ class InitialScreenResolver {
           if (savedActiveScreen == 'viaje_cliente' ||
               savedActiveScreen == 'trip_tracking' ||
               savedActiveScreen == 'ruta_cliente_destino') {
-            return ViajeClienteScreen(
-              viajeId: candidateSolicitudId,
+            return ClientTripScreen(
+              tripId: candidateSolicitudId,
               currentUserId: currentUid ?? '',
             );
           }
@@ -475,7 +475,7 @@ class InitialScreenResolver {
 
       // Cliente: rol explícito, rol desconocido o coincide con el cliente.
       // Antes elegía entre `TripTrackingScreen`/`RutaClienteDestino` según
-      // la caché de ruta — con `ViajeClienteScreen` unificado ya no hay dos
+      // la caché de ruta — con `ClientTripScreen` unificado ya no hay dos
       // pantallas entre las que elegir.
       if (role == 'cliente' || role == null || isCurrentClient) {
         final estadoNormalizado = SolicitudEstado.normalize(estado);
@@ -483,8 +483,8 @@ class InitialScreenResolver {
           await _notifyActiveSolicitudOnAppOpen();
         }
 
-        return ViajeClienteScreen(
-          viajeId: solicitudId,
+        return ClientTripScreen(
+          tripId: solicitudId,
           currentUserId: currentUid ?? clienteId ?? '',
         );
       }

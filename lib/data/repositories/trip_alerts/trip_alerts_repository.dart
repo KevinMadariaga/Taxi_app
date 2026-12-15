@@ -36,6 +36,21 @@ abstract class TripAlertsRepository {
 
   void chatClosed(String tripId);
 
+  /// Tiempo y distancia del viaje en la bandeja: cada llamada reemplaza a la
+  /// anterior, sin sonar. [progress] va de 0 a 1.
+  Future<void> tripProgress({
+    required bool toDestination,
+    required String eta,
+    required String distance,
+    required double progress,
+  });
+
+  /// "Tu conductor está cerca".
+  Future<void> driverNearby(String tripId);
+
+  /// Vacía la bandeja: el viaje terminó y sus avisos ya no sirven.
+  Future<void> clearAll();
+
   /// Al conductor: un admin le activó la membresía con la app abierta.
   Future<void> membershipActivated(String driverId);
 

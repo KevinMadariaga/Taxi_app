@@ -33,7 +33,7 @@ class MapHelper {
   ///
   /// Única fuente de cálculo de distancia del proyecto: antes la fórmula de
   /// Haversine estaba reimplementada a mano (con resultados numéricamente
-  /// equivalentes) en `TripRouteMathService`, `MapService`,
+  /// equivalentes) en `TripRouteMath`, `MapService`,
   /// `DriverRouteService`, `RutaClienteDestinoView`, `preview_route_controller`
   /// y `pending_solicitudes_controller` — todos delegan aquí ahora.
   static double distanceMeters(LatLng from, LatLng to) {
@@ -46,7 +46,7 @@ class MapHelper {
   }
 
   /// Formatea una distancia en metros como "123 m" o "1.23 km" (umbral 1000m).
-  /// Única fuente: antes duplicada idéntica en `TripRouteMathService`,
+  /// Única fuente: antes duplicada idéntica en `TripRouteMath`,
   /// `MapService`, `DriverRouteService` y `RutaClienteDestinoView`.
   static String formatDistanceMeters(double meters) {
     if (meters < 1000) return '${meters.round()} m';
@@ -67,7 +67,7 @@ class MapHelper {
   /// Devuelve un valor en [0, 360).
   ///
   /// Única fuente de la fórmula de bearing del proyecto: antes estaba
-  /// reimplementada de forma idéntica en `TripRouteMathService`,
+  /// reimplementada de forma idéntica en `TripRouteMath`,
   /// `RutaClienteDestinoViewModel`, `RutaDestinoViewModel` y
   /// `preview_route_controller` (y con una variante plana menos precisa en
   /// `RutaClienteDestinoView`) — todos delegan aquí ahora.

@@ -1,38 +1,18 @@
 import 'package:flutter/material.dart';
-import 'package:taxi_app/domain/models/pickup_code.dart';
-
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 
-/// Muestra el código de 4 dígitos que el conductor generó al llegar —
-/// visible desde que se genera hasta que se valida (el conductor lo pide
-/// de viva voz).
-///
-/// Puramente presentacional: recibe el [codigo] ya resuelto. Antes tenía su
-/// propio `StreamBuilder`, pero `ViajeClienteScreen` necesita saber si el
-/// banner está visible para agrandar la tarjeta mientras el código se muestra
-/// — con el stream acá dentro esa información no salía del widget. El stream
-/// vive ahora en la pantalla ([CodigoVerificacionBanner.esVisible] decide el
-/// resto), así que sigue habiendo un solo listener sobre el documento.
-///
-/// Una casilla grande por dígito, para leerlo en voz alta de un vistazo.
-class CodigoVerificacionBanner extends StatelessWidget {
-  const CodigoVerificacionBanner({super.key, required this.codigo});
+/// El código que el pasajero le dicta al conductor: una casilla grande por
+/// dígito, para leerlo en voz alta de un vistazo.
+class PickupCodeBanner extends StatelessWidget {
+  const PickupCodeBanner({super.key, required this.code});
 
-  final PickupCode? codigo;
-
-  /// El banner ocupa espacio solo entre que el código se genera y se valida.
-  static bool esVisible(PickupCode? codigo) =>
-      codigo != null && !codigo.validated;
+  final String code;
 
   @override
   Widget build(BuildContext context) {
-    final codigo = this.codigo;
-    if (!esVisible(codigo)) return const SizedBox.shrink();
-
     final palette = context.palette;
-    final digitos = codigo!.code.split('');
-
+    final digits = code.split('');
     return Column(
       children: [
         Text(
@@ -46,13 +26,13 @@ class CodigoVerificacionBanner extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         Semantics(
-          label: digitos.join(' '),
+          label: digits.join(' '),
           excludeSemantics: true,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             spacing: 10,
             children: [
-              for (final digito in digitos)
+              for (final digit in digits)
                 Container(
                   width: 60,
                   height: 64,
@@ -64,7 +44,7 @@ class CodigoVerificacionBanner extends StatelessWidget {
                   ),
                   child: FittedBox(
                     child: Text(
-                      digito,
+                      digit,
                       style: TextStyle(
                         fontSize: 30,
                         fontWeight: FontWeight.w800,

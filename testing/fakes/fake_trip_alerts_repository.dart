@@ -49,6 +49,20 @@ class FakeTripAlertsRepository implements TripAlertsRepository {
   void chatClosed(String tripId) => openChats.remove(tripId);
 
   @override
+  Future<void> tripProgress({
+    required bool toDestination,
+    required String eta,
+    required String distance,
+    required double progress,
+  }) async => alerts.add('progreso:${toDestination ? 'destino' : 'recogida'}');
+
+  @override
+  Future<void> driverNearby(String tripId) async => alerts.add('cerca');
+
+  @override
+  Future<void> clearAll() async => alerts.add('limpiar');
+
+  @override
   Future<void> membershipActivated(String driverId) async =>
       alerts.add('membresia');
 

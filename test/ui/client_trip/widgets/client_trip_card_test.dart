@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:taxi_app/caracteristicas/viaje_cliente/presentacion/viewmodels/viaje_cliente_viewmodel.dart';
-import 'package:taxi_app/caracteristicas/viaje_cliente/presentacion/widgets/trip_info_card/trip_info_card.dart';
+import 'package:taxi_app/ui/client_trip/view_models/client_trip_view_model.dart';
+import 'package:taxi_app/ui/client_trip/widgets/client_trip_card.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/ui/core/widgets/trip_layout.dart';
 
@@ -10,12 +10,12 @@ import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/trip.dart';
 import 'package:taxi_app/ui/trip_chat/view_models/trip_chat_view_model.dart';
 
-import '../testing/fakes/fake_route_repository.dart';
-import '../testing/fakes/fake_trip_alerts_repository.dart';
-import '../testing/fakes/fake_trip_chat_repository.dart';
-import '../testing/fakes/fake_trip_repository.dart';
-import 'package:taxi_app/domain/models/pickup_code.dart';
-import 'test_helpers/firebase_test_setup.dart';
+import '../../../../testing/fakes/fake_external_apps_repository.dart';
+import '../../../../testing/fakes/fake_route_repository.dart';
+import '../../../../testing/fakes/fake_trip_alerts_repository.dart';
+import '../../../../testing/fakes/fake_trip_cache_repository.dart';
+import '../../../../testing/fakes/fake_trip_chat_repository.dart';
+import '../../../../testing/fakes/fake_trip_repository.dart';
 
 /// La hoja del cliente mide lo que su contenido: en cualquier pantalla cabe sin
 /// deslizar y el mapa conserva espacio entre ella y la tarjeta del tiempo.
@@ -38,12 +38,14 @@ const _cliente = TripParty(
   position: Coordinates(4.61, -74.07),
 );
 
-ViajeClienteViewModel _buildVm([String estado = SolicitudEstado.asignado]) {
-  final vm = ViajeClienteViewModel(
-    viajeId: 'v1',
-    clienteId: 'u1',
+ClientTripViewModel _buildVm([String estado = SolicitudEstado.asignado]) {
+  final vm = ClientTripViewModel(
+    tripId: 'v1',
     trips: FakeTripRepository(),
     routes: FakeRouteRepository(),
+    cache: FakeTripCacheRepository(),
+    alerts: FakeTripAlertsRepository(),
+    externalApps: FakeExternalAppsRepository(),
     chat: TripChatViewModel(
       tripId: 'v1',
       currentUserId: 'u1',
@@ -52,7 +54,7 @@ ViajeClienteViewModel _buildVm([String estado = SolicitudEstado.asignado]) {
       alerts: FakeTripAlertsRepository(),
     ),
   );
-  vm.viaje = Trip(
+  vm.trip = Trip(
     id: 'v1',
     status: estado,
     client: _cliente,
@@ -63,23 +65,22 @@ ViajeClienteViewModel _buildVm([String estado = SolicitudEstado.asignado]) {
   return vm;
 }
 
-const _codigo = PickupCode(code: '4827');
+const _codigo = '4827';
 
 /// Muestra la pantalla y devuelve lo que tapan la tarjeta y la hoja.
 Future<EdgeInsets> _mostrar(
   WidgetTester tester, {
   Size pantalla = const Size(390, 844),
   String estado = SolicitudEstado.asignado,
-  PickupCode? codigo,
+  String? codigo,
   double letra = 1,
 }) async {
   tester.view.physicalSize = pantalla;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
 
-  // Sin `vm.dispose()`: usa el plugin nativo de notificaciones. Acá el VM no
-  // se suscribe a nada, así que no hay nada que liberar.
-  final vm = _buildVm(estado);
+  final vm = _buildVm(estado)..pickupCode = codigo;
+  addTearDown(vm.dispose);
   var tapado = EdgeInsets.zero;
   await tester.pumpWidget(
     MaterialApp(
@@ -95,13 +96,8 @@ Future<EdgeInsets> _mostrar(
               tapado = covered;
               return const SizedBox.expand();
             },
-            status: TripInfoStatus(vm: vm, codigoVerificacion: codigo),
-            sheet: TripInfoCard(
-              vm: vm,
-              onChat: () {},
-              onHelp: () {},
-              codigoVerificacion: codigo,
-            ),
+            status: ClientTripStatus(vm: vm),
+            sheet: ClientTripCard(vm: vm, onChat: () {}, onHelp: () {}),
           ),
         ),
       ),
@@ -112,8 +108,6 @@ Future<EdgeInsets> _mostrar(
 }
 
 void main() {
-  setUpAll(setupFirebaseForTests);
-
   const pantallas = <String, Size>{
     'pequeña': Size(360, 640),
     'iPhone SE': Size(375, 667),

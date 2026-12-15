@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:taxi_app/caracteristicas/viaje_cliente/presentacion/vistas/viaje_cliente_screen.dart';
+import 'package:taxi_app/ui/client_trip/widgets/client_trip_screen.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
@@ -28,7 +28,7 @@ class BannerViajePendiente extends StatefulWidget {
   final ViajePendienteRepository? repositorio;
   final String? clienteId;
 
-  /// Por defecto abre `ViajeClienteScreen`.
+  /// Por defecto abre `ClientTripScreen`.
   final ValueChanged<String>? abrirViaje;
 
   @override
@@ -103,8 +103,8 @@ class _BannerViajePendienteState extends State<BannerViajePendiente> {
     }
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => ViajeClienteScreen(
-          viajeId: v.id,
+        builder: (_) => ClientTripScreen(
+          tripId: v.id,
           currentUserId: FirebaseAuth.instance.currentUser?.uid ?? '',
         ),
       ),

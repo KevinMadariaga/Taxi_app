@@ -25,7 +25,7 @@ import 'package:taxi_app/core/services/background_tracking_service.dart';
 import 'package:taxi_app/core/services/notificacion_servicio.dart';
 import 'package:taxi_app/core/utils/notificacion_clave.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
-import 'package:taxi_app/features/trip_tracking_cliente/services/trip_route_math_service.dart';
+import 'package:taxi_app/ui/core/trip_route_math.dart';
 
 /// Tramo del viaje en el que está el conductor — determina el objetivo del
 /// mapa/ruta: recoger al cliente, o llevarlo al destino.
@@ -64,7 +64,7 @@ class ViajeConductorViewModel extends ChangeNotifier {
   final RouteRepository _routes;
   final ExternalAppsRepository _externalApps;
   final ConductorPerfilDatasource _perfil;
-  final TripRouteMathService _mathService = const TripRouteMathService();
+  final TripRouteMath _mathService = const TripRouteMath();
   final DateTime Function() _now;
 
   final TripChatViewModel chat;

@@ -1,51 +1,44 @@
 import 'package:flutter/material.dart';
-import 'package:taxi_app/domain/models/pickup_code.dart';
-
-import 'package:taxi_app/caracteristicas/viaje_cliente/presentacion/viewmodels/viaje_cliente_viewmodel.dart';
-import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
+import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/theme/ride_button_styles.dart';
-
+import 'package:taxi_app/ui/client_trip/view_models/client_trip_view_model.dart';
 import 'package:taxi_app/ui/core/widgets/trip_layout.dart';
 
-import 'widgets/codigo_verificacion_banner.dart';
-import 'widgets/conductor_vehiculo_info.dart';
+import 'driver_vehicle_info.dart';
+import 'pickup_code_banner.dart';
 
 /// Arriba, cuánto falta; con el conductor en el punto, qué hacer.
-class TripInfoStatus extends StatelessWidget {
-  const TripInfoStatus({super.key, required this.vm, this.codigoVerificacion});
+class ClientTripStatus extends StatelessWidget {
+  const ClientTripStatus({super.key, required this.vm});
 
-  final ViajeClienteViewModel vm;
-  final PickupCode? codigoVerificacion;
+  final ClientTripViewModel vm;
 
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: vm,
       builder: (context, _) {
-        final estado = vm.viaje?.status;
-        final llego =
-            estado == SolicitudEstado.enEspera ||
-            estado == SolicitudEstado.enCamino;
-        if (llego) {
+        final arrived =
+            vm.status == SolicitudEstado.enEspera ||
+            vm.status == SolicitudEstado.enCamino;
+        if (arrived) {
           // Solo el primer nombre, o "Tu conductor" si el viaje no lo trae.
-          final nombre = (vm.viaje?.driver.name ?? '').trim();
+          final name = (vm.trip?.driver.name ?? '').trim();
           return TripStatusCard(
-            title: nombre.isEmpty
+            title: name.isEmpty
                 ? 'Tu conductor ya llegó'
-                : '${nombre.split(RegExp(r'\s+')).first} ya llegó por ti',
-            message: CodigoVerificacionBanner.esVisible(codigoVerificacion)
+                : '${name.split(RegExp(r'\s+')).first} ya llegó por ti',
+            message: vm.pickupCode != null
                 ? 'Dile el código para comenzar el viaje'
                 : 'Te espera en el punto de recogida',
           );
         }
         return TripStatusCard(
-          title: estado == SolicitudEstado.enRuta
-              ? 'Vas hacia tu destino'
-              : 'Tu conductor llega en',
+          title: vm.onBoard ? 'Vas hacia tu destino' : 'Tu conductor llega en',
           eta: vm.eta == null ? null : vm.etaText,
           distance: vm.distanceMeters == null ? null : vm.distanceText,
-          progress: vm.pickupProgress,
+          progress: vm.progress,
         );
       },
     );
@@ -53,21 +46,17 @@ class TripInfoStatus extends StatelessWidget {
 }
 
 /// Contenido de la hoja del cliente: código, conductor y acciones.
-class TripInfoCard extends StatelessWidget {
-  const TripInfoCard({
+class ClientTripCard extends StatelessWidget {
+  const ClientTripCard({
     super.key,
     required this.vm,
     required this.onChat,
     required this.onHelp,
-    this.codigoVerificacion,
   });
 
-  final ViajeClienteViewModel vm;
+  final ClientTripViewModel vm;
   final VoidCallback onChat;
   final VoidCallback onHelp;
-
-  /// Código PIN ya resuelto por `ViajeClienteScreen`, dueña del stream.
-  final PickupCode? codigoVerificacion;
 
   @override
   Widget build(BuildContext context) {
@@ -75,8 +64,7 @@ class TripInfoCard extends StatelessWidget {
     return AnimatedBuilder(
       animation: vm,
       builder: (context, _) {
-        final enRuta = vm.viaje?.status == SolicitudEstado.enRuta;
-        final ayuda = RideSecondaryButton(
+        final help = RideSecondaryButton(
           text: 'Ayuda',
           icon: Icons.help_outline,
           onPressed: onHelp,
@@ -85,13 +73,13 @@ class TripInfoCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (CodigoVerificacionBanner.esVisible(codigoVerificacion)) ...[
-              CodigoVerificacionBanner(codigo: codigoVerificacion),
+            if (vm.pickupCode != null) ...[
+              PickupCodeBanner(code: vm.pickupCode!),
               const SizedBox(height: 16),
               Divider(height: 1, color: palette.divider),
               const SizedBox(height: 16),
             ],
-            if (enRuta && vm.direccionActual.isNotEmpty) ...[
+            if (vm.onBoard && vm.targetAddress.isNotEmpty) ...[
               Row(
                 children: [
                   Icon(
@@ -102,7 +90,7 @@ class TripInfoCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      vm.direccionActual,
+                      vm.targetAddress,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -116,18 +104,18 @@ class TripInfoCard extends StatelessWidget {
               ),
               const SizedBox(height: 14),
             ],
-            ConductorVehiculoInfo(
-              nombre: vm.conductorNombre,
-              fotoConductorUrl: vm.conductorFotoUrl,
-              placa: vm.placaVehiculo,
-              descripcionVehiculo: vm.descripcionVehiculo,
-              calificacion: vm.calificacionConductor,
+            DriverVehicleInfo(
+              name: vm.driverName,
+              photoUrl: vm.trip?.driver.photoUrl ?? '',
+              plate: vm.trip?.driver.plate ?? '',
+              vehicle: vm.vehicleDescription,
+              rating: vm.trip?.driver.rating ?? 0,
             ),
             const SizedBox(height: 16),
             // El chat solo mientras el pasajero espera al conductor: en ruta
             // ya van juntos en el vehículo.
-            if (enRuta)
-              ayuda
+            if (vm.onBoard)
+              help
             else
               Row(
                 children: [
@@ -140,7 +128,7 @@ class TripInfoCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Expanded(child: ayuda),
+                  Expanded(child: help),
                 ],
               ),
           ],

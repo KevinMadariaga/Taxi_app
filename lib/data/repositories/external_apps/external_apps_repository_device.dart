@@ -26,6 +26,17 @@ class ExternalAppsRepositoryDevice implements ExternalAppsRepository {
   }
 
   @override
+  Future<bool> dial(String number) async {
+    try {
+      // Sin `canOpen` antes: en algunos Android responde que no y sí marca.
+      return await _service.open(Uri.parse('tel:$number'));
+    } catch (e, st) {
+      ErrorReporter.report(e, st, reason: 'external_apps_repository_device');
+      return false;
+    }
+  }
+
+  @override
   Future<bool> openNavigation(Coordinates destination) async {
     final to = '${destination.latitude},${destination.longitude}';
     try {

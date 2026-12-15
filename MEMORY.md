@@ -26,8 +26,8 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
     membresía/activación, historial y ayuda
   - ◐ Viaje en curso, cliente y conductor: diseño "A" aplicado (2026-12-15) con
     `ui/core/widgets/{trip_layout,trip_map}.dart` y código en `ui/driver_trip/`; falta
-    probar en dispositivo. Fase 1 ☑ (repos `trip` y `trip_chat`, `ui/trip_chat/`); siguen
-    legacy las pantallas y ViewModels de `caracteristicas/viaje_{cliente,conductor}`
+    probar en dispositivo. Datos, chat y cliente ☑ (`ui/trip_chat/`, `ui/client_trip/`);
+    sigue legacy la pantalla de `caracteristicas/viaje_conductor`
   - ☐ 4. Historial (cliente, conductor, perfil, comentarios)
 
 ## Decisiones (y por qué)

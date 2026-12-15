@@ -432,12 +432,12 @@ class NotificacionesServicio {
   /// Notificación persistente y silenciosa con el progreso del viaje activo
   /// (tiempo/distancia restantes), visible en la pantalla de bloqueo —
   /// `NotificacionesServicio.instance.showOrUpdateProgresoViaje` se llama
-  /// muchas veces durante un mismo viaje (`ViajeClienteViewModel`, throttleado
+  /// muchas veces durante un mismo viaje (`ClientTripViewModel`, throttleado
   /// a ~10 s), siempre con el mismo ID: cada llamada REEMPLAZA la anterior en
   /// vez de apilar una nueva, y `onlyAlertOnce` evita que suene o vibre en
   /// cada actualización (solo la primera vez que aparece). `ongoing: true`
   /// para que no se pueda descartar por accidente con el viaje en curso —
-  /// se cancela sola cuando el viaje termina (`ViajeClienteViewModel.dispose`
+  /// se cancela sola cuando el viaje termina (`ClientTripViewModel.dispose`
   /// ya llama a `cancelAll()`).
   ///
   /// [progreso] (0-100, opcional) dibuja la barra de progreso nativa de la

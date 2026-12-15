@@ -3,22 +3,16 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-import '../services/trip_route_math_service.dart';
+import 'package:taxi_app/ui/core/trip_route_math.dart';
 
-/// Motor de animación/smoothing de la posición del conductor sobre el mapa.
+/// Mueve el vehículo en el mapa con suavidad entre un punto del GPS y el
+/// siguiente, por la calle de la ruta y sin cortar camino.
 ///
-/// Extraído de `TripTrackingViewModel` (comunidad de menor cohesión del repo
-/// según graphify-out/GRAPH_REPORT.md, 0.02) — antes este estado (timer de
-/// 50ms, backlog de updates, saltos grandes, snap-to-route) vivía mezclado
-/// con binding de Firestore, chat y formatters de presentación en la misma
-/// clase de ~1000 líneas.
-///
-/// Solo depende de [TripRouteMathService] (matemática pura, sin red/IO) —
-/// deliberadamente NO depende de `MapService` para mantenerlo desacoplado de
-/// la capa de red/Cloud Functions.
-class ConductorMovementSimulator {
-  ConductorMovementSimulator({
-    TripRouteMathService? mathService,
+/// Solo depende de [TripRouteMath] (matemática pura): pedir rutas es cosa de
+/// quien lo usa.
+class DriverMovement {
+  DriverMovement({
+    TripRouteMath? math,
     // Inyectable para tests: `fake_async` NO intercepta `DateTime.now()`
     // (solo `Timer`/`Future.delayed`) — ya documentado en
     // `test/buscando_taxi_viewmodel_test.dart` como "el problema de
@@ -28,10 +22,10 @@ class ConductorMovementSimulator {
     // [enqueueTarget] seguiría viendo microsegundos de reloj real, no el
     // tiempo virtual adelantado.
     DateTime Function()? now,
-  }) : _mathService = mathService ?? const TripRouteMathService(),
+  }) : _math = math ?? const TripRouteMath(),
        _now = now ?? DateTime.now;
 
-  final TripRouteMathService _mathService;
+  final TripRouteMath _math;
   final DateTime Function() _now;
 
   final ValueNotifier<LatLng?> positionNotifier = ValueNotifier<LatLng?>(null);
@@ -98,34 +92,11 @@ class ConductorMovementSimulator {
     _routeProgressIndex = 0;
   }
 
-  /// Restaura la posición mostrada sin pasar por la lógica de smoothing
-  /// (usado al restaurar desde cache local, antes de la primera actualización
-  /// real de Firestore). A diferencia de [enqueueTarget], no altera el
-  /// bookkeeping de velocidad/último-target-crudo.
-  void restorePosition(LatLng position) {
-    _smoothed = position;
-    positionNotifier.value = position;
-  }
-
-  /// Publica directamente puntos ya calculados como "ruta restante" (dump
-  /// crudo, sin recomputar contra la posición actual) — usado al restaurar
-  /// desde cache, donde la ruta cacheada se muestra tal cual venía guardada.
-  void restoreRemainingRoute(List<LatLng> points) {
-    remainingRoutePointsNotifier.value = points;
-  }
-
   /// Recalcula la ruta restante desde [current] y la publica. `force: true`
   /// bypassea el throttle de 200ms (usado tras fetch de ruta nueva o snap);
   /// sin `force`, respeta el throttle (usado dentro de cada tick).
   void publishRemainingRoute(LatLng current, {bool force = false}) {
     _rebuildRemainingRoute(current, force: force);
-  }
-
-  /// Recalcula el heading sin esperar al próximo tick — se usa tras cada
-  /// actualización de Firestore (llega cada pocos segundos, no cada 50ms),
-  /// igual que el `_updateConductorHeading()` original.
-  void refreshHeading() {
-    _computeHeading();
   }
 
   /// Distancia mínima (m) de [point] a la polilínea completa conocida
@@ -135,7 +106,7 @@ class ConductorMovementSimulator {
         ? _fullRoutePoints
         : remainingRoutePointsNotifier.value;
     if (source.length < 2) return null;
-    final distance = _mathService.nearestVertexDistanceMeters(point, source);
+    final distance = _math.nearestVertexDistanceMeters(point, source);
     return distance.isFinite ? distance : null;
   }
 
@@ -153,10 +124,7 @@ class ConductorMovementSimulator {
         // Línea recta a propósito acá: esto solo detecta saltos/gaps
         // extremos (background, pérdida de señal), donde lo que importa es
         // el desplazamiento real, no la distancia de calle.
-        final straightDistance = _mathService.haversineMeters(
-          _lastRawTarget!,
-          target,
-        );
+        final straightDistance = _math.haversineMeters(_lastRawTarget!, target);
         isLargeJump =
             straightDistance > _largeJumpDistanceMeters ||
             now.difference(_lastRawTargetAt!) > _largeGapDuration;
@@ -185,7 +153,7 @@ class ConductorMovementSimulator {
     final LatLng from = _pendingTargets.isNotEmpty
         ? _pendingTargets.last
         : _smoothed!;
-    final delta = _mathService.haversineMeters(from, snappedTarget);
+    final delta = _math.haversineMeters(from, snappedTarget);
     if (delta < 1.2) return;
 
     // Velocidad de crucero calibrada contra la distancia de RUTA (calles,
@@ -262,11 +230,11 @@ class ConductorMovementSimulator {
         ? _fullRoutePoints
         : remainingRoutePointsNotifier.value;
     if (source.length < 2) {
-      return _mathService.haversineMeters(from, to);
+      return _math.haversineMeters(from, to);
     }
 
-    final startIdx = _mathService.nearestPointIndex(from, source);
-    final endIdx = _mathService.nearestPointIndex(to, source);
+    final startIdx = _math.nearestPointIndex(from, source);
+    final endIdx = _math.nearestPointIndex(to, source);
 
     final List<LatLng> segment;
     if (startIdx <= endIdx) {
@@ -275,11 +243,7 @@ class ConductorMovementSimulator {
       segment = source.sublist(endIdx, startIdx + 1).reversed.toList();
     }
 
-    return _mathService.polylineDistanceMeters(<LatLng>[
-      from,
-      ...segment,
-      to,
-    ]);
+    return _math.polylineDistanceMeters(<LatLng>[from, ...segment, to]);
   }
 
   void _prepareActivePath(LatLng from, LatLng to) {
@@ -292,8 +256,8 @@ class ConductorMovementSimulator {
       return;
     }
 
-    final startIdx = _mathService.nearestPointIndex(from, source);
-    final endIdx = _mathService.nearestPointIndex(to, source);
+    final startIdx = _math.nearestPointIndex(from, source);
+    final endIdx = _math.nearestPointIndex(to, source);
 
     if (startIdx <= endIdx) {
       final segment = source.sublist(startIdx, endIdx + 1);
@@ -327,7 +291,7 @@ class ConductorMovementSimulator {
 
     while (remaining > 0 && _activePathIndex < _activePathPoints.length) {
       final next = _activePathPoints[_activePathIndex];
-      final segmentDistance = _mathService.haversineMeters(current, next);
+      final segmentDistance = _math.haversineMeters(current, next);
 
       if (segmentDistance <= 0.1) {
         current = next;
@@ -389,10 +353,7 @@ class ConductorMovementSimulator {
     }
 
     if (backlog > 0) {
-      final lagDistance = _mathService.haversineMeters(
-        current,
-        _pendingTargets.first,
-      );
+      final lagDistance = _math.haversineMeters(current, _pendingTargets.first);
       if (lagDistance > 50) {
         speed *= 1.5;
       } else if (lagDistance > 30) {
@@ -409,7 +370,7 @@ class ConductorMovementSimulator {
     if (_fullRoutePoints.length < 2 || _smoothed == null) {
       return target;
     }
-    final result = _mathService.snapForwardToRoute(
+    final result = _math.snapForwardToRoute(
       target,
       _fullRoutePoints,
       _routeProgressIndex,
@@ -420,7 +381,7 @@ class ConductorMovementSimulator {
 
   List<LatLng> _buildRemainingRoutePoints(LatLng current) {
     final source = _fullRoutePoints;
-    final result = _mathService.remainingRoutePoints(
+    final result = _math.remainingRoutePoints(
       current,
       source,
       _routeProgressIndex,
@@ -430,7 +391,7 @@ class ConductorMovementSimulator {
   }
 
   int _nearestForwardIndex(LatLng current, List<LatLng> source) {
-    final next = _mathService.nearestForwardIndex(
+    final next = _math.nearestForwardIndex(
       current,
       source,
       _routeProgressIndex,
@@ -473,7 +434,7 @@ class ConductorMovementSimulator {
         target = headingPoints[nearest];
       }
       if (target != null) {
-        headingNotifier.value = _mathService.bearingBetween(current, target);
+        headingNotifier.value = _math.bearingBetween(current, target);
       }
     } catch (_) {
       headingNotifier.value = 0.0;

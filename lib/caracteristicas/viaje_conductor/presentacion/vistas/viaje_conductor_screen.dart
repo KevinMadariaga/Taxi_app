@@ -3,6 +3,7 @@ import 'dart:async' show unawaited;
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:taxi_app/data/repositories/external_apps/external_apps_repository.dart';
 import 'package:taxi_app/ui/trip_chat/view_models/trip_chat_view_model.dart';
 import 'package:taxi_app/ui/trip_chat/widgets/trip_chat_screen.dart';
 
@@ -19,8 +20,8 @@ import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/core/helpers/session_helper.dart';
 import 'package:taxi_app/core/services/route_cache_service.dart';
 import 'package:taxi_app/features/driver_trip/widgets/driver_waiting_client_modal.dart';
-import 'package:taxi_app/features/trip_tracking_cliente/widgets/panic_button_fab.dart';
-import 'package:taxi_app/features/trip_tracking_cliente/widgets/trip_details_sheet.dart';
+import 'package:taxi_app/ui/core/widgets/sos_button.dart';
+import 'package:taxi_app/ui/core/widgets/trip_details_sheet.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/widgets/confirmar_dialog.dart';
 import 'package:taxi_app/widgets/intermediate_transition_view.dart';
@@ -403,20 +404,9 @@ class _ViajeConductorScreenState extends State<ViajeConductorScreen>
       builder: (_) => AnimatedBuilder(
         animation: _vm,
         builder: (context, _) => TripDetailsSheet(
-          tituloPersona: 'Cliente',
-          nombrePersona: _vm.clienteNombre,
-          fotoPersona: _vm.clientePhotoUrl,
-          calificacion: 0,
-          totalCalificaciones: 0,
-          fotoVehiculo: '',
-          placa: '',
-          direccionRecoger: _vm.clienteDireccion,
-          direccionDestino: _vm.destinoDireccion,
-          valorServicio: _vm.valorServicio,
-          metodoPago: _vm.metodoPago,
-          mostrarVehiculo: false,
-          mostrarCalificacion: false,
-          pie: _vm.puedeCancelarViaje
+          trip: _vm.viaje,
+          forDriver: true,
+          footer: _vm.puedeCancelarViaje
               ? SizedBox(
                   height: 52,
                   child: OutlinedButton.icon(
@@ -482,7 +472,9 @@ class _ViajeConductorScreenState extends State<ViajeConductorScreen>
         // El teclado del código va sobre su hoja: el mapa no se encoge detrás.
         resizeToAvoidBottomInset: false,
         body: TripLayout(
-          emergency: const PanicButtonFab(),
+          emergency: SosButton(
+            onCall: () => context.read<ExternalAppsRepository>().dial('123'),
+          ),
           status: DriverTripStatus(vm: _vm),
           sheet: DriverTripCard(
             vm: _vm,

@@ -118,6 +118,35 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
       FcmService.instance.limpiarChatAbierto(tripId);
 
   @override
+  Future<void> tripProgress({
+    required bool toDestination,
+    required String eta,
+    required String distance,
+    required double progress,
+  }) => _show(
+    () => NotificacionesServicio.instance.showOrUpdateProgresoViaje(
+      title: toDestination
+          ? 'En camino a tu destino'
+          : 'Tu conductor va en camino',
+      body: '$eta · $distance restantes',
+      progreso: (progress * 100).round(),
+    ),
+  );
+
+  @override
+  Future<void> driverNearby(String tripId) => _show(
+    () => NotificacionesServicio.instance.showNotification(
+      id: 77701,
+      title: 'Tu conductor está cerca',
+      body: 'El conductor esta por llegar. ¡Prepárate para abordar!',
+      push: AvisoPush('conductor_cerca', tripId),
+    ),
+  );
+
+  @override
+  Future<void> clearAll() => _show(NotificacionesServicio.instance.cancelAll);
+
+  @override
   Future<void> membershipActivated(String driverId) => _show(
     () => NotificacionesServicio.instance.showNotification(
       id: 'membresia_activada'.hashCode,

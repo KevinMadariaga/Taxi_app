@@ -6,56 +6,52 @@ import 'package:taxi_app/widgets/visor_foto_pantalla_completa.dart';
 
 /// Quién llega y en qué: foto, nombre y calificación del conductor, y la placa
 /// con el modelo y el color, que es lo que se busca en la calle.
-class ConductorVehiculoInfo extends StatelessWidget {
-  const ConductorVehiculoInfo({
+class DriverVehicleInfo extends StatelessWidget {
+  const DriverVehicleInfo({
     super.key,
-    required this.nombre,
-    required this.fotoConductorUrl,
-    required this.placa,
-    required this.calificacion,
-    this.descripcionVehiculo = '',
+    required this.name,
+    required this.photoUrl,
+    required this.plate,
+    required this.rating,
+    this.vehicle = '',
   });
 
-  final String nombre;
-  final String? fotoConductorUrl;
-  final String? placa;
-  final double calificacion;
+  final String name;
+  final String photoUrl;
+  final String plate;
+  final double rating;
 
   /// "Chevrolet Spark · Blanco": con la placa, lo que usa el pasajero para
   /// reconocer el vehículo que lo recoge.
-  final String descripcionVehiculo;
+  final String vehicle;
 
-  static String _iniciales(String nombre) {
-    final partes = nombre
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((p) => p.isNotEmpty);
-    if (partes.isEmpty) return '?';
-    final primera = partes.first[0];
-    final segunda = partes.length > 1 ? partes.last[0] : '';
-    return (primera + segunda).toUpperCase();
+  static String _initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty);
+    if (parts.isEmpty) return '?';
+    final first = parts.first[0];
+    final second = parts.length > 1 ? parts.last[0] : '';
+    return (first + second).toUpperCase();
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final tieneFoto = fotoConductorUrl != null && fotoConductorUrl!.isNotEmpty;
-    final tienePlaca = placa != null && placa!.isNotEmpty;
+    final hasPhoto = photoUrl.isNotEmpty;
 
     return Row(
       children: [
         GestureDetector(
-          onTap: tieneFoto
-              ? () => mostrarFotoPantallaCompleta(context, fotoConductorUrl!)
+          onTap: hasPhoto
+              ? () => mostrarFotoPantallaCompleta(context, photoUrl)
               : null,
           child: CircleAvatar(
             radius: 28,
             backgroundColor: AppColores.brand200,
-            backgroundImage: tieneFoto ? NetworkImage(fotoConductorUrl!) : null,
-            child: tieneFoto
+            backgroundImage: hasPhoto ? NetworkImage(photoUrl) : null,
+            child: hasPhoto
                 ? null
                 : Text(
-                    _iniciales(nombre),
+                    _initials(name),
                     style: const TextStyle(
                       color: AppColores.brand900,
                       fontWeight: FontWeight.w800,
@@ -70,7 +66,7 @@ class ConductorVehiculoInfo extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                nombre,
+                name,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -90,7 +86,7 @@ class ConductorVehiculoInfo extends StatelessWidget {
                   ),
                   const SizedBox(width: 3),
                   Text(
-                    calificacion.toStringAsFixed(1),
+                    rating.toStringAsFixed(1),
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
                       fontSize: 14,
@@ -108,7 +104,7 @@ class ConductorVehiculoInfo extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (tienePlaca)
+              if (plate.isNotEmpty)
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 9,
@@ -121,7 +117,7 @@ class ConductorVehiculoInfo extends StatelessWidget {
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Text(
-                      placa!.toUpperCase(),
+                      plate.toUpperCase(),
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 16,
@@ -131,10 +127,10 @@ class ConductorVehiculoInfo extends StatelessWidget {
                     ),
                   ),
                 ),
-              if (descripcionVehiculo.isNotEmpty) ...[
+              if (vehicle.isNotEmpty) ...[
                 const SizedBox(height: 4),
                 Text(
-                  descripcionVehiculo,
+                  vehicle,
                   textAlign: TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,

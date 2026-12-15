@@ -17,6 +17,8 @@ import 'package:taxi_app/data/repositories/route/route_repository.dart';
 import 'package:taxi_app/data/repositories/route/route_repository_legacy.dart';
 import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
 import 'package:taxi_app/data/repositories/trip/trip_repository_firebase.dart';
+import 'package:taxi_app/data/repositories/trip_cache/trip_cache_repository.dart';
+import 'package:taxi_app/data/repositories/trip_cache/trip_cache_repository_local.dart';
 import 'package:taxi_app/data/repositories/trip_chat/trip_chat_repository.dart';
 import 'package:taxi_app/data/repositories/trip_chat/trip_chat_repository_firebase.dart';
 import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
@@ -27,6 +29,7 @@ import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository.da
 import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository_local.dart';
 import 'package:taxi_app/data/services/driver_presence/driver_presence_firestore_service.dart';
 import 'package:taxi_app/data/services/trip/trip_firestore_service.dart';
+import 'package:taxi_app/data/services/trip/trip_route_cache_service.dart';
 import 'package:taxi_app/data/services/trip_chat/trip_chat_firestore_service.dart';
 import 'package:taxi_app/data/services/trip_request/driver_request_firestore_service.dart';
 import 'package:taxi_app/data/services/trip_request/trip_request_firestore_service.dart';
@@ -67,6 +70,7 @@ List<SingleChildWidget> buildProviders({
     Provider(create: (_) => TripRequestFirestoreService()),
     Provider(create: (_) => DriverRequestFirestoreService()),
     Provider(create: (_) => TripFirestoreService()),
+    Provider(create: (_) => TripRouteCacheService()),
     Provider(create: (_) => TripChatFirestoreService()),
     Provider(create: (_) => DriverPresenceFirestoreService()),
     Provider(create: (_) => ExternalAppService()),
@@ -114,6 +118,9 @@ List<SingleChildWidget> buildProviders({
 
     Provider<TripRepository>(
       create: (c) => TripRepositoryFirebase(service: c.read()),
+    ),
+    Provider<TripCacheRepository>(
+      create: (c) => TripCacheRepositoryLocal(routes: c.read()),
     ),
     Provider<TripChatRepository>(
       create: (c) => TripChatRepositoryFirebase(service: c.read()),

@@ -3,55 +3,35 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
+import 'package:taxi_app/core/validators/vehiculo_validator.dart';
+import 'package:taxi_app/domain/models/trip.dart';
 
-/// Hoja de detalles del viaje (lado cliente y conductor).
-/// Muestra a la contraparte (nombre + calificación), vehículo, direcciones,
-/// valor y método de pago con icono. Diseño moderno y responsivo.
+/// Detalles del viaje: con quién se viaja, direcciones, value y pago.
 class TripDetailsSheet extends StatelessWidget {
   const TripDetailsSheet({
     super.key,
-    required this.tituloPersona,
-    required this.nombrePersona,
-    required this.fotoPersona,
-    required this.calificacion,
-    required this.totalCalificaciones,
-    required this.fotoVehiculo,
-    required this.placa,
-    required this.direccionRecoger,
-    required this.direccionDestino,
-    required this.valorServicio,
-    required this.metodoPago,
-    this.descripcionVehiculo = '',
-    this.labelRecoger = 'Recoger en',
-    this.mostrarVehiculo = true,
-    this.mostrarCalificacion = true,
-    this.pie,
+    required this.trip,
+    this.forDriver = false,
+    this.footer,
   });
 
-  final String tituloPersona; // 'Conductor' o 'Cliente'
-  final String nombrePersona;
-  final String fotoPersona;
-  final double calificacion;
-  final int totalCalificaciones;
-  final String fotoVehiculo;
-  final String placa;
+  /// `null` mientras carga: se ve la hoja con guiones.
+  final Trip? trip;
 
-  /// "Chevrolet Spark · Blanco" (vacío si el conductor no lo registró).
-  final String descripcionVehiculo;
-  final String direccionRecoger;
-  final String direccionDestino;
-  final double valorServicio;
-  final String metodoPago;
-  final String labelRecoger;
-  final bool mostrarVehiculo;
-  final bool mostrarCalificacion;
+  /// El conductor ve al cliente; el cliente, al conductor y su vehículo.
+  final bool forDriver;
 
-  /// Acción opcional al final de la hoja (p. ej. "Cancelar viaje" del
-  /// conductor).
-  final Widget? pie;
+  /// Acción al final de la hoja (p. ej. "Cancelar viaje" del conductor).
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
+    final trip = this.trip;
+    final person =
+        (forDriver ? trip?.client : trip?.driver) ?? const TripParty();
+    final role = forDriver ? 'Cliente' : 'Conductor';
+    final pickup = trip?.client.address ?? '';
+    final destination = trip?.destinationAddress ?? '';
     return SafeArea(
       top: false,
       child: ConstrainedBox(
@@ -91,10 +71,10 @@ class TripDetailsSheet extends StatelessWidget {
                   CircleAvatar(
                     radius: 32,
                     backgroundColor: AppColores.primary,
-                    backgroundImage: fotoPersona.isNotEmpty
-                        ? NetworkImage(fotoPersona)
+                    backgroundImage: person.photoUrl.isNotEmpty
+                        ? NetworkImage(person.photoUrl)
                         : null,
-                    child: fotoPersona.isEmpty
+                    child: person.photoUrl.isEmpty
                         ? const Icon(
                             Icons.person,
                             size: 32,
@@ -108,7 +88,7 @@ class TripDetailsSheet extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          tituloPersona,
+                          role,
                           style: TextStyle(
                             color: context.palette.textSecondary,
                             fontSize: 12.5,
@@ -117,7 +97,7 @@ class TripDetailsSheet extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          nombrePersona.isEmpty ? '—' : nombrePersona,
+                          person.name.isEmpty ? role : person.name,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -126,22 +106,25 @@ class TripDetailsSheet extends StatelessWidget {
                             color: context.palette.textPrimary,
                           ),
                         ),
-                        if (mostrarCalificacion) ...[
+                        if (!forDriver) ...[
                           const SizedBox(height: 4),
-                          _Estrellas(
-                            valor: calificacion,
-                            total: totalCalificaciones,
+                          _Stars(
+                            value: person.rating,
+                            total: person.ratingCount,
                           ),
                         ],
                       ],
                     ),
                   ),
-                  if (mostrarVehiculo) ...[
+                  if (!forDriver) ...[
                     const SizedBox(width: 10),
-                    _VehiculoChip(
-                      foto: fotoVehiculo,
-                      placa: placa,
-                      descripcion: descripcionVehiculo,
+                    _VehicleChip(
+                      photo: person.vehiclePhotoUrl,
+                      plate: person.plate,
+                      description: VehiculoValidator.descripcion(
+                        person.vehicleModel,
+                        person.vehicleColor,
+                      ),
                     ),
                   ],
                 ],
@@ -149,18 +132,18 @@ class TripDetailsSheet extends StatelessWidget {
               const SizedBox(height: 18),
               Divider(height: 1, color: context.palette.borderSubtle),
               const SizedBox(height: 14),
-              _DireccionRow(
+              _AddressRow(
                 icon: Icons.my_location,
                 color: context.palette.successText,
-                label: labelRecoger,
-                value: direccionRecoger.isEmpty ? '—' : direccionRecoger,
+                label: 'Recoger en',
+                value: pickup.isEmpty ? '—' : pickup,
               ),
               const SizedBox(height: 12),
-              _DireccionRow(
+              _AddressRow(
                 icon: Icons.location_on,
                 color: context.palette.errorText,
                 label: 'Destino',
-                value: direccionDestino.isEmpty ? '—' : direccionDestino,
+                value: destination.isEmpty ? '—' : destination,
               ),
               const SizedBox(height: 16),
               // Valor + método de pago.
@@ -187,7 +170,7 @@ class TripDetailsSheet extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            _currency(valorServicio),
+                            _currency(trip?.fare ?? 0),
                             style: TextStyle(
                               fontWeight: FontWeight.w800,
                               fontSize: 20,
@@ -197,11 +180,11 @@ class TripDetailsSheet extends StatelessWidget {
                         ],
                       ),
                     ),
-                    _MetodoPagoChip(metodo: metodoPago),
+                    _PaymentChip(method: trip?.paymentMethod ?? ''),
                   ],
                 ),
               ),
-              if (pie != null) ...[const SizedBox(height: 20), pie!],
+              if (footer != null) ...[const SizedBox(height: 20), footer!],
             ],
           ),
         ),
@@ -212,20 +195,20 @@ class TripDetailsSheet extends StatelessWidget {
   static String _currency(double value) {
     // Formatea el número y antepone el signo peso a mano: dejarle la
     // posición del símbolo al patrón de `es_CO` de NumberFormat.currency
-    // podía terminar mostrándolo después del valor.
+    // podía terminar mostrándolo después del value.
     final f = NumberFormat.decimalPattern('es_CO');
     return '\$${f.format(value)}';
   }
 }
 
-class _Estrellas extends StatelessWidget {
-  const _Estrellas({required this.valor, required this.total});
-  final double valor;
+class _Stars extends StatelessWidget {
+  const _Stars({required this.value, required this.total});
+  final double value;
   final int total;
 
   @override
   Widget build(BuildContext context) {
-    if (total <= 0 && valor <= 0) {
+    if (total <= 0 && value <= 0) {
       return Text(
         'Conductor nuevo',
         style: TextStyle(fontSize: 12, color: context.palette.textSecondary),
@@ -236,9 +219,9 @@ class _Estrellas extends StatelessWidget {
       children: [
         ...List.generate(5, (i) {
           IconData icon;
-          if (valor >= i + 1) {
+          if (value >= i + 1) {
             icon = Icons.star_rounded;
-          } else if (valor >= i + 0.5) {
+          } else if (value >= i + 0.5) {
             icon = Icons.star_half_rounded;
           } else {
             icon = Icons.star_outline_rounded;
@@ -247,7 +230,7 @@ class _Estrellas extends StatelessWidget {
         }),
         const SizedBox(width: 4),
         Text(
-          valor.toStringAsFixed(1),
+          value.toStringAsFixed(1),
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
@@ -259,15 +242,15 @@ class _Estrellas extends StatelessWidget {
   }
 }
 
-class _VehiculoChip extends StatelessWidget {
-  const _VehiculoChip({
-    required this.foto,
-    required this.placa,
-    this.descripcion = '',
+class _VehicleChip extends StatelessWidget {
+  const _VehicleChip({
+    required this.photo,
+    required this.plate,
+    this.description = '',
   });
-  final String foto;
-  final String placa;
-  final String descripcion;
+  final String photo;
+  final String plate;
+  final String description;
 
   @override
   Widget build(BuildContext context) {
@@ -280,9 +263,9 @@ class _VehiculoChip extends StatelessWidget {
             width: 72,
             height: 54,
             color: context.palette.grey200,
-            child: foto.isNotEmpty
+            child: photo.isNotEmpty
                 ? CachedNetworkImage(
-                    imageUrl: foto,
+                    imageUrl: photo,
                     fit: BoxFit.cover,
                     memCacheWidth: 144,
                     memCacheHeight: 108,
@@ -299,16 +282,12 @@ class _VehiculoChip extends StatelessWidget {
                 : Icon(Icons.local_taxi, color: context.palette.grey400),
           ),
         ),
-        if (placa.isNotEmpty) ...[
+        if (plate.isNotEmpty) ...[
           const SizedBox(height: 4),
-          // Sin recuadro: mismo tratamiento que la placa de la card
-          // principal del viaje (`conductor_vehiculo_info.dart`) — texto
-          // plano sobre `ink900`, que ya invierte solo con el tema
-          // (near-negro en claro, near-blanco en oscuro). La versión con
-          // caja necesitaba fijar dos colores a mano y en oscuro se leía
-          // mal contra el fondo del sheet.
+          // Sin recuadro, como en la hoja del viaje: con caja se leía mal en
+          // oscuro.
           Text(
-            placa.toUpperCase(),
+            plate.toUpperCase(),
             style: TextStyle(
               fontWeight: FontWeight.w800,
               fontSize: 15,
@@ -316,11 +295,11 @@ class _VehiculoChip extends StatelessWidget {
             ),
           ),
         ],
-        if (descripcion.isNotEmpty)
+        if (description.isNotEmpty)
           SizedBox(
             width: 96,
             child: Text(
-              descripcion,
+              description,
               textAlign: TextAlign.center,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
@@ -337,8 +316,8 @@ class _VehiculoChip extends StatelessWidget {
   }
 }
 
-class _DireccionRow extends StatelessWidget {
-  const _DireccionRow({
+class _AddressRow extends StatelessWidget {
+  const _AddressRow({
     required this.icon,
     required this.color,
     required this.label,
@@ -392,24 +371,24 @@ class _DireccionRow extends StatelessWidget {
   }
 }
 
-class _MetodoPagoChip extends StatelessWidget {
-  const _MetodoPagoChip({required this.metodo});
-  final String metodo;
+class _PaymentChip extends StatelessWidget {
+  const _PaymentChip({required this.method});
+  final String method;
 
   @override
   Widget build(BuildContext context) {
-    final lower = metodo.toLowerCase();
-    Widget icono;
+    final lower = method.toLowerCase();
+    Widget icon;
     String label;
     if (lower.contains('efectivo') || lower.contains('cash')) {
-      icono = Icon(
+      icon = Icon(
         Icons.payments_rounded,
         color: context.palette.successText,
         size: 22,
       );
       label = 'Efectivo';
     } else if (lower.contains('nequi')) {
-      icono = Image.asset(
+      icon = Image.asset(
         'assets/img/nequi.png',
         width: 24,
         height: 24,
@@ -421,19 +400,19 @@ class _MetodoPagoChip extends StatelessWidget {
       );
       label = 'Nequi';
     } else if (lower.contains('transfer') || lower.contains('banco')) {
-      icono = Icon(
+      icon = Icon(
         Icons.account_balance,
         color: context.palette.infoText,
         size: 22,
       );
       label = 'Transferencia';
     } else {
-      icono = Icon(
+      icon = Icon(
         Icons.payment,
         color: context.palette.textSecondary,
         size: 22,
       );
-      label = metodo.isEmpty ? '—' : metodo;
+      label = method.isEmpty ? '—' : method;
     }
 
     return Container(
@@ -446,7 +425,7 @@ class _MetodoPagoChip extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          icono,
+          icon,
           const SizedBox(height: 4),
           Text(
             label,

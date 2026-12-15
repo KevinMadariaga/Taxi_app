@@ -4,20 +4,13 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import 'package:taxi_app/core/helpers/map_helper.dart';
 
-class TripRouteMathService {
-  const TripRouteMathService();
+/// Cuentas sobre la ruta del viaje: distancias, avance y punto más cercano.
+class TripRouteMath {
+  const TripRouteMath();
 
-  // Nota: NO delega en `MapHelper.distanceMeters` (Geolocator) a propósito.
-  // Este método corre en la ruta más caliente del proyecto: escaneos de
-  // cientos de puntos en `nearestPointIndex`/snap-to-route, dentro del timer
-  // de 50ms de `ConductorMovementSimulator`. Delegar en Geolocator rompió
-  // (deterministicamente) el test de timing real
-  // `trip_tracking_viewmodel_test.dart: pickupProgress avanza...` — el
-  // overhead extra por llamada, multiplicado por cientos de invocaciones por
-  // tick, hizo que el crawl avanzara menos distancia real de la esperada
-  // dentro de la ventana de 6s del test. La fórmula sí es la misma
-  // (Haversine); se mantiene inline por rendimiento, no por desconocimiento
-  // de la duplicación.
+  // No delega en `MapHelper.distanceMeters` (Geolocator) a propósito: corre
+  // cientos de veces por paso, dentro del timer de 50 ms de `DriverMovement`,
+  // y ese costo extra frenaba el vehículo en pantalla.
   double haversineMeters(LatLng a, LatLng b) {
     const earthRadius = 6371000.0;
     final dLat = _degToRad(b.latitude - a.latitude);
@@ -57,85 +50,6 @@ class TripRouteMathService {
       }
     }
     return bestIndex;
-  }
-
-  double remainingDistanceMeters(LatLng current, List<LatLng> polyline) {
-    if (polyline.length < 2) return 0;
-
-    final idx = nearestPointIndex(current, polyline);
-    var distance = haversineMeters(current, polyline[idx]);
-
-    for (var i = idx + 1; i < polyline.length; i++) {
-      distance += haversineMeters(polyline[i - 1], polyline[i]);
-    }
-
-    return distance;
-  }
-
-  Duration etaFromDistance(
-    double distanceMeters, {
-    double averageSpeedKmh = 26,
-  }) {
-    final speedMps = (averageSpeedKmh * 1000) / 3600;
-    if (speedMps <= 0) return Duration.zero;
-    final secs = (distanceMeters / speedMps).round();
-    return Duration(seconds: secs <= 0 ? 60 : secs);
-  }
-
-  String formatDistance(double meters) => MapHelper.formatDistanceMeters(meters);
-
-  String formatEta(Duration eta) {
-    if (eta.inMinutes <= 0) return '1 min';
-    return '${eta.inMinutes} min';
-  }
-
-  double minDistanceToPolylineMeters(LatLng point, List<LatLng> polyline) {
-    if (polyline.length < 2) return double.infinity;
-
-    var best = double.infinity;
-    for (var i = 1; i < polyline.length; i++) {
-      final next = _distancePointToSegmentMeters(
-        point,
-        polyline[i - 1],
-        polyline[i],
-      );
-      if (next < best) best = next;
-    }
-    return best;
-  }
-
-  double _distancePointToSegmentMeters(LatLng p, LatLng a, LatLng b) {
-    final refLat = _degToRad(p.latitude);
-    final metersPerDegLat = 111320.0;
-    final metersPerDegLng = 111320.0 * math.cos(refLat);
-
-    final px = p.longitude * metersPerDegLng;
-    final py = p.latitude * metersPerDegLat;
-    final ax = a.longitude * metersPerDegLng;
-    final ay = a.latitude * metersPerDegLat;
-    final bx = b.longitude * metersPerDegLng;
-    final by = b.latitude * metersPerDegLat;
-
-    final abx = bx - ax;
-    final aby = by - ay;
-    final apx = px - ax;
-    final apy = py - ay;
-    final abSquared = (abx * abx) + (aby * aby);
-
-    if (abSquared <= 0.000001) {
-      final dx = px - ax;
-      final dy = py - ay;
-      return math.sqrt((dx * dx) + (dy * dy));
-    }
-
-    final projection = (apx * abx + apy * aby) / abSquared;
-    final clamped = projection.clamp(0.0, 1.0);
-
-    final closestX = ax + (abx * clamped);
-    final closestY = ay + (aby * clamped);
-    final dx = px - closestX;
-    final dy = py - closestY;
-    return math.sqrt((dx * dx) + (dy * dy));
   }
 
   /// Densifica `points` insertando puntos intermedios cada `stepMeters` (~6m
@@ -207,8 +121,7 @@ class TripRouteMathService {
   }
 
   /// Distancia (m) de `point` al vértice más cercano de `polyline` — no al
-  /// segmento; suficiente porque la ruta ya viene densificada cada ~6m. Para
-  /// una distancia punto-a-segmento exacta ver [minDistanceToPolylineMeters].
+  /// segmento; suficiente porque la ruta ya viene densificada cada ~6m.
   double nearestVertexDistanceMeters(LatLng point, List<LatLng> polyline) {
     if (polyline.length < 2) return double.infinity;
     var min = double.infinity;

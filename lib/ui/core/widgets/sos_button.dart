@@ -1,19 +1,18 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/ui/core/widgets/dialog_actions.dart';
 
-class PanicButtonFab extends StatefulWidget {
-  const PanicButtonFab({super.key});
+/// Botón de emergencia del viaje: confirma y llama al 123.
+class SosButton extends StatelessWidget {
+  const SosButton({super.key, required this.onCall});
 
-  @override
-  State<PanicButtonFab> createState() => _PanicButtonFabState();
-}
+  /// Abre el marcador; `false` si no se pudo.
+  final Future<bool> Function() onCall;
 
-class _PanicButtonFabState extends State<PanicButtonFab> {
-  Future<void> _confirmarLlamada() async {
-    final confirmar = await showDialog<bool>(
+  Future<void> _confirm(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Row(
@@ -54,31 +53,17 @@ class _PanicButtonFabState extends State<PanicButtonFab> {
         ],
       ),
     );
-
-    if (confirmar != true) return;
-
-    final uri = Uri.parse('tel:123');
-    // Sin fallback antes: si `canLaunchUrl` daba `false` (Android 11+ sin la
-    // entrada de `<queries>` para ACTION_DIAL — ver AndroidManifest.xml,
-    // ahora corregido) el botón SOS no hacía absolutamente nada, en silencio,
-    // justo cuando el usuario está en peligro (auditoría de bugs). Ahora se
-    // intenta igual y, si falla, se muestra el número para marcarlo a mano.
-    bool lanzado = false;
-    try {
-      lanzado = await launchUrl(uri);
-    } catch (_) {
-      lanzado = false;
-    }
-    if (!lanzado && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'No se pudo abrir el marcador. Llama manualmente al 123.',
-          ),
-          duration: Duration(seconds: 6),
+    if (confirmed != true || await onCall()) return;
+    // En una emergencia, un botón que no hace nada es lo peor: se dice el
+    // número para marcarlo a mano.
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text(
+          'No se pudo abrir el marcador. Llama manualmente al 123.',
         ),
-      );
-    }
+        duration: Duration(seconds: 6),
+      ),
+    );
   }
 
   @override
@@ -91,7 +76,7 @@ class _PanicButtonFabState extends State<PanicButtonFab> {
         elevation: 6,
         child: InkWell(
           customBorder: const CircleBorder(),
-          onTap: _confirmarLlamada,
+          onTap: () => _confirm(context),
           child: const SizedBox(
             width: 44,
             height: 44,

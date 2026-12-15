@@ -1,0 +1,186 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:taxi_app/core/constants/solicitud_estado.dart';
+import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/domain/models/pickup_code.dart';
+import 'package:taxi_app/domain/models/route_info.dart';
+import 'package:taxi_app/domain/models/trip.dart';
+import 'package:taxi_app/ui/client_trip/view_models/client_trip_view_model.dart';
+import 'package:taxi_app/ui/core/trip_metrics.dart';
+import 'package:taxi_app/ui/trip_chat/view_models/trip_chat_view_model.dart';
+
+import '../../../../testing/fakes/fake_external_apps_repository.dart';
+import '../../../../testing/fakes/fake_route_repository.dart';
+import '../../../../testing/fakes/fake_trip_alerts_repository.dart';
+import '../../../../testing/fakes/fake_trip_cache_repository.dart';
+import '../../../../testing/fakes/fake_trip_chat_repository.dart';
+import '../../../../testing/fakes/fake_trip_repository.dart';
+
+const _pickup = Coordinates(4.61, -74.07);
+const _destination = Coordinates(4.65, -74.05);
+
+Trip _trip(
+  String status, {
+  Coordinates driver = const Coordinates(4.70, -74.10),
+  DateTime? waitingSince,
+}) => Trip(
+  id: 'v1',
+  status: status,
+  client: const TripParty(id: 'u1', address: 'Calle 2', position: _pickup),
+  driver: TripParty(id: 'c1', name: 'Juan', position: driver),
+  destinationAddress: 'Cl. 7',
+  destination: _destination,
+  waitingSince: waitingSince,
+);
+
+void main() {
+  late FakeTripRepository trips;
+  late FakeRouteRepository routes;
+  late FakeTripCacheRepository cache;
+  late FakeTripAlertsRepository alerts;
+  late ClientTripViewModel vm;
+  final now = DateTime(2026, 1, 1, 12);
+
+  Future<void> start() async {
+    vm = ClientTripViewModel(
+      tripId: 'v1',
+      trips: trips,
+      routes: routes,
+      cache: cache,
+      alerts: alerts,
+      externalApps: FakeExternalAppsRepository(),
+      now: () => now,
+      chat: TripChatViewModel(
+        tripId: 'v1',
+        currentUserId: 'u1',
+        otherPartyLabel: 'conductor',
+        chats: FakeTripChatRepository(),
+        alerts: alerts,
+      ),
+    );
+    await vm.init();
+  }
+
+  Future<void> emit(Trip trip) async {
+    trips.emit(trip);
+    await pumpEventQueue();
+  }
+
+  setUp(() {
+    trips = FakeTripRepository();
+    routes = FakeRouteRepository();
+    cache = FakeTripCacheRepository();
+    alerts = FakeTripAlertsRepository();
+  });
+
+  test(
+    'de la recogida al destino: cambia de objetivo y traza otra ruta',
+    () async {
+      await start();
+      addTearDown(() => vm.dispose());
+      await emit(_trip(SolicitudEstado.asignado));
+      expect(vm.target, _pickup.latLng);
+      expect(vm.targetAddress, 'Calle 2');
+      expect(vm.distanceMeters, greaterThan(0));
+      expect(routes.roadTraces, 1);
+
+      // Mismo tramo: no se pide otra ruta.
+      await emit(_trip(SolicitudEstado.enCamino));
+      expect(routes.roadTraces, 1);
+
+      await emit(_trip(SolicitudEstado.enRuta));
+      expect(vm.target, _destination.latLng);
+      expect(vm.targetAddress, 'Cl. 7');
+      expect(routes.roadTraces, 2);
+      expect(cache.route!.points.last, _destination);
+      expect(alerts.alerts, contains('progreso:destino'));
+    },
+  );
+
+  test('sin ruta por calle se reintenta con el siguiente punto', () async {
+    routes.hasRoad = false;
+    await start();
+    addTearDown(() => vm.dispose());
+    await emit(_trip(SolicitudEstado.asignado));
+    expect(vm.remainingRoute.value, isEmpty);
+
+    routes.hasRoad = true;
+    await emit(_trip(SolicitudEstado.asignado));
+    expect(vm.remainingRoute.value, isNotEmpty);
+  });
+
+  test('la ruta guardada da tiempo y distancia antes de la red', () async {
+    cache.route = const RouteInfo(
+      points: [_pickup, _destination],
+      distanceKm: 2.6,
+    );
+    await start();
+    addTearDown(() => vm.dispose());
+    expect(vm.loading, isTrue);
+    expect(vm.etaText, '6 min');
+  });
+
+  test('espera: cuenta desde la hora del servidor y se confirma', () async {
+    await start();
+    addTearDown(() => vm.dispose());
+    await emit(_trip(SolicitudEstado.asignado));
+    await emit(
+      _trip(
+        SolicitudEstado.enEspera,
+        waitingSince: now.subtract(const Duration(seconds: 100)),
+      ),
+    );
+    expect(vm.waitingVisible, isTrue);
+    expect(vm.waitingSeconds.value, 80);
+
+    trips.fail = true;
+    await vm.confirmOnMyWay.execute();
+    expect(vm.waitingVisible, isTrue, reason: 'queda abierta para reintentar');
+    expect(vm.confirmOnMyWay.error, isTrue);
+
+    trips.fail = false;
+    await vm.confirmOnMyWay.execute();
+    expect(vm.waitingVisible, isFalse);
+    expect(trips.statuses, [SolicitudEstado.enCamino]);
+  });
+
+  test('el código solo se ve entre que se genera y se valida', () async {
+    await start();
+    addTearDown(() => vm.dispose());
+    trips.emitCode(const PickupCode(code: '4827'));
+    await pumpEventQueue();
+    expect(vm.pickupCode, '4827');
+    trips.emitCode(const PickupCode(code: '4827', validated: true));
+    await pumpEventQueue();
+    expect(vm.pickupCode, isNull);
+  });
+
+  test('"está cerca" se avisa una vez, y no con el pasajero a bordo', () async {
+    await start();
+    addTearDown(() => vm.dispose());
+    await emit(_trip(SolicitudEstado.asignado, driver: _pickup));
+    await emit(_trip(SolicitudEstado.enCamino, driver: _pickup));
+    expect(alerts.alerts.where((a) => a == 'cerca'), hasLength(1));
+
+    vm.dispose();
+    alerts.alerts.clear();
+    await start();
+    await emit(_trip(SolicitudEstado.enRuta, driver: _pickup));
+    expect(alerts.alerts, isNot(contains('cerca')));
+  });
+
+  test('al terminar sale, olvida el viaje y limpia los avisos', () async {
+    await start();
+    expect(alerts.openScreens, ['v1']);
+    await emit(_trip(SolicitudEstado.enRuta));
+    expect(cache.remembered, [SolicitudEstado.enRuta]);
+    expect(vm.shouldExit, isFalse);
+
+    await emit(_trip(SolicitudEstado.completado));
+    expect(vm.shouldExit, isTrue);
+    expect(cache.forgotten, ['v1']);
+
+    vm.dispose();
+    expect(alerts.openScreens, isEmpty);
+    expect(alerts.alerts, contains('limpiar'));
+  });
+}

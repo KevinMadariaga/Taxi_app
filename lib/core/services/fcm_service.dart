@@ -561,7 +561,7 @@ class FcmService {
 
   /// Solicitud cuya pantalla de viaje está montada ahora mismo, si hay alguna.
   ///
-  /// Lo registran `ViajeConductorScreen` / `ViajeClienteScreen` al entrar y lo
+  /// Lo registran `ViajeConductorScreen` / `ClientTripScreen` al entrar y lo
   /// limpian al salir. Sirve para decidir quién muestra el aviso en primer
   /// plano sin duplicarlo: si la pantalla del viaje está en pantalla, sus
   /// propios listeners de Firestore ya avisan en tiempo real y este handler se
@@ -573,7 +573,7 @@ class FcmService {
   /// de chat, por ejemplo— nadie mostraba nada y la notificación se perdía.
   /// Se cuenta por solicitud en vez de guardar un solo id, porque dos pantallas
   /// del MISMO viaje pueden solaparse durante una transición (p. ej.
-  /// `BuscandoTaxiView` → `ViajeClienteScreen`, ambas con el mismo
+  /// `BuscandoTaxiView` → `ClientTripScreen`, ambas con el mismo
   /// `solicitudId`). Con un único campo, el `dispose` de la que se va borraba el
   /// registro que la que llega acababa de poner, y el viaje quedaba marcado como
   /// "sin pantalla" aunque estuviera a la vista.

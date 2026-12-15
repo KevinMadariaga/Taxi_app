@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 import 'package:provider/provider.dart';
-import 'package:taxi_app/caracteristicas/viaje_cliente/presentacion/vistas/viaje_cliente_screen.dart';
+import 'package:taxi_app/ui/client_trip/widgets/client_trip_screen.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
@@ -129,8 +129,8 @@ class _TripSearchScreenState extends State<TripSearchScreen>
     unawaited(
       navigateWithIntermediateLoader(
         context: context,
-        nextBuilder: (_) => ViajeClienteScreen(
-          viajeId: widget.requestId,
+        nextBuilder: (_) => ClientTripScreen(
+          tripId: widget.requestId,
           currentUserId: _vm.userId,
         ),
         title: 'Conductor encontrado',

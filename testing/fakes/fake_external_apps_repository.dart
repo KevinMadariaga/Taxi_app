@@ -15,6 +15,14 @@ class FakeExternalAppsRepository implements ExternalAppsRepository {
     return succeed;
   }
 
+  final List<String> dialed = [];
+
+  @override
+  Future<bool> dial(String number) async {
+    dialed.add(number);
+    return succeed;
+  }
+
   final List<Coordinates> navigations = [];
 
   @override
