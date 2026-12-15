@@ -88,7 +88,7 @@ class DriverHomeViewModel extends ChangeNotifier {
   /// la notificación de activación).
   final bool welcomeIfActive;
 
-  /// Fresco para el radio de 3 km del reparto, sin castigar la batería.
+  /// Fresco para el radio de 4 km del reparto, sin castigar la batería.
   static const Duration presenceInterval = Duration(minutes: 2);
 
   /// Con una solicitud abierta cerca hay un cliente mirando el mapa: se envía

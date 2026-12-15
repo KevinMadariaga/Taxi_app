@@ -9,8 +9,9 @@ class ConnectedDriver {
     required this.seenAt,
   });
 
-  /// Hasta dónde ve conductores el cliente en el mapa. Es más que el radio en
-  /// el que se avisa de la solicitud (3 km, lo decide el servidor).
+  /// Radio único: conductores que ve el cliente, solicitudes que ve el
+  /// conductor y a quién se avisa. El servidor usa el mismo
+  /// (`RADIO_REPARTO_METROS` en functions/busqueda.js).
   static const double visibleMeters = 4000;
 
   /// Con la app minimizada el conductor no envía nada, pero sigue conectado y

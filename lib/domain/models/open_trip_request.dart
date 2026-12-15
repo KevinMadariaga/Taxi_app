@@ -1,3 +1,4 @@
+import 'connected_driver.dart';
 import 'coordinates.dart';
 
 /// Solicitud en búsqueda, tal como la ve un conductor.
@@ -67,7 +68,7 @@ class OpenTripRequest {
 }
 
 /// Mismo radio que usa `onNuevaSolicitudCreada` para avisar al conductor.
-const double nearbyRequestsRadiusKm = 3;
+const double nearbyRequestsRadiusKm = ConnectedDriver.visibleMeters / 1000;
 
 /// Solicitudes que le sirven al conductor, de la más cercana a la más
 /// lejana. Sin GPS todavía se muestran todas; sin tipo de vehículo (perfiles

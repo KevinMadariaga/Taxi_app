@@ -24,6 +24,7 @@ const {
 const { diaYHoraColombia, resultadoNuevo } = require("./estadisticas");
 const { unaVez, consumirCupo } = require("./limites");
 const {
+  RADIO_REPARTO_METROS,
   TIMEOUT_BUSQUEDA_MS,
   ANTICIPACION_PROGRAMADA_MS,
   debeRepartirDeNuevo,
@@ -769,14 +770,16 @@ async function repartirSolicitud(event, data, nombreEvento) {
       if (!ubicacion || !conductorData.fcmToken) continue;
 
       const distancia = haversineMeters(pickup.lat, pickup.lng, ubicacion.lat, ubicacion.lng);
-      // Mismo radio que la lista visible en la app del conductor (3 km).
-      if (distancia <= 3000) {
+      // Mismo radio que la lista visible en la app del conductor.
+      if (distancia <= RADIO_REPARTO_METROS) {
         cercanos.push({ uid, token: conductorData.fcmToken, distancia });
       }
     }
 
     if (cercanos.length === 0) {
-      console.log("Ningún conductor conectado está dentro del radio de 3 km.");
+      console.log(
+        `Ningún conductor conectado está dentro de ${RADIO_REPARTO_METROS} m.`
+      );
       await registrarNotificados(db, event.params.solicitudId, 0);
       return null;
     }
@@ -884,7 +887,7 @@ async function repartirSolicitud(event, data, nombreEvento) {
  * Cloud Function: retira de la bandeja de los conductores la notificación
  * "Solicitud entrante" cuando esa solicitud deja de estar disponible.
  *
- * `onNuevaSolicitudCreada` le avisa a hasta 20 conductores en 3 km, pero hasta
+ * `onNuevaSolicitudCreada` le avisa a hasta 20 conductores en 4 km, pero hasta
  * ahora a esos 19 que no la tomaron NUNCA les llegaba nada cuando la solicitud
  * se cancelaba o la aceptaba otro: el único aviso de cancelación al conductor
  * (`onSolicitudEstadoChangeConductor`) exige un `conductorId` asignado, que en

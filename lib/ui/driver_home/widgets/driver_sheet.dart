@@ -69,7 +69,7 @@ class _DriverSheetState extends State<DriverSheet> {
                   widget.isConnected
                       ? _connected(
                           'Aquí aparecerán las solicitudes a menos '
-                          'de 3 km.',
+                          'de ${nearbyRequestsRadiusKm.round()} km.',
                         )
                       : _disconnected(),
                   const SizedBox(height: 16),

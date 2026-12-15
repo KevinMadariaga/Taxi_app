@@ -12,6 +12,11 @@ const TIMEOUT_CON_AVISO_MS = 30 * 60 * 1000;
 /** Un viaje programado sale a buscar conductor con esta anticipación. */
 const ANTICIPACION_PROGRAMADA_MS = 10 * 60 * 1000;
 
+/** A qué distancia de la recogida se avisa a un conductor. Igual que
+ * `ConnectedDriver.visibleMeters` en la app: lo que ve el cliente en el mapa
+ * y la lista del conductor. */
+const RADIO_REPARTO_METROS = 4000;
+
 function tipoDe(data) {
   return String((data && data.tipoVehiculo) || "").toLowerCase().trim();
 }
@@ -37,6 +42,7 @@ function motivoDeVencimiento(data, creadaEnMs, ahoraMs) {
 }
 
 module.exports = {
+  RADIO_REPARTO_METROS,
   TIMEOUT_BUSQUEDA_MS,
   TIMEOUT_CON_AVISO_MS,
   ANTICIPACION_PROGRAMADA_MS,

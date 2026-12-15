@@ -42,7 +42,7 @@ class DisponibilidadConductores {
 
 /// Mismo radio con el que el servidor reparte la solicitud
 /// (`repartirSolicitud` en functions/index.js).
-const double radioBusquedaMetros = 3000;
+const double radioBusquedaMetros = ConnectedDriver.visibleMeters;
 
 /// Los mismos que el cliente ve en el mapa mientras busca.
 const Duration ventanaConductorActivo = ConnectedDriver.freshness;

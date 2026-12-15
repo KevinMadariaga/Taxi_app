@@ -57,13 +57,13 @@ Widget _app(Widget hijo) => ScreenUtilInit(
 
 void main() {
   group('disponibilidad', () {
-    test('cuenta por tipo solo a los frescos y dentro de 3 km', () {
+    test('cuenta por tipo solo a los frescos y dentro de 4 km', () {
       final d = _d([
         _c(),
         _c(moto: true),
         _c(moto: true),
         _c(hace: const Duration(minutes: 31)), // se fue
-        _c(lat: _lat + 0.05), // ~5.5 km
+        _c(lat: _lat + 0.037), // ~4,1 km
       ]);
       expect(d.carros, 1);
       expect(d.motos, 2);

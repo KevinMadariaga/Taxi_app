@@ -51,7 +51,7 @@ class _TripSearchMapState extends State<TripSearchMap> {
   static const Duration _turn = Duration(milliseconds: 1100);
 
   /// Los más cercanos entran en el encuadre: con un viaje corto, encuadrar
-  /// solo recogida y destino dejaba fuera a los conductores a 1–3 km.
+  /// solo recogida y destino dejaba fuera a los conductores a 1–4 km.
   static const int _framedDrivers = 3;
 
   /// En una zona densa el valor de ver más conductores se satura antes.

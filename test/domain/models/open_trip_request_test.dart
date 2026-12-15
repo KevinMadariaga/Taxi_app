@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/open_trip_request.dart';
@@ -13,9 +15,16 @@ void main() {
   const here = Coordinates(10, 10);
   List<String> ids(List<OpenTripRequest> list) => [for (final r in list) r.id];
 
-  test('solo a 3 km, de la más cercana a la más lejana', () {
+  test('el servidor avisa en el mismo radio que muestra la app', () {
+    final server = RegExp(
+      r'RADIO_REPARTO_METROS = (\d+)',
+    ).firstMatch(File('functions/busqueda.js').readAsStringSync())!.group(1)!;
+    expect(int.parse(server), nearbyRequestsRadiusKm * 1000);
+  });
+
+  test('solo a 4 km, de la más cercana a la más lejana', () {
     final list = nearbyRequests(
-      [at('lejana', 10.02), at('fuera', 10.1), at('cercana', 10.005)],
+      [at('lejana', 10.035), at('fuera', 10.037), at('cercana', 10.005)],
       driver: here,
       vehicleType: null,
     );
