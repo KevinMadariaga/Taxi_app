@@ -87,7 +87,7 @@ const _cliente = ParticipanteViajeEntity(
   placaVehiculo: '',
   calificacion: 5,
   totalCalificaciones: 3,
-  direccion: 'Calle destino 123',
+  direccion: 'Calle de recogida 123',
   ubicacion: LatLng(4.61, -74.07),
 );
 
@@ -237,5 +237,45 @@ void main() {
         );
       },
     );
+  });
+
+  testWidgets('muestra la dirección del tramo: recogida y luego destino', (
+    tester,
+  ) async {
+    final vm = _buildVm();
+    final enRuta = vm.viaje!;
+    Future<void> mostrar() => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: DriverTripCard(
+              key: UniqueKey(),
+              vm: vm,
+              onChat: () {},
+              onDetails: () {},
+              onReportarLlegada: () {},
+              onComenzarRuta: () {},
+              onTerminarViaje: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await mostrar();
+    expect(find.text('Destino'), findsOneWidget);
+    expect(find.text('Calle de recogida 123'), findsNothing);
+
+    vm.viaje = ViajeEntity(
+      id: enRuta.id,
+      estado: SolicitudEstado.asignado,
+      cliente: enRuta.cliente,
+      conductor: enRuta.conductor,
+      destino: enRuta.destino,
+      updatedAt: enRuta.updatedAt,
+    );
+    await mostrar();
+    expect(find.text('Calle de recogida 123'), findsOneWidget);
+    expect(find.text('Destino'), findsNothing);
   });
 }

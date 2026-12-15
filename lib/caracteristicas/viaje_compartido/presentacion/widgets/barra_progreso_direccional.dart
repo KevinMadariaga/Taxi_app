@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 
 /// Barra "vehículo → destino" que se llena según el progreso real (0..1)
 /// del viaje — ícono del vehículo a la izquierda, línea de relleno, ícono
@@ -45,6 +46,7 @@ class BarraProgresoDireccional extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vehicleIconSize = circleSize * vehicleIconRatio;
+    final controls = controlColors(context);
     final destinoIconSize = circleSize * (30 / 44);
 
     return AnimatedBuilder(
@@ -58,16 +60,16 @@ class BarraProgresoDireccional extends StatelessWidget {
               Container(
                 width: circleSize,
                 height: circleSize,
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: AppColores.brand400,
+                  color: controls.primary,
+                  border: Border.all(color: controls.primaryBorder, width: 2),
                 ),
                 child: Icon(
                   isMoto
                       ? Icons.two_wheeler_rounded
                       : Icons.directions_car_filled_rounded,
-                  // Oscuro: blanco sobre brand400 queda en 1.8:1.
-                  color: AppColores.ink900,
+                  color: AppColores.primary,
                   size: vehicleIconSize,
                 ),
               ),
@@ -112,11 +114,11 @@ class BarraProgresoDireccional extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: context.palette.surface,
-                  border: Border.all(color: context.palette.ink200, width: 0.5),
+                  border: Border.all(color: controls.border, width: 1.5),
                 ),
                 child: Icon(
                   destinoIcon,
-                  color: context.palette.ink500,
+                  color: context.palette.textPrimary,
                   size: destinoIconSize,
                 ),
               ),

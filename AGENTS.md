@@ -86,6 +86,8 @@ lib/
 │   ├── core/widgets/map_button_colors.dart   # botones sobre un mapa, claro y oscuro
 │   ├── core/widgets/dialog_actions.dart      # las dos acciones de un diálogo
 │   ├── core/widgets/fare_field.dart          # campo del valor en pesos (modales de oferta)
+│   ├── core/widgets/trip_map.dart            # mapa en vivo del viaje, cliente y conductor
+│   ├── core/widgets/leg_camera.dart          # cámara mirando del vehículo a su destino
 │   ├── core/widgets/vehicle_fare_sheet.dart  # carro/moto + valor (detalle y editar oferta)
 │   ├── auth/
 │   │   ├── login/

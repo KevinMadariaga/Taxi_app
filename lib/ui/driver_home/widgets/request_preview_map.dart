@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
@@ -8,14 +6,14 @@ import 'package:taxi_app/core/theme/map_style.dart';
 import 'package:taxi_app/core/utils/marker_icon_helper.dart';
 import 'package:taxi_app/core/utils/proyeccion_mercator.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/ui/core/widgets/leg_camera.dart';
 import 'package:taxi_app/ui/core/widgets/map_button_colors.dart';
 import 'package:taxi_app/core/theme/control_colors.dart';
 
 /// Del conductor al cliente, o del cliente a su destino.
 enum TripLeg { pickup, trip }
 
-/// Recorrido de la solicitud abierta: `GoogleMap` real (no la imagen
-/// estática de `MapaPrevisualizacionSolicitud`) — el conductor puede
+/// Recorrido de la solicitud abierta, en un mapa en vivo: el conductor puede
 /// mover/hacer zoom con gestos antes de decidir. El mapa se gira para que cada
 /// tramo avance hacia arriba, y dos botones alternan entre ir por el cliente
 /// y llevarlo a su destino.
@@ -53,31 +51,7 @@ class RequestPreviewMap extends StatefulWidget {
     required LatLng from,
     required LatLng to,
     required Size size,
-  }) {
-    if (from == to) return CameraPosition(target: to, zoom: 16);
-    final lats = points.map((p) => p.latitude);
-    final lngs = points.map((p) => p.longitude);
-    final center = LatLng(
-      (lats.reduce(math.min) + lats.reduce(math.max)) / 2,
-      (lngs.reduce(math.min) + lngs.reduce(math.max)) / 2,
-    );
-    final bearing = ProyeccionMercator.bearingDegrees(from, to);
-    return CameraPosition(
-      target: center,
-      bearing: bearing,
-      zoom: ProyeccionMercator.boundsZoomRotado(
-        points,
-        center: center,
-        rotacionRad: ProyeccionMercator.rotacionParaRumboArriba(bearing),
-        widthPx: size.width,
-        heightPx: size.height,
-        margenHorizontal: 80,
-        // El pin de llegada sobresale 40 px por encima de su punto.
-        margenVertical: 100,
-        zoomMax: 17.5,
-      ),
-    );
-  }
+  }) => legCamera(points, from: from, to: to, size: size);
 
   @override
   State<RequestPreviewMap> createState() => _RequestPreviewMapState();

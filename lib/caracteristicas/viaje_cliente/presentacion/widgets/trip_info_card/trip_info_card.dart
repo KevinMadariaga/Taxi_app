@@ -125,113 +125,121 @@ class _TripInfoCardState extends State<TripInfoCard>
           ),
           child: SafeArea(
             bottom: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(height: m.gapSuperior),
-                Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: context.palette.brandChipBackground,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      _titulo(vm),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        height: 1.1,
-                        color: context.palette.brandChipText,
-                      ),
-                    ),
-                  ),
-                ),
-                SizedBox(height: m.gapTitulo),
-                CodigoVerificacionBanner(codigo: widget.codigoVerificacion),
-                SizedBox(height: m.gapSeccion),
-                ConductorVehiculoInfo(
-                  nombre: vm.conductorNombre,
-                  fotoConductorUrl: vm.conductorFotoUrl,
-                  fotoVehiculoUrl: vm.vehiculoFotoUrl,
-                  placa: vm.placaVehiculo,
-                  descripcionVehiculo: vm.descripcionVehiculo,
-                  calificacion: vm.calificacionConductor,
-                  isMoto: vm.isMoto,
-                  avatarRadius: m.avatarRadius,
-                  vehiculoWidth: m.vehiculoWidth,
-                  vehiculoHeight: m.vehiculoHeight,
-                ),
-                SizedBox(height: m.gapCompacto),
-                EtaDistanciaRow(
-                  etaText: vm.etaText,
-                  distanceText: vm.distanceText,
-                  expanded: true,
-                  showLabel: false,
-                ),
-                SizedBox(height: m.gapSeccion),
-                BarraProgresoDireccional(
-                  animation: _progressAnimation,
-                  isMoto: vm.isMoto,
-                  circleSize: m.barraCircleSize,
-                  vehicleIconRatio: 24 / 44,
-                ),
-                SizedBox(height: m.gapSeccion),
-                if (widget.onEmergency != null) ...[
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: widget.onEmergency,
-                      style: dangerOutlinedStyle(context),
-                      icon: Icon(Icons.emergency_rounded, size: 18),
-                      label: Text(
-                        'Llamar emergencia',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
+            // En tablet el contenido va centrado, no estirado.
+            child: Align(
+              alignment: Alignment.topCenter,
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(height: m.gapSuperior),
+                    Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: context.palette.brandChipBackground,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          _titulo(vm),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            height: 1.1,
+                            color: context.palette.brandChipText,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  SizedBox(height: m.gapSeccion),
-                ],
-                // El chat solo mientras el pasajero espera al conductor. Una vez
-                // "En viaje hacia tu destino" ya van juntos en el vehículo y
-                // escribirse no tiene sentido: "Ayuda" toma el ancho completo.
-                if (vm.viaje?.estado == SolicitudEstado.enRuta)
-                  RideSecondaryButton(
-                    text: 'Ayuda',
-                    icon: Icons.help_outline,
-                    onPressed: widget.onHelp,
-                  )
-                else
-                  Row(
-                    children: [
-                      Expanded(
-                        child: RideSecondaryButton(
-                          text: 'Chat',
-                          icon: Icons.chat_bubble_outline,
-                          onPressed: widget.onChat,
-                          badgeCount: vm.chat.unreadCount,
+                    SizedBox(height: m.gapTitulo),
+                    CodigoVerificacionBanner(codigo: widget.codigoVerificacion),
+                    SizedBox(height: m.gapSeccion),
+                    ConductorVehiculoInfo(
+                      nombre: vm.conductorNombre,
+                      fotoConductorUrl: vm.conductorFotoUrl,
+                      fotoVehiculoUrl: vm.vehiculoFotoUrl,
+                      placa: vm.placaVehiculo,
+                      descripcionVehiculo: vm.descripcionVehiculo,
+                      calificacion: vm.calificacionConductor,
+                      isMoto: vm.isMoto,
+                      avatarRadius: m.avatarRadius,
+                      vehiculoWidth: m.vehiculoWidth,
+                      vehiculoHeight: m.vehiculoHeight,
+                    ),
+                    SizedBox(height: m.gapCompacto),
+                    EtaDistanciaRow(
+                      etaText: vm.etaText,
+                      distanceText: vm.distanceText,
+                      expanded: true,
+                      showLabel: false,
+                    ),
+                    SizedBox(height: m.gapSeccion),
+                    BarraProgresoDireccional(
+                      animation: _progressAnimation,
+                      isMoto: vm.isMoto,
+                      circleSize: m.barraCircleSize,
+                      vehicleIconRatio: 24 / 44,
+                    ),
+                    SizedBox(height: m.gapSeccion),
+                    if (widget.onEmergency != null) ...[
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: widget.onEmergency,
+                          style: dangerOutlinedStyle(context),
+                          icon: Icon(Icons.emergency_rounded, size: 18),
+                          label: Text(
+                            'Llamar emergencia',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
+                          ),
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: RideSecondaryButton(
-                          text: 'Ayuda',
-                          icon: Icons.help_outline,
-                          onPressed: widget.onHelp,
-                        ),
-                      ),
+                      SizedBox(height: m.gapSeccion),
                     ],
-                  ),
-              ],
+                    // El chat solo mientras el pasajero espera al conductor. Una vez
+                    // "En viaje hacia tu destino" ya van juntos en el vehículo y
+                    // escribirse no tiene sentido: "Ayuda" toma el ancho completo.
+                    if (vm.viaje?.estado == SolicitudEstado.enRuta)
+                      RideSecondaryButton(
+                        text: 'Ayuda',
+                        icon: Icons.help_outline,
+                        onPressed: widget.onHelp,
+                      )
+                    else
+                      Row(
+                        children: [
+                          Expanded(
+                            child: RideSecondaryButton(
+                              text: 'Chat',
+                              icon: Icons.chat_bubble_outline,
+                              onPressed: widget.onChat,
+                              badgeCount: vm.chat.unreadCount,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: RideSecondaryButton(
+                              text: 'Ayuda',
+                              icon: Icons.help_outline,
+                              onPressed: widget.onHelp,
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
             ),
           ),
         );

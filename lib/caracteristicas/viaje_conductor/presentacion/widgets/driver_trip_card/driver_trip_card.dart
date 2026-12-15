@@ -179,90 +179,103 @@ class _DriverTripCardState extends State<DriverTripCard>
           ),
           child: SafeArea(
             bottom: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(height: m.gapSuperior),
-                Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: context.palette.brandChipBackground,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      _titulo(vm),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        height: 1.1,
-                        color: context.palette.brandChipText,
-                      ),
-                    ),
-                  ),
-                ),
-                SizedBox(height: m.gapTitulo),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
+            // En tablet el contenido va centrado, no estirado.
+            child: Align(
+              alignment: Alignment.topCenter,
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Expanded(
-                      child: ClienteHeaderRow(
-                        nombre: vm.clienteNombre,
-                        photoUrl: vm.clientePhotoUrl,
-                        direccion: vm.clienteDireccion,
-                        clienteId: vm.clienteId,
+                    SizedBox(height: m.gapSuperior),
+                    Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: context.palette.brandChipBackground,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          _titulo(vm),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            height: 1.1,
+                            color: context.palette.brandChipText,
+                          ),
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    RidePillButton(
-                      text: 'Detalles',
-                      onPressed: widget.onDetails,
+                    SizedBox(height: m.gapTitulo),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: ClienteHeaderRow(
+                            nombre: vm.clienteNombre,
+                            photoUrl: vm.clientePhotoUrl,
+                            // Adonde va ahora: a recogerlo o, ya a bordo, a su destino.
+                            direccion:
+                                vm.tramoActual == TramoViajeConductor.destino
+                                ? vm.destinoDireccion
+                                : vm.clienteDireccion,
+                            clienteId: vm.clienteId,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        RidePillButton(
+                          text: 'Detalles',
+                          onPressed: widget.onDetails,
+                        ),
+                      ],
                     ),
+                    SizedBox(height: m.gapSeccion),
+                    EtaDistanciaRow(
+                      etaText: vm.etaText,
+                      distanceText: vm.distanceText,
+                      expanded: true,
+                      showLabel: false,
+                    ),
+                    SizedBox(height: m.gapSeccion),
+                    BarraProgresoDireccional(
+                      animation: _progressAnimation,
+                      isMoto: vm.isMoto,
+                      // Conserva la proporción "ride" (38/44) escalando por
+                      // franja de pantalla en vez de un tamaño fijo.
+                      circleSize: m.barraCircleSize * (38 / 44),
+                      destinoIcon: Icons.place_outlined,
+                      vehicleIconRatio: 30 / 44,
+                    ),
+                    SizedBox(height: m.gapCompacto),
+                    AccionesConductorButtons(
+                      onChat: widget.onChat,
+                      onNavegar: vm.abrirNavegacionExterna,
+                      onAccionPrimaria: accion.onTap,
+                      primaryLabel: accion.label,
+                      primaryIcon: accion.icon,
+                      chatBadgeCount: vm.chat.unreadCount,
+                      // El chat solo en el tramo de recogida: ya con el pasajero a
+                      // bordo van juntos en el vehículo.
+                      mostrarChat:
+                          vm.tramoActual == TramoViajeConductor.recogida,
+                      primaryLoading:
+                          vm.isSendingArrival ||
+                          vm.isValidatingCodigo ||
+                          vm.isFinalizandoViaje ||
+                          vm.isCancelandoViaje,
+                    ),
+                    // "Cancelar viaje" vive en la hoja de Detalles
+                    // (`ViajeConductorScreen._openDetails`) para no sumarle alto
+                    // a esta card, que tiene techo por pantalla.
                   ],
                 ),
-                SizedBox(height: m.gapSeccion),
-                EtaDistanciaRow(
-                  etaText: vm.etaText,
-                  distanceText: vm.distanceText,
-                  expanded: true,
-                  showLabel: false,
-                ),
-                SizedBox(height: m.gapSeccion),
-                BarraProgresoDireccional(
-                  animation: _progressAnimation,
-                  isMoto: vm.isMoto,
-                  // Conserva la proporción "ride" (38/44) escalando por
-                  // franja de pantalla en vez de un tamaño fijo.
-                  circleSize: m.barraCircleSize * (38 / 44),
-                  destinoIcon: Icons.place_outlined,
-                  vehicleIconRatio: 30 / 44,
-                ),
-                SizedBox(height: m.gapCompacto),
-                AccionesConductorButtons(
-                  onChat: widget.onChat,
-                  onNavegar: vm.abrirNavegacionExterna,
-                  onAccionPrimaria: accion.onTap,
-                  primaryLabel: accion.label,
-                  primaryIcon: accion.icon,
-                  chatBadgeCount: vm.chat.unreadCount,
-                  // El chat solo en el tramo de recogida: ya con el pasajero a
-                  // bordo van juntos en el vehículo.
-                  mostrarChat: vm.tramoActual == TramoViajeConductor.recogida,
-                  primaryLoading:
-                      vm.isSendingArrival ||
-                      vm.isValidatingCodigo ||
-                      vm.isFinalizandoViaje ||
-                      vm.isCancelandoViaje,
-                ),
-                // "Cancelar viaje" vive en la hoja de Detalles
-                // (`ViajeConductorScreen._openDetails`) para no sumarle alto
-                // a esta card, que tiene techo por pantalla.
-              ],
+              ),
             ),
           ),
         );

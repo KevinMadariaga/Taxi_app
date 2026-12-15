@@ -33,7 +33,14 @@ class EtaDistanciaRow extends StatelessWidget {
           : '$etaText · $distanceText';
       return Text(
         texto,
-        style: TextStyle(color: context.palette.ink500, fontSize: 12),
+        style: showLabel
+            ? TextStyle(color: context.palette.ink500, fontSize: 12)
+            : TextStyle(
+                color: context.palette.textPrimary,
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                height: 1.2,
+              ),
       );
     }
 

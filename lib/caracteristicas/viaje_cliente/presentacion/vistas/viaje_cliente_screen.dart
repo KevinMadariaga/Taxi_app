@@ -1,8 +1,6 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import 'package:taxi_app/caracteristicas/viaje_cliente/dominio/casos_uso/cancelar_viaje_usecase.dart';
 import 'package:taxi_app/caracteristicas/viaje_cliente/dominio/casos_uso/confirmar_voy_en_camino_usecase.dart';
@@ -18,21 +16,18 @@ import 'package:taxi_app/caracteristicas/verificacion_recogida/datos/repositorio
 import 'package:taxi_app/caracteristicas/verificacion_recogida/dominio/entidades/codigo_verificacion_entity.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
-import 'package:taxi_app/core/theme/map_style.dart';
 import 'package:taxi_app/core/services/fcm_service.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/core/theme/ride_button_styles.dart';
-import 'package:taxi_app/core/helpers/map_helper.dart';
 import 'package:taxi_app/core/helpers/session_helper.dart';
 import 'package:taxi_app/core/services/route_cache_service.dart';
-import 'package:taxi_app/core/utils/error_reporter.dart';
-import 'package:taxi_app/core/utils/marker_icon_helper.dart';
 import 'package:taxi_app/features/trip_tracking_cliente/widgets/panic_button_fab.dart';
 import 'package:taxi_app/features/trip_tracking_cliente/widgets/trip_details_sheet.dart';
 import 'package:taxi_app/features/trip_tracking_cliente/widgets/waiting_driver_modal.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/widgets/intermediate_transition_view.dart';
 import 'package:taxi_app/core/theme/control_colors.dart';
+import 'package:taxi_app/ui/core/widgets/trip_map.dart';
 
 /// LA pantalla del cliente: reemplaza `TripTrackingScreen`
 /// (`asignado`→`en camino`) y `RutaClienteDestinoView`
@@ -55,15 +50,6 @@ class ViajeClienteScreen extends StatefulWidget {
 class _ViajeClienteScreenState extends State<ViajeClienteScreen>
     with WidgetsBindingObserver {
   late final ViajeClienteViewModel _vm;
-  GoogleMapController? _mapController;
-  bool _initialCameraApplied = false;
-
-  /// Margen alrededor del par cliente↔conductor al encuadrar la cámara. Cuanto
-  /// más chico, más cerca queda el zoom de los marcadores y de la ruta.
-  static const double _boundsPaddingCamara = 45;
-
-  /// Zoom cuando solo se conoce uno de los dos puntos.
-  static const double _zoomUnicoMarcador = 17;
 
   /// Dueña del stream del código, que la tarjeta solo pinta. Ya no hace
   /// falta un ajuste de alto por el banner: la tarjeta mide su contenido, así
@@ -79,45 +65,7 @@ class _ViajeClienteScreenState extends State<ViajeClienteScreen>
   /// sobre la pantalla del viaje (ver [_cerrarWaitingSheet]).
   ModalRoute<void>? _waitingSheetRoute;
 
-  BitmapDescriptor? _conductorIcon;
-  BitmapDescriptor? _conductorIconMirrored;
-  bool _isMirroredHeading = false;
-
-  /// Tipo de vehículo cuyo ícono está actualmente cargado en
-  /// `_conductorIcon`/`_conductorIconMirrored` — `null` mientras no se ha
-  /// cargado ninguno todavía. Junto con `_iconLoadSeq` evita la carrera de
-  /// `_loadConductorMarkerIcon`: dos cargas asíncronas (una con el tipo aún
-  /// desconocido, otra ya con el tipo real) pueden resolver fuera de orden.
-  bool? _iconoCargadoEsMoto;
-  int _iconLoadSeq = 0;
-
-  /// Tipo que está siendo cargado ahora mismo (mientras el `Future` de
-  /// `_loadConductorMarkerIcon` no resuelve todavía). Sin esto, cada
-  /// `notifyListeners` del VM mientras la carga está en vuelo relanzaría
-  /// otra carga del mismo tipo, porque `_iconoCargadoEsMoto` no se
-  /// actualiza hasta que la carga en curso termina.
-  bool? _iconLoadEnCursoEsMoto;
-
-  /// Heading mostrado, suavizado hacia el objetivo con `MapHelper.lerpAngle`
-  /// en vez de saltar al valor crudo del notifier en cada tick (50ms).
-  double _displayedHeadingDeg = 0;
-  bool _headingInicializado = false;
-
-  // Reencuadre de cámara al cambiar de tramo (recogida → destino): ver
-  // `_detectarCambioDeTramoParaCamara`.
-  String? _lastEstadoCamara;
-  bool _refitPendienteTramoDestino = false;
-  int? _rutaVersionAlEntrarTramo;
-
-  // Rotación manual del mapa (botón de brújula): `google_maps_flutter` no
-  // distingue en `onCameraMoveStarted` si el movimiento lo inició un gesto
-  // del usuario o `animateCamera` — `_camaraAnimandoPorApp` es la bandera
-  // que sí lo distingue: se levanta antes de cada animación programática y
-  // se baja en `onCameraIdle`, así que si empieza un movimiento con la
-  // bandera abajo, es un gesto real.
-  bool _camaraAnimandoPorApp = false;
-  bool _usuarioAjustoCamara = false;
-  final ValueNotifier<double> _bearingNotifier = ValueNotifier<double>(0);
+  String? _estadoAnterior;
 
   @override
   void initState() {
@@ -148,94 +96,6 @@ class _ViajeClienteScreenState extends State<ViajeClienteScreen>
       // Cambia el reparto de alto tarjeta/mapa, así que necesita rebuild.
       setState(() => _codigo = codigo);
     });
-    // No se carga el ícono acá: `_vm.isMoto` todavía es el default `false`
-    // (viaje aún `null`), así que cargarlo ahora siempre traía el ícono de
-    // carro primero. Se carga una sola vez que `_onVmChanged` ya conoce el
-    // tipo real (ver `_iconoCargadoEsMoto`). Mientras tanto el marcador cae
-    // al `BitmapDescriptor.defaultMarkerWithHue` de más abajo.
-  }
-
-  /// Ícono real del vehículo (carro/moto) en vez del marker por defecto —
-  /// mismo asset y lógica de espejado que `trip_tracking_screen.dart`
-  /// (`_loadTaxiMarkerIcon`/`_markerIconAndRotation`): el glyph no es
-  /// simétrico arriba-abajo, así que para rumbos hacia el sur se usa el
-  /// bitmap espejado en vez de rotarlo más allá de 90°/270°.
-  ///
-  /// Token de secuencia: cada llamada incrementa `_iconLoadSeq` y solo
-  /// aplica su resultado si sigue siendo la más reciente al terminar. Sin
-  /// esto, una carga vieja (con el tipo equivocado, p. ej. disparada antes
-  /// de conocer `isMoto`) podía resolver DESPUÉS de la nueva y sobrescribir
-  /// el ícono correcto con el incorrecto — la causa del ícono de carro
-  /// mostrándose en un viaje de moto hasta reiniciar la app.
-  Future<void> _loadConductorMarkerIcon() async {
-    final esMoto = _vm.isMoto;
-    final seq = ++_iconLoadSeq;
-    _iconLoadEnCursoEsMoto = esMoto;
-    final assetPath = esMoto
-        ? 'assets/img/icono_moto.png'
-        : 'assets/img/icono_carro.png';
-    try {
-      final icon = await MarkerIconHelper.fromAsset(
-        assetPath,
-        size: const Size(40, 40),
-      );
-      final iconMirrored = await MarkerIconHelper.fromAsset(
-        assetPath,
-        size: const Size(40, 40),
-        mirrored: true,
-      );
-      if (seq != _iconLoadSeq) return;
-      if (_iconLoadEnCursoEsMoto == esMoto) _iconLoadEnCursoEsMoto = null;
-      if (!mounted) return;
-      setState(() {
-        _conductorIcon = icon;
-        _conductorIconMirrored = iconMirrored;
-        _iconoCargadoEsMoto = esMoto;
-      });
-    } catch (e, st) {
-      if (seq == _iconLoadSeq && _iconLoadEnCursoEsMoto == esMoto) {
-        _iconLoadEnCursoEsMoto = null;
-      }
-      // Cae al marker por defecto si el asset falla en cargar.
-      ErrorReporter.report(
-        e,
-        st,
-        reason: 'ViajeClienteScreen: fallo al cargar ícono de vehículo',
-      );
-    }
-  }
-
-  (BitmapDescriptor?, double) _markerIconAndRotation(double heading) {
-    // Suaviza el ángulo mostrado hacia el objetivo crudo del notifier —
-    // sin esto la rotación saltaba al valor exacto de cada tick de 50ms.
-    if (!_headingInicializado) {
-      _displayedHeadingDeg = heading;
-      _headingInicializado = true;
-    } else {
-      _displayedHeadingDeg = MapHelper.lerpAngle(
-        _displayedHeadingDeg,
-        heading,
-        0.25,
-      );
-    }
-
-    // La histéresis de espejado opera sobre el heading OBJETIVO (crudo), no
-    // sobre el interpolado: si operara sobre el interpolado, el ícono
-    // parpadearía dentro de la banda mientras el valor mostrado todavía
-    // está cruzándola.
-    if (_isMirroredHeading) {
-      if (heading <= 80 || heading >= 280) _isMirroredHeading = false;
-    } else {
-      if (heading > 100 && heading < 260) _isMirroredHeading = true;
-    }
-
-    final icon = _isMirroredHeading
-        ? (_conductorIconMirrored ?? _conductorIcon)
-        : _conductorIcon;
-    final rotation = _isMirroredHeading
-        ? _displayedHeadingDeg - 180
-        : _displayedHeadingDeg;
-    return (icon, rotation);
   }
 
   @override
@@ -243,7 +103,6 @@ class _ViajeClienteScreenState extends State<ViajeClienteScreen>
     WidgetsBinding.instance.removeObserver(this);
     FcmService.instance.limpiarPantallaDeViaje(widget.viajeId);
     _codigoSub?.cancel();
-    _bearingNotifier.dispose();
     _vm.removeListener(_onVmChanged);
     _vm.dispose();
     super.dispose();
@@ -262,54 +121,23 @@ class _ViajeClienteScreenState extends State<ViajeClienteScreen>
   }
 
   void _onVmChanged() {
-    // `isMoto` no se conoce hasta el primer snapshot del viaje — cargar el
-    // ícono una vez que ya sabemos si es carro o moto, y recargarlo si el
-    // tipo cambiara más adelante (no solo la primera vez: a diferencia del
-    // flag de un solo disparo que tenía esto antes, comparar contra el tipo
-    // realmente cargado permite reintentar si el snapshot inicial y el
-    // ícono cargado quedaron desalineados).
-    if (_vm.viaje != null &&
-        _iconoCargadoEsMoto != _vm.isMoto &&
-        _iconLoadEnCursoEsMoto != _vm.isMoto) {
-      _loadConductorMarkerIcon();
-    }
     _persistOrClearSession();
     _handleWaitingModal();
     _handleSalida();
-    _fitCamera();
-    _detectarCambioDeTramoParaCamara();
+    _detectarInicioDeRuta();
   }
 
-  /// Reencuadra la cámara cuando el viaje pasa de recogida a destino
-  /// (`objetivoActual` cambia de cliente a destino), pero solo una vez que
-  /// la RUTA NUEVA ya está calculada (`rutaVersion` avanzó desde el momento
-  /// del cambio de estado) — hacerlo en el instante del cambio de estado
-  /// encuadraba la polilínea vieja, todavía apuntando a la recogida.
-  void _detectarCambioDeTramoParaCamara() {
+  /// Solo en vivo: al reabrir la app con el viaje ya en ruta no hay nada que
+  /// anunciar.
+  void _detectarInicioDeRuta() {
     final estado = _vm.viaje?.estado;
-    if (estado != null && estado != _lastEstadoCamara) {
-      final anterior = _lastEstadoCamara;
-      _lastEstadoCamara = estado;
-      if (estado == SolicitudEstado.enRuta && anterior != null) {
-        _refitPendienteTramoDestino = true;
-        _rutaVersionAlEntrarTramo = _vm.rutaVersion;
-        // Solo en vivo (`anterior != null`): al reabrir la app con el viaje
-        // ya en ruta no hay nada que anunciar.
-        WidgetsBinding.instance.addPostFrameCallback(
-          (_) => _avisarRumboAlDestino(),
-        );
-      }
-    }
-    if (_refitPendienteTramoDestino &&
-        _vm.rutaVersion != _rutaVersionAlEntrarTramo) {
-      _refitPendienteTramoDestino = false;
-      // Si el usuario ya rotó/movió el mapa a mano, este reencuadre
-      // automático lo pisaría — se salta, y queda el botón de brújula para
-      // que él decida cuándo volver a la orientación por defecto.
-      if (!_usuarioAjustoCamara) {
-        _fitCamera(force: true);
-      }
-    }
+    if (estado == null || estado == _estadoAnterior) return;
+    final anterior = _estadoAnterior;
+    _estadoAnterior = estado;
+    if (estado != SolicitudEstado.enRuta || anterior == null) return;
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _avisarRumboAlDestino(),
+    );
   }
 
   /// El conductor validó el código: mismo aviso que ve él, para que el
@@ -449,109 +277,6 @@ class _ViajeClienteScreenState extends State<ViajeClienteScreen>
     });
   }
 
-  /// Encuadra la cámara al objetivo vigente (`force: false`: solo la
-  /// primera vez, guardado por `_initialCameraApplied`; `force: true`:
-  /// reencuadre explícito, p. ej. al cambiar de tramo).
-  ///
-  /// Los bounds se calculan sobre conductor + `objetivoActual` + la
-  /// polilínea restante — no solo cliente↔conductor como antes — para que
-  /// en el tramo al destino entre la traza completa, no un segmento
-  /// arbitrario.
-  void _fitCamera({bool force = false}) {
-    final map = _mapController;
-    if ((_initialCameraApplied && !force) || map == null) return;
-    final conductor = _vm.conductorLatLngCrudo;
-    final objetivo = _vm.objetivoActual;
-    final rutaPts = _vm.routePointsNotifier.value;
-    final puntos = <LatLng>[
-      if (conductor != null) conductor,
-      if (objetivo != null) objetivo,
-      ...rutaPts,
-    ];
-    if (puntos.isEmpty) return;
-
-    _initialCameraApplied = true;
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _animarCamaraAPuntos(map, puntos),
-    );
-  }
-
-  Future<void> _animarCamaraAPuntos(
-    GoogleMapController map,
-    List<LatLng> puntos,
-  ) async {
-    if (!mounted || !identical(_mapController, map)) return;
-
-    if (puntos.length < 2) {
-      await _intentarAnimarCamara(
-        map,
-        CameraUpdate.newLatLngZoom(puntos.first, _zoomUnicoMarcador),
-      );
-      return;
-    }
-
-    var minLat = puntos.first.latitude;
-    var maxLat = puntos.first.latitude;
-    var minLng = puntos.first.longitude;
-    var maxLng = puntos.first.longitude;
-    for (final p in puntos) {
-      minLat = math.min(minLat, p.latitude);
-      maxLat = math.max(maxLat, p.latitude);
-      minLng = math.min(minLng, p.longitude);
-      maxLng = math.max(maxLng, p.longitude);
-    }
-    final bounds = LatLngBounds(
-      southwest: LatLng(minLat, minLng),
-      northeast: LatLng(maxLat, maxLng),
-    );
-    // Padding chico (antes 90): deja los marcadores más cerca del borde y
-    // por lo tanto el zoom más pegado a la ruta.
-    final update = CameraUpdate.newLatLngBounds(bounds, _boundsPaddingCamara);
-
-    if (await _intentarAnimarCamara(map, update)) return;
-
-    // `newLatLngBounds` puede fallar si el mapa todavía no tiene su tamaño
-    // final layouteado (justo tras `onMapCreated`) — un reintento tras el
-    // siguiente frame alcanza. Mismo patrón que `mapa_ruta_card.dart`.
-    await Future.delayed(const Duration(milliseconds: 300));
-    if (!mounted || !identical(_mapController, map)) return;
-    if (await _intentarAnimarCamara(map, update)) return;
-
-    // Puntos casi idénticos u otro fallo persistente: Google Maps no puede
-    // calcular bounds útiles — cae al zoom fijo sobre el primer punto.
-    await _intentarAnimarCamara(
-      map,
-      CameraUpdate.newLatLngZoom(puntos.first, _zoomUnicoMarcador),
-    );
-  }
-
-  Future<bool> _intentarAnimarCamara(
-    GoogleMapController map,
-    CameraUpdate update,
-  ) async {
-    _camaraAnimandoPorApp = true;
-    try {
-      await map.animateCamera(update);
-      return true;
-    } catch (e, st) {
-      ErrorReporter.report(e, st, reason: 'viaje_cliente_screen: fitCamera');
-      return false;
-    }
-    // `_camaraAnimandoPorApp` se baja en `onCameraIdle`, no acá: este
-    // future se resuelve cuando Maps ACEPTA la animación, no cuando termina
-    // de asentarse.
-  }
-
-  /// Botón de brújula: restablece norte arriba (bearing/tilt en 0, que es
-  /// lo que deja `CameraUpdate.newLatLngBounds`) y recentra conductor +
-  /// destino — "restablecer la orientación" + "centrar nuevamente el
-  /// marcador/posición del usuario" en un solo toque.
-  void _restablecerOrientacionMapa() {
-    _usuarioAjustoCamara = false;
-    _bearingNotifier.value = 0;
-    _fitCamera(force: true);
-  }
-
   void _openChat() {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -573,7 +298,7 @@ class _ViajeClienteScreenState extends State<ViajeClienteScreen>
       isScrollControlled: true,
       backgroundColor: context.palette.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (_) => TripDetailsSheet(
         tituloPersona: 'Conductor',
@@ -603,7 +328,7 @@ class _ViajeClienteScreenState extends State<ViajeClienteScreen>
       backgroundColor: context.palette.surface,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (sheetContext) => SafeArea(
         child: Column(
@@ -766,207 +491,71 @@ class _ViajeClienteScreenState extends State<ViajeClienteScreen>
         // `TripInfoCard`, que arranca justo debajo — se leía como una banda
         // suelta arriba de la tarjeta.
         backgroundColor: context.palette.cardBackground,
-        body: AnimatedBuilder(
-          animation: Listenable.merge([
-            _vm.conductorPositionNotifier,
-            _vm.conductorHeadingNotifier,
-            _vm.routePointsNotifier,
-          ]),
-          builder: (context, _) {
-            final conductorPos = _vm.conductorPositionNotifier.value;
-            final routePts = _vm.routePointsNotifier.value;
-            final fallback = const LatLng(8.2595534, -73.353469);
-            final (conductorIcon, conductorRotation) = _markerIconAndRotation(
-              _vm.conductorHeadingNotifier.value,
-            );
-
-            final markers = <Marker>{
-              if (conductorPos != null)
-                Marker(
-                  markerId: const MarkerId('conductor'),
-                  position: conductorPos,
-                  rotation: conductorRotation,
-                  flat: true,
-                  anchor: const Offset(0.5, 0.5),
-                  icon:
-                      conductorIcon ??
-                      BitmapDescriptor.defaultMarkerWithHue(
-                        _vm.isMoto
-                            ? BitmapDescriptor.hueGreen
-                            : BitmapDescriptor.hueAzure,
-                      ),
+        body: SafeArea(
+          // El margen de abajo lo maneja el mapa, para llegar hasta el borde.
+          bottom: false,
+          child: Column(
+            children: [
+              // La tarjeta mide lo que su contenido, con un techo para que en
+              // un teléfono muy bajo no se coma el mapa (ahí sí desliza).
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight:
+                      MediaQuery.sizeOf(context).height *
+                      TripCardMetrics.of(context).alturaMaximaFactor,
                 ),
-              // Pin del objetivo actual: el punto de recogida mientras el
-              // conductor viene, y el destino una vez arrancó el viaje. Sin
-              // él la polilínea terminaba en la nada y el pasajero no tenía
-              // referencia de hacia dónde va.
-              if (_vm.objetivoActual != null)
-                Marker(
-                  markerId: const MarkerId('objetivo'),
-                  position: _vm.objetivoActual!,
-                  icon: BitmapDescriptor.defaultMarkerWithHue(
-                    BitmapDescriptor.hueRed,
-                  ),
-                  infoWindow: InfoWindow(
-                    title: _vm.viaje?.estado == SolicitudEstado.enRuta
-                        ? 'Tu destino'
-                        : 'Punto de recogida',
+                child: SingleChildScrollView(
+                  child: TripInfoCard(
+                    vm: _vm,
+                    onChat: _openChat,
+                    onDetails: _openDetails,
+                    onHelp: _openAyuda,
+                    onCancel: _onCancelar,
+                    codigoVerificacion: _codigo,
                   ),
                 ),
-            };
-
-            final polylines = <Polyline>{
-              if (routePts.length >= 2)
-                Polyline(
-                  polylineId: const PolylineId('viaje_cliente_route'),
-                  points: routePts,
-                  color: AppColores.buttonPrimary,
-                  width: 5,
-                ),
-            };
-
-            final viewPaddingBottom = MediaQuery.of(context).viewPadding.bottom;
-            // La tarjeta ya no ocupa un % fijo de la pantalla: mide lo que
-            // mide su contenido y el mapa se queda con el resto. Con el
-            // reparto por flex anterior (45 %) sobraba aire en pantallas
-            // altas y faltaba en las bajas, porque el contenido son píxeles
-            // fijos. `TripCardMetrics` escala gaps y gráficos por franja de
-            // alto, y `alturaMaximaFactor` es solo un techo para que en un
-            // teléfono muy bajo la tarjeta no se coma el mapa (ahí sí
-            // aparece scroll dentro de la tarjeta). El banner del código PIN
-            // deja de necesitar ajuste: al aparecer, el alto crece solo.
-            final metrics = TripCardMetrics.of(context);
-            final alturaMaximaCard =
-                MediaQuery.sizeOf(context).height * metrics.alturaMaximaFactor;
-
-            return SafeArea(
-              // `bottom: false`: el inset físico de abajo (home indicator
-              // iOS / gesture bar Android) se maneja DENTRO del mapa (como
-              // `padding` de `GoogleMap` + offset del FAB), no reservando
-              // una franja en blanco fuera del `Stack` — con `SafeArea`
-              // envolviendo toda la columna, esa franja quedaba en blanco
-              // debajo del mapa en vez de ser parte visual de él.
-              bottom: false,
-              child: Column(
-                children: [
-                  // Arriba: info + chat + acciones, con el alto natural de su
-                  // contenido. El `SingleChildScrollView` dentro del
-                  // `ConstrainedBox` se encoge al contenido y solo scrollea
-                  // si este supera `alturaMaximaCard`.
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxHeight: alturaMaximaCard),
-                    child: SingleChildScrollView(
-                      child: TripInfoCard(
-                        vm: _vm,
-                        onChat: _openChat,
-                        onDetails: _openDetails,
-                        onHelp: _openAyuda,
-                        onCancel: _onCancelar,
-                        codigoVerificacion: _codigo,
-                      ),
-                    ),
-                  ),
-                  // Abajo: el mapa toma todo el espacio restante.
-                  Expanded(
-                    child: Stack(
+              ),
+              Expanded(
+                // Solo el mapa se redibuja con cada paso del conductor.
+                child: AnimatedBuilder(
+                  animation: Listenable.merge([
+                    _vm,
+                    _vm.conductorPositionNotifier,
+                    _vm.conductorHeadingNotifier,
+                    _vm.routePointsNotifier,
+                  ]),
+                  builder: (context, _) {
+                    final objetivo = _vm.objetivoActual;
+                    return Stack(
                       children: [
-                        GoogleMap(
-                          initialCameraPosition: CameraPosition(
-                            target:
-                                _vm.clienteLatLng ?? conductorPos ?? fallback,
-                            zoom: 14,
-                          ),
-                          myLocationEnabled: false,
-                          myLocationButtonEnabled: false,
-                          compassEnabled: true,
-                          // Android muestra los botones nativos +/- de zoom
-                          // por defecto (`zoomControlsEnabled` es `true` en
-                          // el plugin si no se pisa) — quedaban en la misma
-                          // esquina inferior derecha que el botón de
-                          // centrado, superpuestos. El gesto de pellizco
-                          // sigue sirviendo para hacer zoom.
-                          zoomControlsEnabled: false,
-                          // Explícitos (van en su default `true`): así un
-                          // cambio futuro no los apaga sin querer — es lo
-                          // que permite que el usuario rote/incline el mapa
-                          // con gestos, tipo app de navegación.
-                          rotateGesturesEnabled: true,
-                          tiltGesturesEnabled: true,
-                          padding: EdgeInsets.only(bottom: viewPaddingBottom),
-                          style: Theme.of(context).brightness == Brightness.dark
-                              ? MapStyle.googleMapJson
-                              : null,
-                          markers: markers,
-                          polylines: polylines,
-                          onMapCreated: (controller) {
-                            _mapController = controller;
-                            _fitCamera();
-                          },
-                          onCameraMoveStarted: () {
-                            if (!_camaraAnimandoPorApp) {
-                              _usuarioAjustoCamara = true;
-                            }
-                          },
-                          onCameraMove: (position) {
-                            _bearingNotifier.value = position.bearing;
-                          },
-                          onCameraIdle: () {
-                            _camaraAnimandoPorApp = false;
-                          },
+                        Positioned.fill(
+                          child: objetivo == null
+                              ? ColoredBox(color: context.palette.grey100)
+                              : TripMap(
+                                  vehicle: _vm.conductorPositionNotifier.value,
+                                  heading: _vm.conductorHeadingNotifier.value,
+                                  target: objetivo,
+                                  targetIsDestination:
+                                      _vm.viaje?.estado ==
+                                      SolicitudEstado.enRuta,
+                                  route: _vm.routePointsNotifier.value,
+                                  isMoto: _vm.isMoto,
+                                ),
                         ),
                         if (_vm.isLoading)
-                          Positioned.fill(
-                            child: Container(
-                              color: context.palette.background.withValues(
-                                alpha: 0.6,
-                              ),
-                              child: const Center(
-                                child: CircularProgressIndicator(),
-                              ),
-                            ),
-                          ),
+                          const Positioned.fill(child: TripMapLoading()),
                         Positioned(
-                          left: 16,
-                          bottom: 16 + viewPaddingBottom,
+                          left: 12,
+                          bottom: 12 + MediaQuery.viewPaddingOf(context).bottom,
                           child: const PanicButtonFab(),
                         ),
-                        Positioned(
-                          right: 16,
-                          bottom: 16 + viewPaddingBottom,
-                          // Fijo (ya no condicionado a que el usuario haya
-                          // rotado el mapa): ocupa el lugar de los botones
-                          // +/- de zoom que se quitaron arriba, así que
-                          // siempre hay algo útil ahí — centrar conductor +
-                          // destino, y de paso restablecer la orientación si
-                          // el mapa estaba rotado.
-                          child: ValueListenableBuilder<double>(
-                            valueListenable: _bearingNotifier,
-                            builder: (context, bearing, _) {
-                              return FloatingActionButton(
-                                heroTag: 'brujulaViajeCliente',
-                                mini: true,
-                                backgroundColor: context.palette.surface,
-                                foregroundColor: context.palette.textPrimary,
-                                onPressed: _restablecerOrientacionMapa,
-                                child: Transform.rotate(
-                                  // La aguja apunta al norte real: gira al
-                                  // revés de la rotación del mapa para
-                                  // seguir señalando "arriba" cuando el
-                                  // mapa está rotado.
-                                  angle: -bearing * math.pi / 180,
-                                  child: const Icon(Icons.explore),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
                       ],
-                    ),
-                  ),
-                ],
+                    );
+                  },
+                ),
               ),
-            );
-          },
+            ],
+          ),
         ),
       ),
     );

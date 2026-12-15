@@ -37,8 +37,8 @@ import 'package:taxi_app/features/trip_tracking_cliente/widgets/trip_details_she
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/widgets/confirmar_dialog.dart';
 import 'package:taxi_app/widgets/intermediate_transition_view.dart';
-import 'package:taxi_app/widgets/preview_solicitud/widgets/mapa_previsualizacion_solicitud.dart';
 import 'package:taxi_app/core/theme/control_colors.dart';
+import 'package:taxi_app/ui/core/widgets/trip_map.dart';
 
 /// LA pantalla del conductor: reemplaza `DriverTripScreen` (fase de
 /// recogida) y `RutaDestinoView`/`RutaDestinoViewModel` (fase de destino),
@@ -417,7 +417,7 @@ class _ViajeConductorScreenState extends State<ViajeConductorScreen>
       isScrollControlled: true,
       backgroundColor: context.palette.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       // `AnimatedBuilder`: sin esto el sheet era un `StatelessWidget`
       // congelado con los valores del instante en que se abrió — si el
@@ -552,50 +552,30 @@ class _ViajeConductorScreenState extends State<ViajeConductorScreen>
                       ),
                     ),
                   ),
-                  // Resto: mapa estático (Google Static Maps), mismo widget
-                  // que usa la preview del conductor antes de aceptar — deja
-                  // de depender de un `GoogleMapController` en vivo acá.
                   Expanded(
                     child: Stack(
                       children: [
                         Positioned.fill(
-                          child: objetivo != null
-                              ? MapaPrevisualizacionSolicitud(
-                                  driverLocation: driver,
-                                  clientLocation: objetivo,
-                                  isMoto: _vm.isMoto,
-                                  routePoints: _vm.routePoints,
+                          child: objetivo == null
+                              ? ColoredBox(color: context.palette.grey100)
+                              : TripMap(
+                                  vehicle: driver,
                                   heading: _vm.routePoints.length >= 2
                                       ? _vm.driverHeading
                                       : null,
-                                  // Vista al rumbo: el conductor abajo y su
-                                  // objetivo arriba, para que la traza se lea
-                                  // como "voy hacia allá" y no norte-arriba.
-                                  orientarHaciaCliente: true,
-                                  // En el tramo al destino, `objetivo` ya NO
-                                  // es el cliente sino el punto de bajada:
-                                  // el badge tiene que ser bandera, no
-                                  // persona.
-                                  objetivoEsDestino:
+                                  target: objetivo,
+                                  targetIsDestination:
                                       _vm.tramoActual ==
                                       TramoViajeConductor.destino,
-                                )
-                              : Container(color: context.palette.grey300),
+                                  route: _vm.routePoints,
+                                  isMoto: _vm.isMoto,
+                                ),
                         ),
                         if (_vm.isLoading)
-                          Positioned.fill(
-                            child: Container(
-                              color: context.palette.background.withValues(
-                                alpha: 0.6,
-                              ),
-                              child: const Center(
-                                child: CircularProgressIndicator(),
-                              ),
-                            ),
-                          ),
+                          const Positioned.fill(child: TripMapLoading()),
                         Positioned(
-                          left: 16,
-                          bottom: 16 + viewPaddingBottom,
+                          left: 12,
+                          bottom: 12 + viewPaddingBottom,
                           child: const PanicButtonFab(),
                         ),
                       ],
