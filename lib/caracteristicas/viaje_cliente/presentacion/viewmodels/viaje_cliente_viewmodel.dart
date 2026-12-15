@@ -180,7 +180,7 @@ class ViajeClienteViewModel extends ChangeNotifier {
   String get etaText => eta == null ? '--' : _ruta.formatearEta(eta!);
 
   /// Progreso real (0..1) hacia el punto de recogida — alimenta
-  /// `BarraProgresoDireccional`.
+  /// `TripStatusCard`.
   double get pickupProgress {
     if (_initialRouteDistance <= 0) return 0.0;
     final restante = distanceMeters ?? _initialRouteDistance;

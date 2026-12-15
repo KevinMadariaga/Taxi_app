@@ -1,27 +1,48 @@
 import 'package:flutter/material.dart';
 
-import 'package:taxi_app/caracteristicas/viaje_compartido/presentacion/utils/trip_card_metrics.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/presentacion/widgets/barra_progreso_direccional.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/presentacion/widgets/eta_distancia_row.dart';
 import 'package:taxi_app/caracteristicas/viaje_conductor/presentacion/viewmodels/viaje_conductor_viewmodel.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/core/theme/ride_button_styles.dart';
+import 'package:taxi_app/core/utils/moneda_format.dart';
+import 'package:taxi_app/ui/core/widgets/trip_layout.dart';
 
 import 'widgets/acciones_conductor_buttons.dart';
 import 'widgets/cliente_header_row.dart';
 
-/// LA tarjeta del conductor: reemplaza `DriverClientInfoCard`. Orquestador
-/// delgado sobre sub-widgets (mismo criterio que
-/// `lib/widgets/preview_solicitud/preview_solicitud_card.dart`) — escucha
-/// el viewmodel directamente vía `AnimatedBuilder` en vez de recibir dos
-/// docenas de props sueltas.
-///
-/// Siempre muestra el contenido completo — sin colapsar/expandir. Su alto lo
-/// decide su propio contenido, escalado por `TripCardMetrics` según el alto
-/// de pantalla (ver `ViajeConductorScreen`, mismo modelo que
-/// `TripInfoCard` del lado cliente).
-class DriverTripCard extends StatefulWidget {
+/// Arriba, a quién recoger o llevar y cuánto falta.
+class DriverTripStatus extends StatelessWidget {
+  const DriverTripStatus({super.key, required this.vm});
+
+  final ViajeConductorViewModel vm;
+
+  String get _titulo {
+    final nombre = (vm.viaje?.cliente.nombre ?? '').trim();
+    final primero = nombre.split(RegExp(r'\s+')).first;
+    return switch (vm.tramoActual) {
+      TramoViajeConductor.recogida =>
+        primero.isEmpty ? 'Recoge al cliente' : 'Recoge a $primero',
+      TramoViajeConductor.destino =>
+        primero.isEmpty
+            ? 'Lleva al cliente a su destino'
+            : 'Lleva a $primero a su destino',
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: vm,
+    builder: (context, _) => TripStatusCard(
+      title: _titulo,
+      eta: vm.eta == null ? null : vm.etaText,
+      distance: vm.distanceMeters == null ? null : vm.distanceText,
+      progress: vm.progresoTramo,
+    ),
+  );
+}
+
+/// Contenido de la hoja del conductor: cliente, valor a cobrar y acciones.
+class DriverTripCard extends StatelessWidget {
   const DriverTripCard({
     super.key,
     required this.vm,
@@ -39,48 +60,6 @@ class DriverTripCard extends StatefulWidget {
   final VoidCallback onComenzarRuta;
   final VoidCallback onTerminarViaje;
 
-  @override
-  State<DriverTripCard> createState() => _DriverTripCardState();
-}
-
-class _DriverTripCardState extends State<DriverTripCard>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _progressController;
-  late final Animation<double> _progressAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _progressController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 500),
-      value: widget.vm.progresoTramo.clamp(0.0, 1.0),
-    );
-    _progressAnimation = CurvedAnimation(
-      parent: _progressController,
-      curve: Curves.easeOut,
-    );
-    widget.vm.addListener(_syncProgress);
-  }
-
-  void _syncProgress() {
-    final target = widget.vm.progresoTramo.clamp(0.0, 1.0);
-    if ((target - _progressController.value).abs() > 0.001) {
-      _progressController.animateTo(
-        target,
-        duration: const Duration(milliseconds: 500),
-        curve: Curves.easeOut,
-      );
-    }
-  }
-
-  @override
-  void dispose() {
-    widget.vm.removeListener(_syncProgress);
-    _progressController.dispose();
-    super.dispose();
-  }
-
   ({String label, IconData icon, VoidCallback? onTap}) _accionPrimaria(
     ViajeConductorViewModel vm,
   ) {
@@ -96,7 +75,7 @@ class _DriverTripCardState extends State<DriverTripCard>
       return (
         label: 'Comenzar ruta',
         icon: Icons.route_rounded,
-        onTap: widget.onComenzarRuta,
+        onTap: onComenzarRuta,
       );
     }
     if (estado == SolicitudEstado.enRuta) {
@@ -110,7 +89,7 @@ class _DriverTripCardState extends State<DriverTripCard>
             ? 'Terminar viaje'
             : 'Acércate para terminar el viaje',
         icon: Icons.flag_rounded,
-        onTap: dentroDeRango ? widget.onTerminarViaje : null,
+        onTap: dentroDeRango ? onTerminarViaje : null,
       );
     }
     // Estados terminales: el viaje ya cerró y la pantalla está saliendo (la
@@ -135,151 +114,118 @@ class _DriverTripCardState extends State<DriverTripCard>
       icon: vm.hasReportedArrival ? Icons.check : Icons.my_location_rounded,
       onTap: (vm.hasReportedArrival || !dentroDeRango)
           ? null
-          : widget.onReportarLlegada,
+          : onReportarLlegada,
     );
-  }
-
-  String _titulo(ViajeConductorViewModel vm) {
-    switch (vm.tramoActual) {
-      case TramoViajeConductor.recogida:
-        return 'Recoge al cliente';
-      case TramoViajeConductor.destino:
-        return 'Llévalo a su destino';
-    }
   }
 
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: widget.vm,
+      animation: vm,
       builder: (context, _) {
-        final vm = widget.vm;
         final accion = _accionPrimaria(vm);
-        final m = TripCardMetrics.of(context);
+        final aBordo = vm.tramoActual == TramoViajeConductor.destino;
 
-        return Container(
-          width: double.infinity,
-          padding: EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: m.paddingVertical,
-          ),
-          decoration: BoxDecoration(
-            color: context.palette.cardBackground,
-            borderRadius: const BorderRadius.only(
-              bottomLeft: Radius.circular(24),
-              bottomRight: Radius.circular(24),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.1),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: SafeArea(
-            bottom: false,
-            // En tablet el contenido va centrado, no estirado.
-            child: Align(
-              alignment: Alignment.topCenter,
-              heightFactor: 1,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(height: m.gapSuperior),
-                    Center(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: context.palette.brandChipBackground,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          _titulo(vm),
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                            height: 1.1,
-                            color: context.palette.brandChipText,
-                          ),
-                        ),
-                      ),
-                    ),
-                    SizedBox(height: m.gapTitulo),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: ClienteHeaderRow(
-                            nombre: vm.clienteNombre,
-                            photoUrl: vm.clientePhotoUrl,
-                            // Adonde va ahora: a recogerlo o, ya a bordo, a su destino.
-                            direccion:
-                                vm.tramoActual == TramoViajeConductor.destino
-                                ? vm.destinoDireccion
-                                : vm.clienteDireccion,
-                            clienteId: vm.clienteId,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        RidePillButton(
-                          text: 'Detalles',
-                          onPressed: widget.onDetails,
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: m.gapSeccion),
-                    EtaDistanciaRow(
-                      etaText: vm.etaText,
-                      distanceText: vm.distanceText,
-                      expanded: true,
-                      showLabel: false,
-                    ),
-                    SizedBox(height: m.gapSeccion),
-                    BarraProgresoDireccional(
-                      animation: _progressAnimation,
-                      isMoto: vm.isMoto,
-                      // Conserva la proporción "ride" (38/44) escalando por
-                      // franja de pantalla en vez de un tamaño fijo.
-                      circleSize: m.barraCircleSize * (38 / 44),
-                      destinoIcon: Icons.place_outlined,
-                      vehicleIconRatio: 30 / 44,
-                    ),
-                    SizedBox(height: m.gapCompacto),
-                    AccionesConductorButtons(
-                      onChat: widget.onChat,
-                      onNavegar: vm.abrirNavegacionExterna,
-                      onAccionPrimaria: accion.onTap,
-                      primaryLabel: accion.label,
-                      primaryIcon: accion.icon,
-                      chatBadgeCount: vm.chat.unreadCount,
-                      // El chat solo en el tramo de recogida: ya con el pasajero a
-                      // bordo van juntos en el vehículo.
-                      mostrarChat:
-                          vm.tramoActual == TramoViajeConductor.recogida,
-                      primaryLoading:
-                          vm.isSendingArrival ||
-                          vm.isValidatingCodigo ||
-                          vm.isFinalizandoViaje ||
-                          vm.isCancelandoViaje,
-                    ),
-                    // "Cancelar viaje" vive en la hoja de Detalles
-                    // (`ViajeConductorScreen._openDetails`) para no sumarle alto
-                    // a esta card, que tiene techo por pantalla.
-                  ],
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: ClienteHeaderRow(
+                    nombre: vm.clienteNombre,
+                    photoUrl: vm.clientePhotoUrl,
+                    // Adonde va ahora: a recogerlo o, ya a bordo, a su destino.
+                    direccion: aBordo
+                        ? vm.destinoDireccion
+                        : vm.clienteDireccion,
+                    esDestino: aBordo,
+                    clienteId: vm.clienteId,
+                  ),
                 ),
-              ),
+                const SizedBox(width: 10),
+                // "Cancelar viaje" vive ahí dentro.
+                RidePillButton(text: 'Detalles', onPressed: onDetails),
+              ],
             ),
-          ),
+            const SizedBox(height: 16),
+            if (aBordo && vm.valorServicio > 0) ...[
+              _Cobro(valor: vm.valorServicio, metodoPago: vm.metodoPago),
+              const SizedBox(height: 12),
+            ],
+            AccionesConductorButtons(
+              onChat: onChat,
+              onNavegar: vm.abrirNavegacionExterna,
+              onAccionPrimaria: accion.onTap,
+              primaryLabel: accion.label,
+              primaryIcon: accion.icon,
+              chatBadgeCount: vm.chat.unreadCount,
+              // Con el pasajero a bordo ya van juntos en el vehículo.
+              mostrarChat: !aBordo,
+              primaryLoading:
+                  vm.isSendingArrival ||
+                  vm.isValidatingCodigo ||
+                  vm.isFinalizandoViaje ||
+                  vm.isCancelandoViaje,
+            ),
+          ],
         );
       },
+    );
+  }
+}
+
+/// Cuánto y cómo cobrar, a la vista durante el recorrido al destino.
+class _Cobro extends StatelessWidget {
+  const _Cobro({required this.valor, required this.metodoPago});
+
+  final double valor;
+  final String metodoPago;
+
+  String get _texto {
+    final metodo = metodoPago.trim();
+    if (metodo.isEmpty) return 'Valor a cobrar';
+    return metodo.toLowerCase() == 'efectivo'
+        ? 'Cobras en efectivo'
+        : 'Cobras por $metodo';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: palette.background,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: palette.borderSubtle),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.payments_outlined, size: 20, color: palette.textSecondary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              _texto,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: palette.textPrimary,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            '\$${formatCurrency(valor)}',
+            style: TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+              color: palette.successText,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

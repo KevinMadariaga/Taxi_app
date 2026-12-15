@@ -14,12 +14,16 @@ class ClienteHeaderRow extends StatelessWidget {
     required this.nombre,
     required this.photoUrl,
     required this.direccion,
+    this.esDestino = false,
     this.clienteId,
   });
 
   final String nombre;
   final String? photoUrl;
   final String direccion;
+
+  /// [direccion] es a donde lo lleva, no donde lo recoge.
+  final bool esDestino;
 
   /// Para mostrar el promedio que otros conductores le dieron al cliente.
   final String? clienteId;
@@ -74,9 +78,9 @@ class ClienteHeaderRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w800,
                         fontSize: 18,
-                        color: context.palette.ink900,
+                        color: context.palette.textPrimary,
                       ),
                     ),
                   ),
@@ -91,19 +95,21 @@ class ClienteHeaderRow extends StatelessWidget {
                 Row(
                   children: [
                     Icon(
-                      Icons.place_outlined,
-                      size: 14,
-                      color: context.palette.ink500,
+                      esDestino ? Icons.flag_outlined : Icons.place_outlined,
+                      size: 17,
+                      color: context.palette.textSecondary,
                     ),
                     const SizedBox(width: 3),
                     Expanded(
                       child: Text(
                         direccion,
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 12,
-                          color: context.palette.ink500,
+                          fontSize: 14,
+                          height: 1.2,
+                          fontWeight: FontWeight.w500,
+                          color: context.palette.textSecondary,
                         ),
                       ),
                     ),

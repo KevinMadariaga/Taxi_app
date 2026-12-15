@@ -8,7 +8,6 @@ import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/repositorios/v
 import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/casos_uso/actualizar_estado_viaje_usecase.dart';
 import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/casos_uso/watch_viaje_usecase.dart';
 import 'package:taxi_app/caracteristicas/viaje_compartido/presentacion/controladores/chat_controller.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/presentacion/utils/trip_card_metrics.dart';
 import 'package:taxi_app/caracteristicas/viaje_compartido/datos/fuentes/ruta_datasource.dart';
 import 'package:taxi_app/caracteristicas/verificacion_recogida/dominio/casos_uso/generar_codigo_verificacion_usecase.dart';
 import 'package:taxi_app/caracteristicas/verificacion_recogida/dominio/casos_uso/validar_codigo_verificacion_usecase.dart';
@@ -22,17 +21,13 @@ import 'package:taxi_app/caracteristicas/viaje_conductor/dominio/casos_uso/inici
 import 'package:taxi_app/caracteristicas/viaje_conductor/dominio/casos_uso/reportar_llegada_usecase.dart';
 import 'package:taxi_app/caracteristicas/viaje_conductor/presentacion/viewmodels/viaje_conductor_viewmodel.dart';
 import 'package:taxi_app/caracteristicas/viaje_conductor/presentacion/widgets/driver_trip_card/driver_trip_card.dart';
-import 'package:taxi_app/caracteristicas/viaje_conductor/presentacion/widgets/driver_trip_card/widgets/acciones_conductor_buttons.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
+import 'package:taxi_app/ui/core/widgets/trip_layout.dart';
 
 import 'test_helpers/firebase_test_setup.dart';
 
-/// Regresión del hueco vacío que quedaba entre el botón "Terminar viaje" y
-/// el mapa en la card del conductor: antes `ConstrainedBox(minHeight:)`
-/// estiraba la card a toda la mitad de `InfoMapSplit` aunque su contenido
-/// fuera más corto (ver `viaje_conductor_screen.dart`). Ahora la card mide
-/// su contenido, igual que `TripInfoCard` del lado cliente
-/// (`test/trip_info_card_altura_test.dart`, mismo set de pantallas).
+/// La hoja del conductor mide lo que su contenido: en cualquier pantalla cabe
+/// sin deslizar y el mapa conserva espacio.
 class _FakeViajeRepository implements ViajeRepository {
   @override
   Stream<ViajeEntity> watchViaje(String viajeId) => const Stream.empty();
@@ -103,7 +98,7 @@ const _conductor = ParticipanteViajeEntity(
   ubicacion: LatLng(4.60, -74.08),
 );
 
-ViajeConductorViewModel _buildVm() {
+ViajeConductorViewModel _buildVm([String estado = SolicitudEstado.enRuta]) {
   final viajeRepo = _FakeViajeRepository();
   final codigoRepo = _FakeCodigoRepository();
   final actualizar = ActualizarEstadoViajeUseCase(viajeRepo);
@@ -133,8 +128,9 @@ ViajeConductorViewModel _buildVm() {
   );
   vm.viaje = ViajeEntity(
     id: 'v1',
-    // "Llévalo a su destino": el estado del enunciado.
-    estado: SolicitudEstado.enRuta,
+    estado: estado,
+    valorServicio: 11000,
+    metodoPago: 'Efectivo',
     cliente: _cliente,
     conductor: _conductor,
     destino: const DestinoViajeEntity(
@@ -146,110 +142,35 @@ ViajeConductorViewModel _buildVm() {
   return vm;
 }
 
-/// Renderiza la card igual que `ViajeConductorScreen`:
-/// `ConstrainedBox(maxHeight:)` + `SingleChildScrollView`, y devuelve tanto
-/// el alto real de la card como el hueco entre el botón primario y el
-/// borde inferior de la card.
-Future<({double alturaCard, double huecoBajoBoton})> _medir(
+/// Muestra la pantalla y devuelve lo que tapan la tarjeta y la hoja.
+Future<EdgeInsets> _mostrar(
   WidgetTester tester, {
-  required Size pantalla,
+  Size pantalla = const Size(390, 844),
+  String estado = SolicitudEstado.enRuta,
+  double letra = 1,
 }) async {
   tester.view.physicalSize = pantalla;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
 
-  final vm = _buildVm();
-  final metrics = TripCardMetrics.forHeight(pantalla.height);
-
+  final vm = _buildVm(estado);
+  var tapado = EdgeInsets.zero;
   await tester.pumpWidget(
     MaterialApp(
-      home: Scaffold(
-        body: Column(
-          children: [
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: pantalla.height * metrics.alturaMaximaFactor,
-              ),
-              child: SingleChildScrollView(
-                child: DriverTripCard(
-                  vm: vm,
-                  onChat: () {},
-                  onDetails: () {},
-                  onReportarLlegada: () {},
-                  onComenzarRuta: () {},
-                  onTerminarViaje: () {},
-                ),
-              ),
-            ),
-            const Expanded(child: SizedBox.expand()),
-          ],
+      home: MediaQuery(
+        data: MediaQueryData(
+          size: pantalla,
+          textScaler: TextScaler.linear(letra),
         ),
-      ),
-    ),
-  );
-
-  final cardRect = tester.getRect(find.byType(DriverTripCard));
-  final botonesRect = tester.getRect(find.byType(AccionesConductorButtons));
-
-  return (
-    alturaCard: cardRect.height,
-    huecoBajoBoton: cardRect.bottom - botonesRect.bottom,
-  );
-}
-
-void main() {
-  setUpAll(setupFirebaseForTests);
-
-  const pantallas = <String, Size>{
-    'compacta (iPhone SE)': Size(375, 667),
-    'normal (iPhone 14)': Size(390, 844),
-    'alta (Pixel 7 Pro)': Size(412, 915),
-    'muy alta (tablet)': Size(800, 1280),
-  };
-
-  pantallas.forEach((nombre, size) {
-    testWidgets(
-      '$nombre: sin hueco muerto bajo "Terminar viaje" y la card cabe bajo su techo',
-      (tester) async {
-        final medida = await _medir(tester, pantalla: size);
-        final techo =
-            size.height *
-            TripCardMetrics.forHeight(size.height).alturaMaximaFactor;
-
-        // Cabe entera bajo el techo — antes `ConstrainedBox(minHeight:)` la
-        // estiraba a toda la mitad de `InfoMapSplit` sin importar su
-        // contenido.
-        expect(
-          medida.alturaCard,
-          lessThanOrEqualTo(techo),
-          reason:
-              '$nombre: la card (${medida.alturaCard}) supera su techo ($techo)',
-        );
-
-        // El hueco entre "Terminar viaje" y el borde inferior de la card es
-        // solo el padding vertical de `TripCardMetrics` — no una franja
-        // vacía forzada por el flex de la pantalla.
-        expect(
-          medida.huecoBajoBoton,
-          lessThan(40),
-          reason:
-              '$nombre: queda un hueco de ${medida.huecoBajoBoton}px bajo el botón primario',
-        );
-      },
-    );
-  });
-
-  testWidgets('muestra la dirección del tramo: recogida y luego destino', (
-    tester,
-  ) async {
-    final vm = _buildVm();
-    final enRuta = vm.viaje!;
-    Future<void> mostrar() => tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: DriverTripCard(
-              key: UniqueKey(),
+        child: Scaffold(
+          body: TripLayout(
+            emergency: const SizedBox(),
+            map: (_, covered) {
+              tapado = covered;
+              return const SizedBox.expand();
+            },
+            status: DriverTripStatus(vm: vm),
+            sheet: DriverTripCard(
               vm: vm,
               onChat: () {},
               onDetails: () {},
@@ -260,22 +181,62 @@ void main() {
           ),
         ),
       ),
-    );
+    ),
+  );
+  await tester.pump();
+  return tapado;
+}
 
-    await mostrar();
-    expect(find.text('Destino'), findsOneWidget);
-    expect(find.text('Calle de recogida 123'), findsNothing);
+void main() {
+  setUpAll(setupFirebaseForTests);
 
-    vm.viaje = ViajeEntity(
-      id: enRuta.id,
-      estado: SolicitudEstado.asignado,
-      cliente: enRuta.cliente,
-      conductor: enRuta.conductor,
-      destino: enRuta.destino,
-      updatedAt: enRuta.updatedAt,
-    );
-    await mostrar();
+  const pantallas = <String, Size>{
+    'pequeña': Size(360, 640),
+    'iPhone SE': Size(375, 667),
+    'iPhone 14': Size(390, 844),
+    'tablet': Size(800, 1280),
+  };
+
+  pantallas.forEach((nombre, size) {
+    testWidgets('$nombre: la hoja cabe sin deslizar y deja mapa', (
+      tester,
+    ) async {
+      final tapado = await _mostrar(tester, pantalla: size);
+      final scroll = tester.state<ScrollableState>(
+        find.descendant(
+          of: find.byType(TripLayout),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(scroll.position.maxScrollExtent, 0);
+      // La letra de las pruebas es más ancha que la real: es el peor caso.
+      expect(size.height - tapado.vertical, greaterThanOrEqualTo(150));
+    });
+  });
+
+  testWidgets('con la letra del sistema ampliada no se desborda', (
+    tester,
+  ) async {
+    await _mostrar(tester, pantalla: const Size(360, 640), letra: 1.6);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('recogida: a quién, dónde y chat; sin el cobro', (tester) async {
+    await _mostrar(tester, estado: SolicitudEstado.asignado);
+    expect(find.text('Recoge a Ana'), findsOneWidget);
     expect(find.text('Calle de recogida 123'), findsOneWidget);
     expect(find.text('Destino'), findsNothing);
+    expect(find.text('Chat'), findsOneWidget);
+    expect(find.text('Cobras en efectivo'), findsNothing);
+  });
+
+  testWidgets('a bordo: destino y cuánto cobrar; sin chat', (tester) async {
+    await _mostrar(tester);
+    expect(find.text('Lleva a Ana a su destino'), findsOneWidget);
+    expect(find.text('Destino'), findsOneWidget);
+    expect(find.text('Calle de recogida 123'), findsNothing);
+    expect(find.text('Cobras en efectivo'), findsOneWidget);
+    expect(find.text(r'$11.000'), findsOneWidget);
+    expect(find.text('Chat'), findsNothing);
   });
 }

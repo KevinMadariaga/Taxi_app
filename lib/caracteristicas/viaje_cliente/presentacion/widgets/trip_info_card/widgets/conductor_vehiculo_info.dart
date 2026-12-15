@@ -1,44 +1,29 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/widgets/visor_foto_pantalla_completa.dart';
 
-/// Izquierda: foto del conductor (grande) + calificación debajo, con el
-/// nombre al lado de la foto. Derecha: foto del vehículo + placa/tipo
-/// debajo — misma distribución que apps de referencia tipo Uber/DiDi.
+/// Quién llega y en qué: foto, nombre y calificación del conductor, y la placa
+/// con el modelo y el color, que es lo que se busca en la calle.
 class ConductorVehiculoInfo extends StatelessWidget {
   const ConductorVehiculoInfo({
     super.key,
     required this.nombre,
     required this.fotoConductorUrl,
-    required this.fotoVehiculoUrl,
     required this.placa,
     required this.calificacion,
     this.descripcionVehiculo = '',
-    this.isMoto = false,
-    this.avatarRadius = 36,
-    this.vehiculoWidth = 84,
-    this.vehiculoHeight = 60,
   });
 
   final String nombre;
   final String? fotoConductorUrl;
-  final String? fotoVehiculoUrl;
   final String? placa;
   final double calificacion;
 
   /// "Chevrolet Spark · Blanco": con la placa, lo que usa el pasajero para
   /// reconocer el vehículo que lo recoge.
   final String descripcionVehiculo;
-  final bool isMoto;
-
-  /// Medidas escaladas por `TripCardMetrics` según el alto de pantalla —
-  /// los defaults son las del teléfono estándar.
-  final double avatarRadius;
-  final double vehiculoWidth;
-  final double vehiculoHeight;
 
   static String _iniciales(String nombre) {
     final partes = nombre
@@ -53,141 +38,116 @@ class ConductorVehiculoInfo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tieneFotoConductor =
-        fotoConductorUrl != null && fotoConductorUrl!.isNotEmpty;
-    final tieneFotoVehiculo =
-        fotoVehiculoUrl != null && fotoVehiculoUrl!.isNotEmpty;
+    final palette = context.palette;
+    final tieneFoto = fotoConductorUrl != null && fotoConductorUrl!.isNotEmpty;
     final tienePlaca = placa != null && placa!.isNotEmpty;
 
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Bloque conductor: foto grande, nombre al lado, calificación
-        // debajo del nombre (no debajo de la foto).
         GestureDetector(
-          onTap: tieneFotoConductor
+          onTap: tieneFoto
               ? () => mostrarFotoPantallaCompleta(context, fotoConductorUrl!)
               : null,
           child: CircleAvatar(
-            radius: avatarRadius,
+            radius: 28,
             backgroundColor: AppColores.brand200,
-            backgroundImage: tieneFotoConductor
-                ? NetworkImage(fotoConductorUrl!)
-                : null,
-            child: tieneFotoConductor
+            backgroundImage: tieneFoto ? NetworkImage(fotoConductorUrl!) : null,
+            child: tieneFoto
                 ? null
                 : Text(
                     _iniciales(nombre),
-                    style: TextStyle(
+                    style: const TextStyle(
                       color: AppColores.brand900,
-                      fontWeight: FontWeight.w700,
-                      fontSize: avatarRadius * (22 / 36),
+                      fontWeight: FontWeight.w800,
+                      fontSize: 18,
                     ),
                   ),
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 12),
         Expanded(
-          child: Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  nombre,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 16,
-                    height: 1.2,
-                    color: context.palette.ink900,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.star_rounded,
-                      color: AppColores.primary,
-                      size: 16,
-                    ),
-                    const SizedBox(width: 3),
-                    Text(
-                      calificacion.toStringAsFixed(1),
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13,
-                        color: context.palette.ink900,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        // Bloque vehículo: foto, placa/tipo debajo — centrada bajo la foto.
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            GestureDetector(
-              onTap: tieneFotoVehiculo
-                  ? () => mostrarFotoPantallaCompleta(context, fotoVehiculoUrl!)
-                  : null,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Container(
-                  width: vehiculoWidth,
-                  height: vehiculoHeight,
-                  color: context.palette.grey100,
-                  child: tieneFotoVehiculo
-                      ? CachedNetworkImage(
-                          imageUrl: fotoVehiculoUrl!,
-                          fit: BoxFit.cover,
-                          errorWidget: (context, _, error) => Icon(
-                            Icons.directions_car_outlined,
-                            color: context.palette.textSecondary,
-                          ),
-                        )
-                      : Icon(
-                          isMoto
-                              ? Icons.two_wheeler_outlined
-                              : Icons.directions_car_outlined,
-                          color: context.palette.textSecondary,
-                        ),
-                ),
-              ),
-            ),
-            if (tienePlaca) ...[
-              const SizedBox(height: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Text(
-                placa!.toUpperCase(),
+                nombre,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontWeight: FontWeight.w800,
-                  fontSize: 15,
-                  color: context.palette.ink900,
+                  fontSize: 17,
+                  height: 1.2,
+                  color: palette.textPrimary,
                 ),
               ),
+              const SizedBox(height: 3),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.star_rounded,
+                    color: AppColores.primary,
+                    size: 17,
+                  ),
+                  const SizedBox(width: 3),
+                  Text(
+                    calificacion.toStringAsFixed(1),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                      color: palette.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
             ],
-            if (descripcionVehiculo.isNotEmpty)
-              SizedBox(
-                width: vehiculoWidth + 24,
-                child: Text(
+          ),
+        ),
+        const SizedBox(width: 10),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 136),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (tienePlaca)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: palette.textPrimary, width: 2),
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      placa!.toUpperCase(),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
+                        letterSpacing: 1,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+              if (descripcionVehiculo.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
                   descripcionVehiculo,
                   textAlign: TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 13,
                     height: 1.2,
                     fontWeight: FontWeight.w600,
-                    color: context.palette.textSecondary,
+                    color: palette.textSecondary,
                   ),
                 ),
-              ),
-          ],
+              ],
+            ],
+          ),
         ),
       ],
     );

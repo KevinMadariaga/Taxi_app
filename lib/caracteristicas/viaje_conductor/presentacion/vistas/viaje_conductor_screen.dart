@@ -12,7 +12,6 @@ import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/casos_uso/actu
 import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/casos_uso/watch_viaje_usecase.dart';
 import 'package:taxi_app/caracteristicas/viaje_compartido/datos/fuentes/ruta_datasource.dart';
 import 'package:taxi_app/caracteristicas/viaje_compartido/datos/repositorios/viaje_repository_impl.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/presentacion/utils/trip_card_metrics.dart';
 import 'package:taxi_app/caracteristicas/viaje_compartido/presentacion/vistas/chat_screen.dart';
 import 'package:taxi_app/caracteristicas/viaje_conductor/datos/fuentes/driver_ubicacion_datasource.dart';
 import 'package:taxi_app/caracteristicas/viaje_conductor/datos/fuentes/navegacion_externa_datasource.dart';
@@ -23,7 +22,6 @@ import 'package:taxi_app/caracteristicas/viaje_conductor/dominio/casos_uso/repor
 import 'package:taxi_app/caracteristicas/viaje_conductor/presentacion/viewmodels/viaje_conductor_viewmodel.dart';
 import 'package:taxi_app/caracteristicas/viaje_conductor/presentacion/widgets/driver_trip_card/arrival_confirmation_sheet.dart';
 import 'package:taxi_app/caracteristicas/viaje_conductor/presentacion/widgets/driver_trip_card/driver_trip_card.dart';
-import 'package:taxi_app/caracteristicas/viaje_conductor/presentacion/widgets/driver_trip_card/widgets/codigo_verificacion_sheet.dart';
 import 'package:taxi_app/caracteristicas/viaje_conductor/presentacion/widgets/driver_trip_card/widgets/motivo_cancelacion_sheet.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
@@ -38,7 +36,9 @@ import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/widgets/confirmar_dialog.dart';
 import 'package:taxi_app/widgets/intermediate_transition_view.dart';
 import 'package:taxi_app/core/theme/control_colors.dart';
+import 'package:taxi_app/ui/core/widgets/trip_layout.dart';
 import 'package:taxi_app/ui/core/widgets/trip_map.dart';
+import 'package:taxi_app/ui/driver_trip/widgets/pickup_code_sheet.dart';
 
 /// LA pantalla del conductor: reemplaza `DriverTripScreen` (fase de
 /// recogida) y `RutaDestinoView`/`RutaDestinoViewModel` (fase de destino),
@@ -337,9 +337,9 @@ class _ViajeConductorScreenState extends State<ViajeConductorScreen>
     _vm.abrirIngresoCodigo();
     bool? validado;
     try {
-      validado = await CodigoVerificacionSheet.mostrar(
+      validado = await showPickupCodeSheet(
         context,
-        onValidar: (codigo) => _vm.validarCodigoRecogida(codigo),
+        onValidate: _vm.validarCodigoRecogida,
       );
     } finally {
       // Si el conductor descartó el sheet sin validar, el VM devuelve la modal
@@ -502,89 +502,47 @@ class _ViajeConductorScreenState extends State<ViajeConductorScreen>
     return PopScope(
       canPop: false,
       child: Scaffold(
-        // `cardBackground`, no `background`: lo único que se ve de este
-        // color es la franja bajo la barra de estado (el `SafeArea` de más
-        // abajo la reserva, y el mapa se queda con todo el resto). Con
-        // `background` esa franja quedaba de un color distinto al de
-        // `DriverTripCard`, que arranca justo debajo — se leía como una
-        // banda suelta arriba de la tarjeta.
-        backgroundColor: context.palette.cardBackground,
-        body: AnimatedBuilder(
-          animation: _vm,
-          builder: (context, _) {
-            final driver = _vm.driverLatLng;
-            final objetivo = _vm.objetivoActual;
-
-            final viewPaddingBottom = MediaQuery.of(context).viewPadding.bottom;
-            // La card ya no ocupa un % fijo de la pantalla (`InfoMapSplit`):
-            // mide lo que mide su contenido y el mapa se queda con el resto,
-            // mismo modelo que ya usa `ViajeClienteScreen`. Con
-            // `ConstrainedBox(minHeight:)` anterior la card se estiraba a la
-            // mitad de la pantalla aunque su contenido fuera más corto,
-            // dejando un hueco vacío debajo de "Terminar viaje".
-            final metrics = TripCardMetrics.of(context);
-            final alturaMaximaCard =
-                MediaQuery.sizeOf(context).height * metrics.alturaMaximaFactor;
-
-            return SafeArea(
-              // `bottom: false`: el inset físico de abajo (home indicator
-              // iOS / gesture o barra de Android) se maneja DENTRO del
-              // mapa (el FAB de SOS se desplaza ese offset), no reservando
-              // una franja en blanco fuera del `Stack` — con `SafeArea`
-              // envolviendo toda la columna, esa franja quedaba en blanco
-              // debajo del mapa en vez de ser parte visual de él.
-              bottom: false,
-              child: Column(
+        backgroundColor: context.palette.background,
+        // El teclado del código va sobre su hoja: el mapa no se encoge detrás.
+        resizeToAvoidBottomInset: false,
+        body: TripLayout(
+          emergency: const PanicButtonFab(),
+          status: DriverTripStatus(vm: _vm),
+          sheet: DriverTripCard(
+            vm: _vm,
+            onChat: _openChat,
+            onDetails: _openDetails,
+            onReportarLlegada: _onReportarLlegada,
+            onComenzarRuta: _abrirCodigoVerificacion,
+            onTerminarViaje: _onTerminarViaje,
+          ),
+          map: (context, covered) => AnimatedBuilder(
+            animation: _vm,
+            builder: (context, _) {
+              final objetivo = _vm.objetivoActual;
+              return Stack(
+                fit: StackFit.expand,
                 children: [
-                  // Arriba: info + chat + acciones, alta al contenido con un
-                  // techo (`alturaMaximaFactor`) para que en un teléfono muy
-                  // bajo no se coma el mapa — ahí sí aparece scroll.
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxHeight: alturaMaximaCard),
-                    child: SingleChildScrollView(
-                      child: DriverTripCard(
-                        vm: _vm,
-                        onChat: _openChat,
-                        onDetails: _openDetails,
-                        onReportarLlegada: _onReportarLlegada,
-                        onComenzarRuta: _abrirCodigoVerificacion,
-                        onTerminarViaje: _onTerminarViaje,
-                      ),
+                  if (objetivo == null)
+                    ColoredBox(color: context.palette.grey100)
+                  else
+                    TripMap(
+                      vehicle: _vm.driverLatLng,
+                      heading: _vm.routePoints.length >= 2
+                          ? _vm.driverHeading
+                          : null,
+                      target: objetivo,
+                      targetIsDestination:
+                          _vm.tramoActual == TramoViajeConductor.destino,
+                      route: _vm.routePoints,
+                      isMoto: _vm.isMoto,
+                      covered: covered,
                     ),
-                  ),
-                  Expanded(
-                    child: Stack(
-                      children: [
-                        Positioned.fill(
-                          child: objetivo == null
-                              ? ColoredBox(color: context.palette.grey100)
-                              : TripMap(
-                                  vehicle: driver,
-                                  heading: _vm.routePoints.length >= 2
-                                      ? _vm.driverHeading
-                                      : null,
-                                  target: objetivo,
-                                  targetIsDestination:
-                                      _vm.tramoActual ==
-                                      TramoViajeConductor.destino,
-                                  route: _vm.routePoints,
-                                  isMoto: _vm.isMoto,
-                                ),
-                        ),
-                        if (_vm.isLoading)
-                          const Positioned.fill(child: TripMapLoading()),
-                        Positioned(
-                          left: 12,
-                          bottom: 12 + viewPaddingBottom,
-                          child: const PanicButtonFab(),
-                        ),
-                      ],
-                    ),
-                  ),
+                  if (_vm.isLoading) const TripMapLoading(),
                 ],
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );

@@ -82,4 +82,35 @@ void main() {
     expect(map(tester).polylines.single.points.last, route.last);
     await tester.pump(const Duration(seconds: 1));
   });
+
+  testWidgets('el mapa se centra en lo que dejan libre las tarjetas', (
+    tester,
+  ) async {
+    const covered = EdgeInsets.only(top: 150, bottom: 250);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: TripMap(
+          vehicle: start,
+          target: target,
+          route: route,
+          covered: covered,
+        ),
+      ),
+    );
+    expect(map(tester).padding, covered);
+    final button = tester.getRect(find.byTooltip('Centrar mapa'));
+    expect(button.bottom, lessThanOrEqualTo(600 - 250));
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('el mapa es plano: solo queda el botón de centrar', (
+    tester,
+  ) async {
+    await show(tester);
+    expect(map(tester).initialCameraPosition.tilt, 0);
+    expect(map(tester).tiltGesturesEnabled, isFalse);
+    expect(find.byType(IconButton), findsOneWidget);
+    expect(find.byIcon(Icons.my_location_rounded), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+  });
 }

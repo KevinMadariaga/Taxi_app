@@ -117,7 +117,7 @@ class ViajeConductorViewModel extends ChangeNotifier {
   double driverHeading = 0.0;
 
   /// Progreso real (0..1) del tramo vigente — recogida o destino, según
-  /// [tramoActual]. Alimenta `BarraProgresoDireccional`.
+  /// [tramoActual]. Alimenta `TripStatusCard`.
   double progresoTramo = 0.0;
 
   /// Plazo que tiene el cliente para confirmar antes de marcar el viaje como

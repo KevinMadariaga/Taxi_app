@@ -65,21 +65,18 @@ class RidePrimaryButton extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                   ],
-                  // `Flexible` (no `Expanded`): un label corto se queda a su
-                  // ancho natural y centrado junto al ícono; uno largo (esta
-                  // acción cambia de texto según la fase — "Ya llegué",
-                  // "Acércate para terminar el viaje"...) se achica en vez
-                  // de desbordar el botón en pantallas angostas.
+                  // La acción cambia de texto según la fase: uno largo se
+                  // achica en pantallas angostas, no se corta.
                   Flexible(
-                    child: Text(
-                      text,
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 16.5,
-                        fontWeight: FontWeight.w800,
-                        color: contenido,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        text,
+                        style: TextStyle(
+                          fontSize: 16.5,
+                          fontWeight: FontWeight.w800,
+                          color: contenido,
+                        ),
                       ),
                     ),
                   ),

@@ -15,8 +15,7 @@ import 'package:taxi_app/core/theme/app_palette.dart';
 /// vive ahora en la pantalla ([CodigoVerificacionBanner.esVisible] decide el
 /// resto), así que sigue habiendo un solo listener sobre el documento.
 ///
-/// Distribución tipo banner (etiqueta a la izquierda, 4 casillas
-/// individuales a la derecha) en vez de un solo bloque de texto grande.
+/// Una casilla grande por dígito, para leerlo en voz alta de un vistazo.
 class CodigoVerificacionBanner extends StatelessWidget {
   const CodigoVerificacionBanner({super.key, required this.codigo});
 
@@ -31,55 +30,53 @@ class CodigoVerificacionBanner extends StatelessWidget {
     final codigo = this.codigo;
     if (!esVisible(codigo)) return const SizedBox.shrink();
 
+    final palette = context.palette;
     final digitos = codigo!.codigo.split('');
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: context.palette.brandChipBackground,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              'Código PIN de esta solicitud',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: context.palette.brandChipText,
-              ),
-            ),
+    return Column(
+      children: [
+        Text(
+          'Tu código de este viaje',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+            color: palette.textPrimary,
           ),
-          const SizedBox(width: 8),
-          Row(
-            mainAxisSize: MainAxisSize.min,
+        ),
+        const SizedBox(height: 12),
+        Semantics(
+          label: digitos.join(' '),
+          excludeSemantics: true,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            spacing: 10,
             children: [
-              for (var i = 0; i < digitos.length; i++) ...[
-                if (i > 0) const SizedBox(width: 4),
+              for (final digito in digitos)
                 Container(
-                  width: 30,
-                  height: 34,
+                  width: 60,
+                  height: 64,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: AppColores.brand200,
-                    borderRadius: BorderRadius.circular(8),
+                    color: palette.brandChipBackground,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColores.primary, width: 2),
                   ),
-                  child: Text(
-                    digitos[i],
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: AppColores.brand900,
+                  child: FittedBox(
+                    child: Text(
+                      digito,
+                      style: TextStyle(
+                        fontSize: 30,
+                        fontWeight: FontWeight.w800,
+                        color: palette.textPrimary,
+                      ),
                     ),
                   ),
                 ),
-              ],
             ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

@@ -14,16 +14,13 @@ import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/entidades/part
 import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/entidades/viaje_entity.dart';
 import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/repositorios/viaje_repository.dart';
 import 'package:taxi_app/caracteristicas/viaje_compartido/presentacion/controladores/chat_controller.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/presentacion/utils/trip_card_metrics.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
+import 'package:taxi_app/ui/core/widgets/trip_layout.dart';
 
 import 'test_helpers/firebase_test_setup.dart';
 
-/// La tarjeta del cliente mide el alto de su contenido (píxeles fijos), no un
-/// porcentaje de pantalla. Estos tests fijan que ese alto real entra bajo el
-/// techo `TripCardMetrics.alturaMaximaFactor` en los tres tamaños de
-/// pantalla que cubre la app — es decir, que el mapa nunca queda aplastado y
-/// que la tarjeta no scrollea en un teléfono normal.
+/// La hoja del cliente mide lo que su contenido: en cualquier pantalla cabe sin
+/// deslizar y el mapa conserva espacio entre ella y la tarjeta del tiempo.
 class _FakeViajeRepository implements ViajeRepository {
   @override
   Stream<ViajeEntity> watchViaje(String viajeId) => const Stream.empty();
@@ -73,7 +70,7 @@ const _cliente = ParticipanteViajeEntity(
   ubicacion: LatLng(4.61, -74.07),
 );
 
-ViajeClienteViewModel _buildVm() {
+ViajeClienteViewModel _buildVm([String estado = SolicitudEstado.asignado]) {
   final repo = _FakeViajeRepository();
   final vm = ViajeClienteViewModel(
     viajeId: 'v1',
@@ -92,128 +89,130 @@ ViajeClienteViewModel _buildVm() {
   );
   vm.viaje = ViajeEntity(
     id: 'v1',
-    // El estado del enunciado: "Conductor llegando a tu ubicación".
-    estado: SolicitudEstado.asignado,
+    estado: estado,
     cliente: _cliente,
     conductor: _conductor,
-    destino: DestinoViajeEntity.vacio,
+    destino: const DestinoViajeEntity(
+      direccion: 'Cl. 7 # 29-14',
+      ubicacion: LatLng(4.65, -74.05),
+    ),
     updatedAt: DateTime(2026, 1, 1),
   );
   return vm;
 }
 
-/// Renderiza la tarjeta con el alto de pantalla dado y devuelve su alto real,
-/// medido igual que en `ViajeClienteScreen`: `SingleChildScrollView` dentro de
-/// un `ConstrainedBox(maxHeight:)`, encogido al contenido.
-Future<double> _alturaTarjeta(
+final _codigo = CodigoVerificacionEntity(
+  codigo: '4827',
+  generadoEn: DateTime(2026, 1, 1),
+  validadoEn: null,
+);
+
+/// Muestra la pantalla y devuelve lo que tapan la tarjeta y la hoja.
+Future<EdgeInsets> _mostrar(
   WidgetTester tester, {
-  required Size pantalla,
+  Size pantalla = const Size(390, 844),
+  String estado = SolicitudEstado.asignado,
   CodigoVerificacionEntity? codigo,
+  double letra = 1,
 }) async {
   tester.view.physicalSize = pantalla;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
 
-  // Sin `vm.dispose()`: su `dispose` llama a `NotificacionesServicio`, que
-  // necesita el plugin nativo. Acá el VM nunca se suscribe a nada (el
-  // repositorio es un stream vacío), así que no hay nada que liberar.
-  final vm = _buildVm();
-
-  final metrics = TripCardMetrics.forHeight(pantalla.height);
-
+  // Sin `vm.dispose()`: usa el plugin nativo de notificaciones. Acá el VM no
+  // se suscribe a nada, así que no hay nada que liberar.
+  final vm = _buildVm(estado);
+  var tapado = EdgeInsets.zero;
   await tester.pumpWidget(
     MaterialApp(
-      home: Scaffold(
-        body: Column(
-          children: [
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: pantalla.height * metrics.alturaMaximaFactor,
-              ),
-              child: SingleChildScrollView(
-                child: TripInfoCard(
-                  vm: vm,
-                  onChat: () {},
-                  onDetails: () {},
-                  onHelp: () {},
-                  onCancel: () {},
-                  codigoVerificacion: codigo,
-                ),
-              ),
+      home: MediaQuery(
+        data: MediaQueryData(
+          size: pantalla,
+          textScaler: TextScaler.linear(letra),
+        ),
+        child: Scaffold(
+          body: TripLayout(
+            emergency: const SizedBox(),
+            map: (_, covered) {
+              tapado = covered;
+              return const SizedBox.expand();
+            },
+            status: TripInfoStatus(vm: vm, codigoVerificacion: codigo),
+            sheet: TripInfoCard(
+              vm: vm,
+              onChat: () {},
+              onHelp: () {},
+              codigoVerificacion: codigo,
             ),
-            const Expanded(child: SizedBox.expand()),
-          ],
+          ),
         ),
       ),
     ),
   );
-
-  return tester.getSize(find.byType(TripInfoCard)).height;
+  await tester.pump();
+  return tapado;
 }
 
 void main() {
   setUpAll(setupFirebaseForTests);
 
   const pantallas = <String, Size>{
-    'compacta (iPhone SE)': Size(375, 667),
-    'normal (iPhone 14)': Size(390, 844),
-    'alta (Pixel 7 Pro)': Size(412, 915),
-    'muy alta (tablet)': Size(800, 1280),
+    'pequeña': Size(360, 640),
+    'iPhone SE': Size(375, 667),
+    'iPhone 14': Size(390, 844),
+    'tablet': Size(800, 1280),
   };
 
   pantallas.forEach((nombre, size) {
-    testWidgets('$nombre: la tarjeta cabe sin scroll y deja mapa', (
+    testWidgets('$nombre: con el código cabe sin deslizar y deja mapa', (
       tester,
     ) async {
-      final alto = await _alturaTarjeta(tester, pantalla: size);
-      final techo =
-          size.height *
-          TripCardMetrics.forHeight(size.height).alturaMaximaFactor;
-
-      // Cabe entera bajo el techo => no scrollea.
-      expect(
-        alto,
-        lessThanOrEqualTo(techo),
-        reason: '$nombre: la tarjeta ($alto) supera su techo ($techo)',
+      final tapado = await _mostrar(
+        tester,
+        pantalla: size,
+        estado: SolicitudEstado.enCamino,
+        codigo: _codigo,
       );
-
-      // Y al mapa le queda más de la mitad de la pantalla.
-      expect(
-        size.height - alto,
-        greaterThan(size.height * 0.5),
-        reason: '$nombre: al mapa le quedan solo ${size.height - alto}',
+      final scroll = tester.state<ScrollableState>(
+        find.descendant(
+          of: find.byType(TripLayout),
+          matching: find.byType(Scrollable),
+        ),
       );
+      expect(scroll.position.maxScrollExtent, 0);
+      // La letra de las pruebas es más ancha que la real: es el peor caso.
+      expect(size.height - tapado.vertical, greaterThanOrEqualTo(150));
     });
   });
 
-  testWidgets(
-    'con el código PIN visible la tarjeta crece pero sigue cabiendo',
-    (tester) async {
-      const size = Size(390, 844);
-      final sinCodigo = await _alturaTarjeta(tester, pantalla: size);
-      final conCodigo = await _alturaTarjeta(
-        tester,
-        pantalla: size,
-        codigo: CodigoVerificacionEntity(
-          codigo: '1234',
-          generadoEn: DateTime(2026, 1, 1),
-          validadoEn: null,
-        ),
-      );
+  testWidgets('con la letra del sistema ampliada no se desborda', (
+    tester,
+  ) async {
+    await _mostrar(tester, pantalla: const Size(360, 640), letra: 1.6);
+    expect(tester.takeException(), isNull);
+  });
 
-      expect(conCodigo, greaterThan(sinCodigo));
-      expect(
-        conCodigo,
-        lessThanOrEqualTo(
-          size.height * TripCardMetrics.normal.alturaMaximaFactor,
-        ),
-      );
-    },
-  );
+  testWidgets('esperando: cuánto falta, chat y ayuda', (tester) async {
+    await _mostrar(tester);
+    expect(find.text('Tu conductor llega en'), findsOneWidget);
+    expect(find.text('Calculando…'), findsOneWidget);
+    expect(find.text('ABC123'), findsOneWidget);
+    expect(find.text('Chat'), findsOneWidget);
+    expect(find.text('Ayuda'), findsOneWidget);
+  });
 
-  test('las medidas se eligen por franja de alto de pantalla', () {
-    expect(TripCardMetrics.forHeight(640), same(TripCardMetrics.compacta));
-    expect(TripCardMetrics.forHeight(844), same(TripCardMetrics.normal));
-    expect(TripCardMetrics.forHeight(1280), same(TripCardMetrics.amplia));
+  testWidgets('llegó: avisa con el nombre y muestra el código', (tester) async {
+    await _mostrar(tester, estado: SolicitudEstado.enCamino, codigo: _codigo);
+    expect(find.text('Juan ya llegó por ti'), findsOneWidget);
+    expect(find.text('Tu código de este viaje'), findsOneWidget);
+    expect(find.text('Calculando…'), findsNothing);
+  });
+
+  testWidgets('en ruta: destino y ayuda, sin chat', (tester) async {
+    await _mostrar(tester, estado: SolicitudEstado.enRuta);
+    expect(find.text('Vas hacia tu destino'), findsOneWidget);
+    expect(find.text('Cl. 7 # 29-14'), findsOneWidget);
+    expect(find.text('Ayuda'), findsOneWidget);
+    expect(find.text('Chat'), findsNothing);
   });
 }

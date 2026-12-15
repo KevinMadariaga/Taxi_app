@@ -41,13 +41,7 @@ class TripSearchMap extends StatefulWidget {
 class _TripSearchMapState extends State<TripSearchMap> {
   static const double _singlePointZoom = 15;
 
-  /// Perspectiva igual que el detalle de la solicitud: inclinado y girado de
-  /// la recogida hacia el destino, en un solo movimiento suave.
-  static const double _tilt = 45;
-
-  /// Inclinado (3D) o plano (2D); se alterna con el botón del mapa. En los
-  /// dos la ruta queda orientada de la recogida hacia el destino.
-  bool _tilted = true;
+  /// Gira de la recogida hacia el destino, en un solo movimiento suave.
   static const Duration _turn = Duration(milliseconds: 1100);
 
   /// Los más cercanos entran en el encuadre: con un viaje corto, encuadrar
@@ -182,11 +176,6 @@ class _TripSearchMapState extends State<TripSearchMap> {
     return list.take(_maxDrivers).toList();
   }
 
-  void _toggleTilt() {
-    setState(() => _tilted = !_tilted);
-    _recenter();
-  }
-
   void _recenter() {
     _following = true;
     _fit();
@@ -231,8 +220,6 @@ class _TripSearchMapState extends State<TripSearchMap> {
       camera = CameraPosition(
         target: center,
         bearing: bearing,
-        tilt: _tilted ? _tilt : 0,
-        // Margen vertical mayor: con la inclinación, abajo se ve más grande.
         zoom: ProyeccionMercator.boundsZoomRotado(
           points,
           center: center,
@@ -240,8 +227,7 @@ class _TripSearchMapState extends State<TripSearchMap> {
           widthPx: box.size.width,
           heightPx: box.size.height,
           margenHorizontal: 70,
-          // Inclinado, lo de abajo se ve más grande: necesita más margen.
-          margenVertical: _tilted ? 130 : 90,
+          margenVertical: 90,
           zoomMax: 17.5,
         ),
       );
@@ -308,6 +294,7 @@ class _TripSearchMapState extends State<TripSearchMap> {
                       initialZoom: _singlePointZoom,
                       myLocationEnabled: false,
                       myLocationButtonEnabled: false,
+                      tiltGesturesEnabled: false,
                       markers: {
                         for (final d in _nearby) _driverMarker(d),
                         Marker(
@@ -356,28 +343,13 @@ class _TripSearchMapState extends State<TripSearchMap> {
                     Positioned(
                       bottom: 12,
                       right: 12,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _MapButton(
-                            tooltip: _tilted ? 'Ver plano' : 'Ver inclinado',
-                            onPressed: _toggleTilt,
-                            // Relleno: inclinado; contorno: plano.
-                            child: Icon(
-                              _tilted ? Icons.map_rounded : Icons.map_outlined,
-                              color: palette.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          _MapButton(
-                            tooltip: 'Centrar mapa',
-                            onPressed: _recenter,
-                            child: Icon(
-                              Icons.center_focus_strong,
-                              color: palette.textPrimary,
-                            ),
-                          ),
-                        ],
+                      child: _MapButton(
+                        tooltip: 'Centrar mapa',
+                        onPressed: _recenter,
+                        child: Icon(
+                          Icons.my_location_rounded,
+                          color: palette.textPrimary,
+                        ),
                       ),
                     ),
                   ],

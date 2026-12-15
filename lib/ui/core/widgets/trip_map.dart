@@ -25,6 +25,7 @@ class TripMap extends StatefulWidget {
     this.heading,
     this.isMoto = false,
     this.targetIsDestination = false,
+    this.covered = EdgeInsets.zero,
   });
 
   /// `null` hasta que llega la primera posición del conductor.
@@ -41,12 +42,14 @@ class TripMap extends StatefulWidget {
   final double? heading;
   final bool isMoto;
 
+  /// Lo que tapan del mapa las tarjetas que van encima.
+  final EdgeInsets covered;
+
   @override
   State<TripMap> createState() => _TripMapState();
 }
 
 class _TripMapState extends State<TripMap> {
-  static const double _tilt = 45;
   static const _turn = Duration(milliseconds: 900);
 
   /// Cada cuánto avanza el vehículo hacia su posición real. 10 por segundo:
@@ -77,7 +80,6 @@ class _TripMapState extends State<TripMap> {
   double _shownHeading = 0;
   Timer? _glide;
 
-  bool _tilted = true;
   bool _following = true;
   Offset? _touchStart;
   LatLng? _framedVehicle;
@@ -114,6 +116,11 @@ class _TripMapState extends State<TripMap> {
     super.didUpdateWidget(old);
     _moveVehicle();
     if (!_following) return;
+    if (old.covered != widget.covered) {
+      // Cuando el mapa ya conoce su nuevo margen: la cámara se centra en él.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _fit());
+      return;
+    }
     final vehicle = widget.vehicle;
     final framed = _framedVehicle;
     final changed =
@@ -199,11 +206,6 @@ class _TripMapState extends State<TripMap> {
     _fit();
   }
 
-  void _toggleTilt() {
-    setState(() => _tilted = !_tilted);
-    _recenter();
-  }
-
   /// El mapa puede no tener aún su tamaño final justo tras crearse: un
   /// reintento tras un instante alcanza. [_fitGeneration] descarta los viejos.
   Future<void> _fit() async {
@@ -231,8 +233,7 @@ class _TripMapState extends State<TripMap> {
       [from, ...widget.route, target],
       from: from,
       to: target,
-      size: _padding(context).deflateSize(box.size),
-      tilt: _tilted ? _tilt : 0,
+      size: widget.covered.deflateSize(box.size),
       bearing: _bearing,
     );
     try {
@@ -245,9 +246,6 @@ class _TripMapState extends State<TripMap> {
     }
     return true;
   }
-
-  static EdgeInsets _padding(BuildContext context) =>
-      EdgeInsets.only(bottom: MediaQuery.viewPaddingOf(context).bottom);
 
   // ── Vista ────────────────────────────────────────────────────────────────
 
@@ -270,7 +268,6 @@ class _TripMapState extends State<TripMap> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final shown = _shown;
     final path = _path;
-    final padding = _padding(context);
 
     return Stack(
       fit: StackFit.expand,
@@ -296,8 +293,9 @@ class _TripMapState extends State<TripMap> {
             zoomControlsEnabled: false,
             mapToolbarEnabled: false,
             compassEnabled: false,
+            tiltGesturesEnabled: false,
             style: isDark ? MapStyle.googleMapJson : null,
-            padding: padding,
+            padding: widget.covered,
             markers: {
               if (shown != null)
                 Marker(
@@ -348,23 +346,11 @@ class _TripMapState extends State<TripMap> {
         ),
         Positioned(
           right: 12,
-          bottom: 12 + padding.bottom,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _MapButton(
-                tooltip: _tilted ? 'Ver plano' : 'Ver inclinado',
-                // Relleno: inclinado; contorno: plano.
-                icon: _tilted ? Icons.map_rounded : Icons.map_outlined,
-                onPressed: _toggleTilt,
-              ),
-              const SizedBox(height: 10),
-              _MapButton(
-                tooltip: 'Centrar mapa',
-                icon: Icons.center_focus_strong,
-                onPressed: _recenter,
-              ),
-            ],
+          bottom: 12 + widget.covered.bottom,
+          child: _MapButton(
+            tooltip: 'Centrar mapa',
+            icon: Icons.my_location_rounded,
+            onPressed: _recenter,
           ),
         ),
       ],

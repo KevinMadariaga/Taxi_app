@@ -10,7 +10,6 @@ import 'package:taxi_app/caracteristicas/viaje_compartido/datos/fuentes/ruta_dat
 import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/casos_uso/actualizar_estado_viaje_usecase.dart';
 import 'package:taxi_app/caracteristicas/viaje_compartido/dominio/casos_uso/watch_viaje_usecase.dart';
 import 'package:taxi_app/caracteristicas/viaje_compartido/datos/repositorios/viaje_repository_impl.dart';
-import 'package:taxi_app/caracteristicas/viaje_compartido/presentacion/utils/trip_card_metrics.dart';
 import 'package:taxi_app/caracteristicas/viaje_compartido/presentacion/vistas/chat_screen.dart';
 import 'package:taxi_app/caracteristicas/verificacion_recogida/datos/repositorios/codigo_verificacion_repository_impl.dart';
 import 'package:taxi_app/caracteristicas/verificacion_recogida/dominio/entidades/codigo_verificacion_entity.dart';
@@ -27,6 +26,7 @@ import 'package:taxi_app/features/trip_tracking_cliente/widgets/waiting_driver_m
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/widgets/intermediate_transition_view.dart';
 import 'package:taxi_app/core/theme/control_colors.dart';
+import 'package:taxi_app/ui/core/widgets/trip_layout.dart';
 import 'package:taxi_app/ui/core/widgets/trip_map.dart';
 
 /// LA pantalla del cliente: reemplaza `TripTrackingScreen`
@@ -51,9 +51,7 @@ class _ViajeClienteScreenState extends State<ViajeClienteScreen>
     with WidgetsBindingObserver {
   late final ViajeClienteViewModel _vm;
 
-  /// Dueña del stream del código, que la tarjeta solo pinta. Ya no hace
-  /// falta un ajuste de alto por el banner: la tarjeta mide su contenido, así
-  /// que al aparecer el código crece sola y el mapa cede ese alto.
+  /// Dueña del stream del código, que la tarjeta y la hoja solo pintan.
   final _codigoRepository = CodigoVerificacionRepositoryImpl();
   StreamSubscription<CodigoVerificacionEntity?>? _codigoSub;
   CodigoVerificacionEntity? _codigo;
@@ -93,7 +91,6 @@ class _ViajeClienteScreenState extends State<ViajeClienteScreen>
     FcmService.instance.registrarPantallaDeViaje(widget.viajeId);
     _codigoSub = _codigoRepository.watchCodigo(widget.viajeId).listen((codigo) {
       if (!mounted) return;
-      // Cambia el reparto de alto tarjeta/mapa, así que necesita rebuild.
       setState(() => _codigo = codigo);
     });
   }
@@ -434,8 +431,7 @@ class _ViajeClienteScreenState extends State<ViajeClienteScreen>
 
   Future<void> _onCancelar() async {
     // Cinturón y tirantes: la regla de negocio vive acá, no solo en la
-    // visibilidad del tile de Ayuda — cualquier otro camino que llegue a
-    // `onCancel` (p. ej. `TripInfoCard.onCancel`) queda cubierto igual.
+    // visibilidad del tile de Ayuda.
     if (_vm.viaje?.estado == SolicitudEstado.enRuta) return;
     final confirmar = await showDialog<bool>(
       context: context,
@@ -484,77 +480,47 @@ class _ViajeClienteScreenState extends State<ViajeClienteScreen>
     return PopScope(
       canPop: false,
       child: Scaffold(
-        // `cardBackground`, no `background`: lo único que se ve de este
-        // color es la franja bajo la barra de estado (el `SafeArea` de más
-        // abajo la reserva, y el mapa se queda con todo el resto). Con
-        // `background` esa franja quedaba de un color distinto al de
-        // `TripInfoCard`, que arranca justo debajo — se leía como una banda
-        // suelta arriba de la tarjeta.
-        backgroundColor: context.palette.cardBackground,
-        body: SafeArea(
-          // El margen de abajo lo maneja el mapa, para llegar hasta el borde.
-          bottom: false,
-          child: Column(
-            children: [
-              // La tarjeta mide lo que su contenido, con un techo para que en
-              // un teléfono muy bajo no se coma el mapa (ahí sí desliza).
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight:
-                      MediaQuery.sizeOf(context).height *
-                      TripCardMetrics.of(context).alturaMaximaFactor,
-                ),
-                child: SingleChildScrollView(
-                  child: TripInfoCard(
-                    vm: _vm,
-                    onChat: _openChat,
-                    onDetails: _openDetails,
-                    onHelp: _openAyuda,
-                    onCancel: _onCancelar,
-                    codigoVerificacion: _codigo,
-                  ),
-                ),
-              ),
-              Expanded(
-                // Solo el mapa se redibuja con cada paso del conductor.
-                child: AnimatedBuilder(
-                  animation: Listenable.merge([
-                    _vm,
-                    _vm.conductorPositionNotifier,
-                    _vm.conductorHeadingNotifier,
-                    _vm.routePointsNotifier,
-                  ]),
-                  builder: (context, _) {
-                    final objetivo = _vm.objetivoActual;
-                    return Stack(
-                      children: [
-                        Positioned.fill(
-                          child: objetivo == null
-                              ? ColoredBox(color: context.palette.grey100)
-                              : TripMap(
-                                  vehicle: _vm.conductorPositionNotifier.value,
-                                  heading: _vm.conductorHeadingNotifier.value,
-                                  target: objetivo,
-                                  targetIsDestination:
-                                      _vm.viaje?.estado ==
-                                      SolicitudEstado.enRuta,
-                                  route: _vm.routePointsNotifier.value,
-                                  isMoto: _vm.isMoto,
-                                ),
-                        ),
-                        if (_vm.isLoading)
-                          const Positioned.fill(child: TripMapLoading()),
-                        Positioned(
-                          left: 12,
-                          bottom: 12 + MediaQuery.viewPaddingOf(context).bottom,
-                          child: const PanicButtonFab(),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-            ],
+        backgroundColor: context.palette.background,
+        resizeToAvoidBottomInset: false,
+        body: TripLayout(
+          emergency: const PanicButtonFab(),
+          status: TripInfoStatus(vm: _vm, codigoVerificacion: _codigo),
+          sheet: TripInfoCard(
+            vm: _vm,
+            onChat: _openChat,
+            onHelp: _openAyuda,
+            codigoVerificacion: _codigo,
+          ),
+          // Solo el mapa se redibuja con cada paso del conductor.
+          map: (context, covered) => AnimatedBuilder(
+            animation: Listenable.merge([
+              _vm,
+              _vm.conductorPositionNotifier,
+              _vm.conductorHeadingNotifier,
+              _vm.routePointsNotifier,
+            ]),
+            builder: (context, _) {
+              final objetivo = _vm.objetivoActual;
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (objetivo == null)
+                    ColoredBox(color: context.palette.grey100)
+                  else
+                    TripMap(
+                      vehicle: _vm.conductorPositionNotifier.value,
+                      heading: _vm.conductorHeadingNotifier.value,
+                      target: objetivo,
+                      targetIsDestination:
+                          _vm.viaje?.estado == SolicitudEstado.enRuta,
+                      route: _vm.routePointsNotifier.value,
+                      isMoto: _vm.isMoto,
+                      covered: covered,
+                    ),
+                  if (_vm.isLoading) const TripMapLoading(),
+                ],
+              );
+            },
           ),
         ),
       ),
