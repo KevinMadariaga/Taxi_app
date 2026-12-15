@@ -52,6 +52,22 @@ void main() {
     expect(answers, [false, true]);
   });
 
+  testWidgets('terminar un viaje ajustado explica la diferencia', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      (context) => showFinishSheet(
+        context,
+        fare: 9900,
+        method: 'Nequi',
+        adjustment: -1100,
+      ),
+    );
+    expect(find.textContaining(r'cobra $9.900 por Nequi.'), findsOneWidget);
+    expect(find.textContaining(r'un descuento de $1.100'), findsOneWidget);
+  });
+
   testWidgets('la ayuda cabe con letra grande y devuelve la opción', (
     tester,
   ) async {

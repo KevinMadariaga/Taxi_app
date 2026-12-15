@@ -98,6 +98,20 @@ void main() {
     },
   );
 
+  test('cancelar: la penalización, solo a bordo y sin motivo exento', () async {
+    await start();
+    addTearDown(() => vm.dispose());
+    await emit(_trip(SolicitudEstado.asignado));
+    await vm.cancel.execute(null);
+    expect(trips.penaltyNotified, isFalse);
+    await emit(_trip(SolicitudEstado.enRuta));
+    await vm.cancel.execute('Problema con el vehículo');
+    expect(trips.penaltyNotified, isFalse);
+    await vm.cancel.execute('Cambié de planes');
+    expect(trips.penaltyNotified, isTrue);
+    expect(trips.cancellations.last.reason, 'Cambié de planes');
+  });
+
   test('sin ruta por calle se reintenta con el siguiente punto', () async {
     routes.hasRoad = false;
     await start();

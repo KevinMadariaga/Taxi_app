@@ -42,6 +42,7 @@ class Trip {
     this.destinationAddress = '',
     this.destination,
     this.fare = 0,
+    this.fareAdjustment = 0,
     this.paymentMethod = '',
     this.isMoto = false,
     this.waitingSince,
@@ -58,6 +59,10 @@ class Trip {
   final String destinationAddress;
   final Coordinates? destination;
   final double fare;
+
+  /// Lo que [fare] ya trae de más, o de menos si debe el conductor, por la
+  /// penalización de un viaje anterior.
+  final double fareAdjustment;
   final String paymentMethod;
   final bool isMoto;
 

@@ -21,6 +21,7 @@ import '../../../../testing/fakes/fake_trip_alerts_repository.dart';
 import '../../../../testing/fakes/fake_trip_request_repository.dart';
 import '../../../../testing/fakes/fake_user_repository.dart';
 import '../../../test_helpers/firebase_test_setup.dart';
+import '../../../../testing/fakes/fake_penalty_repository.dart';
 
 void main() {
   setUpAll(setupFirebaseForTests);
@@ -166,6 +167,7 @@ void main() {
       trips = FakeTripRequestRepository();
       final users = FakeUserRepository();
       vm = DriverHomeViewModel(
+        penalties: FakePenaltyRepository(),
         auth: FakeAuthRepository(currentUserId: 'c1'),
         users: users,
         trips: trips,

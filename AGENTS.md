@@ -61,6 +61,7 @@ lib/
 │   │   ├── driver_presence/driver_presence_firestore_service.dart  # publicar posición
 │   │   ├── trip/trip_firestore_service.dart            # viaje en curso y código de recogida
 │   │   ├── trip/trip_route_cache_service.dart          # última ruta del viaje en el teléfono
+│   │   ├── penalty/penalty_firestore_service.dart      # 10 % por cancelar en ruta
 │   │   ├── report/report_firestore_service.dart        # reportes
 │   │   ├── trip_chat/trip_chat_firestore_service.dart  # solicitudes/{id}/mensajes
 │   │   └── trip_request/{trip_request,driver_request}_firestore_service.dart  # lado cliente / lado conductor
@@ -78,6 +79,7 @@ lib/
 │       ├── trip/trip_repository{,_firebase}.dart         # viaje en curso: seguir, llegada, código, terminar, cancelar
 │       ├── trip_cache/trip_cache_repository{,_local}.dart  # reabrir el viaje si se cierra la app
 │       ├── trip_chat/trip_chat_repository{,_firebase}.dart
+│       ├── penalty/penalty_repository{,_firebase}.dart    # penalización pendiente
 │       ├── report/report_repository{,_firebase}.dart      # problemas con el conductor
 │       ├── driver_tracking/driver_tracking_repository{,_legacy}.dart  # GPS del conductor en el viaje
 │       ├── driver_presence/driver_presence_repository{,_legacy}.dart  # conductores_conectados
@@ -89,7 +91,7 @@ lib/
 │   │           route_info,trip_stop,trip_draft,create_trip_outcome,
 │   │           trip_search,connected_driver,driver_profile,
 │   │           open_trip_request,driver_request_exceptions,
-│   │           trip,pickup_code,waiting_countdown,server_clock,chat_message}.dart
+│   │           trip,penalty,pickup_code,waiting_countdown,server_clock,chat_message}.dart
 │   └── use_cases/{sign_in,complete_profile,restore_session}_use_case.dart
 ├── ui/
 │   ├── core/trip_metrics.dart                # tiempo de llegada y Coordinates ↔ LatLng
@@ -105,6 +107,7 @@ lib/
 │   ├── core/widgets/payment_method_sheet.dart # con qué se paga, al pedir y durante el viaje
 │   ├── core/widgets/party_avatar.dart        # foto o iniciales del cliente o conductor
 │   ├── core/widgets/cancel_trip_sheet.dart   # motivo y confirmación de cancelar el viaje
+│   ├── core/widgets/penalty_notice.dart      # aviso y nota de la penalización
 │   ├── core/widgets/sos_button.dart          # llamar al 123
 │   ├── core/widgets/leg_camera.dart          # cámara mirando del vehículo a su destino
 │   ├── core/widgets/vehicle_fare_sheet.dart  # carro/moto + valor (detalle y editar oferta)

@@ -10,6 +10,7 @@ import 'package:taxi_app/domain/models/open_trip_request.dart';
 import 'package:taxi_app/ui/core/widgets/app_button.dart';
 import 'package:taxi_app/widgets/preview_solicitud/widgets/comentario_cliente_box.dart';
 import 'package:taxi_app/ui/core/widgets/map_button_colors.dart';
+import 'package:taxi_app/ui/core/widgets/penalty_notice.dart';
 
 import 'driver_sheet.dart';
 import 'incoming_requests_list.dart';
@@ -31,6 +32,7 @@ class RequestPreviewCard extends StatelessWidget {
     required this.request,
     required this.driver,
     this.isMoto = false,
+    this.owesPenalty = false,
     this.pickupRoute = const [],
     this.tripRoute = const [],
     this.isAcceptLoading = false,
@@ -52,6 +54,9 @@ class RequestPreviewCard extends StatelessWidget {
 
   /// Vehículo del conductor (no el que pide la solicitud).
   final bool isMoto;
+
+  /// Este viaje se le pagará menos por una penalización.
+  final bool owesPenalty;
 
   /// `true` mientras la transacción de aceptar está en curso.
   final bool isAcceptLoading;
@@ -129,6 +134,13 @@ class RequestPreviewCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           _ClientAndFare(request: request),
+                          if (owesPenalty) ...[
+                            const SizedBox(height: 12),
+                            PenaltyNotice(
+                              fare: request.myOffer ?? request.fare ?? 0,
+                              forDriver: true,
+                            ),
+                          ],
                           const SizedBox(height: 14),
                           _Stop(
                             asset: 'assets/img/pin_user.png',

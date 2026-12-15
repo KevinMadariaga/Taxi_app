@@ -10,6 +10,7 @@ import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/modelos/location_model.dart';
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
 import 'package:taxi_app/data/repositories/location/location_repository.dart';
+import 'package:taxi_app/data/repositories/penalty/penalty_repository.dart';
 import 'package:taxi_app/data/repositories/route/route_repository.dart';
 import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
@@ -28,6 +29,8 @@ class ConfirmTripViewModel extends ChangeNotifier {
     required LocationRepository location,
     required RouteRepository routes,
     required TripRequestRepository trips,
+    required PenaltyRepository penalties,
+    required String? clientId,
     VehicleType vehicle = VehicleType.carro,
     this.vehicleChosen = false,
     CalcularTarifaBaseUseCase baseFare = const CalcularTarifaBaseUseCase(),
@@ -40,6 +43,14 @@ class ConfirmTripViewModel extends ChangeNotifier {
        _baseFare = baseFare {
     _fare = _baseFare(vehicle);
     create = Command0(_create)..addListener(_notify);
+    if (clientId != null) {
+      _penaltySub = penalties.watchPending(clientId, asDriver: false).listen((
+        pending,
+      ) {
+        _owesPenalty = pending;
+        _notify();
+      });
+    }
   }
 
   final LocationRepository _location;
@@ -73,11 +84,16 @@ class ConfirmTripViewModel extends ChangeNotifier {
   // Descarta rutas que llegan tarde si recogida o destino cambiaron antes.
   int _routeToken = 0;
   bool _disposed = false;
+  StreamSubscription<bool>? _penaltySub;
+  bool _owesPenalty = false;
 
   LocationModel get origin => _origin;
   LocationModel get destination => _destination;
   VehicleType get vehicle => _vehicle;
   String get fare => _fare;
+
+  /// Este viaje le costará más por haber cancelado uno en curso.
+  bool get owesPenalty => _owesPenalty;
   String get paymentMethod => _paymentMethod;
   String get comment => _comment;
 
@@ -262,6 +278,7 @@ class ConfirmTripViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    unawaited(_penaltySub?.cancel());
     // El Command no se dispone: si la vista se cierra mientras corre, su
     // último aviso reventaría.
     create.removeListener(_notify);

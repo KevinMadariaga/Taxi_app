@@ -3,6 +3,7 @@ import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/utils/moneda_format.dart';
 import 'package:taxi_app/ui/core/widgets/app_button.dart';
+import 'package:taxi_app/ui/core/widgets/penalty_notice.dart';
 import 'package:taxi_app/ui/core/widgets/trip_layout.dart';
 import 'package:taxi_app/ui/driver_trip/view_models/driver_trip_view_model.dart';
 
@@ -148,7 +149,11 @@ class DriverTripCard extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             if (vm.onBoard && fare > 0) ...[
-              _Charge(fare: fare, method: vm.trip?.paymentMethod ?? ''),
+              _Charge(
+                fare: fare,
+                method: vm.trip?.paymentMethod ?? '',
+                adjustment: vm.trip?.fareAdjustment ?? 0,
+              ),
               const SizedBox(height: 12),
             ],
             // Con el pasajero a bordo no hay a quién escribirle.
@@ -187,10 +192,15 @@ class DriverTripCard extends StatelessWidget {
 
 /// Cuánto y cómo cobrar, a la vista durante el recorrido al destino.
 class _Charge extends StatelessWidget {
-  const _Charge({required this.fare, required this.method});
+  const _Charge({
+    required this.fare,
+    required this.method,
+    required this.adjustment,
+  });
 
   final double fare;
   final String method;
+  final double adjustment;
 
   String get _text {
     final method = this.method.trim();
@@ -215,13 +225,26 @@ class _Charge extends StatelessWidget {
           Icon(Icons.payments_outlined, size: 20, color: palette.textSecondary),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(
-              _text,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: palette.textPrimary,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _text,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: palette.textPrimary,
+                  ),
+                ),
+                if (penaltyNote(adjustment) case final note?)
+                  Text(
+                    note,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: palette.textSecondary,
+                    ),
+                  ),
+              ],
             ),
           ),
           const SizedBox(width: 8),

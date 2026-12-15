@@ -10,6 +10,7 @@ import 'package:taxi_app/utils/result.dart';
 import '../../../../testing/fakes/fake_location_repository.dart';
 import '../../../../testing/fakes/fake_route_repository.dart';
 import '../../../../testing/fakes/fake_trip_request_repository.dart';
+import '../../../../testing/fakes/fake_penalty_repository.dart';
 
 void main() {
   const origin = LocationModel(position: LatLng(8.24, -73.35));
@@ -23,6 +24,8 @@ void main() {
   late FakeTripRequestRepository trips;
 
   ConfirmTripViewModel build() => ConfirmTripViewModel(
+    penalties: FakePenaltyRepository(),
+    clientId: 'u1',
     origin: origin,
     destination: destination,
     vehicle: VehicleType.moto,
@@ -44,6 +47,23 @@ void main() {
     expect(vm.routeDistanceKm, 4);
     expect(vm.polylines, hasLength(1));
     expect(vm.fare, vm.fareFor(VehicleType.moto));
+  });
+
+  test('avisa la penalización pendiente del cliente', () async {
+    final penalties = FakePenaltyRepository(pending: true);
+    final vm = ConfirmTripViewModel(
+      penalties: penalties,
+      clientId: 'u1',
+      origin: origin,
+      destination: destination,
+      location: FakeLocationRepository(),
+      routes: routes,
+      trips: trips,
+    );
+    addTearDown(vm.dispose);
+    await Future<void>.delayed(Duration.zero);
+    expect(penalties.asked, [('u1', false)]);
+    expect(vm.owesPenalty, isTrue);
   });
 
   test('cambiar el destino vuelve a trazar la ruta', () async {

@@ -29,6 +29,9 @@ class FakeTripRepository implements TripRepository {
   final extensions = <String>[];
   final payments = <String>[];
   final cancellations = <({String by, String? reason})>[];
+
+  /// La última cancelación iba avisada de la penalización.
+  bool? penaltyNotified;
   final driverChanges = <(String before, String after)>[];
 
   Future<Result<T>> _run<T>(T Function() action) async => fail
@@ -53,8 +56,14 @@ class FakeTripRepository implements TripRepository {
       _run(() => statuses.add(SolicitudEstado.enCamino));
 
   @override
-  Future<Result<void>> cancelAsClient(String tripId, {String? reason}) =>
-      _run(() => cancellations.add((by: 'cliente', reason: reason)));
+  Future<Result<void>> cancelAsClient(
+    String tripId, {
+    String? reason,
+    bool penaltyNotified = false,
+  }) => _run(() {
+    cancellations.add((by: 'cliente', reason: reason));
+    this.penaltyNotified = penaltyNotified;
+  });
 
   @override
   Future<Result<void>> reportArrival(String tripId) =>
@@ -91,5 +100,9 @@ class FakeTripRepository implements TripRepository {
   Future<Result<void>> cancelAsDriver(
     String tripId, {
     required String reason,
-  }) => _run(() => cancellations.add((by: 'conductor', reason: reason)));
+    bool penaltyNotified = false,
+  }) => _run(() {
+    cancellations.add((by: 'conductor', reason: reason));
+    this.penaltyNotified = penaltyNotified;
+  });
 }

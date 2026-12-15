@@ -84,6 +84,7 @@ void main() {
               destino: destino,
             ),
             driver: const Coordinates(10.51, -66.91),
+            owesPenalty: true,
             onClose: () {},
             onAccept: () {},
             onCounterOffer: () {},

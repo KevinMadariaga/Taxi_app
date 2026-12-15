@@ -6,6 +6,7 @@ import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
 import 'package:taxi_app/data/repositories/driver_presence/driver_presence_repository.dart';
 import 'package:taxi_app/data/repositories/location/location_repository.dart';
+import 'package:taxi_app/data/repositories/penalty/penalty_repository.dart';
 import 'package:taxi_app/data/repositories/route/route_repository.dart';
 import 'package:taxi_app/data/repositories/session/session_repository.dart';
 import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository.dart';
@@ -60,6 +61,7 @@ class DriverHomeViewModel extends ChangeNotifier {
     required RouteRepository routes,
     required TripAlertsRepository alerts,
     required SessionRepository session,
+    required PenaltyRepository penalties,
     this.welcomeIfActive = false,
   }) : _auth = auth,
        _users = users,
@@ -68,7 +70,8 @@ class DriverHomeViewModel extends ChangeNotifier {
        _location = location,
        _routes = routes,
        _alerts = alerts,
-       _session = session {
+       _session = session,
+       _penalties = penalties {
     toggleConnection = Command0(_toggleConnection)..addListener(_notify);
     accept = Command0(_accept)..addListener(_notify);
     sendCounteroffer = Command1(_sendCounteroffer)..addListener(_notify);
@@ -83,6 +86,7 @@ class DriverHomeViewModel extends ChangeNotifier {
   final RouteRepository _routes;
   final TripAlertsRepository _alerts;
   final SessionRepository _session;
+  final PenaltyRepository _penalties;
 
   /// Dar la bienvenida si la membresía ya está activa al abrir (llegó desde
   /// la notificación de activación).
@@ -129,6 +133,8 @@ class DriverHomeViewModel extends ChangeNotifier {
   StreamSubscription<List<OpenTripRequest>>? _requestsSub;
   StreamSubscription<RequestAvailability>? _availabilitySub;
   StreamSubscription<String>? _nameSub;
+  StreamSubscription<bool>? _penaltySub;
+  bool _owesPenalty = false;
   Timer? _presenceTimer;
   Timer? _liveTimer;
   Timer? _membershipTimer;
@@ -195,6 +201,9 @@ class DriverHomeViewModel extends ChangeNotifier {
   String? get photoUrl => _profile?.photoUrl;
   bool get isMoto => _profile?.isMoto ?? false;
 
+  /// En el siguiente viaje cobra menos por haber cancelado uno en curso.
+  bool get owesPenalty => _owesPenalty;
+
   bool get _hasProfileRating => (_profile?.ratingCount ?? 0) > 0;
   double get rating =>
       _hasProfileRating ? _profile!.rating : _tripRating?.average ?? 0;
@@ -239,6 +248,12 @@ class DriverHomeViewModel extends ChangeNotifier {
     });
     _nameSub = _session.cachedNameChanges.listen(_useCachedName);
     unawaited(_session.cachedName().then(_useCachedName));
+    _penaltySub = _penalties.watchPending(uid, asDriver: true).listen((
+      pending,
+    ) {
+      _owesPenalty = pending;
+      _notify();
+    });
     _profileSub = _users
         .watchDriver(uid)
         .listen(_onProfile, onError: _report('perfil'));
@@ -839,6 +854,7 @@ class DriverHomeViewModel extends ChangeNotifier {
     _membershipTimer?.cancel();
     _entryTimer?.cancel();
     unawaited(_nameSub?.cancel());
+    unawaited(_penaltySub?.cancel());
     unawaited(_profileSub?.cancel());
     unawaited(_assignedSub?.cancel());
     unawaited(_requestsSub?.cancel());

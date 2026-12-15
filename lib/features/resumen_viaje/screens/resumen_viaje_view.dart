@@ -6,6 +6,7 @@ import 'package:taxi_app/core/utils/notificacion_clave.dart';
 import 'package:taxi_app/widgets/sugerencia_modal.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
+import 'package:taxi_app/ui/core/widgets/penalty_notice.dart';
 import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
 import 'package:taxi_app/ui/driver_home/widgets/driver_home_screen.dart';
 import 'package:taxi_app/core/services/services.dart';
@@ -393,13 +394,27 @@ class _SummaryCard extends StatelessWidget {
                   const Icon(Icons.local_taxi, color: AppColores.primary),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
-                      'Valor del servicio',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: context.palette.textPrimary,
-                        fontSize: 14,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Valor del servicio',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: context.palette.textPrimary,
+                            fontSize: 14,
+                          ),
+                        ),
+                        if (penaltyNote(resumen.ajustePenalizacion)
+                            case final note?)
+                          Text(
+                            note,
+                            style: TextStyle(
+                              color: context.palette.textSecondary,
+                              fontSize: 13,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                   Text(

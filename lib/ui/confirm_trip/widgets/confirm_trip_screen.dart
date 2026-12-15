@@ -9,7 +9,9 @@ import 'package:taxi_app/core/utils/transicion_pagina.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
 import 'package:taxi_app/core/modelos/location_model.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
+import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/ui/core/widgets/penalty_notice.dart';
 import 'package:taxi_app/ui/location_search/view_models/location_search_view_model.dart';
 import 'package:taxi_app/ui/location_search/widgets/location_search_screen.dart';
 
@@ -50,6 +52,8 @@ class _ConfirmTripScreenState extends State<ConfirmTripScreen>
     location: context.read(),
     routes: context.read(),
     trips: context.read(),
+    penalties: context.read(),
+    clientId: context.read<AuthRepository>().currentUserId,
   );
   DateTime? _pausedAt;
 
@@ -321,6 +325,13 @@ class _BottomContent extends StatelessWidget {
                             ),
                             const SizedBox(height: 8),
                             const TripOptionsRow(),
+                            if (vm.owesPenalty) ...[
+                              const SizedBox(height: 8),
+                              PenaltyNotice(
+                                fare: int.tryParse(vm.fare) ?? 0,
+                                forDriver: false,
+                              ),
+                            ],
                           ],
                         ),
                       ),

@@ -214,6 +214,7 @@ class _DriverTripScreenState extends State<DriverTripScreen>
       context,
       fare: _vm.trip?.fare ?? 0,
       method: _vm.trip?.paymentMethod ?? '',
+      adjustment: _vm.trip?.fareAdjustment ?? 0,
     );
     if (confirmed == true && mounted) await _vm.finish.execute();
   }
@@ -231,7 +232,7 @@ class _DriverTripScreenState extends State<DriverTripScreen>
       context,
       message: [
         'Le avisaremos al cliente que cancelaste el viaje.',
-        if (_vm.onBoard) onBoardPenaltyNotice,
+        if (_vm.cancelHasPenalty(reason)) onBoardPenaltyNotice,
         ?warning,
       ].join('\n\n'),
     );

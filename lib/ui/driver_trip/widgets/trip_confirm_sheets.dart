@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/utils/moneda_format.dart';
 import 'package:taxi_app/ui/core/widgets/app_button.dart';
+import 'package:taxi_app/ui/core/widgets/penalty_notice.dart';
 
 /// Confirma la llegada antes de avisarle al cliente. `true` si confirmó.
 Future<bool?> showArrivalSheet(BuildContext context) => _show(
@@ -20,8 +21,10 @@ Future<bool?> showFinishSheet(
   BuildContext context, {
   required double fare,
   required String method,
+  double adjustment = 0,
 }) {
   final how = method.trim();
+  final note = penaltyNote(adjustment);
   return _show(
     context,
     _ConfirmSheet(
@@ -34,7 +37,8 @@ Future<bool?> showFinishSheet(
                     ? ''
                     : how.toLowerCase() == 'efectivo'
                     ? ' en efectivo'
-                    : ' por $how'}.',
+                    : ' por $how'}.'
+                '${note == null ? '' : '\n$note.'}',
       action: 'Sí, terminar viaje',
     ),
   );

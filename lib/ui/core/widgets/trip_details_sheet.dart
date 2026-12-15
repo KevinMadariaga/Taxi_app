@@ -5,6 +5,7 @@ import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/validators/vehiculo_validator.dart';
 import 'package:taxi_app/domain/models/trip.dart';
+import 'package:taxi_app/ui/core/widgets/penalty_notice.dart';
 import 'package:taxi_app/ui/core/widgets/party_avatar.dart';
 
 /// Abre los detalles y los mantiene al día con [listenable]: el estado, el
@@ -184,6 +185,15 @@ class TripDetailsSheet extends StatelessWidget {
                               color: context.palette.textPrimary,
                             ),
                           ),
+                          if (penaltyNote(trip?.fareAdjustment ?? 0)
+                              case final note?)
+                            Text(
+                              note,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: context.palette.textSecondary,
+                              ),
+                            ),
                         ],
                       ),
                     ),

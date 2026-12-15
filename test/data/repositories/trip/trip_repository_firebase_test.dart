@@ -141,6 +141,15 @@ void main() {
     expect(data['estado'], SolicitudEstado.cancelado);
     expect(data['cancelledBy'], 'cliente');
     expect(data['cancelReason'], 'Cambié de planes');
+    expect(data.containsKey('avisoPenalizacion'), isFalse);
+
+    await seed(SolicitudEstado.enRuta);
+    await repo.cancelAsDriver(
+      'v1',
+      reason: 'Otro motivo',
+      penaltyNotified: true,
+    );
+    expect((await saved())['avisoPenalizacion'], isTrue);
   });
 
   test('sin respuesta no pisa al cliente que alcanzó a confirmar', () async {

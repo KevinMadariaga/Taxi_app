@@ -10,6 +10,7 @@ import 'package:taxi_app/ui/confirm_trip/widgets/confirm_trip_submit_bar.dart';
 import '../../../../testing/fakes/fake_location_repository.dart';
 import '../../../../testing/fakes/fake_route_repository.dart';
 import '../../../../testing/fakes/fake_trip_request_repository.dart';
+import '../../../../testing/fakes/fake_penalty_repository.dart';
 
 void main() {
   const punto = LocationModel(position: LatLng(8.24, -73.35));
@@ -21,6 +22,8 @@ void main() {
     final trips = FakeTripRequestRepository();
     final created = <String>[];
     final vm = ConfirmTripViewModel(
+      penalties: FakePenaltyRepository(),
+      clientId: 'u1',
       origin: punto,
       destination: punto,
       vehicle: VehicleType.moto,

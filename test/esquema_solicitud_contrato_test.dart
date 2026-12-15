@@ -41,6 +41,7 @@ import 'package:taxi_app/core/constants/estado_contraoferta.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/core/modelos/location_model.dart';
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
+import '../testing/fakes/fake_penalty_repository.dart';
 
 /// Como lo leen las pantallas del viaje.
 Trip readTrip(DocumentSnapshot<Map<String, dynamic>> doc) =>
@@ -240,6 +241,8 @@ void main() {
       required LocationModel origenInicial,
       required LocationModel destinoInicial,
     }) => ConfirmTripViewModel(
+      penalties: FakePenaltyRepository(),
+      clientId: 'u1',
       origin: origenInicial,
       destination: destinoInicial,
       location: FakeLocationRepository(),

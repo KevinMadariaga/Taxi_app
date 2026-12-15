@@ -12,7 +12,7 @@
 const PORCENTAJE = 10;
 
 /** Los mismos textos que la app guarda en `cancelReason`
- * (`lib/ui/core/widgets/cancel_trip_sheet.dart`). */
+ * (`lib/domain/models/penalty.dart`). */
 const MOTIVOS_EXENTOS = {
   cliente: ["No me siento seguro", "Problema con el vehículo"],
   conductor: [
@@ -163,6 +163,7 @@ async function procesarPenalizacion(
 }
 
 module.exports = {
+  PORCENTAJE,
   MOTIVOS_EXENTOS,
   rolPenalizado,
   calcularAjuste,

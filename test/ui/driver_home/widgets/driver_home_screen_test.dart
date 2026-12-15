@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
 import 'package:taxi_app/data/repositories/driver_presence/driver_presence_repository.dart';
 import 'package:taxi_app/data/repositories/location/location_repository.dart';
+import 'package:taxi_app/data/repositories/penalty/penalty_repository.dart';
 import 'package:taxi_app/data/repositories/route/route_repository.dart';
 import 'package:taxi_app/data/repositories/session/session_repository.dart';
 import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository.dart';
@@ -30,6 +31,7 @@ import '../../../../testing/fakes/fake_trip_alerts_repository.dart';
 import '../../../../testing/fakes/fake_trip_request_repository.dart';
 import '../../../../testing/fakes/fake_user_repository.dart';
 import '../../../test_helpers/firebase_test_setup.dart';
+import '../../../../testing/fakes/fake_penalty_repository.dart';
 
 void main() {
   setUpAll(setupFirebaseForTests);
@@ -63,6 +65,9 @@ void main() {
           Provider<RouteRepository>.value(value: FakeRouteRepository()),
           Provider<TripAlertsRepository>.value(
             value: FakeTripAlertsRepository(),
+          ),
+          Provider<PenaltyRepository>.value(
+            value: FakePenaltyRepository(pending: true),
           ),
           Provider<SessionRepository>.value(value: FakeSessionRepository()),
         ],

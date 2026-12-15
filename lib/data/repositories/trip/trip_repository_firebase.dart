@@ -70,9 +70,18 @@ class TripRepositoryFirebase implements TripRepository {
   );
 
   @override
-  Future<Result<void>> cancelAsClient(String tripId, {String? reason}) => _run(
+  Future<Result<void>> cancelAsClient(
+    String tripId, {
+    String? reason,
+    bool penaltyNotified = false,
+  }) => _run(
     'cancelar cliente',
-    () => _service.cancel(tripId, by: 'cliente', reason: reason),
+    () => _service.cancel(
+      tripId,
+      by: 'cliente',
+      reason: reason,
+      penaltyNotified: penaltyNotified,
+    ),
   );
 
   /// El código va ANTES que el estado: son dos escrituras sueltas, y con el
@@ -133,8 +142,14 @@ class TripRepositoryFirebase implements TripRepository {
   Future<Result<void>> cancelAsDriver(
     String tripId, {
     required String reason,
+    bool penaltyNotified = false,
   }) => _run(
     'cancelar conductor',
-    () => _service.cancel(tripId, by: 'conductor', reason: reason),
+    () => _service.cancel(
+      tripId,
+      by: 'conductor',
+      reason: reason,
+      penaltyNotified: penaltyNotified,
+    ),
   );
 }

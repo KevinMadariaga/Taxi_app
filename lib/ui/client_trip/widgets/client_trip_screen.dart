@@ -182,7 +182,7 @@ class _ClientTripScreenState extends State<ClientTripScreen>
       context,
       message: [
         'Le avisaremos al conductor que cancelaste el viaje.',
-        if (onBoard) onBoardPenaltyNotice,
+        if (_vm.cancelHasPenalty(reason)) onBoardPenaltyNotice,
       ].join('\n\n'),
     );
     // Con el diálogo abierto pudo subirse (y no vio la penalización) o

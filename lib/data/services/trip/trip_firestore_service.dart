@@ -76,12 +76,19 @@ class TripFirestoreService {
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
 
-  Future<void> cancel(String tripId, {required String by, String? reason}) =>
-      _requests.marcarCancelada(
-        solicitudId: tripId,
-        canceladoPor: by,
-        razon: reason,
-      );
+  /// [penaltyNotified]: se le avisó que le costará en el siguiente viaje. Sin
+  /// esa marca el servidor no lo cobra.
+  Future<void> cancel(
+    String tripId, {
+    required String by,
+    String? reason,
+    bool penaltyNotified = false,
+  }) => _requests.marcarCancelada(
+    solicitudId: tripId,
+    canceladoPor: by,
+    razon: reason,
+    extra: {if (penaltyNotified) 'avisoPenalizacion': true},
+  );
 
   Future<void> updateDriverInfo(String tripId, Map<String, dynamic> changes) =>
       _requests.actualizarInfoConductor(
@@ -167,6 +174,8 @@ class TripFirestoreService {
                 data['precio'],
           ) ??
           0,
+      fareAdjustment:
+          _double(_asStringMap(data['ajustePenalizacion'])?['valor']) ?? 0,
       paymentMethod:
           (data['paymentMethod'] ??
                   data['metodoPago'] ??

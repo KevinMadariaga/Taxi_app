@@ -6,6 +6,7 @@ import 'package:taxi_app/core/utils/moneda_format.dart';
 import 'package:taxi_app/core/theme/control_colors.dart';
 import 'package:taxi_app/ui/core/widgets/app_button.dart';
 import 'package:taxi_app/ui/core/widgets/fare_field.dart';
+import 'package:taxi_app/ui/core/widgets/penalty_notice.dart';
 import 'package:taxi_app/ui/driver_home/view_models/driver_home_view_model.dart';
 import 'package:taxi_app/utils/result.dart';
 
@@ -212,6 +213,11 @@ class _CounterofferSheetState extends State<_CounterofferSheet> {
                       onChanged: () => setState(() => _error = null),
                       onSubmitted: _send,
                     ),
+                    // Con el teclado abierto taparía "Enviar"; ya se vio al abrir.
+                    if (widget.vm.owesPenalty && keyboard == 0) ...[
+                      const SizedBox(height: 12),
+                      PenaltyNotice(fare: _fare, forDriver: true),
+                    ],
                     const SizedBox(height: 16),
                     AppButton(
                       label: 'Enviar contraoferta',

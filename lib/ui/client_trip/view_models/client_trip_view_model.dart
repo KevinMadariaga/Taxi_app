@@ -12,6 +12,7 @@ import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
 import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository.dart';
 import 'package:taxi_app/data/repositories/trip_cache/trip_cache_repository.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/domain/models/penalty.dart';
 import 'package:taxi_app/domain/models/pickup_code.dart';
 import 'package:taxi_app/domain/models/route_info.dart';
 import 'package:taxi_app/domain/models/server_clock.dart';
@@ -47,7 +48,11 @@ class ClientTripViewModel extends ChangeNotifier {
        _now = now ?? DateTime.now {
     confirmOnMyWay = Command0(_confirmOnMyWay)..addListener(_notify);
     cancel = Command1(
-      (reason) => _trips.cancelAsClient(tripId, reason: reason),
+      (reason) => _trips.cancelAsClient(
+        tripId,
+        reason: reason,
+        penaltyNotified: cancelHasPenalty(reason),
+      ),
     );
     extendWait = Command0(() => _trips.extendWait(tripId, asClient: true))
       ..addListener(_notify);
@@ -157,6 +162,10 @@ class ClientTripViewModel extends ChangeNotifier {
     trip?.driver.vehicleModel,
     trip?.driver.vehicleColor,
   );
+
+  /// Cancelar por [reason] le costará en el siguiente viaje.
+  bool cancelHasPenalty(String? reason) =>
+      onBoard && !clientExemptReasons.contains(reason);
 
   bool get shouldExit =>
       status == SolicitudEstado.cancelado ||

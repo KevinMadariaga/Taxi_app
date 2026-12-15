@@ -17,6 +17,7 @@ import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/pickup_code.dart';
 import 'package:taxi_app/domain/models/server_clock.dart';
+import 'package:taxi_app/domain/models/penalty.dart';
 import 'package:taxi_app/domain/models/trip.dart';
 import 'package:taxi_app/ui/core/trip_metrics.dart';
 import 'package:taxi_app/ui/trip_chat/view_models/trip_chat_view_model.dart';
@@ -139,6 +140,10 @@ class DriverTripViewModel extends ChangeNotifier {
 
   bool get canReportArrival => leg.canReportArrival(driverPosition, target);
   bool get canFinish => leg.canFinish(driverPosition, target);
+
+  /// Cancelar por [reason] le costará en el siguiente viaje.
+  bool cancelHasPenalty(String reason) =>
+      onBoard && !driverExemptReasons.contains(reason);
 
   /// Solo con el viaje activo: después ya no hay qué cancelar.
   bool get canCancel =>
@@ -361,7 +366,11 @@ class DriverTripViewModel extends ChangeNotifier {
     // Antes de escribir: el cambio de estado puede llegar primero, y saldría
     // como si hubiera cancelado el cliente.
     _cancelledByMe = true;
-    final result = await _trips.cancelAsDriver(tripId, reason: reason);
+    final result = await _trips.cancelAsDriver(
+      tripId,
+      reason: reason,
+      penaltyNotified: cancelHasPenalty(reason),
+    );
     if (result is Ok) {
       unawaited(_tracking.stop());
     } else {

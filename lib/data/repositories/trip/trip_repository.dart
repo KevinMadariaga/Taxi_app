@@ -31,7 +31,12 @@ abstract class TripRepository {
   /// "Voy en camino" al vehículo.
   Future<Result<void>> confirmOnMyWay(String tripId);
 
-  Future<Result<void>> cancelAsClient(String tripId, {String? reason});
+  /// [penaltyNotified]: se le avisó de la penalización y aun así canceló.
+  Future<Result<void>> cancelAsClient(
+    String tripId, {
+    String? reason,
+    bool penaltyNotified,
+  });
 
   Future<Result<void>> setPaymentMethod(String tripId, String method);
 
@@ -49,5 +54,9 @@ abstract class TripRepository {
   /// cliente alcanzó a confirmar o si se dio más tiempo.
   Future<Result<void>> markNoResponse(String tripId, {DateTime? waitingSince});
 
-  Future<Result<void>> cancelAsDriver(String tripId, {required String reason});
+  Future<Result<void>> cancelAsDriver(
+    String tripId, {
+    required String reason,
+    bool penaltyNotified,
+  });
 }

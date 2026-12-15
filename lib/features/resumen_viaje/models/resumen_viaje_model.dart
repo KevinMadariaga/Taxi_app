@@ -12,6 +12,7 @@ class ResumenViajeModel {
     required this.calificacion,
     required this.comentarioCalificacion,
     this.clienteId = '',
+    this.ajustePenalizacion = 0,
     this.calificacionCliente,
     this.comentarioCalificacionCliente = '',
   });
@@ -22,6 +23,9 @@ class ResumenViajeModel {
   final String conductorId;
   final String destinoDireccion;
   final double valorServicio;
+
+  /// Parte de [valorServicio] que viene de una penalización.
+  final double ajustePenalizacion;
   final DateTime? fechaViaje;
   final double? calificacion;
   final String comentarioCalificacion;
@@ -101,6 +105,9 @@ class ResumenViajeModel {
       conductorId: conductorId,
       destinoDireccion: destinoDireccion,
       valorServicio: valorServicio,
+      ajustePenalizacion: _toDouble(
+        _asMap(data['ajustePenalizacion'])?['valor'],
+      ),
       fechaViaje: fechaViaje,
       calificacion: calificacion,
       comentarioCalificacion: comentarioCalificacion,

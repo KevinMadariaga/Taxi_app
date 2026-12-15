@@ -370,6 +370,17 @@ void main() {
       expect(alerts.alerts, isNot(contains('cancelado por cliente')));
     });
 
+    test('la penalización: solo a bordo y sin motivo exento', () async {
+      await emit(_trip(SolicitudEstado.asignado));
+      await vm.cancel.execute('Otro motivo');
+      expect(trips.penaltyNotified, isFalse);
+      await emit(_trip(SolicitudEstado.enRuta));
+      await vm.cancel.execute('No me siento seguro');
+      expect(trips.penaltyNotified, isFalse);
+      await vm.cancel.execute('Otro motivo');
+      expect(trips.penaltyNotified, isTrue);
+    });
+
     test('si falla, lo dice y el GPS sigue', () async {
       await emit(_trip(SolicitudEstado.asignado));
       trips.fail = true;

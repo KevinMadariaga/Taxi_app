@@ -30,6 +30,7 @@ import '../../../../testing/fakes/fake_location_repository.dart';
 import '../../../../testing/fakes/fake_route_repository.dart';
 import '../../../../testing/fakes/fake_trip_request_repository.dart';
 import '../../../test_helpers/firebase_test_setup.dart';
+import '../../../../testing/fakes/fake_penalty_repository.dart';
 
 void main() {
   setUpAll(() async {
@@ -40,6 +41,8 @@ void main() {
   const punto = LocationModel(position: LatLng(8.24, -73.35));
 
   ConfirmTripViewModel buildVm() => ConfirmTripViewModel(
+    penalties: FakePenaltyRepository(),
+    clientId: 'u1',
     origin: punto,
     destination: punto,
     location: FakeLocationRepository(),

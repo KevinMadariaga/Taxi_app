@@ -18,6 +18,7 @@ import '../../../../testing/fakes/fake_session_repository.dart';
 import '../../../../testing/fakes/fake_trip_alerts_repository.dart';
 import '../../../../testing/fakes/fake_trip_request_repository.dart';
 import '../../../../testing/fakes/fake_user_repository.dart';
+import '../../../../testing/fakes/fake_penalty_repository.dart';
 
 void main() {
   late FakeUserRepository users;
@@ -68,6 +69,7 @@ void main() {
 
   void build({bool welcome = false}) {
     vm = DriverHomeViewModel(
+      penalties: FakePenaltyRepository(),
       auth: FakeAuthRepository(currentUserId: 'c1'),
       users: users,
       trips: trips,

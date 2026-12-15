@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const {
+  PORCENTAJE,
   MOTIVOS_EXENTOS,
   rolPenalizado,
   calcularAjuste,
@@ -75,14 +76,18 @@ test("solo debe quien cancela en ruta, avisado y sin motivo exento", () => {
   assert.equal(rolPenalizado("en ruta", "completado", cancelar("cliente")), null);
 });
 
-test("los motivos exentos son los textos que muestra la app", () => {
+test("la app avisa con las mismas reglas con las que se cobra", () => {
   const app = fs.readFileSync(
-    path.join(__dirname, "../lib/ui/core/widgets/cancel_trip_sheet.dart"),
+    path.join(__dirname, "../lib/domain/models/penalty.dart"),
     "utf8"
   );
-  for (const motivo of Object.values(MOTIVOS_EXENTOS).flat()) {
-    assert.ok(app.includes(`'${motivo}'`), motivo);
-  }
+  const motivos = (nombre) => {
+    const lista = app.match(new RegExp(`${nombre} = \\{([^}]*)\\}`))[1];
+    return [...lista.matchAll(/'([^']+)'/g)].map((m) => m[1]).sort();
+  };
+  assert.deepEqual(motivos("clientExemptReasons"), [...MOTIVOS_EXENTOS.cliente].sort());
+  assert.deepEqual(motivos("driverExemptReasons"), [...MOTIVOS_EXENTOS.conductor].sort());
+  assert.equal(Number(app.match(/penaltyPercent = (\d+)/)[1]), PORCENTAJE);
 });
 
 test("ajuste: 10 % redondeado a $100, uno solo por viaje", () => {

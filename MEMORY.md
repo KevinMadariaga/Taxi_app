@@ -29,6 +29,8 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
     de publicar: GPS del conductor con la pantalla apagada. Más tiempo de espera = mover
     `esperaIniciadaEn` (el cliente una vez: `esperaAmpliadaPorCliente`). Sigue legacy:
     `sancion_conductor/` y `TrackingService` (core)
+  - ◐ Penalización del 10 % por cancelar en ruta (2026-12-15): la cobra
+    `functions/penalizaciones.js`. Publicar primero funciones y reglas, después la app
   - ☐ 4. Historial (cliente, conductor, perfil, comentarios)
 
 ## Decisiones (y por qué)
