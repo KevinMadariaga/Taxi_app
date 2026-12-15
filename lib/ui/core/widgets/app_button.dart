@@ -38,6 +38,7 @@ class AppButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final enabled = onPressed != null && !loading;
     final Color foreground = secondary
         ? (dark ? Colors.white : palette.textPrimary)
@@ -83,9 +84,15 @@ class AppButton extends StatelessWidget {
               onPressed: enabled ? onPressed : null,
               style: OutlinedButton.styleFrom(
                 foregroundColor: foreground,
-                backgroundColor: dark ? Colors.white10 : palette.surface,
+                backgroundColor: dark
+                    ? Colors.white10
+                    // En oscuro, `surface` es el fondo de las hojas: el botón
+                    // no se distinguía.
+                    : (isDark ? palette.grey200 : palette.surface),
                 side: BorderSide(
-                  color: dark ? Colors.white38 : palette.grey300,
+                  color: dark
+                      ? Colors.white38
+                      : (isDark ? palette.grey600 : palette.grey300),
                   width: 1.4,
                 ),
                 shape: shape,

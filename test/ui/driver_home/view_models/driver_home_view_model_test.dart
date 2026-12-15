@@ -121,6 +121,38 @@ void main() {
     });
   });
 
+  group('entrada', () {
+    test('conectado: espera perfil, posición y solicitudes', () async {
+      await vm.prepareLocation();
+      expect(vm.isReady, isFalse);
+      await connected();
+      expect(vm.isReady, isFalse);
+      trips.emitOpen([request('a')]);
+      await settle();
+      expect(vm.isReady, isTrue);
+      expect(vm.requests, hasLength(1));
+    });
+
+    test('desconectado o sin GPS no espera solicitudes ni posición', () async {
+      await connected(as: profile(connected: false));
+      expect(vm.isReady, isFalse);
+      vm.skipLocation();
+      expect(vm.isReady, isTrue);
+    });
+
+    test('con GPS o red lentos se muestra a los 6 s, nunca sin perfil', () {
+      fakeAsync((async) {
+        build();
+        async.elapse(DriverHomeViewModel.entryTimeout);
+        expect(vm.isReady, isFalse);
+        users.emitDriver(profile());
+        async.flushMicrotasks();
+        expect(vm.isReady, isTrue);
+        vm.dispose();
+      });
+    });
+  });
+
   group('posición', () {
     test('desconectado NO publica su posición', () async {
       await connected(as: profile(connected: false));
@@ -281,8 +313,13 @@ void main() {
       await settle();
       expect(news(), ['c']);
 
-      vm.openRequest(vm.requests.firstWhere((r) => r.id == 'c'));
+      // Va de primera mientras es nueva, aunque haya otras más cerca.
+      trips.emitOpen([request('a'), request('b'), request('d', lat: 10.02)]);
+      await settle();
+      expect(vm.requests.map((r) => r.id), ['d', 'a', 'b']);
+      vm.openRequest(vm.requests.first);
       expect(news(), isEmpty);
+      expect(vm.requests.map((r) => r.id), ['a', 'b', 'd']);
     });
 
     test('completa la dirección que falta', () async {
@@ -312,6 +349,51 @@ void main() {
   });
 
   group('solicitud abierta', () {
+    Future<void> open([String id = 'a']) async {
+      vm.openRequest(vm.requests.firstWhere((r) => r.id == id));
+      await settle();
+    }
+
+    test('volver a abrirla reutiliza las rutas ya trazadas', () async {
+      expect(routes.roadTraces, 2);
+      vm.closeRequest();
+      expect(vm.pickupRoute, isEmpty);
+      await open();
+      expect(routes.roadTraces, 2);
+      expect(vm.pickupRoute, isNotEmpty);
+      expect(vm.tripRoute, isNotEmpty);
+
+      // Se movió más de 100 m: solo cambia la ruta hasta el cliente.
+      vm.closeRequest();
+      location.gps = const Coordinates(10.003, 10);
+      await open();
+      expect(routes.roadTraces, 3);
+      expect(vm.pickupRoute.first, const Coordinates(10.003, 10));
+
+      // Salió de la lista y volvió: se olvidó.
+      vm.closeRequest();
+      trips.emitOpen([]);
+      await settle();
+      trips.emitOpen([request('a')]);
+      await settle();
+      await open();
+      expect(routes.roadTraces, 5);
+    });
+
+    test('sin ruta por calle no dibuja nada y la vuelve a pedir', () async {
+      trips.emitOpen([request('b', lat: 10.002)]);
+      await settle();
+      routes.hasRoad = false;
+      await open('b');
+      expect(routes.roadTraces, 4);
+      expect(vm.pickupRoute, isEmpty);
+      vm.closeRequest();
+      routes.hasRoad = true;
+      await open('b');
+      expect(routes.roadTraces, 6);
+      expect(vm.pickupRoute, isNotEmpty);
+    });
+
     setUp(() async {
       await connected();
       trips.emitOpen([request('a')]);
@@ -322,19 +404,13 @@ void main() {
 
     test('suma una vista y traza los dos tramos', () async {
       expect(trips.calls, ['visto:a']);
-      expect(vm.pickupRoute, [here, const Coordinates(10.001, 10)]);
+      expect(vm.pickupRoute.first, here);
+      expect(vm.pickupRoute.last, const Coordinates(10.001, 10));
       expect(vm.tripRoute.last, const Coordinates(10.1, 10.1));
       vm.closeRequest();
       vm.openRequest(vm.requests.single);
       await settle();
       expect(trips.calls, ['visto:a']);
-    });
-
-    test('sin ruta por calle no dibuja nada', () async {
-      routes.hasRoad = false;
-      vm.openRequest(vm.requests.single);
-      await settle();
-      expect(vm.pickupRoute, isEmpty);
     });
 
     test('refleja el cambio de oferta del cliente', () async {
@@ -361,6 +437,9 @@ void main() {
       expect((events.single as RequestClosed).cancelledByClient, isTrue);
       expect(trips.isAvailabilityWatched, isFalse);
 
+      expect(vm.requests, isEmpty);
+      trips.emitOpen([request('a')]);
+      await settle();
       vm.openRequest(vm.requests.single);
       trips.emitAvailability(RequestAvailability.unavailable);
       await settle();
@@ -398,6 +477,58 @@ void main() {
       );
       expect(vm.selected, isNotNull);
       expect(events, isEmpty);
+    });
+
+    test('otro la aceptó primero: se cierra, sale de la lista y avisa '
+        'una sola vez', () async {
+      trips.writeResult = const Result.error(RequestUnavailableException());
+      await vm.accept.execute();
+      expect(
+        (vm.accept.result as Error).error,
+        isA<RequestUnavailableException>(),
+      );
+      expect(vm.selected, isNull);
+      expect(vm.requests, isEmpty);
+      // El servidor confirma después: la pantalla ya lo explicó.
+      trips.emitAvailability(RequestAvailability.unavailable);
+      trips.emitOpen([]);
+      await settle();
+      expect(events, isEmpty);
+    });
+
+    test('la cancelan mientras acepta: un solo aviso, el de aceptar', () async {
+      trips.writeResult = const Result.error(RequestUnavailableException());
+      final accepting = vm.accept.execute();
+      trips.emitAvailability(RequestAvailability.cancelledByClient);
+      await accepting;
+      await settle();
+      expect(vm.accept.error, isTrue);
+      expect(vm.selected, isNull);
+      expect(events, isEmpty);
+    });
+
+    test('ofertar sobre una ya tomada la cierra y avisa una vez', () async {
+      trips.writeResult = const Result.error(RequestUnavailableException());
+      await vm.sendCounteroffer.execute(12000);
+      trips.emitAvailability(RequestAvailability.unavailable);
+      await settle();
+      expect(vm.selected, isNull);
+      expect(vm.requests, isEmpty);
+      expect(events.single, isA<RequestClosed>());
+    });
+
+    test('se pierde una y las demás siguen en la lista', () async {
+      trips.emitOpen([request('a'), request('b', lat: 10.002)]);
+      await settle();
+      trips.emitAvailability(RequestAvailability.unavailable);
+      await settle();
+      expect(vm.selected, isNull);
+      expect(vm.requests.map((r) => r.id), ['b']);
+      await open('b');
+      expect(vm.selected!.id, 'b');
+      await vm.accept.execute();
+      await settle();
+      expect((events.last as TripAssigned).requestId, 'b');
     });
 
     test('un error técnico no llega crudo a la pantalla', () async {

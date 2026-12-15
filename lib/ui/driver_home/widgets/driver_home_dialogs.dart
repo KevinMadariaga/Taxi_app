@@ -93,7 +93,9 @@ Future<void> showMembershipWelcome(BuildContext context) => showDialog<void>(
   context: context,
   barrierDismissible: false,
   builder: (_) => const _IconDialog(
-    icon: Icons.verified,
+    icon: Icons.check_rounded,
+    circleColor: AppColores.success,
+    iconColor: Colors.white,
     title: '¡Membresía activada!',
     message:
         'Bienvenido como conductor activo. Ya puedes conectarte y recibir '
@@ -108,11 +110,15 @@ class _IconDialog extends StatelessWidget {
     required this.title,
     required this.message,
     required this.action,
+    this.circleColor = AppColores.primary,
+    this.iconColor = AppColores.ink900,
     this.note,
     this.dismiss,
   });
 
   final IconData icon;
+  final Color circleColor;
+  final Color iconColor;
   final String title;
   final String message;
   final String? note;
@@ -132,11 +138,11 @@ class _IconDialog extends StatelessWidget {
           Container(
             width: 72,
             height: 72,
-            decoration: const BoxDecoration(
-              color: AppColores.primary,
+            decoration: BoxDecoration(
+              color: circleColor,
               shape: BoxShape.circle,
             ),
-            child: Icon(icon, size: 38, color: AppColores.ink900),
+            child: Icon(icon, size: 38, color: iconColor),
           ),
           SizedBox(height: 16.h),
           Text(

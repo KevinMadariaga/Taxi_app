@@ -239,41 +239,52 @@ class _Membership extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final color = isActive ? AppColores.ink900 : palette.textPrimary;
     return Material(
-      color: isActive ? AppColores.primary : palette.surface,
+      color: palette.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: isActive
-            ? BorderSide.none
+            ? BorderSide(color: palette.borderSubtle)
             : const BorderSide(color: AppColores.error, width: 1.4),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(16),
-          // Con letra grande el detalle baja a otra línea.
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            runSpacing: 2,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+          child: Row(
             children: [
-              Text(
-                isActive ? 'Membresía activa' : 'Membresía inactiva',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: color,
-                ),
+              Icon(
+                isActive ? Icons.check_circle_rounded : Icons.error_rounded,
+                size: 26,
+                color: isActive ? AppColores.success : AppColores.error,
               ),
-              Text(
-                _detail,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: color,
+              const SizedBox(width: 12),
+              Expanded(
+                // Con letra grande el detalle baja a otra línea.
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 2,
+                  children: [
+                    Text(
+                      isActive ? 'Membresía activa' : 'Membresía inactiva',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      _detail,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],

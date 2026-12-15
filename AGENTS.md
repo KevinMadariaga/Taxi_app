@@ -83,6 +83,8 @@ lib/
 │   └── use_cases/{sign_in,complete_profile,restore_session}_use_case.dart
 ├── ui/
 │   ├── core/widgets/app_button.dart          # botón de Ride para pantallas nuevas
+│   ├── core/widgets/map_button_colors.dart   # botones sobre un mapa, claro y oscuro
+│   ├── core/widgets/fare_field.dart          # campo del valor en pesos (modales de oferta)
 │   ├── core/widgets/vehicle_fare_sheet.dart  # carro/moto + valor (detalle y editar oferta)
 │   ├── auth/
 │   │   ├── login/
@@ -113,7 +115,8 @@ lib/
 │   ├── driver_home/                          # inicio del conductor
 │   │   ├── view_models/driver_home_view_model.dart
 │   │   └── widgets/{driver_home_screen,driver_home_navigation,driver_home_dialogs,
-│   │                driver_header,driver_idle_map,driver_sheet,driver_account,
+│   │                driver_header,driver_idle_map,driver_sheet,driver_account,sonar_wave,price_tag_icon,price_tag_layout,
+│   │                home_entry_cover,
 │   │                incoming_requests_list,driver_bottom_bar,request_preview_card,
 │   │                request_preview_map,counteroffer_sheet}.dart
 │   └── client_home/                          # inicio del cliente
@@ -184,7 +187,13 @@ Se revisan en **cada** cambio de UI antes de darlo por terminado:
    (solo `SafeArea`); revisar que botones de 48 px no agreguen espacio de más. Para
    centrar con ancho máximo usar `Align(alignment: Alignment.topCenter)`, no `Center`:
    con poco contenido `Center` también lo centra en vertical y deja un hueco arriba.
-7. Verificar en dispositivo real abriendo y cerrando el teclado en cada campo.
+7. **Botones visibles en claro y en oscuro:** ningún botón puede confundirse con lo que
+   tiene detrás. En oscuro, `palette.surface` es casi igual al mapa y a las hojas: los
+   botones sobre un mapa usan `mapButtonColors` (`ui/core/widgets/map_button_colors.dart`)
+   y los demás `AppButton`, que ya se adapta. Texto e ícono con contraste mínimo de 4,5:1
+   sobre el botón, y el botón (relleno o borde) de 3:1 sobre su fondo en oscuro.
+   Revisar cada botón en los dos modos.
+8. Verificar en dispositivo real abriendo y cerrando el teclado en cada campo.
 
 ### Reglas de arquitectura (obligatorias)
 1. Todo archivo nuevo o migrado va en su carpeta de la estructura objetivo.

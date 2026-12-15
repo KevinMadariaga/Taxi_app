@@ -201,7 +201,13 @@ void main() {
       tester,
     ) async {
       await open(tester);
-      expect(find.text('11000'), findsOneWidget);
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.controller!.text, '11.000');
+      // El teclado solo sale al tocar el campo.
+      expect(tester.testTextInput.isVisible, isFalse);
+      await tester.tap(find.byType(TextField));
+      await tester.pump();
+      expect(tester.testTextInput.isVisible, isTrue);
       await tester.tap(find.text('\$12.000'));
       await tester.tap(
         find.widgetWithText(ElevatedButton, 'Enviar contraoferta'),
@@ -216,17 +222,59 @@ void main() {
       await close(tester);
     });
 
+    testWidgets('se puede escribir otro valor, pero no vacío', (tester) async {
+      await open(tester);
+      final send = find.widgetWithText(ElevatedButton, 'Enviar contraoferta');
+      await tester.enterText(find.byType(TextField), '');
+      await tester.tap(send);
+      await tester.pumpAndSettle();
+      expect(find.text('Ingresa un valor válido'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), '13500');
+      await tester.pump();
+      expect(find.text('13.500'), findsOneWidget);
+      await tester.tap(send);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(trips.calls, contains('contraoferta:a:13500'));
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      await close(tester);
+    });
+
     testWidgets('si falla, la hoja sigue abierta y dice por qué', (
       tester,
     ) async {
       await open(tester);
-      trips.writeResult = const Result.error(RequestUnavailableException());
+      trips.writeResult = Result.error(Exception('sin red'));
       await tester.tap(
         find.widgetWithText(ElevatedButton, 'Enviar contraoferta'),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('Otro conductor la tomó'), findsOneWidget);
+      expect(find.textContaining('Revisa tu conexión'), findsOneWidget);
       await close(tester);
+    });
+
+    testWidgets('si la solicitud se pierde, la hoja se cierra sola', (
+      tester,
+    ) async {
+      // Porque el servidor avisa, y porque al enviar ya no estaba.
+      for (final onSend in [false, true]) {
+        await open(tester);
+        expect(find.text('Tu contraoferta'), findsOneWidget);
+        if (onSend) {
+          trips.writeResult = const Result.error(RequestUnavailableException());
+          await tester.tap(
+            find.widgetWithText(ElevatedButton, 'Enviar contraoferta'),
+          );
+        } else {
+          trips.emitAvailability(RequestAvailability.unavailable);
+        }
+        await tester.pumpAndSettle();
+        expect(find.text('Tu contraoferta'), findsNothing);
+        expect(find.text('Contraoferta enviada'), findsNothing);
+        await close(tester);
+      }
     });
   });
 }

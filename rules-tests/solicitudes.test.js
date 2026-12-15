@@ -9,6 +9,7 @@
 // que la ejecuta.
 
 import { test, describe, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
 import firebase from 'firebase/compat/app';
 import 'firebase/compat/firestore';
 import {
@@ -115,6 +116,37 @@ describe('solicitudes — actualizar', () => {
         conductor: { id: CONDUCTOR },
       }),
     );
+  });
+
+  // DriverRequestFirestoreService.accept: dos conductores tocan "Aceptar" a la
+  // vez. Uno gana; al otro se le rechaza y deja de poder leerla.
+  test('dos conductores aceptan a la vez: gana uno solo', async () => {
+    await sembrar(env, `usuarios/${OTRO_CONDUCTOR}`, { rol: 'conductor', membresia: 'activa' });
+    await sembrar(env, 'solicitudes/s1', solicitud());
+    const aceptar = (uid) => {
+      const db = como(env, uid);
+      const ref = db.doc('solicitudes/s1');
+      return db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (snap.data()?.estado !== 'buscando') throw new Error('no disponible');
+        tx.update(ref, { estado: 'asignado', conductor: { id: uid } });
+      });
+    };
+    const uids = [CONDUCTOR, OTRO_CONDUCTOR];
+    const resultados = await Promise.allSettled(uids.map(aceptar));
+    const ganadores = uids.filter((_, i) => resultados[i].status === 'fulfilled');
+    assert.equal(ganadores.length, 1);
+
+    const [ganador] = ganadores;
+    const perdedor = uids.find((uid) => uid !== ganador);
+    const doc = await assertSucceeds(como(env, ganador).doc('solicitudes/s1').get());
+    assert.equal(doc.data().conductor.id, ganador);
+    await assertFails(como(env, perdedor).doc('solicitudes/s1').get());
+    const abiertas = await assertSucceeds(
+      como(env, perdedor).collection('solicitudes')
+        .where('estado', 'in', ['buscando', 'pending', 'pendiente']).get(),
+    );
+    assert.equal(abiertas.size, 0);
   });
 
   // Auditoría de seguridad (S3): antes esta guarda era 100% del lado del

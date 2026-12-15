@@ -44,6 +44,9 @@ class MembershipActivated extends DriverHomeEvent {
   const MembershipActivated();
 }
 
+/// Uno de los dos trazados de una solicitud: al cliente o al destino.
+typedef _RoadKey = ({String id, bool toClient});
+
 /// Inicio del conductor: perfil, conexión, solicitudes cercanas y la que
 /// tiene abierta.
 class DriverHomeViewModel extends ChangeNotifier {
@@ -87,8 +90,15 @@ class DriverHomeViewModel extends ChangeNotifier {
   /// Fresco para el radio de 3 km del reparto, sin castigar la batería.
   static const Duration presenceInterval = Duration(minutes: 2);
 
+  /// Tope de la espera inicial: con el GPS o la red lentos se muestra lo que
+  /// haya.
+  static const Duration entryTimeout = Duration(seconds: 6);
+
   /// Por debajo de esto solo se da señal de vida, sin republicar la posición.
   static const double _republishMeters = 100;
+
+  /// Si el conductor se movió menos de esto, la ruta al cliente sigue valiendo.
+  static const double _retraceMeters = 100;
 
   static const _offlineError = AppException(
     'No se pudo completar. Revisa tu conexión e intenta de nuevo.',
@@ -115,6 +125,11 @@ class DriverHomeViewModel extends ChangeNotifier {
   StreamSubscription<String>? _nameSub;
   Timer? _presenceTimer;
   Timer? _membershipTimer;
+  Timer? _entryTimer;
+  final _ready = Completer<void>();
+  bool _locationSettled = false;
+  bool _requestsSettled = false;
+  bool _entryExpired = false;
   bool _disposed = false;
 
   DriverProfile? _profile;
@@ -132,6 +147,10 @@ class DriverHomeViewModel extends ChangeNotifier {
   OpenTripRequest? _selected;
   List<Coordinates> _pickupRoute = const [];
   List<Coordinates> _tripRoute = const [];
+
+  /// Trazados ya pedidos, hasta que su solicitud sale de la lista.
+  final _roads =
+      <_RoadKey, ({Coordinates from, Future<List<Coordinates>> points})>{};
 
   /// Descarta las rutas pedidas para una tarjeta que ya se cerró.
   int _routeRequest = 0;
@@ -168,6 +187,11 @@ class DriverHomeViewModel extends ChangeNotifier {
   int get ratingCount =>
       _hasProfileRating ? _profile!.ratingCount : _tripRating?.count ?? 0;
 
+  /// Ya se sabe todo lo que muestra el inicio: si está conectado, dónde está
+  /// y qué solicitudes tiene cerca. No vuelve a `false`.
+  bool get isReady => _ready.isCompleted;
+  Future<void> get ready => _ready.future;
+
   /// Antes no se sabe si está conectado ni si tiene membresía.
   bool get isProfileLoaded => _profile != null;
   bool get isConnected => _profile?.isConnected ?? false;
@@ -175,8 +199,11 @@ class DriverHomeViewModel extends ChangeNotifier {
 
   Coordinates? get position => _position;
 
-  /// Solicitudes cercanas, de la más próxima a la más lejana.
-  List<OpenTripRequest> get requests => _requests;
+  /// Solicitudes cercanas: las nuevas y luego las demás, cada grupo de la más
+  /// próxima a la más lejana.
+  List<OpenTripRequest> get requests => _new.isEmpty
+      ? _requests
+      : [..._requests.where(isNew), ..._requests.where((r) => !isNew(r))];
 
   bool isNew(OpenTripRequest request) => _new.contains(request.id);
 
@@ -192,6 +219,10 @@ class DriverHomeViewModel extends ChangeNotifier {
   void start() {
     final uid = userId;
     if (uid == null || uid.isEmpty || _profileSub != null) return;
+    _entryTimer = Timer(entryTimeout, () {
+      _entryExpired = true;
+      _notify();
+    });
     _nameSub = _session.cachedNameChanges.listen(_useCachedName);
     unawaited(_session.cachedName().then(_useCachedName));
     _profileSub = _users
@@ -327,6 +358,14 @@ class DriverHomeViewModel extends ChangeNotifier {
     _preparingLocation = true;
     await refreshPosition();
     _preparingLocation = false;
+    skipLocation();
+  }
+
+  /// No hay (más) posición que esperar: sin GPS o sin permiso el inicio se
+  /// muestra igual.
+  void skipLocation() {
+    _locationSettled = true;
+    _notify();
   }
 
   /// Lee el GPS y, si está conectado, publica la posición.
@@ -374,11 +413,21 @@ class DriverHomeViewModel extends ChangeNotifier {
     }
 
     _checkStaleAlerts = true;
-    _requestsSub = _trips.watchOpen(_profile!.id).listen((all) {
-      _allRequests = all;
-      _refreshRequests(fromServer: true);
-      _notify();
-    }, onError: _report('solicitudes'));
+    _requestsSub = _trips
+        .watchOpen(_profile!.id)
+        .listen(
+          (all) {
+            _allRequests = all;
+            _requestsSettled = true;
+            _refreshRequests(fromServer: true);
+            _notify();
+          },
+          onError: (Object e, StackTrace st) {
+            _report('solicitudes')(e, st);
+            _requestsSettled = true;
+            _notify();
+          },
+        );
   }
 
   void _stopReceiving() {
@@ -390,6 +439,7 @@ class DriverHomeViewModel extends ChangeNotifier {
     _requests = const [];
     _listed = null;
     _new = const {};
+    _roads.clear();
     closeRequest();
   }
 
@@ -415,6 +465,9 @@ class DriverHomeViewModel extends ChangeNotifier {
       _checkStaleAlerts = false;
       unawaited(_alerts.dismissStaleIncomingRequests(current));
     }
+
+    final open = {for (final r in _allRequests) r.id, ?_selected?.id};
+    _roads.removeWhere((key, _) => !open.contains(key.id));
 
     final selected = _selected;
     if (selected != null) {
@@ -488,8 +541,20 @@ class DriverHomeViewModel extends ChangeNotifier {
             ),
           );
         }
-        closeRequest();
+        _dropRequest(requestId);
     }
+  }
+
+  /// Se perdió: se cierra y sale de la lista ya, sin esperar al servidor, para
+  /// que no se pueda volver a tocar.
+  void _dropRequest(String id) {
+    if (_selected?.id == id) closeRequest();
+    _allRequests = [
+      for (final r in _allRequests)
+        if (r.id != id) r,
+    ];
+    _refreshRequests();
+    _notify();
   }
 
   void closeRequest() {
@@ -504,29 +569,76 @@ class DriverHomeViewModel extends ChangeNotifier {
 
   Future<void> _traceRoutes(OpenTripRequest request) async {
     final current = ++_routeRequest;
+    bool isCurrent() => !_disposed && current == _routeRequest;
+    final toClient = (id: request.id, toClient: true);
+    final destination = request.destination;
+
+    if (destination != null) {
+      final trip = (id: request.id, toClient: false);
+      unawaited(
+        _road(trip, request.pickup, destination).then((points) {
+          if (!isCurrent()) return;
+          _tripRoute = points;
+          _notify();
+        }),
+      );
+    }
+
+    void showPickup(List<Coordinates> points) {
+      // Si la nueva no salió por calle, mejor la que ya se veía.
+      if (!isCurrent()) return;
+      if (_pickupRoute.isNotEmpty && !_isRoad(points)) return;
+      _pickupRoute = points;
+      _notify();
+    }
+
+    // La de la vez anterior, mientras el GPS confirma que sigue sirviendo.
+    final known = _roads[toClient]?.points;
+    if (known != null) {
+      unawaited(
+        known.then((points) {
+          if (_pickupRoute.isEmpty) showPickup(points);
+        }),
+      );
+    }
     // La posición puede ser vieja tras horas conectado: se refresca antes de
     // trazar.
     await refreshPosition();
-    if (_disposed || current != _routeRequest) return;
     final from = _position;
-    final destination = request.destination;
+    if (!isCurrent() || from == null) return;
+    showPickup(await _road(toClient, from, request.pickup));
+  }
 
-    Future<List<Coordinates>> trace(Coordinates? a, Coordinates? b) async {
-      if (a == null || b == null) return const [];
-      return switch (await _routes.traceRoad(a, b)) {
-        Ok(:final value) => value,
-        Error() => const [],
-      };
+  /// Sin servicio de rutas llega una recta de dos puntos, o nada.
+  static bool _isRoad(List<Coordinates> points) => points.length > 2;
+
+  /// Cada trazado se le paga a Google: se reutiliza al volver a abrir la
+  /// solicitud, también si todavía venía en camino.
+  Future<List<Coordinates>> _road(
+    _RoadKey key,
+    Coordinates from,
+    Coordinates to,
+  ) {
+    final known = _roads[key];
+    if (known != null && known.from.distanceTo(from) < _retraceMeters) {
+      return known.points;
     }
-
-    final (pickup, trip) = await (
-      trace(from, request.pickup),
-      trace(request.pickup, destination),
-    ).wait;
-    if (_disposed || current != _routeRequest) return;
-    _pickupRoute = pickup;
-    _tripRoute = trip;
-    _notify();
+    final points = _routes
+        .traceRoad(from, to)
+        .then(
+          (result) => switch (result) {
+            Ok(:final value) => value,
+            Error() => const <Coordinates>[],
+          },
+        );
+    _roads[key] = (from: from, points: points);
+    return points.then((value) {
+      // Para volver a intentarlo la próxima vez.
+      if (!_isRoad(value) && identical(_roads[key]?.points, points)) {
+        _roads.remove(key);
+      }
+      return value;
+    });
   }
 
   /// El conductor tal como queda copiado en la solicitud.
@@ -557,7 +669,13 @@ class DriverHomeViewModel extends ChangeNotifier {
       driver: driver,
       position: position,
     );
-    if (result is Ok) _announceTrip(request.id);
+    switch (result) {
+      case Ok():
+        _announceTrip(request.id);
+      case Error(error: RequestUnavailableException()):
+        if (!_disposed) _dropRequest(request.id);
+      case Error():
+    }
     return _readable(result);
   }
 
@@ -575,9 +693,17 @@ class DriverHomeViewModel extends ChangeNotifier {
       driver: driver,
       position: position,
     );
-    // Se refleja ya, sin esperar a que vuelva de Firestore.
-    if (result is Ok && _selected?.id == request.id) {
-      _selected = _selected!.copyWith(myOffer: fare);
+    // Si ya no es la abierta, el aviso de que se perdió ya salió.
+    if (!_disposed && _selected?.id == request.id) {
+      switch (result) {
+        case Ok():
+          // Se refleja ya, sin esperar a que vuelva de Firestore.
+          _selected = _selected!.copyWith(myOffer: fare);
+        case Error(error: RequestUnavailableException()):
+          _events.add(const RequestClosed(cancelledByClient: false));
+          _dropRequest(request.id);
+        case Error():
+      }
     }
     return _readable(result);
   }
@@ -599,8 +725,20 @@ class DriverHomeViewModel extends ChangeNotifier {
     ];
   }
 
+  /// Por qué [fare] no sirve como contraoferta, o `null` si sirve.
+  static String? validateCounteroffer(int fare) =>
+      fare > 0 ? null : 'Ingresa un valor válido';
+
   void _notify() {
-    if (!_disposed) notifyListeners();
+    if (_disposed) return;
+    final settled =
+        _locationSettled && (!isConnected || _requestsSettled) || _entryExpired;
+    // Sin perfil no se sabe ni si está conectado: eso se espera siempre.
+    if (!isReady && isProfileLoaded && settled) {
+      _entryTimer?.cancel();
+      _ready.complete();
+    }
+    notifyListeners();
   }
 
   @override
@@ -608,6 +746,7 @@ class DriverHomeViewModel extends ChangeNotifier {
     _disposed = true;
     _presenceTimer?.cancel();
     _membershipTimer?.cancel();
+    _entryTimer?.cancel();
     unawaited(_nameSub?.cancel());
     unawaited(_profileSub?.cancel());
     unawaited(_assignedSub?.cancel());

@@ -198,9 +198,9 @@ class _ViajeConductorScreenState extends State<ViajeConductorScreen>
 
   void _persistOrClearSession() {
     final estado = _vm.viaje?.estado;
-    if (estado == null) return;
+    if (estado == null && !_vm.debeSalir) return;
 
-    if (SolicitudEstado.isSesionActiva(estado)) {
+    if (!_vm.debeSalir && SolicitudEstado.isSesionActiva(estado!)) {
       final datos = RouteCacheData(
         solicitudId: widget.viajeId,
         role: 'conductor',
@@ -219,7 +219,7 @@ class _ViajeConductorScreenState extends State<ViajeConductorScreen>
       _ultimaHuellaSesion = huella;
 
       RouteCacheService.saveForSolicitud(datos);
-    } else if (SolicitudEstado.isTerminal(estado)) {
+    } else if (_vm.debeSalir || SolicitudEstado.isTerminal(estado!)) {
       SessionHelper.clearActiveSolicitud();
       SessionHelper.clearActiveSolicitudScreen();
       RouteCacheService.clearSolicitud(widget.viajeId);

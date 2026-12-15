@@ -129,6 +129,34 @@ void main() {
     });
   });
 
+  test(
+    'dos conductores: gana el primero y al segundo le deja de salir',
+    () async {
+      await seedDriver();
+      await seedRequest({});
+      expect(await service.watchOpen('c2').first, hasLength(1));
+      await service.accept('s1', driver: driver);
+
+      const second = DriverProfile(id: 'c2', name: 'Otro');
+      await db.collection('usuarios').doc('c2').set({'membresia': 'activa'});
+      await expectLater(
+        service.accept('s1', driver: second),
+        throwsA(isA<RequestUnavailableException>()),
+      );
+      await expectLater(
+        service.sendCounteroffer('s1', fare: 9000, driver: second),
+        throwsA(isA<RequestUnavailableException>()),
+      );
+      expect(((await request())['conductor'] as Map)['id'], 'c1');
+      expect(await service.watchOpen('c2').first, isEmpty);
+      expect(
+        await service.watchAvailability('s1', 'c2').first,
+        RequestAvailability.unavailable,
+      );
+      expect(await service.watchAssigned('c2').first, isNull);
+    },
+  );
+
   group('sendCounteroffer', () {
     test('escribe la oferta propia y la legacy, sin dejar de buscar', () async {
       await seedRequest();

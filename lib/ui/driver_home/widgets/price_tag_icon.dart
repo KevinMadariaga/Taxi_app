@@ -1,0 +1,98 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+
+/// Marcador con el valor de una solicitud: pastilla, tallo y punto. El punto
+/// va sobre la recogida: abajo y al centro, o arriba si el valor va [below].
+Future<BitmapDescriptor?> priceTagIcon(
+  String label, {
+  required Color background,
+  required Color foreground,
+  required Color stem,
+  required double devicePixelRatio,
+  bool below = false,
+}) async {
+  final text = TextPainter(
+    text: TextSpan(
+      text: label,
+      style: TextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.w800,
+        color: foreground,
+      ),
+    ),
+    textDirection: TextDirection.ltr,
+  )..layout();
+  // Aire alrededor para que la sombra no salga cortada.
+  const margin = 5.0;
+  const dot = 5.0;
+  final pill = Rect.fromLTWH(
+    margin,
+    below ? 2 * dot + 7 : margin,
+    text.width + 24,
+    text.height + 12,
+  );
+  final tip = Offset(pill.center.dx, below ? dot : pill.bottom + 7 + dot);
+  final size = Size(
+    pill.right + margin,
+    below ? pill.bottom + margin : tip.dy + dot,
+  );
+
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder)..scale(devicePixelRatio);
+  final shape = RRect.fromRectAndRadius(pill, const Radius.circular(16));
+  canvas
+    ..drawShadow(Path()..addRRect(shape), Colors.black, 3, false)
+    ..drawLine(
+      Offset(tip.dx, below ? pill.top + 1 : pill.bottom - 1),
+      tip,
+      Paint()
+        ..color = stem
+        ..strokeWidth = 3,
+    )
+    ..drawRRect(shape, Paint()..color = background)
+    ..drawCircle(tip, dot, Paint()..color = background)
+    ..drawCircle(tip, dot - 1.5, Paint()..color = stem);
+  text.paint(canvas, pill.topLeft + const Offset(12, 6));
+  text.dispose();
+
+  return _toIcon(recorder, size, devicePixelRatio);
+}
+
+/// Solicitud sin el valor a la vista: un punto, con aire para poder tocarlo.
+Future<BitmapDescriptor?> requestDotIcon({
+  required Color color,
+  required Color border,
+  required double devicePixelRatio,
+}) {
+  const size = Size.square(36);
+  final recorder = ui.PictureRecorder();
+  final center = size.center(Offset.zero);
+  Canvas(recorder)
+    ..scale(devicePixelRatio)
+    ..drawCircle(center, 8, Paint()..color = border)
+    ..drawCircle(center, 5.5, Paint()..color = color);
+  return _toIcon(recorder, size, devicePixelRatio);
+}
+
+Future<BitmapDescriptor?> _toIcon(
+  ui.PictureRecorder recorder,
+  Size size,
+  double devicePixelRatio,
+) async {
+  final picture = recorder.endRecording();
+  final image = await picture.toImage(
+    (size.width * devicePixelRatio).ceil(),
+    (size.height * devicePixelRatio).ceil(),
+  );
+  final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+  picture.dispose();
+  image.dispose();
+  return bytes == null
+      ? null
+      : BitmapDescriptor.bytes(
+          bytes.buffer.asUint8List(),
+          imagePixelRatio: devicePixelRatio,
+        );
+}

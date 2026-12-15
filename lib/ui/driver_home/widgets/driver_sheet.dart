@@ -82,6 +82,9 @@ class _DriverSheetState extends State<DriverSheet> {
   List<Widget> _withRequests(BuildContext context) {
     final screenHeight = MediaQuery.sizeOf(context).height;
     final count = widget.requests.length;
+    final order = widget.requests.any(widget.isNew)
+        ? 'La nueva primero'
+        : 'La más cercana primero';
     final title = count == 1 ? '1 solicitud cerca' : '$count solicitudes cerca';
     return [
       GestureDetector(
@@ -114,7 +117,7 @@ class _DriverSheetState extends State<DriverSheet> {
             if (_collapsed)
               _connected('Baja el interruptor para dejar de recibir.')
             else
-              RequestsTitle(title: title, showOrder: count > 1),
+              RequestsTitle(title: title, order: count > 1 ? order : null),
             const SizedBox(height: 12),
           ],
         ),

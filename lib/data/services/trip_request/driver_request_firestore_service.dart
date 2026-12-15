@@ -31,7 +31,11 @@ class DriverRequestFirestoreService {
         'estado',
         whereIn: [SolicitudEstado.buscando, 'pending', 'pendiente'],
       )
-      .snapshots()
+      // Lo guardado en el teléfono son las búsquedas de la última vez: se
+      // espera al servidor. Sin los cambios de metadatos no avisaría cuando
+      // el servidor confirma exactamente lo mismo.
+      .snapshots(includeMetadataChanges: true)
+      .skipWhile((snap) => snap.metadata.isFromCache)
       .map(
         (snap) => [
           for (final doc in snap.docs)
@@ -163,8 +167,11 @@ class DriverRequestFirestoreService {
   }
 
   /// "N conductores vieron tu solicitud". Las reglas exigen sumar de a uno.
-  Future<void> markSeen(String id) =>
-      _requests.doc(id).update({'vistasConductores': FieldValue.increment(1)});
+  Future<void> markSeen(String id) => _guard(
+    () => _requests.doc(id).update({
+      'vistasConductores': FieldValue.increment(1),
+    }),
+  );
 
   /// Promedio de los viajes completados, para conductores calificados antes
   /// de que el servidor lo consolidara en su perfil.
@@ -186,13 +193,14 @@ class DriverRequestFirestoreService {
     }
   }
 
-  /// Si la solicitud ya salió de "buscando", las reglas cortan la lectura con
-  /// `permission-denied` en vez de devolver el documento.
+  /// Si la solicitud ya salió de "buscando", las reglas cortan el acceso con
+  /// `permission-denied` en vez de devolver el documento; si la borraron,
+  /// `not-found`.
   static Future<T> _guard<T>(Future<T> Function() action) async {
     try {
       return await action();
     } on FirebaseException catch (e) {
-      if (e.code == 'permission-denied') {
+      if (e.code == 'permission-denied' || e.code == 'not-found') {
         throw const RequestUnavailableException();
       }
       rethrow;

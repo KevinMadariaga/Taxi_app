@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
@@ -30,6 +31,7 @@ import 'driver_home_dialogs.dart';
 import 'driver_home_navigation.dart';
 import 'driver_idle_map.dart';
 import 'driver_sheet.dart';
+import 'home_entry_cover.dart';
 import 'request_preview_card.dart';
 
 /// Inicio del conductor: conectarse, ver las solicitudes cercanas y
@@ -79,6 +81,12 @@ class _DriverHomeViewState extends State<_DriverHomeView>
   bool _accepting = false;
   bool _inBackground = false;
 
+  final _preloadedPhotos = <String>{};
+
+  /// Alto del inicio a la vista: con una solicitud abierta la barra de abajo
+  /// se va, y el mapa oculto no debe cambiar de tamaño.
+  double _homeHeight = 0;
+
   int _tab = DriverBottomBar.home;
 
   /// Las demás pestañas leen Firestore: se montan al abrirlas.
@@ -100,6 +108,7 @@ class _DriverHomeViewState extends State<_DriverHomeView>
     WidgetsBinding.instance.addObserver(this);
     _startLegacyServices();
     _events = _vm.events.listen(_onEvent);
+    _vm.addListener(_preloadClientPhotos);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _vm.start();
@@ -129,18 +138,31 @@ class _DriverHomeViewState extends State<_DriverHomeView>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _events?.cancel();
+    _vm.removeListener(_preloadClientPhotos);
     SoporteNotificationService.instance.detenerEscuchaUsuario();
     _promotionsEnabled.dispose();
     super.dispose();
+  }
+
+  /// Para que al abrir una solicitud la foto del cliente ya esté lista.
+  void _preloadClientPhotos() {
+    for (final request in _vm.requests) {
+      final url = request.clientPhotoUrl ?? '';
+      if (url.isEmpty || !_preloadedPhotos.add(url)) continue;
+      // Si falla, la solicitud la vuelve a pedir al abrirse.
+      unawaited(precacheImage(clientPhoto(url), context, onError: (_, _) {}));
+    }
   }
 
   // ── Entrada ──────────────────────────────────────────────────────────────
 
   Future<void> _enter() async {
     try {
-      if (!await _ensureLocation(explainPermission: false)) return;
-      await _vm.prepareLocation();
-      await _maybeShowTour();
+      final located = await _ensureLocation(explainPermission: false);
+      if (!mounted) return;
+      located ? await _vm.prepareLocation() : _vm.skipLocation();
+      await _vm.ready;
+      if (located) await _maybeShowTour();
     } finally {
       if (mounted) _promotionsEnabled.value = true;
     }
@@ -389,7 +411,8 @@ class _DriverHomeViewState extends State<_DriverHomeView>
       }
       // Si sale bien, al viaje se entra por el evento `TripAssigned`.
       await _vm.accept.execute();
-      if (!mounted) return;
+      // Mientras tanto pudo entrar otro viaje: el aviso caería encima.
+      if (!mounted || _enteringTrip) return;
       if (_vm.accept.result case Error(:final error)) _explainRejection(error);
     } finally {
       if (mounted) setState(() => _accepting = false);
@@ -463,7 +486,18 @@ class _DriverHomeViewState extends State<_DriverHomeView>
                   index: _tab,
                   sizing: StackFit.expand,
                   children: [
-                    selected == null ? _home(vm) : const SizedBox.shrink(),
+                    // Oculto y no desmontado: al volver, la foto y el mapa
+                    // siguen ahí en vez de cargar otra vez.
+                    Offstage(
+                      offstage: selected != null,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          _home(vm),
+                          HomeEntryCover(isReady: vm.isReady),
+                        ],
+                      ),
+                    ),
                     _lazyTab(
                       DriverBottomBar.trips,
                       () => const HistorialConductor(),
@@ -536,56 +570,62 @@ class _DriverHomeViewState extends State<_DriverHomeView>
     const headerHeight = 60.0;
     return LayoutBuilder(
       builder: (context, constraints) {
-        // La cabecera corre el centro hacia abajo: el sobrante cubre arriba.
-        final mapHeight = constraints.maxHeight + headerTop + headerHeight;
+        if (vm.selected == null) _homeHeight = constraints.maxHeight;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned.fill(
-                    top: headerTop + headerHeight,
-                    // Siempre del tamaño de la pantalla: así la hoja sube y
-                    // baja sin pedir otra imagen del mapa.
-                    child: OverflowBox(
-                      minWidth: constraints.maxWidth,
-                      maxWidth: constraints.maxWidth,
-                      minHeight: mapHeight,
-                      maxHeight: mapHeight,
+              // El alto libre cambia con la hoja: es lo que se deja a la
+              // vista, sin redimensionar el mapa en cada cuadro.
+              child: LayoutBuilder(
+                builder: (context, free) => Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      height: _homeHeight,
                       child: DriverIdleMap(
                         position: vm.position,
+                        isReady: vm.isReady,
                         isConnected: vm.isConnected,
+                        isVisible:
+                            vm.selected == null && _tab == DriverBottomBar.home,
                         isMoto: vm.isMoto,
                         requests: vm.isConnected ? vm.requests : const [],
                         isNew: vm.isNew,
-                      ),
-                    ),
-                  ),
-                  Positioned.fill(
-                    top: headerTop + headerHeight,
-                    child: SizedBox.expand(key: _tourMap),
-                  ),
-                  Positioned(
-                    top: headerTop,
-                    left: 16,
-                    right: 16,
-                    child: Center(
-                      heightFactor: 1,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 640),
-                        child: DriverHeader(
-                          profileKey: _tourProfile,
-                          name: vm.displayName,
-                          photoUrl: vm.photoUrl,
-                          rating: vm.rating,
-                          ratingCount: vm.ratingCount,
+                        onRequestTap: vm.openRequest,
+                        padding: EdgeInsets.only(
+                          top: headerTop + headerHeight,
+                          bottom: math.max(0, _homeHeight - free.maxHeight),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                    Positioned.fill(
+                      top: headerTop + headerHeight,
+                      child: SizedBox.expand(key: _tourMap),
+                    ),
+                    Positioned(
+                      top: headerTop,
+                      left: 16,
+                      right: 16,
+                      child: Center(
+                        heightFactor: 1,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 640),
+                          child: DriverHeader(
+                            profileKey: _tourProfile,
+                            name: vm.displayName,
+                            photoUrl: vm.photoUrl,
+                            rating: vm.rating,
+                            ratingCount: vm.ratingCount,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
             DriverSheet(

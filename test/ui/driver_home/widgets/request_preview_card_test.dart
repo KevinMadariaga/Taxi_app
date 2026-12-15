@@ -6,9 +6,13 @@
 // chica, pantalla grande/tablet y la más alta de las "normales" (Pro Max) —
 // cruzado con presencia de comentario del cliente y de contraoferta, que
 // son las dos variables que más cambian la altura real del panel de info.
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
+import 'package:taxi_app/core/utils/proyeccion_mercator.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/open_trip_request.dart';
 import 'package:taxi_app/ui/driver_home/widgets/request_preview_card.dart';
@@ -254,5 +258,93 @@ void main() {
         .height;
 
     expect(alturaConDestino, alturaSinDestino);
+  });
+
+  testWidgets('Ofertar y Aceptar miden igual; los tramos se alternan', (
+    tester,
+  ) async {
+    await pumpCard(
+      tester,
+      size: const Size(320, 568),
+      viewPaddingBottom: 0,
+      statusBarTop: 24,
+      paddingBottom: 0,
+      destino: true,
+    );
+    expect(
+      tester.getSize(find.widgetWithText(AppButton, 'Ofertar')),
+      tester.getSize(find.widgetWithText(AppButton, 'Aceptar')),
+    );
+
+    Color? colorOf(String label) => tester
+        .widget<Material>(
+          find
+              .ancestor(of: find.text(label), matching: find.byType(Material))
+              .first,
+        )
+        .color;
+    Finder button(String label) => find
+        .ancestor(of: find.text(label), matching: find.byType(Material))
+        .first;
+    final pickup = tester.getRect(button('Recoger'));
+    final trip = tester.getRect(button('Llevar'));
+    expect(pickup.size, trip.size);
+    expect(pickup.top, trip.top);
+    expect(pickup.left, closeTo(320 - trip.right, 0.5));
+
+    final active = colorOf('Recoger');
+    expect(colorOf('Llevar'), isNot(active));
+    await tester.tap(find.text('Llevar'));
+    await tester.pump();
+    expect(colorOf('Llevar'), active);
+    expect(colorOf('Recoger'), isNot(active));
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('sin destino solo se puede ver la recogida', (tester) async {
+    await pumpCard(
+      tester,
+      size: const Size(390, 844),
+      viewPaddingBottom: 0,
+      statusBarTop: 24,
+      paddingBottom: 0,
+    );
+    expect(find.text('Recoger'), findsOneWidget);
+    expect(find.text('Llevar'), findsNothing);
+  });
+
+  test('la cámara pone el avance hacia arriba y deja ver los dos puntos', () {
+    const size = Size(390, 400);
+    const center = LatLng(10.5, -66.9);
+    for (final to in const [
+      LatLng(10.52, -66.9),
+      LatLng(10.48, -66.88),
+      LatLng(10.5, -66.93),
+    ]) {
+      final camera = RequestPreviewMap.cameraFor(
+        [center, to],
+        from: center,
+        to: to,
+        size: size,
+      );
+      Offset onScreen(LatLng p) {
+        final o = ProyeccionMercator.pixelOffset(
+          center: camera.target,
+          point: p,
+          zoom: camera.zoom,
+        );
+        final a = -camera.bearing * math.pi / 180;
+        return Offset(
+          o.dx * math.cos(a) - o.dy * math.sin(a),
+          o.dx * math.sin(a) + o.dy * math.cos(a),
+        );
+      }
+
+      final start = onScreen(center), end = onScreen(to);
+      expect(end.dy, lessThan(start.dy));
+      expect(end.dx, closeTo(start.dx, 2));
+      expect(start.dy, lessThanOrEqualTo(size.height / 2 - 40));
+      expect(end.dy, greaterThanOrEqualTo(-size.height / 2 + 40));
+    }
   });
 }

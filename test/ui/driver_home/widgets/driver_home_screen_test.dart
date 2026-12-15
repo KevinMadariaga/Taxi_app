@@ -10,10 +10,15 @@ import 'package:taxi_app/data/repositories/session/session_repository.dart';
 import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository.dart';
 import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
 import 'package:taxi_app/data/repositories/user/user_repository.dart';
+import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
+import 'package:taxi_app/domain/models/open_trip_request.dart';
 import 'package:taxi_app/screens/perfil/perfil.dart';
 import 'package:taxi_app/ui/driver_home/widgets/driver_sheet.dart';
+import 'package:taxi_app/ui/driver_home/widgets/driver_header.dart';
 import 'package:taxi_app/ui/driver_home/widgets/driver_home_screen.dart';
+import 'package:taxi_app/ui/driver_home/widgets/driver_idle_map.dart';
+import 'package:taxi_app/ui/driver_home/widgets/request_preview_map.dart';
 import 'package:taxi_app/utils/result.dart';
 
 import '../../../../testing/fakes/fake_auth_repository.dart';
@@ -29,15 +34,15 @@ import '../../../test_helpers/firebase_test_setup.dart';
 void main() {
   setUpAll(setupFirebaseForTests);
 
-  testWidgets('conectar: espera el perfil y avisa si no se pudo', (
-    tester,
-  ) async {
+  Future<void> pumpHome(
+    WidgetTester tester, {
+    required FakeUserRepository users,
+    FakeTripRequestRepository? trips,
+    FakeLocationRepository? location,
+  }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final users = FakeUserRepository()
-      ..driverWriteResult = Result.error(Exception('unavailable'));
-
     await tester.pumpWidget(
       MultiProvider(
         providers: [
@@ -46,12 +51,14 @@ void main() {
           ),
           Provider<UserRepository>.value(value: users),
           Provider<TripRequestRepository>.value(
-            value: FakeTripRequestRepository(),
+            value: trips ?? FakeTripRequestRepository(),
           ),
           Provider<DriverPresenceRepository>.value(
             value: FakeDriverPresenceRepository(),
           ),
-          Provider<LocationRepository>.value(value: FakeLocationRepository()),
+          Provider<LocationRepository>.value(
+            value: location ?? FakeLocationRepository(),
+          ),
           Provider<RouteRepository>.value(value: FakeRouteRepository()),
           Provider<TripAlertsRepository>.value(
             value: FakeTripAlertsRepository(),
@@ -64,14 +71,22 @@ void main() {
         ),
       ),
     );
+  }
+
+  testWidgets('conectar: espera el perfil y avisa si no se pudo', (
+    tester,
+  ) async {
+    final users = FakeUserRepository()
+      ..driverWriteResult = Result.error(Exception('unavailable'));
+
+    await pumpHome(tester, users: users);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
     DriverSheet sheet() => tester.widget(find.byType(DriverSheet));
     expect(sheet().isLoading, isTrue);
-    // Un solo aviso de carga, y el resto de la pantalla ya visible.
-    expect(find.text('Buscando tu ubicación...'), findsOneWidget);
-    expect(find.textContaining('Preparando'), findsNothing);
+    // Tapado hasta saber si está conectado.
+    expect(find.textContaining('Preparando'), findsOneWidget);
 
     users.emitDriver(
       const DriverProfile(
@@ -89,7 +104,10 @@ void main() {
     expect(sheet().isLoading, isFalse);
 
     // El botón cambia la carga por el texto con una transición.
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 750));
+    await tester.pump();
+    expect(find.textContaining('Preparando'), findsNothing);
     await tester.tap(find.text('Conectarme'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
@@ -103,6 +121,103 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pump();
     expect(find.byType(DriverSheet), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('abrir y cerrar una solicitud no vuelve a cargar el inicio', (
+    tester,
+  ) async {
+    final users = FakeUserRepository();
+    final trips = FakeTripRequestRepository();
+    await pumpHome(
+      tester,
+      users: users,
+      trips: trips,
+      location: FakeLocationRepository(gps: const Coordinates(10, 10)),
+    );
+    await tester.pump();
+    users.emitDriver(
+      const DriverProfile(
+        id: 'c1',
+        name: 'Ana',
+        isConnected: true,
+        membershipActive: true,
+        rating: 5,
+        ratingCount: 1,
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    // Conectado pero sin las solicitudes: sigue tapado, no "esperando".
+    expect(find.textContaining('Preparando'), findsOneWidget);
+    trips.emitOpen(const [
+      OpenTripRequest(
+        id: 'a',
+        clientId: 'cli',
+        pickup: Coordinates(10.002, 10),
+        pickupAddress: 'Parque Central',
+        fare: 9000,
+      ),
+    ]);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 750));
+    await tester.pump();
+    expect(find.textContaining('Preparando'), findsNothing);
+    expect(find.text('1 solicitud cerca'), findsOneWidget);
+
+    final header = find.byType(DriverHeader, skipOffstage: false);
+    final map = find.byType(DriverIdleMap, skipOffstage: false);
+    final before = tester.element(header);
+    final mapSize = tester.getSize(map);
+
+    await tester.tap(find.textContaining('Parque Central', findRichText: true));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Aceptar'), findsOneWidget);
+    expect(find.byType(DriverHeader), findsNothing);
+    // Otro tamaño sería otra imagen del mapa.
+    expect(tester.getSize(map), mapSize);
+
+    // Ofertar: ni la hoja ni el teclado mueven lo que hay detrás.
+    final openMap = find.byType(RequestPreviewMap);
+    final accept = find.text('Aceptar');
+    tester.view.viewPadding = const FakeViewPadding(bottom: 40);
+    tester.view.padding = const FakeViewPadding(bottom: 40);
+    await tester.pump();
+    final openRect = tester.getRect(openMap);
+    final acceptRect = tester.getRect(accept);
+    await tester.tap(find.text('Ofertar'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.testTextInput.isVisible, isFalse);
+    await tester.tap(find.byType(TextField));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 340);
+    tester.view.padding = FakeViewPadding.zero;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.testTextInput.isVisible, isTrue);
+    expect(tester.getRect(openMap), openRect);
+    expect(tester.getRect(accept), acceptRect);
+    expect(
+      tester.getRect(find.text('Enviar contraoferta')).bottom,
+      lessThan(844 - 340),
+    );
+    tester.view.resetViewInsets();
+    Navigator.of(tester.element(find.byType(TextField))).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    tester.view.resetViewPadding();
+    tester.view.resetPadding();
+    await tester.pump();
+
+    await tester.tap(find.byTooltip('Volver'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(DriverHeader), findsOneWidget);
+    expect(tester.element(header), same(before));
+    expect(tester.getSize(map), mapSize);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));

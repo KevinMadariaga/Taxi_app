@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:taxi_app/caracteristicas/calificacion_cliente/presentacion/widgets/calificacion_cliente_badge.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
@@ -8,10 +9,17 @@ import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/open_trip_request.dart';
 import 'package:taxi_app/ui/core/widgets/app_button.dart';
 import 'package:taxi_app/widgets/preview_solicitud/widgets/comentario_cliente_box.dart';
+import 'package:taxi_app/ui/core/widgets/map_button_colors.dart';
 
 import 'driver_sheet.dart';
 import 'incoming_requests_list.dart';
 import 'request_preview_map.dart';
+
+/// Foto del cliente guardada en disco y decodificada al tamaño del círculo.
+/// El inicio la baja por adelantado con este mismo proveedor: si cambiara el
+/// tamaño en un solo lado, se bajaría dos veces.
+ImageProvider clientPhoto(String url) =>
+    ResizeImage(CachedNetworkImageProvider(url), width: 192);
 
 /// Solicitud abierta: el recorrido completo arriba y, en la hoja, quién
 /// pide, cuánto paga y a dónde va, con "Ofertar" y "Aceptar" a la mano.
@@ -86,7 +94,7 @@ class RequestPreviewCard extends StatelessWidget {
                   top: MediaQuery.paddingOf(context).top + 8,
                   left: 16,
                   child: Material(
-                    color: palette.surface,
+                    color: mapButtonColors(context).background,
                     shape: const CircleBorder(),
                     elevation: 3,
                     shadowColor: Colors.black45,
@@ -95,7 +103,7 @@ class RequestPreviewCard extends StatelessWidget {
                       onPressed: onClose,
                       icon: Icon(
                         Icons.arrow_back_rounded,
-                        color: palette.textPrimary,
+                        color: mapButtonColors(context).foreground,
                       ),
                     ),
                   ),
@@ -151,7 +159,6 @@ class RequestPreviewCard extends StatelessWidget {
                   Row(
                     children: [
                       Expanded(
-                        flex: 2,
                         child: AppButton(
                           label: 'Ofertar',
                           secondary: true,
@@ -161,7 +168,6 @@ class RequestPreviewCard extends StatelessWidget {
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        flex: 3,
                         child: AppButton(
                           label: 'Aceptar',
                           height: 60,
@@ -211,11 +217,15 @@ class _ClientAndFare extends StatelessWidget {
     return Row(
       children: [
         CircleAvatar(
-          radius: 26,
+          radius: 32,
           backgroundColor: palette.grey200,
-          foregroundImage: photo.isEmpty ? null : NetworkImage(photo),
+          foregroundImage: photo.isEmpty ? null : clientPhoto(photo),
           onForegroundImageError: photo.isEmpty ? null : (_, _) {},
-          child: Icon(Icons.person_rounded, color: palette.textSecondary),
+          child: Icon(
+            Icons.person_rounded,
+            size: 32,
+            color: palette.textSecondary,
+          ),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -254,7 +264,7 @@ class _ClientAndFare extends StatelessWidget {
                       fontSize: 28,
                       height: 1.1,
                       fontWeight: FontWeight.w900,
-                      color: palette.textPrimary,
+                      color: palette.successText,
                     ),
                   ),
                 ),

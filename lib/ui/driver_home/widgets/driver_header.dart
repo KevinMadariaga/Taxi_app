@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/widgets/campana_notificaciones.dart';
+import 'package:taxi_app/ui/core/widgets/map_button_colors.dart';
 
 /// Conductor y campana de avisos, flotando sobre el mapa.
 class DriverHeader extends StatelessWidget {
@@ -69,11 +70,13 @@ class DriverHeader extends StatelessWidget {
         ),
         const SizedBox(width: 12),
         Material(
-          color: palette.surface,
+          color: mapButtonColors(context).background,
           elevation: 3,
           shadowColor: Colors.black45,
           shape: const CircleBorder(),
-          child: const CampanaNotificaciones(),
+          child: CampanaNotificaciones(
+            color: mapButtonColors(context).foreground,
+          ),
         ),
       ],
     );

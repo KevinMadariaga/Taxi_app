@@ -53,6 +53,7 @@ class _FakeViajeRepository implements ViajeRepository {
   /// Empuja un snapshot como lo haría Firestore — necesario para ejercitar
   /// `_handleEstadoTransition`, que es donde vive el guard de la modal.
   void emitir(ViajeEntity viaje) => _viajes.add(viaje);
+  void emitirError(Object error) => _viajes.addError(error);
 
   @override
   Stream<ViajeEntity> watchViaje(String viajeId) => _viajes.stream;
@@ -542,6 +543,57 @@ void main() {
 
       f.vm.limpiarError();
       expect(f.vm.errorText, isNull);
+    });
+  });
+
+  group('la solicitud desaparece ya aceptada', () {
+    Future<_Fixture> abierto() async {
+      final f = _Fixture();
+      await f.vm.init();
+      return f;
+    }
+
+    test('el cliente la canceló antes de que abriera el viaje', () async {
+      late _Fixture f;
+      // El aviso local usa plugins que aquí no existen: su fallo no cuenta.
+      await runZonedGuarded(() async {
+        f = await abierto();
+        f.viajeRepo.emitir(_viaje(SolicitudEstado.cancelado));
+        await pumpEventQueue();
+      }, (_, _) {});
+      expect(f.vm.debeSalir, isTrue);
+      expect(f.vm.mensajeSalida, contains('El cliente canceló'));
+    });
+
+    test('la borraron con el viaje abierto', () async {
+      final f = await abierto();
+      f.viajeRepo.emitir(_viaje(SolicitudEstado.asignado));
+      await pumpEventQueue();
+      f.viajeRepo.emitir(_viaje(''));
+      await pumpEventQueue();
+      expect(f.vm.debeSalir, isTrue);
+      expect(f.vm.mensajeSalida, isNotNull);
+    });
+
+    test('la borraron y las reglas cortan la lectura', () async {
+      final f = await abierto();
+      f.viajeRepo.emitirError(
+        FirebaseException(plugin: 'firestore', code: 'permission-denied'),
+      );
+      await pumpEventQueue();
+      expect(f.vm.debeSalir, isTrue);
+      // Sin el texto técnico de Firestore.
+      expect('${f.vm.errorText}', isNot(contains('cargar el viaje')));
+    });
+
+    test('un primer dato vacío o un corte de red no sacan del viaje', () async {
+      final f = await abierto();
+      f.viajeRepo.emitir(_viaje(''));
+      f.viajeRepo.emitirError(
+        FirebaseException(plugin: 'firestore', code: 'unavailable'),
+      );
+      await pumpEventQueue();
+      expect(f.vm.debeSalir, isFalse);
     });
   });
 

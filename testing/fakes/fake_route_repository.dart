@@ -16,6 +16,9 @@ class FakeRouteRepository implements RouteRepository {
     return Result.ok(RouteInfo(points: [from, to], distanceKm: distanceKm));
   }
 
+  /// Veces que se pidió una ruta por calle.
+  int roadTraces = 0;
+
   /// `false` = no hay ruta por calle.
   bool hasRoad = true;
 
@@ -24,9 +27,9 @@ class FakeRouteRepository implements RouteRepository {
     Coordinates from,
     Coordinates to,
   ) async {
-    traces++;
+    roadTraces++;
     return hasRoad
-        ? Result.ok([from, to])
+        ? Result.ok([from, Coordinates(from.latitude, to.longitude), to])
         : Result.error(Exception('Sin ruta'));
   }
 }

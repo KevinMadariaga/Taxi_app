@@ -418,6 +418,12 @@ class ViajeConductorViewModel extends ChangeNotifier {
     _viajeSub?.cancel();
     _viajeSub = _watchViaje(viajeId).listen(
       (incoming) async {
+        // Sin estado = el documento ya no existe. Solo si antes sí existía:
+        // sin red y sin copia local, el primero también llega vacío.
+        if (incoming.estado.isEmpty && (_lastEstado ?? '').isNotEmpty) {
+          _salirPorViajeBorrado();
+          return;
+        }
         viaje = incoming;
         isLoading = false;
         // Solo se limpia el error DE CARGA. Antes se borraba `errorText`
@@ -439,11 +445,25 @@ class ViajeConductorViewModel extends ChangeNotifier {
       },
       onError: (error) {
         isLoading = false;
+        // Borrado o ya de otro: las reglas cortan la lectura y la escucha
+        // termina. Sin salir, el conductor quedaba atrapado en esta pantalla.
+        if (error is FirebaseException && error.code == 'permission-denied') {
+          _salirPorViajeBorrado();
+          return;
+        }
         errorText = 'No se pudo cargar el viaje: $error';
         _errorEsDeCarga = true;
         _safeNotify();
       },
     );
+  }
+
+  void _salirPorViajeBorrado() {
+    if (debeSalir) return;
+    _closeWaitingModal();
+    debeSalir = true;
+    mensajeSalida = 'La solicitud ya no está disponible.';
+    _safeNotify();
   }
 
   /// Recalcula el remanente del temporizador de espera contra el ancla de

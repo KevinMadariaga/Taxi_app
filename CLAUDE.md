@@ -177,7 +177,7 @@ flutter build appbundle --release --dart-define-from-file=env.json
 flutter build ios --release --dart-define-from-file=env.json
 ```
 
-**`env.json`** (no trackeado en git, copiar de `env.json.example`): contiene `STATIC_MAPS_API_KEY`, la key de Google Static Maps API usada por el mapa estático del inicio del conductor y la vista previa de solicitud (el inicio del cliente ya no tiene mapa). Es una key HTTP distinta de la nativa de Android/iOS (esa está restringida por package/bundle id y no sirve para peticiones HTTP planas desde Dart) — necesita "Maps Static API" habilitada en Cloud Console y sin restricción de aplicación Android/iOS. VS Code: usar la config "Ride" en `.vscode/launch.json` (ya incluye el flag).
+**`env.json`** (no trackeado en git, copiar de `env.json.example`): contiene `STATIC_MAPS_API_KEY`, la key de Google Static Maps API usada por el mapa estático del viaje del conductor (el inicio del conductor usa un mapa en vivo y el del cliente no tiene mapa). Es una key HTTP distinta de la nativa de Android/iOS (esa está restringida por package/bundle id y no sirve para peticiones HTTP planas desde Dart) — necesita "Maps Static API" habilitada en Cloud Console y sin restricción de aplicación Android/iOS. VS Code: usar la config "Ride" en `.vscode/launch.json` (ya incluye el flag).
 
 **Para no tener que escribir `--dart-define-from-file=env.json` cada vez** (el flag es fácil de olvidar y sin él el mapa estático cae al placeholder):
 - **VS Code**: `.vscode/launch.json` ya trae el flag — correr con F5/Run usando la config "Ride" en vez de un `flutter run` suelto en la terminal integrada.

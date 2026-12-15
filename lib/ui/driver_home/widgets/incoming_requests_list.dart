@@ -10,16 +10,12 @@ String distanceLabel(double km) => km < 1
     : '${km.toStringAsFixed(1).replaceAll('.', ',')} km';
 
 class RequestsTitle extends StatelessWidget {
-  const RequestsTitle({
-    super.key,
-    required this.title,
-    required this.showOrder,
-  });
+  const RequestsTitle({super.key, required this.title, this.order});
 
   final String title;
 
-  /// Con una sola solicitud no hay orden que explicar.
-  final bool showOrder;
+  /// Cómo va ordenado; `null` con una sola, que no hay nada que explicar.
+  final String? order;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -39,15 +35,15 @@ class RequestsTitle extends StatelessWidget {
           ),
         ),
       ),
-      if (showOrder) const SizedBox(width: 12),
-      if (showOrder)
+      if (order != null) const SizedBox(width: 12),
+      if (order != null)
         Expanded(
           flex: 4,
           child: FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerRight,
             child: Text(
-              'La más cercana primero',
+              order!,
               style: TextStyle(
                 fontSize: 14,
                 color: context.palette.textSecondary,
@@ -108,83 +104,105 @@ class _RequestCard extends StatelessWidget {
     final distance = request.distanceKm;
     final fare = request.fare;
     final destination = request.destinationAddress;
-    return Material(
-      color: isNew
-          ? Color.alphaBlend(
-              AppColores.primary.withValues(alpha: 0.12),
-              palette.surface,
-            )
-          : palette.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: isNew
-            ? const BorderSide(color: AppColores.primary, width: 2)
-            : BorderSide(color: palette.grey300),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Row(
-                        children: [
-                          Text(
-                            fare == null
-                                ? 'Sin valor'
-                                : '\$${formatCurrency(fare)}',
-                            style: TextStyle(
-                              fontSize: 24,
-                              height: 1.1,
-                              fontWeight: FontWeight.w900,
-                              color: palette.textPrimary,
+    return _FadeSlideIn(
+      child: Material(
+        color: isNew
+            ? Color.alphaBlend(
+                AppColores.primary.withValues(alpha: 0.12),
+                palette.surface,
+              )
+            : palette.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: isNew
+              ? const BorderSide(color: AppColores.primary, width: 2)
+              : BorderSide(color: palette.grey300),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Row(
+                          children: [
+                            Text(
+                              fare == null
+                                  ? 'Sin valor'
+                                  : '\$${formatCurrency(fare)}',
+                              style: TextStyle(
+                                fontSize: 24,
+                                height: 1.1,
+                                fontWeight: FontWeight.w900,
+                                color: palette.textPrimary,
+                              ),
                             ),
-                          ),
-                          if (isNew) ...[
-                            const SizedBox(width: 10),
-                            const _NewBadge(),
+                            if (isNew) ...[
+                              const SizedBox(width: 10),
+                              const _NewBadge(),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  if (distance != null)
-                    Text(
-                      'a ${distanceLabel(distance)}',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: palette.textPrimary,
+                    const SizedBox(width: 8),
+                    if (distance != null)
+                      Text(
+                        'a ${distanceLabel(distance)}',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: palette.textPrimary,
+                        ),
                       ),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 22,
+                      color: palette.textSecondary,
                     ),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 22,
-                    color: palette.textSecondary,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              _Place(
-                label: 'De',
-                address: request.pickupAddress ?? 'Ubicación del cliente',
-              ),
-              if (destination != null) _Place(label: 'A', address: destination),
-            ],
+                  ],
+                ),
+                const SizedBox(height: 6),
+                _Place(
+                  label: 'De',
+                  address: request.pickupAddress ?? 'Ubicación del cliente',
+                ),
+                if (destination != null)
+                  _Place(label: 'A', address: destination),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Entrada de una solicitud recién llegada: sube y aparece, una sola vez.
+class _FadeSlideIn extends StatelessWidget {
+  const _FadeSlideIn({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(begin: 0, end: 1),
+    duration: const Duration(milliseconds: 350),
+    curve: Curves.easeOutCubic,
+    builder: (_, t, child) => Opacity(
+      opacity: t,
+      child: Transform.translate(offset: Offset(0, 16 * (1 - t)), child: child),
+    ),
+    child: child,
+  );
 }
 
 class _NewBadge extends StatelessWidget {
