@@ -113,8 +113,8 @@ lib/
 │   ├── driver_home/                          # inicio del conductor
 │   │   ├── view_models/driver_home_view_model.dart
 │   │   └── widgets/{driver_home_screen,driver_home_navigation,driver_home_dialogs,
-│   │                driver_profile_card,driver_idle_map,incoming_requests_list,
-│   │                connect_button,driver_bottom_bar,request_preview_card,
+│   │                driver_header,driver_idle_map,driver_sheet,driver_account,
+│   │                incoming_requests_list,driver_bottom_bar,request_preview_card,
 │   │                request_preview_map,counteroffer_sheet}.dart
 │   └── client_home/                          # inicio del cliente
 │       ├── view_models/client_home_view_model.dart

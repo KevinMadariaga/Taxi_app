@@ -137,6 +137,13 @@ class DriverHomeViewModel extends ChangeNotifier {
   int _routeRequest = 0;
 
   final _seen = <String>{};
+
+  /// Las que ya pasaron por el listado; `null` hasta el primer envío, que
+  /// trae las que estaban de antes y no son novedad.
+  Set<String>? _listed;
+
+  /// Las últimas en llegar, hasta que se abren o llega otra.
+  Set<String> _new = const {};
   final _announcedTrips = <String>{};
 
   /// Direcciones ya resueltas, por punto: los snapshots son frecuentes y cada
@@ -167,10 +174,11 @@ class DriverHomeViewModel extends ChangeNotifier {
   bool get hasMembership => _wasActive ?? false;
 
   Coordinates? get position => _position;
-  bool get isPreparingLocation => _preparingLocation;
 
   /// Solicitudes cercanas, de la más próxima a la más lejana.
   List<OpenTripRequest> get requests => _requests;
+
+  bool isNew(OpenTripRequest request) => _new.contains(request.id);
 
   /// La que el conductor tiene abierta.
   OpenTripRequest? get selected => _selected;
@@ -313,13 +321,12 @@ class DriverHomeViewModel extends ChangeNotifier {
     return true;
   }
 
-  /// Primera posición al entrar, con la pantalla en "Preparando ubicación".
+  /// Primera posición al entrar. Mientras tanto no se publica otra en
+  /// paralelo al conectarse (ver [_startReceiving]).
   Future<void> prepareLocation() async {
     _preparingLocation = true;
-    _notify();
     await refreshPosition();
     _preparingLocation = false;
-    _notify();
   }
 
   /// Lee el GPS y, si está conectado, publica la posición.
@@ -381,6 +388,8 @@ class DriverHomeViewModel extends ChangeNotifier {
     _requestsSub = null;
     _allRequests = const [];
     _requests = const [];
+    _listed = null;
+    _new = const {};
     closeRequest();
   }
 
@@ -396,6 +405,7 @@ class DriverHomeViewModel extends ChangeNotifier {
         _withAddress(r),
     ];
     final current = clients();
+    _markNew(fromServer: fromServer);
 
     // El aviso "Solicitud entrante" se identifica por cliente: solo se
     // retira si no le queda ninguna otra solicitud en la lista.
@@ -413,6 +423,15 @@ class DriverHomeViewModel extends ChangeNotifier {
         orElse: () => selected.measuredFrom(_position),
       );
     }
+  }
+
+  void _markNew({required bool fromServer}) {
+    final listed = _listed;
+    if (listed == null && !fromServer) return;
+    final ids = {for (final r in _requests) r.id};
+    final arrived = listed == null ? const <String>{} : ids.difference(listed);
+    if (arrived.isNotEmpty) _new = arrived;
+    _listed = {...?listed, ...ids};
   }
 
   static String _pointKey(Coordinates p) =>
@@ -444,6 +463,7 @@ class DriverHomeViewModel extends ChangeNotifier {
     if (uid == null) return;
     closeRequest();
     _selected = request.measuredFrom(_position);
+    _new = _new.difference({request.id});
     if (_seen.add(request.id)) unawaited(_trips.markSeen(request.id));
     _availabilitySub = _trips
         .watchAvailability(request.id, uid)

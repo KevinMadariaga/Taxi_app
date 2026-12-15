@@ -11,7 +11,8 @@ import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository.da
 import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
 import 'package:taxi_app/data/repositories/user/user_repository.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
-import 'package:taxi_app/ui/driver_home/widgets/connect_button.dart';
+import 'package:taxi_app/screens/perfil/perfil.dart';
+import 'package:taxi_app/ui/driver_home/widgets/driver_sheet.dart';
 import 'package:taxi_app/ui/driver_home/widgets/driver_home_screen.dart';
 import 'package:taxi_app/utils/result.dart';
 
@@ -66,8 +67,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    ConnectButton button() => tester.widget(find.byType(ConnectButton));
-    expect(button().isLoading, isTrue);
+    DriverSheet sheet() => tester.widget(find.byType(DriverSheet));
+    expect(sheet().isLoading, isTrue);
+    // Un solo aviso de carga, y el resto de la pantalla ya visible.
+    expect(find.text('Buscando tu ubicación...'), findsOneWidget);
+    expect(find.textContaining('Preparando'), findsNothing);
 
     users.emitDriver(
       const DriverProfile(
@@ -81,13 +85,24 @@ void main() {
     );
     await tester.pump();
     await tester.pump();
-    expect(find.text('ANA'), findsOneWidget);
-    expect(button().isLoading, isFalse);
+    expect(find.text('Ana'), findsOneWidget);
+    expect(sheet().isLoading, isFalse);
 
-    await tester.tap(find.text('Desconectado'));
+    // El botón cambia la carga por el texto con una transición.
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Conectarme'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.textContaining('Revisa tu conexión'), findsOneWidget);
+
+    // Las pestañas sin abrir no se montan: cada una lee Firestore.
+    expect(find.byType(PaginaPerfilUsuario, skipOffstage: false), findsNothing);
+    await tester.tap(find.text('Cuenta'));
+    await tester.pump();
+    expect(find.byType(PaginaPerfilUsuario), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byType(DriverSheet), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));

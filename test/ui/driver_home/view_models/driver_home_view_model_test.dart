@@ -134,7 +134,7 @@ void main() {
       presence.offline = true;
       await connected();
       await vm.prepareLocation().timeout(const Duration(seconds: 1));
-      expect(vm.isPreparingLocation, isFalse);
+      expect(vm.position, here);
     });
 
     test('al conectarse publica enseguida', () async {
@@ -260,6 +260,29 @@ void main() {
       await connected(as: profile(connected: false));
       expect(vm.requests, isEmpty);
       expect(trips.isOpenWatched, isFalse);
+    });
+
+    test('marca como nueva la última en llegar, hasta abrirla', () async {
+      List<String> news() => [
+        for (final r in vm.requests)
+          if (vm.isNew(r)) r.id,
+      ];
+      await connected();
+      // Las que ya estaban al conectarse no son novedad.
+      trips.emitOpen([request('a')]);
+      await settle();
+      expect(news(), isEmpty);
+
+      trips.emitOpen([request('a'), request('b')]);
+      await settle();
+      expect(news(), ['b']);
+
+      trips.emitOpen([request('a'), request('b'), request('c')]);
+      await settle();
+      expect(news(), ['c']);
+
+      vm.openRequest(vm.requests.firstWhere((r) => r.id == 'c'));
+      expect(news(), isEmpty);
     });
 
     test('completa la dirección que falta', () async {

@@ -13,7 +13,8 @@ import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/open_trip_request.dart';
 import 'package:taxi_app/ui/driver_home/widgets/request_preview_card.dart';
 import 'package:taxi_app/ui/driver_home/widgets/request_preview_map.dart';
-import 'package:taxi_app/widgets/preview_solicitud/widgets/acciones_solicitud_buttons.dart';
+import 'package:taxi_app/ui/core/widgets/app_button.dart';
+import 'package:taxi_app/ui/driver_home/widgets/driver_sheet.dart';
 
 import '../../../test_helpers/firebase_test_setup.dart';
 
@@ -171,7 +172,7 @@ void main() {
           // El botón "Aceptar" tiene que quedar completamente visible por
           // encima del inset físico (barra de navegación / home indicator)
           // — si `navBarGap` se queda corto, el botón termina tapado.
-          final boton = find.byType(AccionesSolicitudButtons);
+          final boton = find.widgetWithText(AppButton, 'Aceptar');
           expect(boton, findsOneWidget, reason: desc);
           final rect = tester.getRect(boton);
           final screenHeight = entry.value.size.height;
@@ -204,26 +205,18 @@ void main() {
                 'navBarGap esperado',
           );
 
-          // Regresión: con un split por flex, el mapa podía terminar antes
-          // de lo que su contenido necesitaba, dejando un hueco en blanco
-          // entre el mapa y la tarjeta de cliente — el mapa ahora es
-          // `Expanded` (se queda con lo que el panel de info no usa), así
-          // que ese hueco debería ser solo el padding superior del panel
-          // (12.h ScreenUtil ≈ 12-18px reales según el tamaño de pantalla).
+          // El mapa sigue por debajo de las esquinas redondeadas: ni hueco
+          // entre los dos ni mapa tapado de más.
           final mapaBottom = tester
               .getRect(find.byType(RequestPreviewMap))
               .bottom;
-          final cardTop = tester
-              .getRect(find.byKey(const Key('preview_solicitud_cliente_card')))
-              .top;
-          final huecoMapaCard = cardTop - mapaBottom;
+          final hojaTop = tester.getRect(find.byType(SheetSurface)).top;
           expect(
-            huecoMapaCard,
-            inClosedOpenRange(0, 40),
-            reason:
-                '$desc — hueco de ${huecoMapaCard.toStringAsFixed(1)}px '
-                'entre el mapa y la tarjeta de cliente',
+            mapaBottom - hojaTop,
+            closeTo(RequestPreviewMap.sheetOverlap, 0.5),
+            reason: desc,
           );
+          expect(hojaTop, greaterThan(entry.value.size.height * 0.35));
         });
       }
     }

@@ -34,7 +34,11 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Mi perfil'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        expect(
+          find.text('Mi perfil'),
+          tipo == 'cliente' ? findsOneWidget : findsNothing,
+        );
         expect(find.text('Información del perfil'), findsOneWidget);
         expect(find.text('Editar perfil'), findsNothing);
         expect(find.text('APP'), findsNothing);
@@ -49,6 +53,9 @@ void main() {
         );
         if (tipo == 'conductor') {
           expect(find.text('Membresía inactiva'), findsOneWidget);
+          for (final opcion in ['Vehículo', 'Seguridad', 'Ayuda', 'Soporte']) {
+            expect(find.text(opcion), findsOneWidget);
+          }
         }
       });
     }

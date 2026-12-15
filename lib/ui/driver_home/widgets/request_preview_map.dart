@@ -9,8 +9,8 @@ import 'package:taxi_app/core/utils/marker_icon_helper.dart';
 import 'package:taxi_app/core/utils/proyeccion_mercator.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 
-/// Mitad superior de la tarjeta de previsualización: `GoogleMap` real (no la
-/// imagen estática de `MapaPrevisualizacionSolicitud`) — el conductor puede
+/// Recorrido de la solicitud abierta: `GoogleMap` real (no la imagen
+/// estática de `MapaPrevisualizacionSolicitud`) — el conductor puede
 /// mover/hacer zoom con gestos antes de decidir, con un botón para volver a
 /// encuadrar todo (`_fitToPoints`).
 ///
@@ -30,6 +30,10 @@ class RequestPreviewMap extends StatefulWidget {
     this.destination,
     this.tripRoute = const [],
   });
+
+  /// Parte de abajo que tapa la hoja, para que sus esquinas redondeadas
+  /// tengan mapa detrás.
+  static const sheetOverlap = 24.0;
 
   final Coordinates? driver;
   final Coordinates pickup;
@@ -60,6 +64,7 @@ class _RequestPreviewMapState extends State<RequestPreviewMap> {
 
   GoogleMapController? _controller;
   BitmapDescriptor? _carIcon;
+  BitmapDescriptor? _motoIcon;
   BitmapDescriptor? _clientIcon;
   BitmapDescriptor? _flagIcon;
 
@@ -75,15 +80,14 @@ class _RequestPreviewMapState extends State<RequestPreviewMap> {
   int _fitGen = 0;
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     _loadIcons();
   }
 
   @override
   void didUpdateWidget(covariant RequestPreviewMap oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.isMoto != widget.isMoto) _loadIcons();
     if (!_fitIncludedDriver &&
         widget.driver != null &&
         oldWidget.driver == null) {
@@ -92,39 +96,26 @@ class _RequestPreviewMapState extends State<RequestPreviewMap> {
   }
 
   Future<void> _loadIcons() async {
+    if (_carIcon != null) return;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    Future<BitmapDescriptor?> asset(String name, Size size) =>
+        MarkerIconHelper.fromAsset(
+          'assets/img/$name.png',
+          size: size,
+          devicePixelRatio: dpr,
+        );
     final icons = await Future.wait([
-      MarkerIconHelper.fromAsset(
-        widget.isMoto
-            ? 'assets/img/icono_moto.png'
-            : 'assets/img/icono_carro.png',
-        size: const Size(40, 40),
-      ),
-      // Badge de persona, no el pin/gota de marca: es un cliente esperando,
-      // no un punto de interés genérico — mismo lenguaje visual que el
-      // badge de bandera del destino, distinto color (naranja de marca
-      // sólido, el mismo de la traza de recogida) para diferenciarlos.
-      MarkerIconHelper.fromIcon(
-        Icons.person,
-        44,
-        // Oscuro sobre el naranja (blanco quedaba en 2.6:1); el borde blanco
-        // lo sigue separando del mapa.
-        AppColores.ink900,
-        borderColor: Colors.white,
-        backgroundColor: AppColores.primary,
-      ),
-      MarkerIconHelper.fromIcon(
-        Icons.flag,
-        44,
-        AppColores.primaryDark,
-        borderColor: Colors.white,
-        backgroundColor: AppColores.brand200,
-      ),
+      asset('icon_mapa', const Size(28, 28)),
+      asset('icon_mapa_moto', const Size(28, 28)),
+      asset('pin_user', const Size(30, 40)),
+      asset('pin_meta', const Size(30, 40)),
     ]);
     if (!mounted) return;
     setState(() {
       _carIcon = icons[0];
-      _clientIcon = icons[1];
-      _flagIcon = icons[2];
+      _motoIcon = icons[1];
+      _clientIcon = icons[2];
+      _flagIcon = icons[3];
     });
   }
 
@@ -194,6 +185,7 @@ class _RequestPreviewMapState extends State<RequestPreviewMap> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final pickup = _latLng(widget.pickup);
     final driver = widget.driver == null ? null : _latLng(widget.driver!);
     final destination = widget.destination == null
@@ -204,7 +196,8 @@ class _RequestPreviewMapState extends State<RequestPreviewMap> {
       Marker(
         markerId: const MarkerId('cliente'),
         position: pickup,
-        anchor: const Offset(0.5, 0.5),
+        anchor: const Offset(0.5, 1),
+        zIndexInt: 2,
         icon:
             _clientIcon ??
             BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueRed),
@@ -217,7 +210,7 @@ class _RequestPreviewMapState extends State<RequestPreviewMap> {
           flat: true,
           rotation: ProyeccionMercator.bearingDegrees(driver, pickup),
           icon:
-              _carIcon ??
+              (widget.isMoto ? _motoIcon : _carIcon) ??
               BitmapDescriptor.defaultMarkerWithHue(
                 widget.isMoto
                     ? BitmapDescriptor.hueGreen
@@ -228,7 +221,8 @@ class _RequestPreviewMapState extends State<RequestPreviewMap> {
         Marker(
           markerId: const MarkerId('destino'),
           position: destination,
-          anchor: const Offset(0.5, 0.5),
+          anchor: const Offset(0.5, 1),
+          zIndexInt: 1,
           icon:
               _flagIcon ??
               BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange),
@@ -240,16 +234,15 @@ class _RequestPreviewMapState extends State<RequestPreviewMap> {
         Polyline(
           polylineId: const PolylineId('recogida'),
           points: widget.pickupRoute.map(_latLng).toList(),
-          color: AppColores.primary,
+          // Ir por el cliente en neutro; el viaje que se cobra, en marca.
+          color: isDark ? Colors.white : AppColores.ink900,
           width: 5,
         ),
-      // Mismo naranja de marca que la recogida, más claro — se lee como "un
-      // solo viaje" en vez de un color ajeno, diferenciable por intensidad.
       if (widget.tripRoute.length >= 2)
         Polyline(
           polylineId: const PolylineId('viaje'),
           points: widget.tripRoute.map(_latLng).toList(),
-          color: AppColores.brand200,
+          color: AppColores.primary,
           width: 5,
         ),
     };
@@ -265,9 +258,11 @@ class _RequestPreviewMapState extends State<RequestPreviewMap> {
           myLocationButtonEnabled: false,
           zoomControlsEnabled: false,
           compassEnabled: false,
-          style: Theme.of(context).brightness == Brightness.dark
-              ? MapStyle.googleMapJson
-              : null,
+          style: isDark ? MapStyle.googleMapJson : null,
+          // El encuadre y el logo de Google quedan por encima de la hoja.
+          padding: const EdgeInsets.only(
+            bottom: RequestPreviewMap.sheetOverlap,
+          ),
           markers: markers,
           polylines: polylines,
           onMapCreated: (controller) {
@@ -278,7 +273,7 @@ class _RequestPreviewMapState extends State<RequestPreviewMap> {
           },
         ),
         Positioned(
-          bottom: 12,
+          bottom: RequestPreviewMap.sheetOverlap + 12,
           right: 12,
           child: FloatingActionButton(
             heroTag: 'centrarPreviewSolicitud',

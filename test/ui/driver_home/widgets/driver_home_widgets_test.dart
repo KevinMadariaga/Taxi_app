@@ -6,11 +6,10 @@ import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
 import 'package:taxi_app/domain/models/open_trip_request.dart';
 import 'package:taxi_app/ui/driver_home/view_models/driver_home_view_model.dart';
-import 'package:taxi_app/ui/driver_home/widgets/connect_button.dart';
 import 'package:taxi_app/ui/driver_home/widgets/counteroffer_sheet.dart';
 import 'package:taxi_app/ui/driver_home/widgets/driver_home_dialogs.dart';
-import 'package:taxi_app/ui/driver_home/widgets/driver_profile_card.dart';
-import 'package:taxi_app/ui/driver_home/widgets/incoming_requests_list.dart';
+import 'package:taxi_app/ui/driver_home/widgets/driver_header.dart';
+import 'package:taxi_app/ui/driver_home/widgets/driver_sheet.dart';
 import 'package:taxi_app/utils/result.dart';
 
 import '../../../../testing/fakes/fake_auth_repository.dart';
@@ -33,6 +32,15 @@ void main() {
     pickupAddress: 'Carrera 7 con calle 21, barrio El Centro, junto al parque',
     fare: 10000,
     distanceKm: 0.35,
+  );
+
+  const farther = OpenTripRequest(
+    id: 'b',
+    clientId: 'cli2',
+    pickup: Coordinates(10.01, 10),
+    destinationAddress: 'Terminal de transportes',
+    fare: 12000,
+    distanceKm: 1.2,
   );
 
   Future<BuildContext> pump(
@@ -69,37 +77,74 @@ void main() {
     ) async {
       var opened = '';
       var taps = 0;
-      await pump(
+      Future<void> show({
+        required bool connected,
+        List<OpenTripRequest> requests = const [],
+      }) => pump(
         tester,
-        Column(
-          children: [
-            const DriverProfileCard(
-              name: 'Maximiliano Hernández Castellanos',
-              photoUrl: null,
-              rating: 4.5,
-              ratingCount: 12,
-            ),
-            Expanded(
-              child: IncomingRequestsList(
-                requests: const [request],
-                onTap: (r) => opened = r.id,
+        MediaQuery(
+          // Letra grande del sistema.
+          data: MediaQueryData(
+            size: size,
+            textScaler: const TextScaler.linear(1.3),
+          ),
+          child: Column(
+            children: [
+              const DriverHeader(
+                name: 'Maximiliano Hernández Castellanos',
+                photoUrl: null,
+                rating: 4.5,
+                ratingCount: 12,
               ),
-            ),
-            ConnectButton(
-              isConnected: true,
-              isLoading: false,
-              onPressed: () => taps++,
-            ),
-          ],
+              const Spacer(),
+              DriverSheet(
+                isConnected: connected,
+                isLoading: false,
+                isMoto: false,
+                requests: requests,
+                isNew: (r) => r.id == 'a',
+                onToggleConnection: () => taps++,
+                onOpenRequest: (r) => opened = r.id,
+              ),
+            ],
+          ),
         ),
         size: size,
       );
+
+      await show(connected: false);
       expect(tester.takeException(), isNull);
-      expect(find.text('350 m'), findsOneWidget);
-      await tester.tap(find.text('Recoger en'));
-      await tester.tap(find.text('Conectado'));
-      expect(opened, 'a');
+      await tester.tap(find.text('Conectarme'));
       expect(taps, 1);
+
+      await show(connected: true);
+      await tester.pumpAndSettle();
+      expect(find.text('Estás conectado'), findsOneWidget);
+      await tester.tap(find.byType(Switch));
+      expect(taps, 2);
+
+      // Con solicitudes manda el listado: sin interruptor a la vista.
+      await show(connected: true, requests: const [request, farther]);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('2 solicitudes cerca'), findsOneWidget);
+      expect(find.byType(Switch), findsNothing);
+      await tester.tap(find.text('a 350 m'));
+      expect(opened, 'a');
+
+      // Bajando la hoja se puede desconectar igual.
+      await tester.fling(
+        find.text('2 solicitudes cerca'),
+        const Offset(0, 120),
+        800,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byType(Switch));
+      expect(taps, 3);
+      await tester.tap(find.text('Ver 2 solicitudes cerca'));
+      await tester.pumpAndSettle();
+      expect(find.text('a 350 m'), findsOneWidget);
     });
 
     testWidgets('el aviso de ubicación entra en ${size.width}', (tester) async {

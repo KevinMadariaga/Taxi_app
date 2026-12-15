@@ -20,8 +20,9 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
     probar en dispositivo). "Editar oferta" ya no es pantalla: reutiliza la modal de
     vehículo (`ui/core/widgets/vehicle_fare_sheet.dart`). Falta: crear solicitud
     (`CrearSolicitudUseCase` legacy) y la restauración del viaje en el arranque
-  - ◐ 3. Presencia y despacho del conductor: inicio → `ui/driver_home/` (2026-12-15; falta
-    probar en dispositivo; luego cambios visuales). Sigue legacy: viaje del conductor,
+  - ◐ 3. Presencia y despacho del conductor: inicio → `ui/driver_home/` (2026-12-15; rediseño
+    "A" aplicado: mapa completo, hoja inferior y barra Inicio/Viajes/Comentarios/Cuenta;
+    falta probar en dispositivo). Sigue legacy: viaje del conductor,
     membresía/activación, historial y ayuda
   - ☐ 4. Historial (cliente, conductor, perfil, comentarios)
 

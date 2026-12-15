@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:provider/provider.dart';
 import 'package:taxi_app/caracteristicas/anuncios/dominio/entidades/promocion.dart';
 import 'package:taxi_app/caracteristicas/anuncios/presentacion/widgets/oyente_promociones.dart';
@@ -15,21 +14,22 @@ import 'package:taxi_app/core/services/soporte_notification_service.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
+import 'package:taxi_app/screens/perfil/perfil.dart';
 import 'package:taxi_app/screens/usuario_conductor/presentacion/view/activacion_servicio_view.dart';
+import 'package:taxi_app/screens/usuario_conductor/presentacion/view/comentarios_conductor_view.dart';
+import 'package:taxi_app/screens/usuario_conductor/presentacion/view/historial_viaje_conductor.dart';
 import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
 import 'package:taxi_app/ui/driver_home/view_models/driver_home_view_model.dart';
 import 'package:taxi_app/utils/result.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
-import 'package:taxi_app/widgets/campana_notificaciones.dart';
 
-import 'connect_button.dart';
 import 'counteroffer_sheet.dart';
 import 'driver_bottom_bar.dart';
+import 'driver_header.dart';
 import 'driver_home_dialogs.dart';
 import 'driver_home_navigation.dart';
 import 'driver_idle_map.dart';
-import 'driver_profile_card.dart';
-import 'incoming_requests_list.dart';
+import 'driver_sheet.dart';
 import 'request_preview_card.dart';
 
 /// Inicio del conductor: conectarse, ver las solicitudes cercanas y
@@ -78,6 +78,11 @@ class _DriverHomeViewState extends State<_DriverHomeView>
   /// Cubre también la pregunta del permiso, antes de que [_vm] acepte.
   bool _accepting = false;
   bool _inBackground = false;
+
+  int _tab = DriverBottomBar.home;
+
+  /// Las demás pestañas leen Firestore: se montan al abrirlas.
+  final _visitedTabs = {DriverBottomBar.home};
 
   /// Se enciende al terminar la entrada (permisos → ubicación → recorrido):
   /// recién ahí puede salir una promoción.
@@ -143,9 +148,10 @@ class _DriverHomeViewState extends State<_DriverHomeView>
 
   Future<void> _maybeShowTour() async {
     final uid = _vm.userId;
-    if (uid == null || !mounted || _vm.selected != null) return;
+    if (uid == null) return;
     await Future<void>.delayed(const Duration(milliseconds: 400));
     if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    if (_tab != DriverBottomBar.home || _vm.selected != null) return;
     await mostrarTourSiEsPrimeraVez(
       context,
       tourId: 'inicio_conductor_v1',
@@ -164,7 +170,7 @@ class _DriverHomeViewState extends State<_DriverHomeView>
           icono: Icons.power_settings_new_rounded,
           titulo: 'Conéctate para recibir viajes',
           descripcion:
-              'Activa este botón para empezar a recibir solicitudes. '
+              'Desde aquí empiezas y dejas de recibir solicitudes. '
               'Necesitas la membresía activa; si no la tienes, te mostramos '
               'cómo activarla.',
           radio: 16,
@@ -174,17 +180,17 @@ class _DriverHomeViewState extends State<_DriverHomeView>
           icono: Icons.local_taxi_rounded,
           titulo: 'Solicitudes cercanas',
           descripcion:
-              'Conectado, las solicitudes de pasajeros cerca aparecen aquí '
-              'sobre el mapa. Toca una para ver el recorrido, aceptarla o '
-              'proponer otro valor.',
+              'Conectado, verás en el mapa cuánto paga cada pasajero cercano '
+              'y abajo el listado. Toca una solicitud para ver el recorrido, '
+              'aceptarla o proponer otro valor.',
         ),
         PasoTour(
           objetivo: _tourMenu,
           icono: Icons.menu_rounded,
           titulo: 'Menú',
           descripcion:
-              'En "Más opciones" encuentras tu historial, comentarios y '
-              'ayuda. En "Tú", tu perfil y tu vehículo.',
+              'Tus viajes, los comentarios de los pasajeros y, en "Cuenta", '
+              'tu perfil, tu vehículo y la ayuda.',
           margen: 2,
           radio: 12,
         ),
@@ -409,30 +415,70 @@ class _DriverHomeViewState extends State<_DriverHomeView>
 
   // ── Vista ────────────────────────────────────────────────────────────────
 
+  void _onTabTap(int index) => setState(() {
+    _tab = index;
+    _visitedTabs.add(index);
+  });
+
+  Widget _lazyTab(int index, Widget Function() build) =>
+      _visitedTabs.contains(index) ? build() : const SizedBox.shrink();
+
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<DriverHomeViewModel>();
-    final palette = context.palette;
-    if (vm.isPreparingLocation) return const _PreparingLocation();
-
     final selected = vm.selected;
-    return PopScope(
-      canPop: false,
-      child: Scaffold(
-        backgroundColor: palette.background,
-        resizeToAvoidBottomInset: false,
-        appBar: selected == null ? _appBar(context) : null,
-        body: SafeArea(
-          child: Stack(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      // El mapa llega hasta arriba; las otras pestañas traen su AppBar.
+      value: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+        statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+      ),
+      child: PopScope(
+        // Atrás cierra la solicitud o vuelve a Inicio; no sale de la app.
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          if (selected != null) {
+            _closeRequest();
+          } else if (_tab != DriverBottomBar.home) {
+            _onTabTap(DriverBottomBar.home);
+          }
+        },
+        child: Scaffold(
+          backgroundColor: context.palette.background,
+          resizeToAvoidBottomInset: false,
+          body: Stack(
+            fit: StackFit.expand,
             clipBehavior: Clip.none,
             children: [
               OyentePromociones(
                 publico: AudienciaPromocion.conductores,
                 habilitado: _promotionsEnabled,
               ),
-              if (selected == null) _home(vm),
-              // `fill` y no `bottom` suelto: la tarjeta mide contra el alto
-              // real de la pantalla y quedaba corrida hacia arriba.
+              Positioned.fill(
+                child: IndexedStack(
+                  index: _tab,
+                  sizing: StackFit.expand,
+                  children: [
+                    selected == null ? _home(vm) : const SizedBox.shrink(),
+                    _lazyTab(
+                      DriverBottomBar.trips,
+                      () => const HistorialConductor(),
+                    ),
+                    _lazyTab(
+                      DriverBottomBar.comments,
+                      () => const ComentariosConductorView(),
+                    ),
+                    _lazyTab(
+                      DriverBottomBar.account,
+                      () => const PaginaPerfilUsuario(tipoUsuario: 'conductor'),
+                    ),
+                  ],
+                ),
+              ),
               Positioned.fill(
                 child: AnimatedSlide(
                   duration: const Duration(milliseconds: 280),
@@ -448,9 +494,7 @@ class _DriverHomeViewState extends State<_DriverHomeView>
                           pickupRoute: vm.pickupRoute,
                           tripRoute: vm.tripRoute,
                           isAcceptLoading: _accepting,
-                          onClose: () {
-                            if (!_enteringTrip) vm.closeRequest();
-                          },
+                          onClose: _closeRequest,
                           onAccept: _accept,
                           onCounterOffer: () {
                             if (!_enteringTrip) {
@@ -462,118 +506,101 @@ class _DriverHomeViewState extends State<_DriverHomeView>
               ),
               // Pausa por cancelaciones: tapa todo el inicio; sin pausa no
               // pinta nada.
-              const Positioned.fill(child: PausaCancelacionesOverlay()),
+              Positioned.fill(
+                child: Offstage(
+                  offstage: _tab != DriverBottomBar.home,
+                  child: const PausaCancelacionesOverlay(),
+                ),
+              ),
             ],
           ),
+          bottomNavigationBar: selected == null
+              ? DriverBottomBar(
+                  key: _tourMenu,
+                  selectedIndex: _tab,
+                  onTap: _onTabTap,
+                )
+              : null,
         ),
-        bottomNavigationBar: selected == null
-            ? DriverBottomBar(key: _tourMenu)
-            : null,
       ),
     );
+  }
+
+  void _closeRequest() {
+    if (!_enteringTrip) _vm.closeRequest();
   }
 
   Widget _home(DriverHomeViewModel vm) {
-    final radius = BorderRadius.circular(12.r);
-    return Column(
-      children: [
-        Padding(
-          key: _tourProfile,
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: DriverProfileCard(
-            name: vm.displayName,
-            photoUrl: vm.photoUrl,
-            rating: vm.rating,
-            ratingCount: vm.ratingCount,
-          ),
-        ),
-        SizedBox(height: 12.h),
-        Expanded(
-          child: Padding(
-            key: _tourMap,
-            padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 7.h),
-            child: DecoratedBox(
-              position: DecorationPosition.foreground,
-              decoration: BoxDecoration(
-                borderRadius: radius,
-                border: Border.all(
-                  color: context.palette.borderSubtle,
-                  width: 1.2,
-                ),
-              ),
-              child: ClipRRect(
-                borderRadius: radius,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    DriverIdleMap(position: vm.position),
-                    Positioned(
-                      top: 12.h,
-                      left: 12.w,
-                      right: 12.w,
-                      child: IncomingRequestsList(
-                        requests: vm.requests,
-                        onTap: vm.openRequest,
+    final headerTop = MediaQuery.paddingOf(context).top + 8;
+    // Lo que ocupa la cabecera: el conductor se centra en el mapa libre.
+    const headerHeight = 60.0;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // La cabecera corre el centro hacia abajo: el sobrante cubre arriba.
+        final mapHeight = constraints.maxHeight + headerTop + headerHeight;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned.fill(
+                    top: headerTop + headerHeight,
+                    // Siempre del tamaño de la pantalla: así la hoja sube y
+                    // baja sin pedir otra imagen del mapa.
+                    child: OverflowBox(
+                      minWidth: constraints.maxWidth,
+                      maxWidth: constraints.maxWidth,
+                      minHeight: mapHeight,
+                      maxHeight: mapHeight,
+                      child: DriverIdleMap(
+                        position: vm.position,
+                        isConnected: vm.isConnected,
+                        isMoto: vm.isMoto,
+                        requests: vm.isConnected ? vm.requests : const [],
+                        isNew: vm.isNew,
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                  Positioned.fill(
+                    top: headerTop + headerHeight,
+                    child: SizedBox.expand(key: _tourMap),
+                  ),
+                  Positioned(
+                    top: headerTop,
+                    left: 16,
+                    right: 16,
+                    child: Center(
+                      heightFactor: 1,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 640),
+                        child: DriverHeader(
+                          profileKey: _tourProfile,
+                          name: vm.displayName,
+                          photoUrl: vm.photoUrl,
+                          rating: vm.rating,
+                          ratingCount: vm.ratingCount,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ),
-        ),
-        Padding(
-          key: _tourConnect,
-          padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 16.h),
-          child: ConnectButton(
-            isConnected: vm.isConnected,
-            isLoading: !vm.isProfileLoaded || vm.toggleConnection.running,
-            onPressed: _toggleConnection,
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// Sin título: se funde con el fondo, y la barra de estado también.
-  AppBar _appBar(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return AppBar(
-      backgroundColor: context.palette.background,
-      foregroundColor: context.palette.textPrimary,
-      elevation: 0,
-      automaticallyImplyLeading: false,
-      actions: const [CampanaNotificaciones(), SizedBox(width: 8)],
-      systemOverlayStyle: SystemUiOverlayStyle(
-        statusBarColor: context.palette.background,
-        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
-        statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
-      ),
-    );
-  }
-}
-
-class _PreparingLocation extends StatelessWidget {
-  const _PreparingLocation();
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: context.palette.background,
-    body: Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const CircularProgressIndicator(),
-          SizedBox(height: 12.h),
-          Text(
-            'Preparando ubicación...',
-            style: TextStyle(
-              color: context.palette.textPrimary,
-              fontWeight: FontWeight.w600,
+            DriverSheet(
+              key: _tourConnect,
+              isConnected: vm.isConnected,
+              isLoading: !vm.isProfileLoaded || vm.toggleConnection.running,
+              isMoto: vm.isMoto,
+              requests: vm.requests,
+              isNew: vm.isNew,
+              onToggleConnection: _toggleConnection,
+              onOpenRequest: vm.openRequest,
             ),
-          ),
-        ],
-      ),
-    ),
-  );
+          ],
+        );
+      },
+    );
+  }
 }
