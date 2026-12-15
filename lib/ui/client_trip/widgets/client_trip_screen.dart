@@ -34,11 +34,9 @@ class ClientTripScreen extends StatefulWidget {
 }
 
 class _ClientTripScreenState extends State<ClientTripScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, WaitingSheetHost {
   late final ClientTripViewModel _vm;
 
-  bool _waitingShown = false;
-  ModalRoute<void>? _waitingRoute;
   bool _leaving = false;
   String? _lastStatus;
 
@@ -80,7 +78,21 @@ class _ClientTripScreenState extends State<ClientTripScreen>
   }
 
   void _onChanged() {
-    _syncWaitingSheet();
+    syncWaitingSheet(
+      visible: _vm.waitingVisible,
+      listenable: Listenable.merge([_vm, _vm.waitingSeconds]),
+      builder: (_) => WaitingSheet(
+        title: 'El conductor está afuera',
+        message: 'Tienes 3 minutos para confirmar.',
+        action: 'Voy en camino',
+        secondsLeft: _vm.waitingSeconds.value,
+        loading: _vm.confirmOnMyWay.running,
+        error: _vm.confirmOnMyWay.error
+            ? 'No se pudo confirmar. Revisa tu conexión e intenta de nuevo.'
+            : null,
+        onAction: _vm.confirmOnMyWay.execute,
+      ),
+    );
     if (_vm.shouldExit && !_leaving) {
       _leaving = true;
       _afterFrame(_leave);
@@ -112,56 +124,6 @@ class _ClientTripScreenState extends State<ClientTripScreen>
           : 'Vamos hacia tu destino:\n$destination',
       icon: Icons.route_rounded,
     );
-  }
-
-  // ── El conductor está afuera ───────────────────────────────────────────
-
-  void _syncWaitingSheet() {
-    if (_vm.waitingVisible == _waitingShown) return;
-    if (!_vm.waitingVisible) return _closeWaitingSheet();
-    _waitingShown = true;
-    _afterFrame(() {
-      if (!_waitingShown) return;
-      showModalBottomSheet<void>(
-        context: context,
-        isDismissible: false,
-        enableDrag: false,
-        useRootNavigator: true,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (sheetContext) {
-          _waitingRoute = ModalRoute.of(sheetContext);
-          return ListenableBuilder(
-            listenable: Listenable.merge([_vm, _vm.waitingSeconds]),
-            builder: (_, _) => WaitingSheet(
-              title: 'El conductor está afuera',
-              message: 'Tienes 3 minutos para confirmar.',
-              action: 'Voy en camino',
-              secondsLeft: _vm.waitingSeconds.value,
-              loading: _vm.confirmOnMyWay.running,
-              error: _vm.confirmOnMyWay.error
-                  ? 'No se pudo confirmar. Revisa tu conexión e intenta de '
-                        'nuevo.'
-                  : null,
-              onAction: _vm.confirmOnMyWay.execute,
-            ),
-          );
-        },
-      ).whenComplete(() {
-        _waitingShown = false;
-        _waitingRoute = null;
-      });
-    });
-  }
-
-  /// Solo cierra si la hoja sigue arriba: un `pop` de más se lleva la pantalla
-  /// del viaje.
-  void _closeWaitingSheet() {
-    final route = _waitingRoute;
-    _waitingShown = false;
-    _waitingRoute = null;
-    if (!mounted || route == null || !route.isCurrent) return;
-    Navigator.of(context, rootNavigator: true).pop();
   }
 
   // ── Salida ─────────────────────────────────────────────────────────────

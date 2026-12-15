@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:taxi_app/caracteristicas/viaje_conductor/presentacion/vistas/viaje_conductor_screen.dart';
+import 'package:taxi_app/ui/driver_trip/widgets/driver_trip_screen.dart';
 import 'package:taxi_app/screens/usuario_conductor/presentacion/view/activacion_servicio_view.dart';
 import 'package:taxi_app/screens/usuario_conductor/presentacion/view/ayuda_conductor_view.dart';
 import 'package:taxi_app/screens/usuario_conductor/presentacion/view/notificaciones_conductor_view.dart';
@@ -40,7 +40,7 @@ abstract final class DriverHomeNavigation {
             delay: const Duration(seconds: 2),
             title: 'Servicio aceptado',
             subtitle: 'Abriendo ruta hacia el cliente...',
-            nextBuilder: (_) => ViajeConductorScreen(viajeId: requestId),
+            nextBuilder: (_) => DriverTripScreen(tripId: requestId),
             icon: Icons.local_taxi,
           ),
           transitionsBuilder: (_, animation, _, child) =>

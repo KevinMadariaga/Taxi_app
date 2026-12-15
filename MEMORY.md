@@ -22,12 +22,12 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
     (`CrearSolicitudUseCase` legacy) y la restauración del viaje en el arranque
   - ◐ 3. Presencia y despacho del conductor: inicio → `ui/driver_home/` (2026-12-15; rediseño
     "A" aplicado: mapa completo, hoja inferior y barra Inicio/Viajes/Comentarios/Cuenta;
-    falta probar en dispositivo). Sigue legacy: viaje del conductor,
+    falta probar en dispositivo). Sigue legacy:
     membresía/activación, historial y ayuda
-  - ◐ Viaje en curso, cliente y conductor: diseño "A" aplicado (2026-12-15) con
-    `ui/core/widgets/{trip_layout,trip_map}.dart` y código en `ui/driver_trip/`; falta
-    probar en dispositivo. Datos, chat y cliente ☑ (`ui/trip_chat/`, `ui/client_trip/`);
-    sigue legacy la pantalla de `caracteristicas/viaje_conductor`
+  - ◐ Viaje en curso → `ui/client_trip/`, `ui/driver_trip/` y `ui/trip_chat/` (2026-12-15,
+    diseño "A"). **Falta probar con dos teléfonos antes de publicar**, sobre todo el GPS del
+    conductor con la pantalla apagada. Sigue legacy: ayuda del cliente
+    (`features/trip_tracking_cliente/`), `sancion_conductor/` y `TrackingService` (core)
   - ☐ 4. Historial (cliente, conductor, perfil, comentarios)
 
 ## Decisiones (y por qué)

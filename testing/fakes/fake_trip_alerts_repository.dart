@@ -63,6 +63,21 @@ class FakeTripAlertsRepository implements TripAlertsRepository {
   Future<void> clearAll() async => alerts.add('limpiar');
 
   @override
+  Future<void> paymentMethodChanged(String tripId, String method) async =>
+      alerts.add('pago:$method');
+
+  @override
+  Future<void> clientOnTheWay(String tripId) async => alerts.add('en camino');
+
+  @override
+  Future<void> clientNoResponse(String tripId) async =>
+      alerts.add('sin respuesta');
+
+  @override
+  Future<void> cancelledByClient(String tripId) async =>
+      alerts.add('cancelado por cliente');
+
+  @override
   Future<void> membershipActivated(String driverId) async =>
       alerts.add('membresia');
 

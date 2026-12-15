@@ -25,6 +25,8 @@ import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.
 import 'package:taxi_app/data/repositories/trip_request/trip_request_repository_firebase.dart';
 import 'package:taxi_app/data/repositories/driver_presence/driver_presence_repository.dart';
 import 'package:taxi_app/data/repositories/driver_presence/driver_presence_repository_legacy.dart';
+import 'package:taxi_app/data/repositories/driver_tracking/driver_tracking_repository.dart';
+import 'package:taxi_app/data/repositories/driver_tracking/driver_tracking_repository_legacy.dart';
 import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository.dart';
 import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository_local.dart';
 import 'package:taxi_app/data/services/driver_presence/driver_presence_firestore_service.dart';
@@ -118,6 +120,9 @@ List<SingleChildWidget> buildProviders({
 
     Provider<TripRepository>(
       create: (c) => TripRepositoryFirebase(service: c.read()),
+    ),
+    Provider<DriverTrackingRepository>(
+      create: (_) => DriverTrackingRepositoryLegacy(),
     ),
     Provider<TripCacheRepository>(
       create: (c) => TripCacheRepositoryLocal(routes: c.read()),

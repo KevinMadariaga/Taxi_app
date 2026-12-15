@@ -66,7 +66,7 @@ class SolicitudFirestoreDatasource {
 
     // 'sin respuesta' es la única transición de esta ruta que compite de
     // verdad con otro escritor: la dispara un `Timer.periodic` LOCAL del
-    // conductor (`ViajeConductorViewModel._handleWaitingTimeoutNoResponse`)
+    // conductor (`DriverTripViewModel._markNoResponse`)
     // contra el último snapshot que le llegó, no contra el servidor. Si el
     // cliente confirma "voy en camino" (`TripRepository.confirmOnMyWay`, MISMO
     // método) justo cuando el timer local del conductor ya iba a disparar,

@@ -561,7 +561,7 @@ class FcmService {
 
   /// Solicitud cuya pantalla de viaje está montada ahora mismo, si hay alguna.
   ///
-  /// Lo registran `ViajeConductorScreen` / `ClientTripScreen` al entrar y lo
+  /// Lo registran `DriverTripScreen` / `ClientTripScreen` al entrar y lo
   /// limpian al salir. Sirve para decidir quién muestra el aviso en primer
   /// plano sin duplicarlo: si la pantalla del viaje está en pantalla, sus
   /// propios listeners de Firestore ya avisan en tiempo real y este handler se

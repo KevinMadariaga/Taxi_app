@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/data/repositories/trip/trip_repository_firebase.dart';
 import 'package:taxi_app/data/services/trip/trip_firestore_service.dart';
+import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/pickup_code.dart';
 import 'package:taxi_app/domain/models/trip.dart';
 import 'package:taxi_app/utils/result.dart';
@@ -156,10 +157,20 @@ void main() {
       'estado': SolicitudEstado.asignado,
       'conductor': {'id': 'c1', 'nombre': 'Juan', 'placa': 'ABC123'},
     });
-    await repo.updateDriverInfo('v1', {'nombre': 'Juan Pérez'});
+    // Una placa que ya no viene no borra la del viaje.
+    await repo.updateDriver(
+      'v1',
+      before: const DriverProfile(id: 'c1', name: 'Juan', plate: 'ABC123'),
+      after: const DriverProfile(
+        id: 'c1',
+        name: 'Juan Pérez',
+        vehicleColor: 'Rojo',
+      ),
+    );
     final trip = await repo.watch('v1').first;
     expect(trip.driver.name, 'Juan Pérez');
     expect(trip.driver.plate, 'ABC123');
+    expect(trip.driver.vehicleColor, 'Rojo');
     expect(trip.status, SolicitudEstado.asignado);
   });
 

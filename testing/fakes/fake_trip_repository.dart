@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
+import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/pickup_code.dart';
 import 'package:taxi_app/domain/models/trip.dart';
 import 'package:taxi_app/utils/app_exception.dart';
@@ -26,7 +27,7 @@ class FakeTripRepository implements TripRepository {
   /// Estados escritos, en orden.
   final statuses = <String>[];
   final cancellations = <({String by, String? reason})>[];
-  final driverChanges = <Map<String, dynamic>>[];
+  final driverChanges = <(String before, String after)>[];
 
   Future<Result<T>> _run<T>(T Function() action) async => fail
       ? const Result.error(AppException('Revisa tu conexión.'))
@@ -39,10 +40,11 @@ class FakeTripRepository implements TripRepository {
   Stream<PickupCode?> watchPickupCode(String tripId) => _codes.stream;
 
   @override
-  Future<Result<void>> updateDriverInfo(
-    String tripId,
-    Map<String, dynamic> changes,
-  ) => _run(() => driverChanges.add(changes));
+  Future<Result<void>> updateDriver(
+    String tripId, {
+    required DriverProfile before,
+    required DriverProfile after,
+  }) => _run(() => driverChanges.add((before.name, after.name)));
 
   @override
   Future<Result<void>> confirmOnMyWay(String tripId) =>

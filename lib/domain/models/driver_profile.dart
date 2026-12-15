@@ -7,6 +7,8 @@ class DriverProfile {
     this.plate,
     this.vehiclePhotoUrl,
     this.vehicleType,
+    this.vehicleModel = '',
+    this.vehicleColor = '',
     this.isConnected = false,
     this.membershipActive = false,
     this.membershipExpiresAt,
@@ -24,6 +26,10 @@ class DriverProfile {
 
   /// `carro` o `moto`; `null` en perfiles viejos sin tipo registrado.
   final String? vehicleType;
+
+  /// Modelo y color, para reconocer el vehículo en la calle.
+  final String vehicleModel;
+  final String vehicleColor;
 
   /// El conductor quiere recibir solicitudes (su botón "Conectado").
   final bool isConnected;
@@ -49,6 +55,8 @@ class DriverProfile {
         plate: plate,
         vehiclePhotoUrl: vehiclePhotoUrl,
         vehicleType: vehicleType,
+        vehicleModel: vehicleModel,
+        vehicleColor: vehicleColor,
         isConnected: isConnected,
         membershipActive: membershipActive,
         membershipExpiresAt: membershipExpiresAt,

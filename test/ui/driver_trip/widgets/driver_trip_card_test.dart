@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:taxi_app/caracteristicas/viaje_conductor/datos/fuentes/driver_ubicacion_datasource.dart';
-import 'package:taxi_app/caracteristicas/viaje_conductor/presentacion/viewmodels/viaje_conductor_viewmodel.dart';
-import 'package:taxi_app/caracteristicas/viaje_conductor/presentacion/widgets/driver_trip_card/driver_trip_card.dart';
+import 'package:taxi_app/caracteristicas/sancion_conductor/datos/repositorios/sancion_conductor_repository_impl.dart';
+import 'package:taxi_app/ui/driver_trip/view_models/driver_trip_view_model.dart';
+import 'package:taxi_app/ui/driver_trip/widgets/driver_trip_card.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/ui/core/widgets/trip_layout.dart';
 
@@ -11,12 +11,15 @@ import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/trip.dart';
 import 'package:taxi_app/ui/trip_chat/view_models/trip_chat_view_model.dart';
 
-import '../testing/fakes/fake_route_repository.dart';
-import '../testing/fakes/fake_trip_alerts_repository.dart';
-import '../testing/fakes/fake_trip_chat_repository.dart';
-import '../testing/fakes/fake_trip_repository.dart';
-import '../testing/fakes/fake_external_apps_repository.dart';
-import 'test_helpers/firebase_test_setup.dart';
+import '../../../../testing/fakes/fake_driver_tracking_repository.dart';
+import '../../../../testing/fakes/fake_route_repository.dart';
+import '../../../../testing/fakes/fake_trip_cache_repository.dart';
+import '../../../../testing/fakes/fake_user_repository.dart';
+import '../../../../testing/fakes/fake_trip_alerts_repository.dart';
+import '../../../../testing/fakes/fake_trip_chat_repository.dart';
+import '../../../../testing/fakes/fake_trip_repository.dart';
+import '../../../../testing/fakes/fake_external_apps_repository.dart';
+import '../../../test_helpers/firebase_test_setup.dart';
 
 /// La hoja del conductor mide lo que su contenido: en cualquier pantalla cabe
 /// sin deslizar y el mapa conserva espacio.
@@ -39,14 +42,18 @@ const _conductor = TripParty(
   position: Coordinates(4.60, -74.08),
 );
 
-ViajeConductorViewModel _buildVm([String estado = SolicitudEstado.enRuta]) {
-  final vm = ViajeConductorViewModel(
-    viajeId: 'v1',
-    conductorId: 'c1',
+DriverTripViewModel _buildVm([String estado = SolicitudEstado.enRuta]) {
+  final vm = DriverTripViewModel(
+    tripId: 'v1',
+    driverId: 'c1',
     trips: FakeTripRepository(),
     routes: FakeRouteRepository(),
     externalApps: FakeExternalAppsRepository(),
-    ubicacionDatasource: DriverUbicacionDatasource(),
+    users: FakeUserRepository(),
+    tracking: FakeDriverTrackingRepository(),
+    cache: FakeTripCacheRepository(),
+    alerts: FakeTripAlertsRepository(),
+    penalties: SancionConductorRepositoryImpl(),
     chat: TripChatViewModel(
       tripId: 'v1',
       currentUserId: 'c1',
@@ -55,7 +62,7 @@ ViajeConductorViewModel _buildVm([String estado = SolicitudEstado.enRuta]) {
       alerts: FakeTripAlertsRepository(),
     ),
   );
-  vm.viaje = Trip(
+  vm.trip = Trip(
     id: 'v1',
     status: estado,
     fare: 11000,
@@ -80,6 +87,7 @@ Future<EdgeInsets> _mostrar(
   addTearDown(tester.view.reset);
 
   final vm = _buildVm(estado);
+  addTearDown(vm.dispose);
   var tapado = EdgeInsets.zero;
   await tester.pumpWidget(
     MaterialApp(
@@ -100,9 +108,8 @@ Future<EdgeInsets> _mostrar(
               vm: vm,
               onChat: () {},
               onDetails: () {},
-              onReportarLlegada: () {},
-              onComenzarRuta: () {},
-              onTerminarViaje: () {},
+              onArrival: () {},
+              onEnterCode: () {},
             ),
           ),
         ),

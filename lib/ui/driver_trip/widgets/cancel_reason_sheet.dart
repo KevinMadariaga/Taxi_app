@@ -1,31 +1,30 @@
 import 'package:flutter/material.dart';
-
 import 'package:taxi_app/core/theme/app_palette.dart';
 
-/// Lista corta de motivos para que el conductor cancele el viaje. Devuelve el
-/// motivo elegido o `null` si cerró la hoja.
-class MotivoCancelacionSheet extends StatelessWidget {
-  const MotivoCancelacionSheet._();
+/// Se guardan tal cual en la solicitud.
+const cancelReasons = [
+  'El cliente no aparece',
+  'El cliente pidió cancelar',
+  'Dirección incorrecta o inaccesible',
+  'Problema con el vehículo',
+  'Otro motivo',
+];
 
-  static const motivos = [
-    'El cliente no aparece',
-    'El cliente pidió cancelar',
-    'Dirección incorrecta o inaccesible',
-    'Problema con el vehículo',
-    'Otro motivo',
-  ];
-
-  static Future<String?> mostrar(BuildContext context) {
-    return showModalBottomSheet<String>(
+/// Por qué cancela el conductor; `null` si cerró la hoja.
+Future<String?> showCancelReasonSheet(BuildContext context) =>
+    showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
+      showDragHandle: true,
       backgroundColor: context.palette.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
-      builder: (_) => const MotivoCancelacionSheet._(),
+      builder: (_) => const _CancelReasonSheet(),
     );
-  }
+
+class _CancelReasonSheet extends StatelessWidget {
+  const _CancelReasonSheet();
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +32,7 @@ class MotivoCancelacionSheet extends StatelessWidget {
     return SafeArea(
       top: false,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -42,17 +41,17 @@ class MotivoCancelacionSheet extends StatelessWidget {
               '¿Por qué cancelas el viaje?',
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontSize: 18,
+                fontSize: 19,
                 fontWeight: FontWeight.w800,
                 color: palette.textPrimary,
               ),
             ),
             const SizedBox(height: 12),
-            for (final motivo in motivos)
+            for (final reason in cancelReasons)
               ListTile(
                 minTileHeight: 52,
                 title: Text(
-                  motivo,
+                  reason,
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
@@ -63,7 +62,7 @@ class MotivoCancelacionSheet extends StatelessWidget {
                   Icons.chevron_right_rounded,
                   color: palette.textSecondary,
                 ),
-                onTap: () => Navigator.pop(context, motivo),
+                onTap: () => Navigator.pop(context, reason),
               ),
           ],
         ),

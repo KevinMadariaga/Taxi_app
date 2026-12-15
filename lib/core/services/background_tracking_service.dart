@@ -10,7 +10,7 @@ import 'package:taxi_app/core/utils/error_reporter.dart';
 
 // SIN ARRANCADORES a propósito. Este servicio (basado en
 // `flutter_background_service`) relevaba al stream de GPS en primer plano
-// cuando `ViajeConductorViewModel` pasaba a `paused` — y ESE relevo era el
+// cuando `DriverTripViewModel` pasaba a `paused` — y ESE relevo era el
 // bug: en iOS `onIosBackground` de acá abajo es `return true;`, no manda
 // ubicación, así que cancelar el stream principal en el momento del relevo
 // dejaba a nadie mandando ubicación mientras el conductor tenía la pantalla

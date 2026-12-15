@@ -147,6 +147,55 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
   Future<void> clearAll() => _show(NotificacionesServicio.instance.cancelAll);
 
   @override
+  Future<void> paymentMethodChanged(String tripId, String method) => _show(
+    () => NotificacionesServicio.instance.showTripNotification(
+      title: '💳 Cambió el método de pago',
+      body: 'El cliente actualizó su forma de pago a "$method".',
+      push: AvisoPush('payment_method_change', tripId),
+    ),
+  );
+
+  @override
+  Future<void> clientOnTheWay(String tripId) => _show(
+    () => NotificacionesServicio.instance.showTripNotification(
+      title: 'Cliente en camino',
+      body: 'El cliente va en camino, espera que llegue al vehículo.',
+      push: AvisoPush(
+        'trip_status_change',
+        tripId,
+        estado: SolicitudEstado.enCamino,
+      ),
+    ),
+  );
+
+  @override
+  Future<void> clientNoResponse(String tripId) => _show(
+    () => NotificacionesServicio.instance.showTripNotification(
+      title: '⚠️ Sin respuesta del cliente',
+      body: 'El cliente no contestó la validación, se cancelará el servicio.',
+      push: AvisoPush(
+        'trip_status_change',
+        tripId,
+        estado: SolicitudEstado.sinRespuesta,
+      ),
+    ),
+  );
+
+  @override
+  Future<void> cancelledByClient(String tripId) => _show(
+    () => NotificacionesServicio.instance.showNotification(
+      id: idNotificacionDe('servicio_cancelado', tripId),
+      title: 'Servicio cancelado',
+      body: 'El cliente ha cancelado el servicio.',
+      push: AvisoPush(
+        'trip_status_change',
+        tripId,
+        estado: SolicitudEstado.cancelado,
+      ),
+    ),
+  );
+
+  @override
   Future<void> membershipActivated(String driverId) => _show(
     () => NotificacionesServicio.instance.showNotification(
       id: 'membresia_activada'.hashCode,

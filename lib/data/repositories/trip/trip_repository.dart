@@ -1,3 +1,4 @@
+import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/pickup_code.dart';
 import 'package:taxi_app/domain/models/trip.dart';
 import 'package:taxi_app/utils/result.dart';
@@ -15,10 +16,11 @@ abstract class TripRepository {
 
   /// El conductor cambió su perfil a mitad del viaje: copia los cambios a
   /// la solicitud, lo único que el cliente puede leer del conductor.
-  Future<Result<void>> updateDriverInfo(
-    String tripId,
-    Map<String, dynamic> changes,
-  );
+  Future<Result<void>> updateDriver(
+    String tripId, {
+    required DriverProfile before,
+    required DriverProfile after,
+  });
 
   // ── Cliente ────────────────────────────────────────────────────────────
 

@@ -51,6 +51,12 @@ abstract class TripAlertsRepository {
   /// Vacía la bandeja: el viaje terminó y sus avisos ya no sirven.
   Future<void> clearAll();
 
+  /// Al conductor, durante el viaje.
+  Future<void> paymentMethodChanged(String tripId, String method);
+  Future<void> clientOnTheWay(String tripId);
+  Future<void> clientNoResponse(String tripId);
+  Future<void> cancelledByClient(String tripId);
+
   /// Al conductor: un admin le activó la membresía con la app abierta.
   Future<void> membershipActivated(String driverId);
 

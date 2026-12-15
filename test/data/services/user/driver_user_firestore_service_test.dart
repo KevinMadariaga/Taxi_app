@@ -27,6 +27,7 @@ void main() {
       'foto': 'f1',
       'fotoUrl': 'f2',
       'tipoVehiculo': 'Moto',
+      'modeloVehiculo': 'Honda CB 125',
       'disponible': true,
       'membresia': 'activa',
       'calificacionPromedio': 4.5,
@@ -37,6 +38,7 @@ void main() {
     expect(driver.plate, 'ABC123');
     expect(driver.photoUrl, 'f1');
     expect(driver.isMoto, isTrue);
+    expect(driver.vehicleModel, 'Honda CB 125');
     expect(driver.isConnected, isTrue);
     expect(driver.hasMembershipAt(DateTime.now()), isTrue);
     expect(driver.rating, 4.5);

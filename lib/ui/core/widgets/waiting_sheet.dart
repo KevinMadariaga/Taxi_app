@@ -111,3 +111,52 @@ class WaitingSheet extends StatelessWidget {
     return '${two(safe ~/ 60)}:${two(safe % 60)}';
   }
 }
+
+/// Abre y cierra la hoja de la espera en la pantalla del viaje. No se puede
+/// descartar a mano: manda el estado del viaje.
+mixin WaitingSheetHost<T extends StatefulWidget> on State<T> {
+  bool _shown = false;
+  ModalRoute<void>? _route;
+
+  /// Llamar con cada cambio. La hoja se redibuja con [listenable].
+  void syncWaitingSheet({
+    required bool visible,
+    required Listenable listenable,
+    required WidgetBuilder builder,
+  }) {
+    if (visible == _shown) return;
+    if (!visible) return closeWaitingSheet();
+    _shown = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_shown) return;
+      showModalBottomSheet<void>(
+        context: context,
+        isDismissible: false,
+        enableDrag: false,
+        useRootNavigator: true,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (sheetContext) {
+          _route = ModalRoute.of(sheetContext);
+          return ListenableBuilder(
+            listenable: listenable,
+            builder: (context, _) => builder(context),
+          );
+        },
+      ).whenComplete(() {
+        _shown = false;
+        _route = null;
+      });
+    });
+  }
+
+  /// Solo si la hoja sigue arriba: un `pop` de más se lleva la pantalla del
+  /// viaje.
+  void closeWaitingSheet() {
+    final route = _route;
+    _shown = false;
+    _route = null;
+    if (!mounted || route == null || !route.isCurrent) return;
+    Navigator.of(context, rootNavigator: true).pop();
+  }
+}

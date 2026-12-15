@@ -16,7 +16,7 @@ import 'package:taxi_app/features/admin/admin_home_screen.dart';
 import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
 import 'package:taxi_app/ui/driver_home/widgets/driver_home_screen.dart';
 import 'package:taxi_app/ui/client_trip/widgets/client_trip_screen.dart';
-import 'package:taxi_app/caracteristicas/viaje_conductor/presentacion/vistas/viaje_conductor_screen.dart';
+import 'package:taxi_app/ui/driver_trip/widgets/driver_trip_screen.dart';
 
 import 'package:taxi_app/core/services/services.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
@@ -189,7 +189,7 @@ class InitialScreenResolver {
           if (savedActiveScreen == 'viaje_conductor' ||
               savedActiveScreen == 'driver_trip' ||
               savedActiveScreen == 'ruta_destino') {
-            return ViajeConductorScreen(viajeId: candidateSolicitudId);
+            return DriverTripScreen(tripId: candidateSolicitudId);
           }
         } else {
           try {
@@ -467,10 +467,10 @@ class InitialScreenResolver {
       // Conductor: rol explícito o coincide con el asignado. Antes esto
       // elegía entre `DriverTripScreen` (camino al cliente) y `RutaDestino`
       // (camino al destino) según `conductorInProgressForEstado` — con
-      // `ViajeConductorScreen` unificado ya no hay dos pantallas entre las
+      // `DriverTripScreen` unificado ya no hay dos pantallas entre las
       // que elegir, el propio viewmodel reacciona al estado en vivo.
       if (role == 'conductor' || isCurrentDriver) {
-        return ViajeConductorScreen(viajeId: solicitudId);
+        return DriverTripScreen(tripId: solicitudId);
       }
 
       // Cliente: rol explícito, rol desconocido o coincide con el cliente.

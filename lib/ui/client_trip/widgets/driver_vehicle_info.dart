@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
-import 'package:taxi_app/widgets/visor_foto_pantalla_completa.dart';
+import 'package:taxi_app/ui/core/widgets/party_avatar.dart';
 
 /// Quién llega y en qué: foto, nombre y calificación del conductor, y la placa
 /// con el modelo y el color, que es lo que se busca en la calle.
@@ -25,41 +25,13 @@ class DriverVehicleInfo extends StatelessWidget {
   /// reconocer el vehículo que lo recoge.
   final String vehicle;
 
-  static String _initials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty);
-    if (parts.isEmpty) return '?';
-    final first = parts.first[0];
-    final second = parts.length > 1 ? parts.last[0] : '';
-    return (first + second).toUpperCase();
-  }
-
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final hasPhoto = photoUrl.isNotEmpty;
 
     return Row(
       children: [
-        GestureDetector(
-          onTap: hasPhoto
-              ? () => mostrarFotoPantallaCompleta(context, photoUrl)
-              : null,
-          child: CircleAvatar(
-            radius: 28,
-            backgroundColor: AppColores.brand200,
-            backgroundImage: hasPhoto ? NetworkImage(photoUrl) : null,
-            child: hasPhoto
-                ? null
-                : Text(
-                    _initials(name),
-                    style: const TextStyle(
-                      color: AppColores.brand900,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 18,
-                    ),
-                  ),
-          ),
-        ),
+        PartyAvatar(name: name, photoUrl: photoUrl),
         const SizedBox(width: 12),
         Expanded(
           child: Column(

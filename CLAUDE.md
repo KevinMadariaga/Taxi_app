@@ -40,29 +40,21 @@ View → ViewModel/Controller → UseCase/Repository/Service → Firebase → no
 - **`core/`** — Infraestructura transversal: constantes, tema, auth adapter, servicios (FCM, tracking, notificaciones, remote config, ubicación), y `core/modelos/` con los modelos compartidos entre `caracteristicas/` y `screens/` (`VehicleType`, `LocationModel`). Los modelos que se comparten nunca van dentro de `screens/`.
 - **`data/`** — Legacy: `solicitud_repository.dart` (clase concreta), `models/solicitud_item.dart` y `models/preview_solicitud.dart`. No existe `lib/domain/`: los contratos y casos de uso viven en `caracteristicas/*/dominio/` (ej. `ClientAuthRepository`).
 - **`presentation/`** — Pantallas nuevas: splash, login, complete profile. ViewModels con Provider.
-- **`caracteristicas/`** — Patrón oficial (ver más abajo). Incluye **las dos pantallas
-  de viaje activo**, que son las vivas:
-  - `viaje_conductor/` — `ViajeConductorScreen`: el viaje completo del conductor,
-    `asignado → completado`.
-  - `viaje_cliente/` — `ViajeClienteScreen`: seguimiento del viaje del lado del cliente.
-  - `confirmar_solicitud/`, `seleccion_destino/`, `autenticacion/`, `viaje_compartido/`,
-    `verificacion_recogida/`.
+- **`caracteristicas/`** — Legacy por feature: `confirmar_solicitud/`, `seleccion_destino/`,
+  `autenticacion/`, `viaje_pendiente/`, `sancion_conductor/`… Las dos pantallas del viaje
+  activo ya están en `ui/client_trip/` (`ClientTripScreen`) y `ui/driver_trip/`
+  (`DriverTripScreen`).
 - **`features/`** — Módulos autocontenidos:
   - `phone_auth/` — Auth por teléfono OTP, registro de conductor, registro de admin, panel de admin.
   - `resumen_viaje/` — Pantalla de resumen post-viaje con calificación.
   - `admin/` — Panel de administrador.
   - `client/` — Data legacy de cliente.
-  - `trip_tracking_cliente/` y `driver_trip/` — **ya NO contienen pantallas.** Sus
-    views/controllers/viewmodels se eliminaron por código muerto; solo quedan
-    widgets, modelos y servicios que `caracteristicas/viaje_*` sigue usando
-    (`trip_details_sheet`, `panic_button_fab`, `waiting_driver_modal`,
-    `driver_waiting_client_modal`, `local_cache_service`,
-    `trip_route_math_service`, `solicitud_model`, `usuario_model`…).
-    No agregar pantallas nuevas ahí.
+  - `trip_tracking_cliente/` — solo el servicio y los modelos que usan las pantallas de
+    ayuda del cliente. No agregar nada ahí.
 - **`screens/`** — Flujos legacy aún productivos: `usuario_cliente/` y `usuario_conductor/`
   (home del cliente, home del conductor, perfil, historial). Las pantallas de ruta
   (`RutaDestinoView`, `RutaClienteDestinoView`) se eliminaron: las reemplazan
-  `caracteristicas/viaje_conductor/` y `caracteristicas/viaje_cliente/`.
+  `ui/driver_trip/` y `ui/client_trip/`.
 - **`widgets/`** — Componentes UI reutilizables globales.
 - **`core/helpers/`** — Firebase init, permisos, sesión, mapas, responsive (no existe `lib/helper/`).
 - **`routes/`** — `AppRoutes.onGenerateRoute` e `InitialScreenResolver` (cold-start). Los nombres de ruta viven en `core/constants/rutas_app.dart` (`RutasApp`) para que `core` navegue sin importar pantallas. `core/` nunca importa capas superiores, y ni `caracteristicas/` ni `widgets/` importan `screens/`: para ir a una pantalla legacy se usa `pushNamed(RutasApp.x)` o `navigateWithIntermediateLoader(nextRouteName: ...)`. Lo verifica `test/arquitectura_capas_test.dart`.

@@ -223,6 +223,8 @@ class UserFirestoreService {
       plate: text(['placa']),
       vehiclePhotoUrl: text(['fotoVehiculo', 'vehiclePhotoUrl']),
       vehicleType: text(['tipoVehiculo'])?.toLowerCase(),
+      vehicleModel: text(['modeloVehiculo']) ?? '',
+      vehicleColor: text(['colorVehiculo']) ?? '',
       isConnected: data['disponible'] == true || data['conectado'] == true,
       membershipActive: text(['membresia'])?.toLowerCase() == 'activa',
       membershipExpiresAt: expires is Timestamp ? expires.toDate() : null,

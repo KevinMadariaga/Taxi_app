@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/data/services/trip/trip_firestore_service.dart';
+import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/pickup_code.dart';
 import 'package:taxi_app/domain/models/trip.dart';
 import 'package:taxi_app/utils/app_exception.dart';
@@ -39,13 +40,28 @@ class TripRepositoryFirebase implements TripRepository {
       _service.watchPickupCode(tripId);
 
   @override
-  Future<Result<void>> updateDriverInfo(
-    String tripId,
-    Map<String, dynamic> changes,
-  ) => _run(
-    'datos del conductor',
-    () => _service.updateDriverInfo(tripId, changes),
-  );
+  Future<Result<void>> updateDriver(
+    String tripId, {
+    required DriverProfile before,
+    required DriverProfile after,
+  }) async {
+    final changes = <String, dynamic>{};
+    void compare(String key, String? old, String? current) {
+      if ((current ?? '').isNotEmpty && current != old) changes[key] = current;
+    }
+
+    compare('nombre', before.name, after.name);
+    compare('foto', before.photoUrl, after.photoUrl);
+    compare('placa', before.plate, after.plate);
+    compare('fotoVehiculo', before.vehiclePhotoUrl, after.vehiclePhotoUrl);
+    compare('modeloVehiculo', before.vehicleModel, after.vehicleModel);
+    compare('colorVehiculo', before.vehicleColor, after.vehicleColor);
+    if (changes.isEmpty) return const Result.ok(null);
+    return _run(
+      'datos del conductor',
+      () => _service.updateDriverInfo(tripId, changes),
+    );
+  }
 
   @override
   Future<Result<void>> confirmOnMyWay(String tripId) => _run(

@@ -10,7 +10,7 @@ import 'package:taxi_app/caracteristicas/sancion_conductor/dominio/entidades/san
 import 'package:taxi_app/caracteristicas/sancion_conductor/dominio/repositorios/sancion_conductor_repository.dart';
 import 'package:taxi_app/caracteristicas/sancion_conductor/presentacion/viewmodels/pausa_cancelaciones_viewmodel.dart';
 import 'package:taxi_app/caracteristicas/sancion_conductor/presentacion/widgets/pausa_cancelaciones_overlay.dart';
-import 'package:taxi_app/caracteristicas/viaje_conductor/presentacion/widgets/driver_trip_card/widgets/motivo_cancelacion_sheet.dart';
+import 'package:taxi_app/ui/driver_trip/widgets/cancel_reason_sheet.dart';
 
 class _FakeRepo implements SancionConductorRepository {
   final ctrl = StreamController<SancionConductor>.broadcast();
@@ -142,7 +142,7 @@ void main() {
                 children: [
                   Center(
                     child: TextButton(
-                      onPressed: () => MotivoCancelacionSheet.mostrar(context),
+                      onPressed: () => showCancelReasonSheet(context),
                       child: const Text('abrir'),
                     ),
                   ),
