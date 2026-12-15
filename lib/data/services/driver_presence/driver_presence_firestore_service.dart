@@ -19,4 +19,7 @@ class DriverPresenceFirestoreService {
     'tipoVehiculo': vehicleType ?? '',
     'updatedAt': FieldValue.serverTimestamp(),
   }, SetOptions(merge: true));
+
+  Future<void> remove(String driverId) =>
+      _db.collection('conductores_conectados').doc(driverId).delete();
 }

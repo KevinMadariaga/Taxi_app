@@ -24,5 +24,9 @@ void main() {
     expect(data['ubicacion'], {'lat': 8, 'lng': -73});
     expect(data['tipoVehiculo'], 'moto');
     expect(data['updatedAt'], isNotNull);
+
+    expect((await repo.watch().first).single.id, 'c1');
+    await repo.remove('c1');
+    expect(await repo.watch().first, isEmpty);
   });
 }

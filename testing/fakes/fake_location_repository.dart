@@ -47,6 +47,12 @@ class FakeLocationRepository implements LocationRepository {
   @override
   Future<Coordinates?> currentDriverPosition() => currentPosition();
 
+  /// La que el teléfono ya conocía.
+  Coordinates? recent;
+
+  @override
+  Future<Coordinates?> recentDriverPosition() async => recent;
+
   @override
   Future<bool> hasBackgroundPermission() async => backgroundGranted;
 

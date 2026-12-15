@@ -4,7 +4,7 @@ import '../dominio/conductores_presentes_repository.dart';
 import '../dominio/disponibilidad_conductores.dart';
 
 /// Lee `conductores_conectados`, acotada a la última hora: la colección guarda
-/// a todo el que alguna vez se conectó. La frescura fina (5 min) la evalúa
+/// a todo el que alguna vez se conectó. La frescura fina (30 min) la evalúa
 /// [calcularDisponibilidad], porque un filtro fijado acá envejecería con la
 /// pantalla abierta.
 class ConductoresPresentesRepositoryImpl
@@ -35,6 +35,7 @@ class ConductoresPresentesRepositoryImpl
             if (lat is! num || lng is! num) continue;
             lista.add(
               ConductorPresente(
+                id: doc.id,
                 lat: lat.toDouble(),
                 lng: lng.toDouble(),
                 esMoto: '${data['tipoVehiculo'] ?? ''}'.toLowerCase() == 'moto',

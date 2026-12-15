@@ -39,6 +39,7 @@ void main() {
     required FakeUserRepository users,
     FakeTripRequestRepository? trips,
     FakeLocationRepository? location,
+    FakeDriverPresenceRepository? presence,
   }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -54,7 +55,7 @@ void main() {
             value: trips ?? FakeTripRequestRepository(),
           ),
           Provider<DriverPresenceRepository>.value(
-            value: FakeDriverPresenceRepository(),
+            value: presence ?? FakeDriverPresenceRepository(),
           ),
           Provider<LocationRepository>.value(
             value: location ?? FakeLocationRepository(),
@@ -121,6 +122,63 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pump();
     expect(find.byType(DriverSheet), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('minimizar deja de enviar la posición; volver la actualiza', (
+    tester,
+  ) async {
+    void lifecycle(List<AppLifecycleState> states) =>
+        states.forEach(tester.binding.handleAppLifecycleStateChanged);
+    const here = Coordinates(10, 10);
+    const far = Coordinates(10.01, 10);
+    final users = FakeUserRepository();
+    final presence = FakeDriverPresenceRepository();
+    final location = FakeLocationRepository(gps: here);
+    await pumpHome(
+      tester,
+      users: users,
+      location: location,
+      presence: presence,
+    );
+    await tester.pump();
+    users.emitDriver(
+      const DriverProfile(
+        id: 'c1',
+        name: 'Ana',
+        isConnected: true,
+        membershipActive: true,
+        rating: 5,
+        ratingCount: 1,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(presence.published, [here]);
+
+    lifecycle([
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]);
+    location.gps = far;
+    await tester.pump(const Duration(minutes: 10));
+    expect(presence.published, [here]);
+
+    lifecycle([
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(presence.published, [here, far]);
+    expect(
+      tester.widget<DriverIdleMap>(find.byType(DriverIdleMap)).position,
+      far,
+    );
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));

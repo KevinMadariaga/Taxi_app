@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:taxi_app/domain/models/connected_driver.dart';
 
 /// Lo mínimo de un conductor conectado para saber si está disponible cerca.
 @immutable
@@ -10,6 +11,7 @@ class ConductorPresente {
     required this.lng,
     required this.esMoto,
     required this.visto,
+    this.id = '',
   });
 
   final double lat;
@@ -18,6 +20,8 @@ class ConductorPresente {
 
   /// Última señal de vida (`conductores_conectados/{uid}.updatedAt`).
   final DateTime visto;
+
+  final String id;
 }
 
 /// Conductores activos cerca de un punto de recogida, por tipo de vehículo.
@@ -40,9 +44,8 @@ class DisponibilidadConductores {
 /// (`repartirSolicitud` en functions/index.js).
 const double radioBusquedaMetros = 3000;
 
-/// El conductor conectado late cada 2 min: 5 tolera un latido perdido sin
-/// contar a alguien que ya se fue.
-const Duration ventanaConductorActivo = Duration(minutes: 5);
+/// Los mismos que el cliente ve en el mapa mientras busca.
+const Duration ventanaConductorActivo = ConnectedDriver.freshness;
 
 /// Hasta aquí se considera "pocos".
 const int umbralPocosConductores = 2;

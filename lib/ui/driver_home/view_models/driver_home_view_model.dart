@@ -12,6 +12,7 @@ import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository.da
 import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
 import 'package:taxi_app/data/repositories/user/user_repository.dart';
 import 'package:taxi_app/domain/models/app_user.dart';
+import 'package:taxi_app/domain/models/connected_driver.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
@@ -90,6 +91,11 @@ class DriverHomeViewModel extends ChangeNotifier {
   /// Fresco para el radio de 3 km del reparto, sin castigar la batería.
   static const Duration presenceInterval = Duration(minutes: 2);
 
+  /// Con una solicitud abierta cerca hay un cliente mirando el mapa: se envía
+  /// seguido para que lo vea moverse. Sin nadie mirando no vale el gasto.
+  static const Duration liveInterval = Duration(seconds: 10);
+  static const double _liveMeters = 25;
+
   /// Tope de la espera inicial: con el GPS o la red lentos se muestra lo que
   /// haya.
   static const Duration entryTimeout = Duration(seconds: 6);
@@ -124,6 +130,7 @@ class DriverHomeViewModel extends ChangeNotifier {
   StreamSubscription<RequestAvailability>? _availabilitySub;
   StreamSubscription<String>? _nameSub;
   Timer? _presenceTimer;
+  Timer? _liveTimer;
   Timer? _membershipTimer;
   Timer? _entryTimer;
   final _ready = Completer<void>();
@@ -138,6 +145,13 @@ class DriverHomeViewModel extends ChangeNotifier {
   Coordinates? _position;
   Coordinates? _publishedPosition;
   bool _preparingLocation = false;
+  bool _inBackground = false;
+
+  /// Recién abierta o de vuelta, y aún no se publica dónde está. Es lo único
+  /// que se termina de enviar si la minimizan enseguida: sin eso, ni le
+  /// llegarían los avisos de esta zona ni lo vería el cliente.
+  bool _owesPosition = true;
+  bool _readingLive = false;
   bool? _wasActive;
   bool _expiring = false;
 
@@ -331,7 +345,10 @@ class DriverHomeViewModel extends ChangeNotifier {
     _membershipTimer?.cancel();
     if (uid == null) return const Result.ok(null);
     final result = await _users.switchToClient(uid);
-    if (result is Ok) await _session.remember(role: UserRole.client);
+    if (result is Ok) {
+      _leaveMap();
+      await _session.remember(role: UserRole.client);
+    }
     return result;
   }
 
@@ -368,24 +385,97 @@ class DriverHomeViewModel extends ChangeNotifier {
     _notify();
   }
 
+  /// Con la app minimizada no se lee el GPS ni se publica nada. Los avisos de
+  /// solicitudes nuevas siguen llegando: el servidor reparte con la última
+  /// posición guardada.
+  void enterBackground() {
+    _inBackground = true;
+    _updateLive();
+  }
+
+  void enterForeground() {
+    _inBackground = false;
+    _owesPosition = true;
+    _updateLive();
+  }
+
   /// Lee el GPS y, si está conectado, publica la posición.
   Future<void> refreshPosition() async {
-    final position = await _location.currentDriverPosition();
+    if (_inBackground) return;
+    if (_owesPosition) {
+      // El GPS tarda unos segundos y pueden salirse antes.
+      _usePosition(await _location.recentDriverPosition());
+    }
+    _usePosition(await _location.currentDriverPosition());
+  }
+
+  void _usePosition(Coordinates? position, {bool live = false}) {
     if (_disposed || position == null) return;
     _position = position;
-    _publishPosition(position);
+    _publishPosition(position, live: live);
     _refreshRequests();
     _notify();
   }
 
+  /// Hay una solicitud abierta donde el cliente alcanza a ver al conductor,
+  /// sea o no de su tipo de vehículo: en el mapa salen los dos.
+  bool get _isWatched {
+    final position = _position;
+    return position != null &&
+        _allRequests.any(
+          (r) => r.pickup.distanceTo(position) <= ConnectedDriver.visibleMeters,
+        );
+  }
+
+  void _updateLive() {
+    final live =
+        !_disposed &&
+        !_inBackground &&
+        isConnected &&
+        _announcedTrips.isEmpty &&
+        _isWatched;
+    if (!live) {
+      _liveTimer?.cancel();
+      _liveTimer = null;
+      return;
+    }
+    _liveTimer ??= Timer.periodic(liveInterval, (_) => unawaited(_readLive()));
+  }
+
+  Future<void> _readLive() async {
+    // Bajo techo el GPS tarda más que el intervalo.
+    if (_readingLive) return;
+    _readingLive = true;
+    _usePosition(await _location.currentDriverPosition(), live: true);
+    _readingLive = false;
+  }
+
+  /// Desconectado o en un viaje, el cliente no debe verlo disponible.
+  void _leaveMap() {
+    _presenceTimer?.cancel();
+    _liveTimer?.cancel();
+    _liveTimer = null;
+    _publishedPosition = null;
+    final uid = userId;
+    if (uid != null) unawaited(_presence.remove(uid));
+  }
+
   /// Desconectado no se publica nunca: el cliente lo vería disponible. Sin
   /// `await`: sin red la escritura espera a que vuelva la conexión.
-  void _publishPosition(Coordinates position) {
+  ///
+  /// [live]: quieto no escribe nada; de la señal de vida se encarga el otro
+  /// reloj.
+  void _publishPosition(Coordinates position, {bool live = false}) {
     final uid = userId;
-    if (uid == null || !isConnected || _announcedTrips.isNotEmpty) return;
+    if (uid == null || !isConnected) return;
+    if (_inBackground && !_owesPosition) return;
+    if (_announcedTrips.isNotEmpty) return;
     final last = _publishedPosition;
-    final moved = last == null || last.distanceTo(position) >= _republishMeters;
+    final minimum = live ? _liveMeters : _republishMeters;
+    final moved = last == null || last.distanceTo(position) >= minimum;
+    if (live && !moved) return;
     if (moved) _publishedPosition = position;
+    _owesPosition = false;
     unawaited(
       _presence.publish(
         uid,
@@ -431,8 +521,7 @@ class DriverHomeViewModel extends ChangeNotifier {
   }
 
   void _stopReceiving() {
-    _presenceTimer?.cancel();
-    _publishedPosition = null;
+    _leaveMap();
     unawaited(_requestsSub?.cancel());
     _requestsSub = null;
     _allRequests = const [];
@@ -444,6 +533,7 @@ class DriverHomeViewModel extends ChangeNotifier {
   }
 
   void _refreshRequests({bool fromServer = false}) {
+    _updateLive();
     Set<String> clients() => {for (final r in _requests) r.clientId};
     final before = clients();
     _requests = [
@@ -712,7 +802,7 @@ class DriverHomeViewModel extends ChangeNotifier {
     // Llega por hasta tres caminos (aceptar, la tarjeta abierta y los viajes
     // asignados): se navega una sola vez.
     if (_disposed || !_announcedTrips.add(requestId)) return;
-    _presenceTimer?.cancel();
+    _leaveMap();
     _events.add(TripAssigned(requestId));
   }
 
@@ -745,6 +835,7 @@ class DriverHomeViewModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _presenceTimer?.cancel();
+    _liveTimer?.cancel();
     _membershipTimer?.cancel();
     _entryTimer?.cancel();
     unawaited(_nameSub?.cancel());

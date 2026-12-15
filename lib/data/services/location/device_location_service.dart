@@ -53,6 +53,16 @@ class DeviceLocationService {
     return p == null ? null : Coordinates(p.latitude, p.longitude);
   }
 
+  /// Más vieja que esto, el conductor ya puede estar en otro lado.
+  static const Duration _recent = Duration(minutes: 5);
+
+  Future<Coordinates?> recentDriverPosition() async {
+    final p = await Geolocator.getLastKnownPosition();
+    if (p == null || p.isMocked) return null;
+    if (DateTime.now().difference(p.timestamp) > _recent) return null;
+    return Coordinates(p.latitude, p.longitude);
+  }
+
   Future<bool> hasBackgroundPermission() =>
       PermissionsHelper.hasBackgroundLocationPermission();
 

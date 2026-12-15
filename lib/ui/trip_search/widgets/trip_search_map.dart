@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:taxi_app/caracteristicas/disponibilidad_conductores/dominio/disponibilidad_conductores.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/utils/marker_icon_helper.dart';
@@ -12,8 +11,10 @@ import 'package:taxi_app/domain/models/connected_driver.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/widgets/MapaGoogle.dart';
 
+import 'driver_glides.dart';
+
 /// Mapa en vivo de la búsqueda: recogida, destino, la ruta y los conductores
-/// del radio del reparto (a los que les llega la solicitud). La cámara mira
+/// de alrededor, moviéndose. La cámara mira
 /// de la recogida hacia el destino, como en el detalle de la solicitud.
 class TripSearchMap extends StatefulWidget {
   const TripSearchMap({
@@ -54,7 +55,15 @@ class _TripSearchMapState extends State<TripSearchMap> {
   static const int _framedDrivers = 3;
 
   /// En una zona densa el valor de ver más conductores se satura antes.
-  static const int _maxDrivers = 20;
+  static const int _maxDrivers = 50;
+
+  /// 10 cuadros por segundo: de sobra a la velocidad de un carro en el mapa, y
+  /// cada cuadro cruza al mapa nativo.
+  static const Duration _frame = Duration(milliseconds: 100);
+
+  final _glides = DriverGlides();
+  Timer? _glideTimer;
+  Duration _elapsed = Duration.zero;
 
   GoogleMapController? _controller;
   BitmapDescriptor? _pickupIcon;
@@ -75,6 +84,7 @@ class _TripSearchMapState extends State<TripSearchMap> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _glideDrivers();
     if (_pickupIcon == null) _loadIcons(View.of(context).devicePixelRatio);
   }
 
@@ -85,6 +95,7 @@ class _TripSearchMapState extends State<TripSearchMap> {
   @override
   void didUpdateWidget(covariant TripSearchMap old) {
     super.didUpdateWidget(old);
+    _glideDrivers();
     if (!_following || widget.routeLoading) return;
     final changed =
         (old.pickup == null && widget.pickup != null) ||
@@ -93,6 +104,39 @@ class _TripSearchMapState extends State<TripSearchMap> {
         old.route.length != widget.route.length ||
         (!_framedWithDrivers && _nearby.isNotEmpty);
     if (changed) _fit();
+  }
+
+  /// El reloj solo corre mientras alguno se esté moviendo.
+  void _glideDrivers() {
+    _glides.update(
+      _nearby,
+      now: _elapsed,
+      animate: !MediaQuery.disableAnimationsOf(context),
+    );
+    if (!_glides.isMoving(_elapsed)) return;
+    _glideTimer ??= Timer.periodic(_frame, (timer) {
+      setState(() => _elapsed += _frame);
+      if (_glides.isMoving(_elapsed)) return;
+      timer.cancel();
+      _glideTimer = null;
+    });
+  }
+
+  Marker _driverMarker(ConnectedDriver driver) {
+    final (:position, :heading) = _glides.of(driver, _elapsed);
+    return Marker(
+      markerId: MarkerId('conductor_${driver.id}'),
+      position: _latLng(position),
+      anchor: const Offset(0.5, 0.5),
+      // Pegado al mapa: el rumbo vale aunque la cámara gire.
+      flat: true,
+      rotation: heading,
+      // Debajo del pasajero y del destino: son contexto.
+      zIndexInt: 0,
+      icon:
+          (driver.isMoto ? _motoIcon : _carIcon) ??
+          BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
+    );
   }
 
   bool _loadingIcons = false;
@@ -121,14 +165,15 @@ class _TripSearchMapState extends State<TripSearchMap> {
     });
   }
 
-  /// Activos y dentro del radio del reparto, del más cercano al más lejano.
+  /// Activos y a la vista del cliente, del más cercano al más lejano.
   List<ConnectedDriver> get _nearby {
     final pickup = widget.pickup;
     if (pickup == null) return const [];
     final list =
         [
           for (final d in widget.drivers)
-            if (pickup.distanceTo(d.position) <= radioBusquedaMetros) d,
+            if (pickup.distanceTo(d.position) <= ConnectedDriver.visibleMeters)
+              d,
         ]..sort(
           (a, b) => pickup
               .distanceTo(a.position)
@@ -264,19 +309,7 @@ class _TripSearchMapState extends State<TripSearchMap> {
                       myLocationEnabled: false,
                       myLocationButtonEnabled: false,
                       markers: {
-                        for (final (i, d) in _nearby.indexed)
-                          Marker(
-                            markerId: MarkerId('conductor_$i'),
-                            position: _latLng(d.position),
-                            anchor: const Offset(0.5, 0.5),
-                            // Debajo del pasajero y del destino: son contexto.
-                            zIndexInt: 0,
-                            icon:
-                                (d.isMoto ? _motoIcon : _carIcon) ??
-                                BitmapDescriptor.defaultMarkerWithHue(
-                                  BitmapDescriptor.hueAzure,
-                                ),
-                          ),
+                        for (final d in _nearby) _driverMarker(d),
                         Marker(
                           markerId: const MarkerId('cliente'),
                           position: _latLng(pickup),
@@ -356,6 +389,7 @@ class _TripSearchMapState extends State<TripSearchMap> {
 
   @override
   void dispose() {
+    _glideTimer?.cancel();
     _controller = null;
     super.dispose();
   }

@@ -107,7 +107,7 @@ lib/
 │   │                comment_sheet,vehicle_type_sheet}.dart
 │   ├── trip_search/                          # "Buscando conductor"
 │   │   ├── view_models/trip_search_view_model.dart
-│   │   └── widgets/{trip_search_screen,trip_search_map,search_status_panel,
+│   │   └── widgets/{trip_search_screen,trip_search_map,driver_glides,search_status_panel,
 │   │                change_offer_dialog,counteroffers_dialog}.dart
 │   ├── location_search/                      # buscar lugar: destino, recogida, editar
 │   │   ├── view_models/location_search_view_model.dart

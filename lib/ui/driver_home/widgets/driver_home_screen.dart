@@ -226,10 +226,12 @@ class _DriverHomeViewState extends State<_DriverHomeView>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) {
       _inBackground = true;
+      _vm.enterBackground();
     } else if (state == AppLifecycleState.resumed && _inBackground) {
       // `resumed` también llega tras un `inactive` corto (diálogos del
       // sistema, cortina de notificaciones), donde no hay nada que refrescar.
       _inBackground = false;
+      _vm.enterForeground();
       _onResumed();
     }
   }

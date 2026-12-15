@@ -200,15 +200,22 @@ void main() {
   });
 
   group('conductores activos', () {
-    test('solo cuentan los vistos hace menos de 5 min', () async {
+    test('solo cuentan los vistos hace menos de 30 min', () async {
       start();
       final now = DateTime.now();
       presence.emit([
-        ConnectedDriver(position: pickup, isMoto: true, seenAt: now),
         ConnectedDriver(
+          id: 'a',
+          position: pickup,
+          isMoto: true,
+          // Minimizó la app: sigue conectado y a la vista.
+          seenAt: now.subtract(const Duration(minutes: 29)),
+        ),
+        ConnectedDriver(
+          id: 'b',
           position: pickup,
           isMoto: false,
-          seenAt: now.subtract(const Duration(minutes: 6)),
+          seenAt: now.subtract(const Duration(minutes: 31)),
         ),
       ]);
       await pumpEventQueue();

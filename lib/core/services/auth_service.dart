@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -114,6 +115,21 @@ class AuthService {
       await FcmService.instance.desvincularTokenAlCerrarSesion();
     } catch (e, st) {
       ErrorReporter.report(e, st, reason: 'auth_service: desvincular fcm');
+    }
+
+    // Si era un conductor conectado, sale del mapa de los clientes. El tope es
+    // por si no hay red: la escritura no terminaría nunca.
+    try {
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid != null) {
+        await FirebaseFirestore.instance
+            .collection('conductores_conectados')
+            .doc(uid)
+            .delete()
+            .timeout(const Duration(seconds: 3), onTimeout: () {});
+      }
+    } catch (e, st) {
+      ErrorReporter.report(e, st, reason: 'auth_service: quitar presencia');
     }
 
     // 2. Cortar el tracking en segundo plano.

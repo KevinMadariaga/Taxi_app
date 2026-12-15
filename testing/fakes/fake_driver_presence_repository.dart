@@ -18,6 +18,12 @@ class FakeDriverPresenceRepository implements DriverPresenceRepository {
   /// Publicaciones del conductor, en orden (`null` = solo señal de vida).
   final published = <Coordinates?>[];
 
+  /// Veces que se quitó del mapa.
+  int removals = 0;
+
+  @override
+  Future<void> remove(String driverId) async => removals++;
+
   /// Sin red: la escritura no termina nunca.
   bool offline = false;
 

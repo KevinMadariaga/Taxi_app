@@ -62,7 +62,7 @@ void main() {
         _c(),
         _c(moto: true),
         _c(moto: true),
-        _c(hace: const Duration(minutes: 6)), // se fue
+        _c(hace: const Duration(minutes: 31)), // se fue
         _c(lat: _lat + 0.05), // ~5.5 km
       ]);
       expect(d.carros, 1);

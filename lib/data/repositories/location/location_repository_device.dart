@@ -41,6 +41,10 @@ class LocationRepositoryDevice implements LocationRepository {
       _safe(_service.currentDriverPosition, null);
 
   @override
+  Future<Coordinates?> recentDriverPosition() =>
+      _safe(_service.recentDriverPosition, null);
+
+  @override
   Future<bool> hasBackgroundPermission() =>
       _safe(_service.hasBackgroundPermission, false);
 

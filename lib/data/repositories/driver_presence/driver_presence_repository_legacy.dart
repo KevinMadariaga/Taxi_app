@@ -37,10 +37,20 @@ class DriverPresenceRepositoryLegacy implements DriverPresenceRepository {
   }
 
   @override
+  Future<void> remove(String driverId) async {
+    try {
+      await _service.remove(driverId);
+    } catch (e, st) {
+      ErrorReporter.report(e, st, reason: 'driver_presence: remove');
+    }
+  }
+
+  @override
   Stream<List<ConnectedDriver>> watch() => _legacy.watch().map(
     (list) => [
       for (final c in list)
         ConnectedDriver(
+          id: c.id,
           position: Coordinates(c.lat, c.lng),
           isMoto: c.esMoto,
           seenAt: c.visto,

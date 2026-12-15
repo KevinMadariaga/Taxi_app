@@ -84,9 +84,6 @@ class TripSearchViewModel extends ChangeNotifier {
   /// a los conductores como un viaje que nadie va a tomar.
   static const int unansweredCancelSeconds = 300;
 
-  /// Un conductor conectado late cada 2 min: 5 tolera un latido perdido.
-  static const Duration driverFreshness = Duration(minutes: 5);
-
   static const Duration _backgroundCancel = Duration(minutes: 6);
 
   /// Tras cerrar la app: tiempo para que la escritura alcance a salir.
@@ -166,7 +163,7 @@ class TripSearchViewModel extends ChangeNotifier {
     final now = DateTime.now();
     return [
       for (final d in _drivers)
-        if (now.difference(d.seenAt) <= driverFreshness) d,
+        if (now.difference(d.seenAt) <= ConnectedDriver.freshness) d,
     ];
   }
 

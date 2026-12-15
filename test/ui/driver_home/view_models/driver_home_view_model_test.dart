@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taxi_app/domain/models/app_user.dart';
@@ -199,6 +201,156 @@ void main() {
         async.elapse(const Duration(minutes: 10));
         expect(presence.published, hasLength(3));
       });
+    });
+  });
+
+  group('a la vista del cliente', () {
+    // ~33 m al norte por paso.
+    Coordinates step(int n) => Coordinates(10 + n * 0.0003, 10);
+
+    void run(void Function(FakeAsync async) body) => fakeAsync((async) {
+      build();
+      users.emitDriver(profile());
+      async.flushMicrotasks();
+      presence.published.clear();
+      body(async);
+      vm.dispose();
+    });
+
+    void drive(FakeAsync async, int steps) {
+      for (var n = 1; n <= steps; n++) {
+        location.gps = step(n);
+        async.elapse(DriverHomeViewModel.liveInterval);
+      }
+    }
+
+    test('con una solicitud cerca envía cada 10 s mientras se mueve', () {
+      run((async) {
+        trips.emitOpen([request('a')]);
+        async.flushMicrotasks();
+        drive(async, 3);
+        expect(presence.published, [step(1), step(2), step(3)]);
+        // Detenido no escribe de más.
+        async.elapse(const Duration(seconds: 60));
+        expect(presence.published, hasLength(3));
+      });
+    });
+
+    test('también si es de otro vehículo o está a 4 km: el cliente lo ve', () {
+      run((async) {
+        // ~3,6 km: no entra en su lista, pero el cliente lo tiene en el mapa.
+        trips.emitOpen([request('a', lat: 10.032, vehicle: 'moto')]);
+        async.flushMicrotasks();
+        expect(vm.requests, isEmpty);
+        drive(async, 1);
+        expect(presence.published, [step(1)]);
+      });
+    });
+
+    test('sin nadie buscando cerca no envía seguido', () {
+      run((async) {
+        trips.emitOpen([request('lejos', lat: 10.1)]);
+        async.flushMicrotasks();
+        drive(async, 6);
+        expect(presence.published, isEmpty);
+      });
+    });
+
+    test('deja de enviar al irse la solicitud, minimizar o desconectarse', () {
+      for (final stop in <void Function()>[
+        () => trips.emitOpen([]),
+        () => vm.enterBackground(),
+        () => users.emitDriver(profile(connected: false)),
+      ]) {
+        run((async) {
+          trips.emitOpen([request('a')]);
+          async.flushMicrotasks();
+          drive(async, 1);
+          stop();
+          async.flushMicrotasks();
+          presence.published.clear();
+          location.gps = step(3);
+          async.elapse(const Duration(seconds: 60));
+          expect(presence.published, isEmpty);
+        });
+      }
+    });
+
+    test('sale del mapa al desconectarse y al tomar un viaje', () async {
+      await connected();
+      expect(presence.removals, 0);
+      await connected(as: profile(connected: false));
+      expect(presence.removals, 1);
+
+      await connected();
+      trips.emitAssigned('v1');
+      await settle();
+      expect(presence.removals, 2);
+      presence.published.clear();
+      await vm.refreshPosition();
+      expect(presence.published, isEmpty);
+    });
+  });
+
+  group('segundo plano', () {
+    test('abre y se sale de una: queda la posición que ya se conocía', () {
+      fakeAsync((async) {
+        const recent = Coordinates(10.0002, 10);
+        location.recent = recent;
+        build();
+        unawaited(vm.prepareLocation());
+        vm.enterBackground();
+        users.emitDriver(profile());
+        async.flushMicrotasks();
+        async.elapse(const Duration(minutes: 10));
+        // Una sola vez, y nada más después.
+        expect(presence.published, hasLength(1));
+        vm.dispose();
+      });
+    });
+
+    test('minimizada ni lee el GPS ni publica; al volver, sí', () {
+      fakeAsync((async) {
+        build();
+        users.emitDriver(profile());
+        async.flushMicrotasks();
+        expect(presence.published, [here]);
+
+        vm.enterBackground();
+        const far = Coordinates(10.01, 10);
+        location.gps = far;
+        async.elapse(const Duration(minutes: 30));
+        // Ni aunque el perfil cambie con la app minimizada.
+        users.emitDriver(profile(connected: false));
+        users.emitDriver(profile());
+        async.flushMicrotasks();
+        expect(presence.published, [here]);
+        expect(vm.position, here);
+
+        vm.enterForeground();
+        unawaited(vm.refreshPosition());
+        async.flushMicrotasks();
+        expect(presence.published, [here, far]);
+        expect(vm.position, far);
+        vm.dispose();
+      });
+    });
+
+    test('se minimiza mientras el GPS responde: no publica', () async {
+      await connected();
+      presence.published.clear();
+      final reading = vm.refreshPosition();
+      vm.enterBackground();
+      await reading;
+      expect(presence.published, isEmpty);
+    });
+
+    test('minimizada sigue recibiendo solicitudes', () async {
+      await connected();
+      vm.enterBackground();
+      trips.emitOpen([request('a')]);
+      await settle();
+      expect(vm.requests, hasLength(1));
     });
   });
 

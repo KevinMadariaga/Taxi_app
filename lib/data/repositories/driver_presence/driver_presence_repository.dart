@@ -16,4 +16,8 @@ abstract class DriverPresenceRepository {
     required String? vehicleType,
     Coordinates? position,
   });
+
+  /// Lo quita del mapa de los clientes: se desconectó o tomó un viaje. Como
+  /// [publish], nunca falla y no hay que esperarlo.
+  Future<void> remove(String driverId);
 }

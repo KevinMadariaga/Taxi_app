@@ -21,6 +21,10 @@ abstract class LocationRepository {
   /// teléfono está simulando la ubicación.
   Future<Coordinates?> currentDriverPosition();
 
+  /// La última que ya conoce el teléfono, al instante y sin encender el GPS.
+  /// `null` si no hay, es vieja o está simulada.
+  Future<Coordinates?> recentDriverPosition();
+
   /// Permiso "siempre", necesario para compartir la posición en un viaje.
   Future<bool> hasBackgroundPermission();
 
