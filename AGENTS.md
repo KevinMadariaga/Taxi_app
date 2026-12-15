@@ -58,7 +58,8 @@ lib/
 │   │   ├── session/session_cache_service.dart          # SharedPreferences
 │   │   ├── location/device_location_service.dart       # GPS, geocoding
 │   │   ├── external/external_app_service.dart          # url_launcher
-│   │   └── trip_request/trip_request_firestore_service.dart  # seguir y editar la solicitud
+│   │   ├── driver_presence/driver_presence_firestore_service.dart  # publicar posición
+│   │   └── trip_request/{trip_request,driver_request}_firestore_service.dart  # lado cliente / lado conductor
 │   └── repositories/
 │       ├── auth/auth_repository{,_firebase}.dart
 │       ├── user/user_repository{,_firebase}.dart
@@ -69,7 +70,7 @@ lib/
 │       ├── external_apps/external_apps_repository{,_device}.dart
 │       ├── favorite_places/favorite_places_repository{,_legacy}.dart  # delega en seleccion_destino
 │       ├── route/route_repository{,_legacy}.dart          # ruta por calles (delega en confirmar_solicitud)
-│       ├── trip_request/trip_request_repository{,_firebase}.dart  # crear (aún delega en CrearSolicitudUseCase), seguir, ofertas, cancelar
+│       ├── trip_request/trip_request_repository{,_firebase}.dart  # crear (aún delega en CrearSolicitudUseCase), seguir, ofertas, cancelar; conductor: abiertas, aceptar, contraofertar
 │       ├── driver_presence/driver_presence_repository{,_legacy}.dart  # conductores_conectados
 │       └── trip_alerts/trip_alerts_repository{,_local}.dart  # avisos locales del viaje
 ├── domain/
@@ -77,7 +78,8 @@ lib/
 │   │           startup_session,auth_cancelled_exception,
 │   │           coordinates,favorite_place,recent_place,place_suggestion,
 │   │           route_info,trip_stop,trip_draft,create_trip_outcome,
-│   │           trip_search,connected_driver}.dart
+│   │           trip_search,connected_driver,driver_profile,
+│   │           open_trip_request,driver_request_exceptions}.dart
 │   └── use_cases/{sign_in,complete_profile,restore_session}_use_case.dart
 ├── ui/
 │   ├── core/widgets/app_button.dart          # botón de Ride para pantallas nuevas
@@ -108,6 +110,12 @@ lib/
 │   ├── location_search/                      # buscar lugar: destino, recogida, editar
 │   │   ├── view_models/location_search_view_model.dart
 │   │   └── widgets/{location_search_screen,destination_panel,favorite_name_dialog}.dart
+│   ├── driver_home/                          # inicio del conductor
+│   │   ├── view_models/driver_home_view_model.dart
+│   │   └── widgets/{driver_home_screen,driver_home_navigation,driver_home_dialogs,
+│   │                driver_profile_card,driver_idle_map,incoming_requests_list,
+│   │                connect_button,driver_bottom_bar,request_preview_card,
+│   │                request_preview_map,counteroffer_sheet}.dart
 │   └── client_home/                          # inicio del cliente
 │       ├── view_models/client_home_view_model.dart
 │       └── widgets/{client_home_screen,client_home_navigation,home_header,
@@ -116,7 +124,7 @@ lib/
 │                    home_bottom_nav_bar,advertise_business,
 │                    welcome_dialog,pending_rating_dialog}.dart
 └── utils/{command,result,app_exception}.dart
-test/domain/  test/data/  test/ui/{auth,client_home,location_search,map_picker,confirm_trip,trip_search}/  test/utils/
+test/domain/  test/data/  test/ui/{auth,client_home,driver_home,location_search,map_picker,confirm_trip,trip_search}/  test/utils/
 testing/fakes/fake_{auth,user,session,location,favorite_places,recent_places,place_search,
                 external_apps,route,trip_request,driver_presence,trip_alerts}_repository.dart
 ```

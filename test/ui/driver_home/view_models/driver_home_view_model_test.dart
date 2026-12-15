@@ -209,12 +209,15 @@ void main() {
     test('vence sola a la hora exacta y lo desconecta', () {
       fakeAsync((async) {
         build();
-        // `DateTime.now()` no avanza con fake_async: un plazo ya casi cumplido.
+        // `DateTime.now()` no avanza con fake_async: se espera el plazo real.
         users.emitDriver(
-          profile(expires: DateTime.now().add(const Duration(milliseconds: 1))),
+          profile(
+            expires: DateTime.now().add(const Duration(milliseconds: 200)),
+          ),
         );
         async.flushMicrotasks();
-        final end = DateTime.now().add(const Duration(milliseconds: 5));
+        expect(vm.hasMembership, isTrue);
+        final end = DateTime.now().add(const Duration(milliseconds: 250));
         while (DateTime.now().isBefore(end)) {}
         async.elapse(const Duration(seconds: 1));
         expect(vm.hasMembership, isFalse);
@@ -372,6 +375,17 @@ void main() {
       );
       expect(vm.selected, isNotNull);
       expect(events, isEmpty);
+    });
+
+    test('un error técnico no llega crudo a la pantalla', () async {
+      trips.writeResult = Result.error(Exception('[cloud_firestore/x]'));
+      await vm.accept.execute();
+      expect('${(vm.accept.result as Error).error}', contains('tu conexión'));
+      await vm.sendCounteroffer.execute(12000);
+      expect(
+        '${(vm.sendCounteroffer.result as Error).error}',
+        contains('tu conexión'),
+      );
     });
 
     test('la contraoferta se ve enseguida', () async {

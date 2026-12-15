@@ -12,7 +12,7 @@ import 'package:taxi_app/screens/usuario_cliente/presentacion/view/ResumenClient
 import 'package:taxi_app/screens/usuario_conductor/presentacion/view/resumen_conductor_view.dart';
 import 'package:taxi_app/features/admin/admin_home_screen.dart';
 import 'package:taxi_app/features/phone_auth/screens/admin_hub_screen.dart';
-import 'package:taxi_app/screens/usuario_conductor/presentacion/view/InicioConductorView.dart';
+import 'package:taxi_app/ui/driver_home/widgets/driver_home_screen.dart';
 import 'package:taxi_app/screens/usuario_cliente/presentacion/view/ayuda/estado_solicitud_view.dart';
 import 'package:taxi_app/screens/usuario_cliente/presentacion/view/ayuda/cambiar_destino_view.dart';
 import 'package:taxi_app/screens/usuario_cliente/presentacion/view/ayuda/problemas_conductor_view.dart';
@@ -57,9 +57,8 @@ class AppRoutes {
       case RutasApp.conductorInicio:
         return MaterialPageRoute(
           settings: settings,
-          builder: (_) => InicioConductor(
-            mostrarBienvenida: args['mostrarBienvenida'] == true,
-          ),
+          builder: (_) =>
+              DriverHomeScreen(showWelcome: args['mostrarBienvenida'] == true),
         );
       case RutasApp.clienteInicio:
         final authUid = args['authUid'] as String?;

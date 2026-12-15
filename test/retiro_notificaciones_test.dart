@@ -2,16 +2,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:taxi_app/core/services/fcm_service.dart';
 import 'package:taxi_app/core/services/notificacion_servicio.dart';
 import 'package:taxi_app/core/utils/notificacion_clave.dart';
-import 'package:taxi_app/screens/usuario_conductor/presentacion/controllers/pending_solicitudes_controller.dart';
 
-/// Las dos piezas que hacen que el aviso "Solicitud entrante" se pueda
-/// RETIRAR de la bandeja del conductor:
-///
-/// 1. que el id con el que se muestra sea el mismo con el que se cancela
-///    (`idNotificacionDeMensaje`), y
-/// 2. que al abrir la app se limpie lo que ya no está en la lista, para el
-///    caso en que el push silencioso de retirada no llegó — Android no
-///    entrega data-only si el conductor forzó el cierre.
+/// Para poder RETIRAR el aviso "Solicitud entrante" de la bandeja del
+/// conductor, el id con el que se muestra tiene que ser el mismo con el que
+/// se cancela. Qué avisos retirar lo prueba `driver_home_view_model_test`.
 void main() {
   group('idNotificacionDeMensaje', () {
     test('usa el notifId que manda el backend', () {
@@ -86,75 +80,6 @@ void main() {
         'type': 'retirar_notificacion',
       });
       expect(deA, isNot(deB));
-    });
-  });
-
-  group('clientesSinSolicitudVigente', () {
-    Set<String> calcular({
-      required Set<String> previas,
-      required Set<String> vigentes,
-      required Map<String, String> mapa,
-    }) => PendingSolicitudesController.clientesSinSolicitudVigente(
-      previas: previas,
-      vigentes: vigentes,
-      clientePorSolicitud: mapa,
-    );
-
-    test('devuelve el cliente de la solicitud que desapareció', () {
-      expect(
-        calcular(
-          previas: {'sol1', 'sol2'},
-          vigentes: {'sol2'},
-          mapa: {'sol1': 'cliA', 'sol2': 'cliB'},
-        ),
-        {'cliA'},
-      );
-    });
-
-    test('no devuelve nada si no desapareció ninguna', () {
-      expect(
-        calcular(
-          previas: {'sol1'},
-          vigentes: {'sol1', 'sol2'},
-          mapa: {'sol1': 'cliA', 'sol2': 'cliB'},
-        ),
-        isEmpty,
-      );
-    });
-
-    test('NO cancela si el mismo cliente dejó otra solicitud viva', () {
-      // La clave del aviso es el cliente: cancelarla acá le borraría al
-      // conductor la notificación de `sol2`, que sigue disponible.
-      expect(
-        calcular(
-          previas: {'sol1', 'sol2'},
-          vigentes: {'sol2'},
-          mapa: {'sol1': 'cliA', 'sol2': 'cliA'},
-        ),
-        isEmpty,
-      );
-    });
-
-    test('ignora solicitudes sin cliente conocido', () {
-      expect(
-        calcular(
-          previas: {'sol1', 'sol2'},
-          vigentes: const {},
-          mapa: {'sol1': '', 'sol2': 'cliB'},
-        ),
-        {'cliB'},
-      );
-    });
-
-    test('junta varios clientes que se fueron a la vez', () {
-      expect(
-        calcular(
-          previas: {'sol1', 'sol2', 'sol3'},
-          vigentes: {'sol3'},
-          mapa: {'sol1': 'cliA', 'sol2': 'cliB', 'sol3': 'cliC'},
-        ),
-        {'cliA', 'cliB'},
-      );
     });
   });
 }

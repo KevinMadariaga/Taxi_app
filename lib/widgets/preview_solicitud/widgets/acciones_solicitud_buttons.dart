@@ -6,7 +6,7 @@ import 'package:taxi_app/widgets/boton.dart';
 
 /// Botón "Aceptar", ancho completo — con spinner mientras
 /// `isAcceptLoading`. "Ofertar" ya no vive acá: se muestra flotando sobre
-/// el mapa (ver `PreviewSolicitudCard`) para dejarle todo este ancho al CTA
+/// el mapa (ver `RequestPreviewCard`) para dejarle todo este ancho al CTA
 /// principal.
 class AccionesSolicitudButtons extends StatelessWidget {
   const AccionesSolicitudButtons({

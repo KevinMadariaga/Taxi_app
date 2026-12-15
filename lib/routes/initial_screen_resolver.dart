@@ -14,7 +14,7 @@ import 'package:taxi_app/ui/auth/complete_profile/widgets/complete_profile_scree
 import 'package:taxi_app/ui/auth/account_disabled/widgets/account_disabled_screen.dart';
 import 'package:taxi_app/features/admin/admin_home_screen.dart';
 import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
-import 'package:taxi_app/screens/usuario_conductor/presentacion/view/InicioConductorView.dart';
+import 'package:taxi_app/ui/driver_home/widgets/driver_home_screen.dart';
 import 'package:taxi_app/caracteristicas/viaje_cliente/presentacion/vistas/viaje_cliente_screen.dart';
 import 'package:taxi_app/caracteristicas/viaje_conductor/presentacion/vistas/viaje_conductor_screen.dart';
 
@@ -296,7 +296,7 @@ class InitialScreenResolver {
 
     if (role == 'conductor') {
       // Usuario conductor sin solicitud activa
-      return const InicioConductor();
+      return const DriverHomeScreen();
     } else {
       // Usuario cliente (rol == 'cliente' o null) sin solicitud activa
       return const ClientHomeScreen();
@@ -507,7 +507,7 @@ class InitialScreenResolver {
   }) async {
     // Solo los dos campos que el esquema escribe de verdad
     // (`solicitud_repository_impl.crear` escribe `cliente.id`;
-    // `InicioConductorViewModel._buildConductorPayload` escribe
+    // `DriverRequestFirestoreService` escribe
     // `conductor.id`; ver `test/esquema_solicitud_contrato_test.dart`).
     //
     // Antes se probaban 6 variantes por rol (`conductor.uid`, `conductorId`,

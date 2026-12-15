@@ -1,17 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
-import 'package:taxi_app/data/models/preview_solicitud.dart';
+import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/domain/models/open_trip_request.dart';
 
-import 'widgets/acciones_solicitud_buttons.dart';
-import 'widgets/cliente_header_row.dart';
-import 'widgets/comentario_cliente_box.dart';
-import 'widgets/info_recogida_pago_row.dart';
-import 'widgets/mapa_interactivo_previsualizacion_solicitud.dart';
-import 'widgets/precio_oferta_box.dart';
+import 'package:taxi_app/widgets/preview_solicitud/widgets/acciones_solicitud_buttons.dart';
+import 'package:taxi_app/widgets/preview_solicitud/widgets/cliente_header_row.dart';
+import 'package:taxi_app/widgets/preview_solicitud/widgets/comentario_cliente_box.dart';
+import 'package:taxi_app/widgets/preview_solicitud/widgets/info_recogida_pago_row.dart';
+import 'package:taxi_app/widgets/preview_solicitud/widgets/precio_oferta_box.dart';
+
+import 'request_preview_map.dart';
 
 /// Tarjeta de previsualización de una solicitud, para que el conductor
 /// decida aceptarla o contraofertar sin salir del mapa principal.
@@ -19,54 +20,37 @@ import 'widgets/precio_oferta_box.dart';
 /// Mitad superior: `GoogleMap` interactivo (gestos de pan/zoom + botón para
 /// recentrar) con el vehículo del conductor, un badge de persona sobre la
 /// ubicación del cliente y, si se conoce, la bandera del destino (ver
-/// [MapaInteractivoPrevisualizacionSolicitud]).
+/// [RequestPreviewMap]).
 ///
 /// Mitad inferior: datos del cliente (foto, nombre, distancia), punto de
 /// recogida, método de pago, valor ofrecido/contraofertado, comentario y
 /// los botones "Ofertar"/"Aceptar".
 ///
-/// Widget puramente de presentación — no toca Firestore ni ningún estado
-/// propio: toda la lógica de negocio (aceptar, contraofertar, ubicación en
-/// vivo del conductor) vive en `InicioConductorViewmodel`/
-/// `PreviewRouteController`, que le pasan los datos ya resueltos y reciben
-/// los callbacks de acción.
-class PreviewSolicitudCard extends StatelessWidget {
-  const PreviewSolicitudCard({
+/// Solo presentación: los datos y las acciones los da `DriverHomeViewModel`.
+class RequestPreviewCard extends StatelessWidget {
+  const RequestPreviewCard({
     super.key,
-    required this.preview,
-    required this.driverLocation,
-    this.clientPhotoUrl,
+    required this.request,
+    required this.driver,
     this.isMoto = false,
-    this.routePoints = const [],
-    this.destinoLocation,
-    this.routeDestinoPoints = const [],
+    this.pickupRoute = const [],
+    this.tripRoute = const [],
     this.isAcceptLoading = false,
     required this.onClose,
     required this.onAccept,
     required this.onCounterOffer,
   });
 
-  final PreviewSolicitud preview;
+  final OpenTripRequest request;
 
-  /// Ubicación actual del conductor — `null` mientras el GPS todavía no
-  /// entrega el primer fix (el mapa cae a mostrar solo al cliente).
-  final LatLng? driverLocation;
-  final String? clientPhotoUrl;
+  /// `null` mientras el GPS no responde: el mapa muestra solo al cliente.
+  final Coordinates? driver;
 
-  /// Ruta real (OSRM) conductor→cliente ya resuelta — dibuja la
-  /// trazabilidad entre los dos marcadores en el mapa. Vacía mientras se
-  /// calcula o si no hay ubicación del conductor todavía.
-  final List<LatLng> routePoints;
+  /// Trazado por calle hasta la recogida; vacío mientras se calcula.
+  final List<Coordinates> pickupRoute;
 
-  /// Destino final del viaje (a dónde el conductor debe dejar al cliente) —
-  /// `null` si la solicitud no lo trae. Con valor, el mapa dibuja también el
-  /// tramo cliente→destino para que el conductor vea el viaje completo
-  /// antes de aceptar.
-  final LatLng? destinoLocation;
-
-  /// Ruta real (OSRM) cliente→destino ya resuelta — mismo criterio que
-  /// [routePoints] para el segundo tramo del viaje.
-  final List<LatLng> routeDestinoPoints;
+  /// Trazado de la recogida al destino, para ver el viaje completo.
+  final List<Coordinates> tripRoute;
 
   /// Determina qué ícono de vehículo se dibuja en el mapa (carro/moto) —
   /// viene del perfil del conductor, no de la solicitud.
@@ -81,14 +65,8 @@ class PreviewSolicitudCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final geo = preview.solicitud.ubicacionInicial;
-    final clientLocation = LatLng(geo.latitude, geo.longitude);
-
-    final photoUrl = clientPhotoUrl ?? preview.clientPhotoUrl;
-    final comentario = ComentarioClienteBox.normalizar(
-      preview.comentarioCliente,
-    );
-    final valorCliente = preview.valorServicio;
+    final comentario = ComentarioClienteBox.normalizar(request.comment);
+    final valorCliente = request.fare;
 
     // `usableHeight` resta la barra de estado y la barra de navegación
     // nativa de Android (`viewPadding`, cubre tanto la barra de 3 botones
@@ -116,7 +94,7 @@ class PreviewSolicitudCard extends StatelessWidget {
     // (`isCompactPanel`, más abajo) esas dos columnas usan fuentes y
     // paddings más chicos, así que el contenido real termina siendo MÁS
     // bajo que el de la fila simple sin contraoferta, no más alto.
-    final hayContraoferta = preview.valorContraoferta != null;
+    final hayContraoferta = request.myOffer != null;
     final isCompactPanel = isCompactHeight || hayContraoferta;
 
     // El panel de info se dimensiona a su contenido real (ver
@@ -135,7 +113,7 @@ class PreviewSolicitudCard extends StatelessWidget {
     // nada — si el contenido real supera este techo, el
     // `SingleChildScrollView` de más abajo lo scrollea en vez de seguir
     // creciendo. Medido con la matriz de pruebas de widget
-    // (`test/preview_solicitud_card_responsive_test.dart`): el peor caso
+    // (`request_preview_card_test.dart`): el peor caso
     // observado (comentario + contraoferta, pantalla de 320×568) necesitó
     // ~61% de la pantalla — 62% deja ese margen sin regalarle más al panel
     // de info de lo que ese peor caso ya necesita.
@@ -147,7 +125,7 @@ class PreviewSolicitudCard extends StatelessWidget {
     // faltante, no como diseño.
     final espacioAntesDePrecio = isCompactPanel ? 8.h : 10.h;
 
-    // Sin alto manual: el llamador (`InicioConductorView`) envuelve esta
+    // Sin alto manual: el llamador (`DriverHomeScreen`) envuelve esta
     // tarjeta en un `Positioned.fill`, así que ya recibe exactamente el
     // alto real disponible — calcularlo acá aparte con `MediaQuery` corría
     // el riesgo de no coincidir con ese alto real.
@@ -171,13 +149,13 @@ class PreviewSolicitudCard extends StatelessWidget {
             child: Stack(
               children: [
                 Positioned.fill(
-                  child: MapaInteractivoPrevisualizacionSolicitud(
-                    driverLocation: driverLocation,
-                    clientLocation: clientLocation,
+                  child: RequestPreviewMap(
+                    driver: driver,
+                    pickup: request.pickup,
                     isMoto: isMoto,
-                    routePoints: routePoints,
-                    destinoLocation: destinoLocation,
-                    routeDestinoPoints: routeDestinoPoints,
+                    pickupRoute: pickupRoute,
+                    destination: request.destination,
+                    tripRoute: tripRoute,
                   ),
                 ),
                 // Flecha de volver flotando — reemplaza al `AppBar` fijo,
@@ -255,7 +233,7 @@ class PreviewSolicitudCard extends StatelessWidget {
             constraints: BoxConstraints(maxHeight: maxInfoHeight),
             child: Padding(
               // `navBarGap` directo (no `SafeArea`): el `SafeArea` ancestro
-              // de `InicioConductorView` ya puso en 0 `MediaQuery.padding`
+              // de `DriverHomeScreen` ya puso en 0 `MediaQuery.padding`
               // para todo lo de acá abajo, así que un `SafeArea` anidado acá
               // no reserva nada — y `viewPadding` solo cubre el inset físico
               // real, que en gesture nav completo puede ser 0 (de ahí el
@@ -296,10 +274,10 @@ class PreviewSolicitudCard extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             ClienteHeaderRow(
-                              nombre: preview.clientName ?? 'Cliente',
-                              photoUrl: photoUrl,
-                              distanciaKm: preview.distanciaKm,
-                              clienteId: preview.solicitud.clienteId,
+                              nombre: request.clientName ?? 'Cliente',
+                              photoUrl: request.clientPhotoUrl,
+                              distanciaKm: request.distanceKm,
+                              clienteId: request.clientId,
                               compact: isCompactPanel,
                             ),
                             SizedBox(height: isCompactPanel ? 8.h : 12.h),
@@ -309,8 +287,10 @@ class PreviewSolicitudCard extends StatelessWidget {
                             ),
                             SizedBox(height: isCompactPanel ? 8.h : 12.h),
                             InfoRecogidaPagoRow(
-                              direccionRecogida: _pickupText(preview),
-                              metodoPago: preview.paymentMethod,
+                              direccionRecogida:
+                                  request.pickupAddress ??
+                                  'Ubicación del cliente',
+                              metodoPago: request.paymentMethod,
                             ),
                           ],
                         ),
@@ -323,7 +303,7 @@ class PreviewSolicitudCard extends StatelessWidget {
                         SizedBox(height: espacioAntesDePrecio),
                         PrecioOfertaBox(
                           valorCliente: valorCliente,
-                          valorContraoferta: preview.valorContraoferta,
+                          valorContraoferta: request.myOffer,
                           compact: isCompactPanel,
                         ),
                       ],
@@ -350,17 +330,5 @@ class PreviewSolicitudCard extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  static String _pickupText(PreviewSolicitud preview) {
-    final title = preview.solicitud.origenTitle?.trim();
-    if (title != null && title.isNotEmpty) return title;
-
-    final address = preview.solicitud.direccion?.trim();
-    if (address != null && address.isNotEmpty) return address;
-
-    final lat = preview.solicitud.ubicacionInicial.latitude.toStringAsFixed(5);
-    final lng = preview.solicitud.ubicacionInicial.longitude.toStringAsFixed(5);
-    return '$lat, $lng';
   }
 }

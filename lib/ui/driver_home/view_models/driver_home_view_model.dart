@@ -161,6 +161,8 @@ class DriverHomeViewModel extends ChangeNotifier {
   int get ratingCount =>
       _hasProfileRating ? _profile!.ratingCount : _tripRating?.count ?? 0;
 
+  /// Antes no se sabe si está conectado ni si tiene membresía.
+  bool get isProfileLoaded => _profile != null;
   bool get isConnected => _profile?.isConnected ?? false;
   bool get hasMembership => _wasActive ?? false;
 
@@ -272,9 +274,16 @@ class DriverHomeViewModel extends ChangeNotifier {
   Future<Result<void>> _toggleConnection() async {
     final uid = userId;
     if (uid == null) return const Result.error(_offlineError);
-    final result = await _users.setDriverAvailable(uid, !isConnected);
-    return result is Error ? const Result.error(_offlineError) : result;
+    return _readable(await _users.setDriverAvailable(uid, !isConnected));
   }
+
+  /// El texto crudo de una excepción de Firebase no llega a la pantalla.
+  static Result<void> _readable(Result<void> result) => switch (result) {
+    Error(:final error) when error is! AppException => const Result.error(
+      _offlineError,
+    ),
+    _ => result,
+  };
 
   Future<Result<void>> _switchToClient() async {
     final uid = userId;
@@ -529,7 +538,7 @@ class DriverHomeViewModel extends ChangeNotifier {
       position: position,
     );
     if (result is Ok) _announceTrip(request.id);
-    return result;
+    return _readable(result);
   }
 
   Future<Result<void>> _sendCounteroffer(double fare) async {
@@ -550,7 +559,7 @@ class DriverHomeViewModel extends ChangeNotifier {
     if (result is Ok && _selected?.id == request.id) {
       _selected = _selected!.copyWith(myOffer: fare);
     }
-    return result;
+    return _readable(result);
   }
 
   void _announceTrip(String requestId) {

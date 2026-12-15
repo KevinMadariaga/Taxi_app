@@ -2,7 +2,7 @@
 //
 // Hay UN solo sitio que crea el documento (`SolicitudRepositoryImpl.crear`) y
 // tres lectores independientes que lo interpretan: la lista del conductor
-// (`SolicitudItem`), el seguimiento del cliente (`SolicitudModel`) y las
+// (`OpenTripRequest`), el seguimiento del cliente (`SolicitudModel`) y las
 // pantallas de viaje (`ViajeModel`). Cada uno resuelve los mismos datos por su
 // cuenta, probando varias claves alternativas.
 //
@@ -25,9 +25,11 @@ import 'package:taxi_app/caracteristicas/confirmar_solicitud/dominio/casos_uso/c
 import 'package:taxi_app/caracteristicas/confirmar_solicitud/dominio/entidades/cliente_actual.dart';
 import 'package:taxi_app/caracteristicas/confirmar_solicitud/dominio/repositorios/cliente_repository.dart';
 import 'package:taxi_app/data/repositories/trip_request/trip_request_repository_firebase.dart';
+import 'package:taxi_app/data/services/trip_request/driver_request_firestore_service.dart';
 import 'package:taxi_app/data/services/trip_request/trip_request_firestore_service.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/create_trip_outcome.dart';
+import 'package:taxi_app/domain/models/open_trip_request.dart';
 import 'package:taxi_app/ui/confirm_trip/view_models/confirm_trip_view_model.dart';
 import 'package:taxi_app/ui/map_picker/view_models/map_picker_view_model.dart';
 import 'package:taxi_app/utils/result.dart';
@@ -37,7 +39,6 @@ import '../testing/fakes/fake_route_repository.dart';
 import 'package:taxi_app/caracteristicas/viaje_compartido/datos/modelos/viaje_model.dart';
 import 'package:taxi_app/core/constants/estado_contraoferta.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
-import 'package:taxi_app/data/models/solicitud_item.dart';
 import 'package:taxi_app/features/trip_tracking_cliente/models/solicitud_model.dart';
 import 'package:taxi_app/core/modelos/location_model.dart';
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
@@ -92,20 +93,17 @@ void main() {
       );
     });
 
-    test(
-      'el estado escrito es el que consulta la lista del conductor',
-      () async {
-        final doc = await crearYLeer();
-        // `PendingSolicitudesController` filtra con `whereIn [buscando, pending,
-        // pendiente]`: si el escritor cambiara el literal, el conductor dejaría
-        // de ver las solicitudes sin ningún error visible.
-        expect([
-          'buscando',
-          'pending',
-          'pendiente',
-        ], contains(data(doc)['estado']));
-      },
-    );
+    test('el estado escrito es el que consulta la lista del conductor', () async {
+      final doc = await crearYLeer();
+      // `DriverRequestFirestoreService` filtra con `whereIn [buscando, pending,
+      // pendiente]`: si el escritor cambiara el literal, el conductor dejaría
+      // de ver las solicitudes sin ningún error visible.
+      expect([
+        'buscando',
+        'pending',
+        'pendiente',
+      ], contains(data(doc)['estado']));
+    });
 
     test(
       'el origen se escribe en las tres formas que esperan los lectores',
@@ -163,23 +161,23 @@ void main() {
   });
 
   group('lectura: los tres modelos interpretan el mismo documento', () {
-    test('SolicitudItem (lista del conductor)', () async {
+    test('OpenTripRequest (lista del conductor)', () async {
       final doc = await crearYLeer();
-      final item = SolicitudItem.fromMap(doc.id, doc.data()!);
+      final item = openRequest(doc);
 
-      expect(item.clienteId, 'cli-1');
-      expect(item.nombreCliente, 'Kevin');
-      expect(item.valorServicio, 12000);
-      expect(item.metodoPago, 'Efectivo');
-      expect(item.comentarioCliente, 'Portón blanco');
-      expect(item.tipoVehiculo, 'carro');
-      expect(item.ubicacionInicial.latitude, origen.position.latitude);
+      expect(item.clientId, 'cli-1');
+      expect(item.clientName, 'Kevin');
+      expect(item.fare, 12000);
+      expect(item.paymentMethod, 'Efectivo');
+      expect(item.comment, 'Portón blanco');
+      expect(item.vehicleType, 'carro');
+      expect(item.pickup.latitude, origen.position.latitude);
       // Resuelve el destino por `direccion` porque `title`/`address` no se
       // escriben en ese mapa.
-      expect(item.destinoTitle, 'Terminal de transportes');
+      expect(item.destinationAddress, 'Terminal de transportes');
       // Nunca escrito: se calcula en el dispositivo del conductor.
-      expect(item.distanciaKm, isNull);
-      expect(item.valorContraoferta, isNull);
+      expect(item.distanceKm, isNull);
+      expect(item.myOffer, isNull);
     });
 
     test('SolicitudModel (seguimiento del cliente)', () async {
@@ -205,7 +203,7 @@ void main() {
     test('los tres coinciden en el precio', () async {
       final doc = await crearYLeer(valor: 9500);
 
-      expect(SolicitudItem.fromMap(doc.id, doc.data()!).valorServicio, 9500);
+      expect(openRequest(doc).fare, 9500);
       expect(SolicitudModel.fromFirestore(doc).valorServicio, 9500);
       expect(ViajeModel.fromSnapshot(doc).valorServicio, 9500);
     });
@@ -214,10 +212,7 @@ void main() {
       final doc = await crearYLeer();
       final esperado = origen.position.latitude;
 
-      expect(
-        SolicitudItem.fromMap(doc.id, doc.data()!).ubicacionInicial.latitude,
-        esperado,
-      );
+      expect(openRequest(doc).pickup.latitude, esperado);
       expect(
         ViajeModel.fromSnapshot(doc).cliente.ubicacion?.latitude,
         esperado,
@@ -229,7 +224,7 @@ void main() {
     test('el tipo se guarda con la clave que filtra el conductor', () async {
       final doc = await crearYLeer(tipo: VehicleType.moto);
       expect(doc.data()!['tipoVehiculo'], 'moto');
-      // `PendingSolicitudesController` compara en minúsculas contra el tipo
+      // `nearbyRequests` compara en minúsculas contra el tipo
       // del conductor, y `ViajeModel` deriva `isMoto` de este mismo campo.
       expect(ViajeModel.fromSnapshot(doc).isMoto, isTrue);
     });
@@ -240,10 +235,7 @@ void main() {
       final doc = await crearYLeer(comentario: '');
       expect(doc.data()!['comentario'], '');
       // El conductor lo normaliza a null para no pintar una tarjeta vacía.
-      expect(
-        SolicitudItem.fromMap(doc.id, doc.data()!).comentarioCliente,
-        isNull,
-      );
+      expect(openRequest(doc).comment, isNull);
     });
   });
 
@@ -397,6 +389,13 @@ void main() {
     });
   });
 }
+
+OpenTripRequest openRequest(DocumentSnapshot<Map<String, dynamic>> doc) =>
+    DriverRequestFirestoreService.parseOpen(
+      doc.id,
+      doc.data()!,
+      driverId: 'c1',
+    )!;
 
 Map<String, dynamic> data(DocumentSnapshot<Map<String, dynamic>> doc) =>
     doc.data()!;

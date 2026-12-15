@@ -8,7 +8,7 @@ import 'package:taxi_app/widgets/sugerencia_modal.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
-import 'package:taxi_app/screens/usuario_conductor/presentacion/view/InicioConductorView.dart';
+import 'package:taxi_app/ui/driver_home/widgets/driver_home_screen.dart';
 import 'package:taxi_app/core/services/services.dart';
 import 'package:taxi_app/core/services/background_tracking_service.dart';
 import 'package:taxi_app/core/helpers/session_helper.dart';
@@ -333,7 +333,7 @@ class _ResumenViajeBodyState extends State<_ResumenViajeBody> {
 
     if (!context.mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const InicioConductor()),
+      MaterialPageRoute(builder: (_) => const DriverHomeScreen()),
       (route) => false,
     );
   }

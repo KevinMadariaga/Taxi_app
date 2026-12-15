@@ -23,7 +23,7 @@ import 'package:taxi_app/core/utils/proyeccion_mercator.dart';
 /// píxeles vía [ProyeccionMercator].
 ///
 /// La preview PREVIA a aceptar ya no usa este widget: usa
-/// `MapaInteractivoPrevisualizacionSolicitud` (`GoogleMap` real, con
+/// `RequestPreviewMap` (`GoogleMap` real, con
 /// gestos). Acá se mantiene el mapa estático a propósito, para no sostener
 /// un `GoogleMapController` en vivo durante todo el viaje.
 class MapaPrevisualizacionSolicitud extends StatelessWidget {

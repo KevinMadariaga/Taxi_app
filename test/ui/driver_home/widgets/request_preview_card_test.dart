@@ -1,4 +1,4 @@
-// Matriz de responsividad de `PreviewSolicitudCard` — para cada tamaño de
+// Matriz de responsividad de `RequestPreviewCard` — para cada tamaño de
 // pantalla/inset físico simulado, verifica que no haya overflow de layout
 // Y que "Aceptar" quede visible sin necesidad de scroll. Cubre: Android con
 // barra de navegación de 3 botones, Android con gesture nav (inset físico
@@ -6,18 +6,16 @@
 // chica, pantalla grande/tablet y la más alta de las "normales" (Pro Max) —
 // cruzado con presencia de comentario del cliente y de contraoferta, que
 // son las dos variables que más cambian la altura real del panel de info.
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:taxi_app/data/models/solicitud_item.dart';
-import 'package:taxi_app/data/models/preview_solicitud.dart';
-import 'package:taxi_app/widgets/preview_solicitud/preview_solicitud_card.dart';
+import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/domain/models/open_trip_request.dart';
+import 'package:taxi_app/ui/driver_home/widgets/request_preview_card.dart';
+import 'package:taxi_app/ui/driver_home/widgets/request_preview_map.dart';
 import 'package:taxi_app/widgets/preview_solicitud/widgets/acciones_solicitud_buttons.dart';
-import 'package:taxi_app/widgets/preview_solicitud/widgets/mapa_interactivo_previsualizacion_solicitud.dart';
 
-import 'test_helpers/firebase_test_setup.dart';
+import '../../../test_helpers/firebase_test_setup.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -26,27 +24,23 @@ void main() {
     await setupFirebaseForTests();
   });
 
-  PreviewSolicitud buildPreview({
+  OpenTripRequest buildRequest({
     required bool comentario,
     required bool contraoferta,
-  }) {
-    return PreviewSolicitud(
-      SolicitudItem(
-        id: 'sol-1',
-        clienteId: 'cli-1',
-        ubicacionInicial: const GeoPoint(10.5, -66.9),
-        nombreCliente: 'Juan Pérez',
-        comentarioCliente: comentario
-            ? 'Por favor tocar la bocina al llegar'
-            : null,
-        direccion: 'Av. Principal con calle 5, Caracas',
-        valorServicio: 5.0,
-        valorContraoferta: contraoferta ? 6.0 : null,
-        metodoPago: 'Efectivo',
-        distanciaKm: 1.2,
-      ),
-    );
-  }
+    required bool destino,
+  }) => OpenTripRequest(
+    id: 'sol-1',
+    clientId: 'cli-1',
+    pickup: const Coordinates(10.5, -66.9),
+    destination: destino ? const Coordinates(10.55, -66.95) : null,
+    clientName: 'Juan Pérez',
+    comment: comentario ? 'Por favor tocar la bocina al llegar' : null,
+    pickupAddress: 'Av. Principal con calle 5, Caracas',
+    fare: 5,
+    myOffer: contraoferta ? 6 : null,
+    paymentMethod: 'Efectivo',
+    distanceKm: 1.2,
+  );
 
   Future<void> pumpCard(
     WidgetTester tester, {
@@ -78,13 +72,13 @@ void main() {
       ScreenUtilInit(
         designSize: const Size(390, 844),
         builder: (context, child) => MaterialApp(
-          home: PreviewSolicitudCard(
-            preview: buildPreview(
+          home: RequestPreviewCard(
+            request: buildRequest(
               comentario: comentario,
               contraoferta: contraoferta,
+              destino: destino,
             ),
-            driverLocation: const LatLng(10.51, -66.91),
-            destinoLocation: destino ? const LatLng(10.55, -66.95) : null,
+            driver: const Coordinates(10.51, -66.91),
             onClose: () {},
             onAccept: () {},
             onCounterOffer: () {},
@@ -217,7 +211,7 @@ void main() {
           // que ese hueco debería ser solo el padding superior del panel
           // (12.h ScreenUtil ≈ 12-18px reales según el tamaño de pantalla).
           final mapaBottom = tester
-              .getRect(find.byType(MapaInteractivoPrevisualizacionSolicitud))
+              .getRect(find.byType(RequestPreviewMap))
               .bottom;
           final cardTop = tester
               .getRect(find.byKey(const Key('preview_solicitud_cliente_card')))
@@ -235,38 +229,37 @@ void main() {
     }
   }
 
-  testWidgets(
-    'con destinoLocation, el split mapa/panel no cambia de alto',
-    (tester) async {
-      const size = Size(390, 844);
-      const viewPaddingBottom = 34.0;
-      const statusBarTop = 47.0;
+  testWidgets('con destino, el split mapa/panel no cambia de alto', (
+    tester,
+  ) async {
+    const size = Size(390, 844);
+    const viewPaddingBottom = 34.0;
+    const statusBarTop = 47.0;
 
-      await pumpCard(
-        tester,
-        size: size,
-        viewPaddingBottom: viewPaddingBottom,
-        statusBarTop: statusBarTop,
-        paddingBottom: 0,
-      );
-      final alturaSinDestino = tester
-          .getRect(find.byType(MapaInteractivoPrevisualizacionSolicitud))
-          .height;
+    await pumpCard(
+      tester,
+      size: size,
+      viewPaddingBottom: viewPaddingBottom,
+      statusBarTop: statusBarTop,
+      paddingBottom: 0,
+    );
+    final alturaSinDestino = tester
+        .getRect(find.byType(RequestPreviewMap))
+        .height;
 
-      await pumpCard(
-        tester,
-        size: size,
-        viewPaddingBottom: viewPaddingBottom,
-        statusBarTop: statusBarTop,
-        paddingBottom: 0,
-        destino: true,
-      );
-      expect(tester.takeException(), isNull);
-      final alturaConDestino = tester
-          .getRect(find.byType(MapaInteractivoPrevisualizacionSolicitud))
-          .height;
+    await pumpCard(
+      tester,
+      size: size,
+      viewPaddingBottom: viewPaddingBottom,
+      statusBarTop: statusBarTop,
+      paddingBottom: 0,
+      destino: true,
+    );
+    expect(tester.takeException(), isNull);
+    final alturaConDestino = tester
+        .getRect(find.byType(RequestPreviewMap))
+        .height;
 
-      expect(alturaConDestino, alturaSinDestino);
-    },
-  );
+    expect(alturaConDestino, alturaSinDestino);
+  });
 }

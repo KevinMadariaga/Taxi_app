@@ -16,7 +16,7 @@ import 'package:taxi_app/features/phone_auth/services/user_data_service.dart';
 import 'package:taxi_app/screens/usuario_cliente/presentacion/view/configuracion_aplicacion_view.dart';
 import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
 import 'package:taxi_app/screens/usuario_conductor/presentacion/view/completar_registro_conductor_view.dart';
-import 'package:taxi_app/screens/usuario_conductor/presentacion/view/InicioConductorView.dart';
+import 'package:taxi_app/ui/driver_home/widgets/driver_home_screen.dart';
 import 'package:taxi_app/screens/usuario_conductor/presentacion/view/membresia_detalle_view.dart';
 import 'package:taxi_app/screens/usuario_conductor/presentacion/view/cambiar_vehiculo_view.dart';
 import 'package:taxi_app/screens/perfil/informacion_perfil_view.dart';
@@ -445,14 +445,14 @@ class _PaginaPerfilUsuarioState extends State<PaginaPerfilUsuario> {
 
   void _serConductor() {
     // Si ya tiene datos de conductor guardados (placa + foto vehículo), solo
-    // cambia de vista a InicioConductor sin volver a registrar.
+    // cambia de vista a DriverHomeScreen sin volver a registrar.
     if (_yaRegistradoComoConductor) {
       // Cambiar rol a conductor (Firestore + caché) para que al reiniciar la
       // app abra como conductor.
       _cambiarRol(
         rol: 'conductor',
         escribir: _userDataService.cambiarRolAConductor,
-        destino: () => const InicioConductor(),
+        destino: () => const DriverHomeScreen(),
       );
     } else {
       Navigator.of(context).push(

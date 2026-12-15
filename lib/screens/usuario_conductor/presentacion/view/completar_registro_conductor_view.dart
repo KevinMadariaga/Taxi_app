@@ -17,12 +17,12 @@ import 'package:taxi_app/core/validators/vehiculo_validator.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
 import 'package:taxi_app/widgets/campos_modelo_color.dart';
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
-import 'package:taxi_app/screens/usuario_conductor/presentacion/view/InicioConductorView.dart';
+import 'package:taxi_app/ui/driver_home/widgets/driver_home_screen.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 
 /// Pantalla para que un cliente complete su registro como conductor:
 /// foto de perfil, foto del vehículo y placa. Al guardar, sube las imágenes
-/// a Storage, persiste los datos en `usuarios/{uid}` y navega a [InicioConductor]
+/// a Storage, persiste los datos en `usuarios/{uid}` y navega a [DriverHomeScreen]
 /// mostrando el modal de bienvenida.
 class CompletarRegistroConductorView extends StatefulWidget {
   const CompletarRegistroConductorView({super.key});
@@ -220,7 +220,7 @@ class _CompletarRegistroConductorViewState
       // Solo notificaciones + ubicación en primer plano acá. El permiso de
       // ubicación en segundo plano se pide después, recién cuando llega una
       // solicitud y el conductor toca "Aceptar" (ver
-      // `_ensureBackgroundLocationForTrip` en `InicioConductorView`) — no
+      // `_ensureBackgroundLocation` en `DriverHomeScreen`) — no
       // hace falta interrumpir el registro con el diálogo nativo "Permitir
       // siempre" antes de que haya un viaje real que trackear.
       await PermissionsHelper.requestAllPermissions();
@@ -228,7 +228,7 @@ class _CompletarRegistroConductorViewState
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(
-          builder: (_) => const InicioConductor(mostrarBienvenida: true),
+          builder: (_) => const DriverHomeScreen(showWelcome: true),
         ),
         (route) => false,
       );

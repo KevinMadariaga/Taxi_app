@@ -20,7 +20,9 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
     probar en dispositivo). "Editar oferta" ya no es pantalla: reutiliza la modal de
     vehículo (`ui/core/widgets/vehicle_fare_sheet.dart`). Falta: crear solicitud
     (`CrearSolicitudUseCase` legacy) y la restauración del viaje en el arranque
-  - ☐ 3. Presencia y despacho del conductor
+  - ◐ 3. Presencia y despacho del conductor: inicio → `ui/driver_home/` (2026-12-15; falta
+    probar en dispositivo; luego cambios visuales). Sigue legacy: viaje del conductor,
+    membresía/activación, historial y ayuda
   - ☐ 4. Historial (cliente, conductor, perfil, comentarios)
 
 ## Decisiones (y por qué)
@@ -52,8 +54,8 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
 - Fotos de perfil (ImagePicker, cropper, ML Kit) siguen en `core/services/`: migrarlas
   a `data/services/` con la feature "fotos".
 - Un `set()` de Firestore con `await` sin red no termina hasta que vuelve la conexión:
-  no esperarlo si la UI queda en carga (pasaba en el inicio del cliente y del conductor;
-  el del conductor sigue pendiente).
+  no esperarlo si la UI queda en carga (pasaba en el inicio del cliente y del conductor).
+- Desconectado, el conductor no publica posición: el cliente lo vería disponible en el mapa.
 - Inicio del cliente rediseñado (2026-12-14): sin mapa; pestañas Inicio, Servicios,
   Actividad (historial) y Cuenta (perfil + ayuda/seguridad/bandeja). Bienvenida solo la
   primera vez (`bienvenida_vista_$uid`); el recorrido sale solo si pide ayuda.

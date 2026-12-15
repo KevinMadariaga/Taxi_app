@@ -9,7 +9,7 @@ import 'package:taxi_app/features/phone_auth/screens/admin_hub_screen.dart';
 import 'package:taxi_app/routes/app_routes.dart';
 import 'package:taxi_app/screens/usuario_cliente/presentacion/view/ResumenClienteView.dart';
 import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
-import 'package:taxi_app/screens/usuario_conductor/presentacion/view/InicioConductorView.dart';
+import 'package:taxi_app/ui/driver_home/widgets/driver_home_screen.dart';
 import 'package:taxi_app/screens/usuario_conductor/presentacion/view/resumen_conductor_view.dart';
 
 /// Imports de [carpeta] que cumplen [patron] (relativo a `package:[paquete]`).
@@ -132,7 +132,7 @@ void main() {
               as MaterialPageRoute;
 
       expect(ruta.settings.name, RutasApp.conductorInicio);
-      expect((ruta.builder(ctx) as InicioConductor).mostrarBienvenida, isTrue);
+      expect((ruta.builder(ctx) as DriverHomeScreen).showWelcome, isTrue);
     });
   });
 
