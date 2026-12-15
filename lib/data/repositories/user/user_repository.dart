@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:taxi_app/domain/models/app_user.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/user_snapshot.dart';
 import 'package:taxi_app/utils/result.dart';
 
@@ -36,4 +37,16 @@ abstract class UserRepository {
     required String photoUrl,
     String? email,
   });
+
+  /// Perfil del conductor en vivo.
+  Stream<DriverProfile> watchDriver(String uid);
+
+  /// Conecta o desconecta al conductor. Sin red devuelve `Error`.
+  Future<Result<void>> setDriverAvailable(String uid, bool available);
+
+  /// Desactiva la membresía al vencer el plazo (se puede repetir).
+  Future<Result<void>> expireMembership(String uid);
+
+  /// El conductor vuelve a ser cliente. Sin red devuelve `Error`.
+  Future<Result<void>> switchToClient(String uid);
 }

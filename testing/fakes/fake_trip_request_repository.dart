@@ -2,7 +2,10 @@ import 'dart:async';
 
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
 import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
+import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/create_trip_outcome.dart';
+import 'package:taxi_app/domain/models/driver_profile.dart';
+import 'package:taxi_app/domain/models/open_trip_request.dart';
 import 'package:taxi_app/domain/models/trip_draft.dart';
 import 'package:taxi_app/domain/models/trip_search.dart';
 import 'package:taxi_app/utils/result.dart';
@@ -66,4 +69,65 @@ class FakeTripRequestRepository implements TripRequestRepository {
 
   @override
   Future<Result<void>> enableNotify(String requestId) => _write('aviso');
+
+  // ── Conductor ──
+  final _open = StreamController<List<OpenTripRequest>>.broadcast();
+  final _assigned = StreamController<String?>.broadcast();
+  final _availability = StreamController<RequestAvailability>.broadcast();
+
+  bool get isOpenWatched => _open.hasListener;
+  bool get isAvailabilityWatched => _availability.hasListener;
+
+  void emitOpen(List<OpenTripRequest> requests) => _open.add(requests);
+  void emitAssigned(String? requestId) => _assigned.add(requestId);
+  void emitAvailability(RequestAvailability value) => _availability.add(value);
+
+  /// Posición y conductor con los que se aceptó u ofertó por última vez.
+  Coordinates? lastDriverPosition;
+  DriverProfile? lastDriver;
+  ({double average, int count}) tripRating = (average: 0, count: 0);
+
+  @override
+  Stream<List<OpenTripRequest>> watchOpen(String driverId) => _open.stream;
+
+  @override
+  Stream<String?> watchAssigned(String driverId) => _assigned.stream;
+
+  @override
+  Stream<RequestAvailability> watchAvailability(
+    String requestId,
+    String driverId,
+  ) => _availability.stream;
+
+  @override
+  Future<Result<void>> acceptAsDriver(
+    String requestId, {
+    required DriverProfile driver,
+    Coordinates? position,
+  }) {
+    lastDriver = driver;
+    lastDriverPosition = position;
+    return _write('conductorAcepta:$requestId');
+  }
+
+  @override
+  Future<Result<void>> sendCounteroffer(
+    String requestId, {
+    required double fare,
+    required DriverProfile driver,
+    Coordinates? position,
+  }) {
+    lastDriver = driver;
+    lastDriverPosition = position;
+    return _write('contraoferta:$requestId:${fare.toStringAsFixed(0)}');
+  }
+
+  @override
+  Future<void> markSeen(String requestId) async =>
+      calls.add('visto:$requestId');
+
+  @override
+  Future<Result<({double average, int count})>> driverRatingFromTrips(
+    String driverId,
+  ) async => Result.ok(tripRating);
 }

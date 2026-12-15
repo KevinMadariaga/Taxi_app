@@ -26,4 +26,23 @@ class FakeTripAlertsRepository implements TripAlertsRepository {
 
   @override
   void screenClosed(String requestId) => openScreens.remove(requestId);
+
+  @override
+  Future<void> membershipActivated(String driverId) async =>
+      alerts.add('membresia');
+
+  /// Clientes cuyo aviso de solicitud se retiró.
+  final dismissed = <String>{};
+
+  /// Con qué clientes vigentes se revisaron los avisos viejos.
+  final staleChecks = <Set<String>>[];
+
+  @override
+  Future<void> dismissIncomingRequests(Set<String> clientIds) async =>
+      dismissed.addAll(clientIds);
+
+  @override
+  Future<void> dismissStaleIncomingRequests(
+    Set<String> currentClientIds,
+  ) async => staleChecks.add(currentClientIds);
 }

@@ -37,6 +37,25 @@ class LocationRepositoryDevice implements LocationRepository {
       _safe(_service.currentPosition, null);
 
   @override
+  Future<Coordinates?> currentDriverPosition() =>
+      _safe(_service.currentDriverPosition, null);
+
+  @override
+  Future<bool> hasBackgroundPermission() =>
+      _safe(_service.hasBackgroundPermission, false);
+
+  @override
+  Future<bool> requestBackgroundPermission() =>
+      _safe(_service.requestBackgroundPermission, false);
+
+  @override
+  Future<void> openAppSettings() => _safe(_service.openAppSettings, null);
+
+  @override
+  Future<void> requestUnrestrictedBattery() =>
+      _safe(_service.requestUnrestrictedBattery, null);
+
+  @override
   Future<Coordinates?> lastKnownPosition() =>
       _safe(_service.readLastKnown, null);
 

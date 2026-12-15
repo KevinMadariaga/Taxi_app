@@ -1,4 +1,5 @@
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
+import 'package:taxi_app/core/services/avisos_solicitud_store.dart';
 import 'package:taxi_app/core/services/services.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/core/utils/moneda_format.dart';
@@ -83,4 +84,37 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
   @override
   void screenClosed(String requestId) =>
       FcmService.instance.limpiarPantallaDeViaje(requestId);
+
+  @override
+  Future<void> membershipActivated(String driverId) => _show(
+    () => NotificacionesServicio.instance.showNotification(
+      id: 'membresia_activada'.hashCode,
+      title: '¡Membresía activada!',
+      body:
+          'Tu membresía de conductor está activa. ¡Ya puedes recibir '
+          'solicitudes!',
+      push: AvisoPush('membresia_activada', driverId),
+    ),
+  );
+
+  @override
+  Future<void> dismissIncomingRequests(Set<String> clientIds) async {
+    if (clientIds.isEmpty) return;
+    for (final id in clientIds) {
+      await _show(
+        () => NotificacionesServicio.instance.cancel(
+          idNotificacionDe('nueva_solicitud', id),
+          tag: claveNotificacion('nueva_solicitud', id),
+        ),
+      );
+    }
+    await AvisosSolicitudStore.olvidar(clientIds);
+  }
+
+  @override
+  Future<void> dismissStaleIncomingRequests(
+    Set<String> currentClientIds,
+  ) async => dismissIncomingRequests(
+    (await AvisosSolicitudStore.mostrados()).difference(currentClientIds),
+  );
 }

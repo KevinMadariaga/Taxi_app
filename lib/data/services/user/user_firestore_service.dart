@@ -1,9 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:taxi_app/core/services/conectividad_service.dart';
+import 'package:taxi_app/core/utils/calificacion_conductor.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/core/utils/network_error_helper.dart';
 import 'package:taxi_app/domain/models/app_user.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/user_snapshot.dart';
 import 'package:taxi_app/utils/app_exception.dart';
 
@@ -188,6 +190,75 @@ class UserFirestoreService {
           'lastUpdated': FieldValue.serverTimestamp(),
         },
       }, SetOptions(merge: true));
+
+  /// Perfil del conductor en vivo. Salta el documento que solo trae el token
+  /// FCM (ver [hasProfile]): leído como perfil, parecía un conductor sin
+  /// membresía que la activaba un instante después.
+  Stream<DriverProfile> watchDriver(String uid) => _doc(uid)
+      .snapshots()
+      .where((doc) => hasProfile(doc.data()))
+      .map((doc) => driverFromMap(uid, doc.data() ?? const {}));
+
+  static DriverProfile driverFromMap(String uid, Map<String, dynamic> data) {
+    String? text(List<String> keys) {
+      for (final key in keys) {
+        final value = '${data[key] ?? ''}'.trim();
+        if (value.isNotEmpty) return value;
+      }
+      return null;
+    }
+
+    final expires = data['membresiaVence'];
+    final rating = resolverCalificacionConductor(data, const []);
+    final firstName = text(['nombre']);
+    return DriverProfile(
+      id: uid,
+      name: firstName == null
+          ? ''
+          : [
+              firstName,
+              ?text(['apellido']),
+            ].join(' '),
+      photoUrl: text(['foto', 'fotoUrl', 'photoUrl']),
+      plate: text(['placa']),
+      vehiclePhotoUrl: text(['fotoVehiculo', 'vehiclePhotoUrl']),
+      vehicleType: text(['tipoVehiculo'])?.toLowerCase(),
+      isConnected: data['disponible'] == true || data['conectado'] == true,
+      membershipActive: text(['membresia'])?.toLowerCase() == 'activa',
+      membershipExpiresAt: expires is Timestamp ? expires.toDate() : null,
+      rating: rating.promedio,
+      ratingCount: rating.total,
+    );
+  }
+
+  /// En transacción y no con `set`: sin red una transacción falla y se puede
+  /// avisar; un `set` queda en cola y el botón se quedaba cargando.
+  Future<void> setDriverAvailable(String uid, bool available) =>
+      _firestore.runTransaction((tx) async {
+        final ref = _doc(uid);
+        final exists = (await tx.get(ref)).exists;
+        final changes = {
+          'uid': uid,
+          'rol': UserRole.driver.value,
+          'tipoUsuario': UserRole.driver.value,
+          'disponible': available,
+        };
+        exists ? tx.update(ref, changes) : tx.set(ref, changes);
+      });
+
+  /// Igual que una revocación del admin: queda inactivo de inmediato.
+  Future<void> expireMembership(String uid) => _doc(uid).set({
+    'membresia': '',
+    'servicioActivo': false,
+    'updatedAt': FieldValue.serverTimestamp(),
+  }, SetOptions(merge: true));
+
+  /// No toca `solicitudConductor`: si pidió activar el servicio, el admin la
+  /// tiene que seguir viendo.
+  Future<void> switchToClient(String uid) => _doc(uid).set({
+    'rol': UserRole.client.value,
+    'updatedAt': FieldValue.serverTimestamp(),
+  }, SetOptions(merge: true));
 
   /// Convierte el documento de `usuarios` en [AppUser]. Única conversión.
   static AppUser fromMap(String uid, Map<String, dynamic> data) {

@@ -17,6 +17,21 @@ abstract class LocationRepository {
   /// Pide permiso si hace falta. `null` sin permiso o sin respuesta del GPS.
   Future<Coordinates?> currentPosition();
 
+  /// Como [currentPosition], pero para el conductor: además revisa si el
+  /// teléfono está simulando la ubicación.
+  Future<Coordinates?> currentDriverPosition();
+
+  /// Permiso "siempre", necesario para compartir la posición en un viaje.
+  Future<bool> hasBackgroundPermission();
+
+  Future<bool> requestBackgroundPermission();
+
+  /// Ajustes de la app, para cambiar un permiso a mano.
+  Future<void> openAppSettings();
+
+  /// Pide (solo Android) que el ahorro de batería no corte el rastreo.
+  Future<void> requestUnrestrictedBattery();
+
   /// Última ubicación guardada en el teléfono, para mostrar algo al instante.
   Future<Coordinates?> lastKnownPosition();
 

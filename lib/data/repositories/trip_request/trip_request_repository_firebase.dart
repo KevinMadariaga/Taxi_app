@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 import 'package:taxi_app/caracteristicas/confirmar_solicitud/datos/repositorios/cliente_repository_impl.dart';
 import 'package:taxi_app/caracteristicas/confirmar_solicitud/datos/repositorios/solicitud_repository_impl.dart';
@@ -7,8 +9,12 @@ import 'package:taxi_app/caracteristicas/confirmar_solicitud/dominio/modelos/cre
 import 'package:taxi_app/core/modelos/location_model.dart';
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
+import 'package:taxi_app/data/services/trip_request/driver_request_firestore_service.dart';
 import 'package:taxi_app/data/services/trip_request/trip_request_firestore_service.dart';
+import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/create_trip_outcome.dart';
+import 'package:taxi_app/domain/models/driver_profile.dart';
+import 'package:taxi_app/domain/models/open_trip_request.dart';
 import 'package:taxi_app/domain/models/trip_draft.dart';
 import 'package:taxi_app/domain/models/trip_search.dart';
 import 'package:taxi_app/domain/models/trip_stop.dart';
@@ -20,8 +26,10 @@ import 'trip_request_repository.dart';
 class TripRequestRepositoryFirebase implements TripRequestRepository {
   TripRequestRepositoryFirebase({
     TripRequestFirestoreService? service,
+    DriverRequestFirestoreService? driverService,
     CrearSolicitudUseCase? legacyCreate,
   }) : _service = service ?? TripRequestFirestoreService(),
+       _driverService = driverService,
        _legacyCreate =
            legacyCreate ??
            CrearSolicitudUseCase(
@@ -30,6 +38,11 @@ class TripRequestRepositoryFirebase implements TripRequestRepository {
            );
 
   final TripRequestFirestoreService _service;
+  DriverRequestFirestoreService? _driverService;
+
+  // Perezoso: los tests del cliente no necesitan armarlo.
+  DriverRequestFirestoreService get _driver =>
+      _driverService ??= DriverRequestFirestoreService();
 
   // ponytail: crear sigue en `CrearSolicitudUseCase` (legacy) para escribir el
   // documento exactamente igual; pasa al service al migrar su lógica.
@@ -116,4 +129,63 @@ class TripRequestRepositoryFirebase implements TripRequestRepository {
   @override
   Future<Result<void>> enableNotify(String requestId) =>
       _run('aviso', () => _service.enableNotify(requestId));
+
+  @override
+  Stream<List<OpenTripRequest>> watchOpen(String driverId) =>
+      _driver.watchOpen(driverId);
+
+  @override
+  Stream<String?> watchAssigned(String driverId) =>
+      _driver.watchAssigned(driverId);
+
+  @override
+  Stream<RequestAvailability> watchAvailability(
+    String requestId,
+    String driverId,
+  ) => _driver
+      .watchAvailability(requestId, driverId)
+      .transform(
+        StreamTransformer.fromHandlers(
+          handleError: (e, st, sink) {
+            ErrorReporter.report(e, st, reason: 'trip_request: disponibilidad');
+            sink.add(RequestAvailability.unavailable);
+            sink.close();
+          },
+        ),
+      );
+
+  @override
+  Future<Result<void>> acceptAsDriver(
+    String requestId, {
+    required DriverProfile driver,
+    Coordinates? position,
+  }) => _run(
+    'conductor acepta',
+    () => _driver.accept(requestId, driver: driver, position: position),
+  );
+
+  @override
+  Future<Result<void>> sendCounteroffer(
+    String requestId, {
+    required double fare,
+    required DriverProfile driver,
+    Coordinates? position,
+  }) => _run(
+    'contraoferta',
+    () => _driver.sendCounteroffer(
+      requestId,
+      fare: fare,
+      driver: driver,
+      position: position,
+    ),
+  );
+
+  @override
+  Future<void> markSeen(String requestId) =>
+      _run('visto', () => _driver.markSeen(requestId));
+
+  @override
+  Future<Result<({double average, int count})>> driverRatingFromTrips(
+    String driverId,
+  ) => _run('calificacion', () => _driver.ratingFromTrips(driverId));
 }

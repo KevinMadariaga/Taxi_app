@@ -15,4 +15,18 @@ class FakeRouteRepository implements RouteRepository {
     traces++;
     return Result.ok(RouteInfo(points: [from, to], distanceKm: distanceKm));
   }
+
+  /// `false` = no hay ruta por calle.
+  bool hasRoad = true;
+
+  @override
+  Future<Result<List<Coordinates>>> traceRoad(
+    Coordinates from,
+    Coordinates to,
+  ) async {
+    traces++;
+    return hasRoad
+        ? Result.ok([from, to])
+        : Result.error(Exception('Sin ruta'));
+  }
 }

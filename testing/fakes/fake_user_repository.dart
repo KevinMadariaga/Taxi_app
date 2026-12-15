@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:taxi_app/data/repositories/user/user_repository.dart';
 import 'package:taxi_app/domain/models/app_user.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/user_snapshot.dart';
 import 'package:taxi_app/utils/result.dart';
 
@@ -106,4 +108,30 @@ class FakeUserRepository implements UserRepository {
     savedLocations.add(position);
     return const Result.ok(null);
   }
+
+  final _driver = StreamController<DriverProfile>.broadcast();
+
+  void emitDriver(DriverProfile profile) => _driver.add(profile);
+
+  /// Escrituras del conductor, en orden.
+  final driverCalls = <String>[];
+  Result<void> driverWriteResult = const Result.ok(null);
+
+  Future<Result<void>> _driverWrite(String call) async {
+    driverCalls.add(call);
+    return driverWriteResult;
+  }
+
+  @override
+  Stream<DriverProfile> watchDriver(String uid) => _driver.stream;
+
+  @override
+  Future<Result<void>> setDriverAvailable(String uid, bool available) =>
+      _driverWrite(available ? 'conectar' : 'desconectar');
+
+  @override
+  Future<Result<void>> expireMembership(String uid) => _driverWrite('vencer');
+
+  @override
+  Future<Result<void>> switchToClient(String uid) => _driverWrite('cliente');
 }

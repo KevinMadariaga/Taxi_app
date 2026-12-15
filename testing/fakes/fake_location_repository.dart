@@ -37,6 +37,29 @@ class FakeLocationRepository implements LocationRepository {
     return gps;
   }
 
+  bool backgroundGranted = true;
+
+  /// Lo que responde el sistema al pedir "siempre".
+  bool grantBackgroundOnRequest = true;
+  int appSettingsOpened = 0;
+  int batteryRequests = 0;
+
+  @override
+  Future<Coordinates?> currentDriverPosition() => currentPosition();
+
+  @override
+  Future<bool> hasBackgroundPermission() async => backgroundGranted;
+
+  @override
+  Future<bool> requestBackgroundPermission() async =>
+      backgroundGranted = grantBackgroundOnRequest;
+
+  @override
+  Future<void> openAppSettings() async => appSettingsOpened++;
+
+  @override
+  Future<void> requestUnrestrictedBattery() async => batteryRequests++;
+
   @override
   Future<Coordinates?> lastKnownPosition() async => lastKnown;
 

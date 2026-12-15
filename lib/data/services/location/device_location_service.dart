@@ -2,6 +2,7 @@ import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taxi_app/core/helpers/permisos_helper.dart';
+import 'package:taxi_app/core/services/tracking_service.dart';
 import 'package:taxi_app/core/services/ubicacion_servicio.dart';
 import 'package:taxi_app/core/utils/direccion_format.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
@@ -41,6 +42,27 @@ class DeviceLocationService {
     );
     return p == null ? null : Coordinates(p.latitude, p.longitude);
   }
+
+  // ponytail: `TrackingService` (legacy) revisa además el GPS simulado; se
+  // mueve aquí al migrar el viaje del conductor.
+  Future<Coordinates?> currentDriverPosition() async {
+    final p = await TrackingService().obtenerUbicacionActual().timeout(
+      const Duration(seconds: 15),
+      onTimeout: () => null,
+    );
+    return p == null ? null : Coordinates(p.latitude, p.longitude);
+  }
+
+  Future<bool> hasBackgroundPermission() =>
+      PermissionsHelper.hasBackgroundLocationPermission();
+
+  Future<bool> requestBackgroundPermission() =>
+      PermissionsHelper.requestBackgroundLocationPermission();
+
+  Future<void> openAppSettings() => Geolocator.openAppSettings();
+
+  Future<void> requestUnrestrictedBattery() =>
+      PermissionsHelper.requestIgnoreBatteryOptimizations();
 
   Future<Coordinates?> readLastKnown() async {
     final prefs = await SharedPreferences.getInstance();

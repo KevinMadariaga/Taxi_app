@@ -1,10 +1,13 @@
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
+import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/create_trip_outcome.dart';
+import 'package:taxi_app/domain/models/driver_profile.dart';
+import 'package:taxi_app/domain/models/open_trip_request.dart';
 import 'package:taxi_app/domain/models/trip_draft.dart';
 import 'package:taxi_app/domain/models/trip_search.dart';
 import 'package:taxi_app/utils/result.dart';
 
-/// Solicitudes de viaje del cliente con sesión iniciada. Los errores traen
+/// Solicitudes de viaje, del lado del cliente y del conductor. Los errores traen
 /// un mensaje para mostrar (`AppException`).
 abstract class TripRequestRepository {
   Future<Result<CreateTripOutcome>> create(TripDraft draft);
@@ -31,4 +34,42 @@ abstract class TripRequestRepository {
 
   /// "Avísame cuando haya un conductor".
   Future<Result<void>> enableNotify(String requestId);
+
+  // ── Conductor ──────────────────────────────────────────────────────────
+
+  /// Todas las que buscan conductor (sin filtrar por distancia).
+  Stream<List<OpenTripRequest>> watchOpen(String driverId);
+
+  /// Id del viaje activo asignado al conductor, o `null`.
+  Stream<String?> watchAssigned(String driverId);
+
+  /// Si la solicitud abierta sigue disponible. No emite error: si se corta la
+  /// lectura es que ya no lo está.
+  Stream<RequestAvailability> watchAvailability(
+    String requestId,
+    String driverId,
+  );
+
+  /// El conductor toma el viaje. Falla con `MembershipInactiveException` o
+  /// `RequestUnavailableException` según el motivo.
+  Future<Result<void>> acceptAsDriver(
+    String requestId, {
+    required DriverProfile driver,
+    Coordinates? position,
+  });
+
+  Future<Result<void>> sendCounteroffer(
+    String requestId, {
+    required double fare,
+    required DriverProfile driver,
+    Coordinates? position,
+  });
+
+  /// Suma una vista para el cliente. Nunca falla: es solo un número.
+  Future<void> markSeen(String requestId);
+
+  /// Promedio calculado con los viajes completados del conductor.
+  Future<Result<({double average, int count})>> driverRatingFromTrips(
+    String driverId,
+  );
 }
