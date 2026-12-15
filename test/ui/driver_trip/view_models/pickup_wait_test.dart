@@ -37,4 +37,24 @@ void main() {
       expect(wait.secondsLeft, 180);
     });
   });
+
+  test('más tiempo: vuelve a contar aunque ya hubiera llegado a cero', () {
+    fakeAsync((async) {
+      var timeouts = 0;
+      final wait = PickupWait(
+        onChange: () {},
+        onTimeout: () => timeouts++,
+        now: () => now.add(async.elapsed),
+      )..start(now.subtract(const Duration(seconds: 179)));
+      async.elapse(const Duration(seconds: 10));
+      expect(timeouts, 1);
+
+      wait.sync(now.add(const Duration(seconds: 10)));
+      expect(wait.secondsLeft, 180);
+      async.elapse(const Duration(seconds: 60));
+      expect(wait.secondsLeft, 120);
+      expect(timeouts, 1);
+      wait.dispose();
+    });
+  });
 }

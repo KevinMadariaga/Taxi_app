@@ -14,6 +14,10 @@ class WaitingSheet extends StatelessWidget {
     this.secondsLeft,
     this.loading = false,
     this.error,
+    this.onMoreTime,
+    this.moreTime = 'Dar 3 minutos más',
+    this.moreTimeLoading = false,
+    this.chat,
   });
 
   final String title;
@@ -29,6 +33,14 @@ class WaitingSheet extends StatelessWidget {
 
   /// La hoja tapa los avisos de la pantalla: el error va aquí.
   final String? error;
+
+  /// `null` = no se puede dar más tiempo.
+  final VoidCallback? onMoreTime;
+  final String moreTime;
+  final bool moreTimeLoading;
+
+  /// Entrada al chat: la hoja tapa el de la pantalla.
+  final Widget? chat;
 
   @override
   Widget build(BuildContext context) {
@@ -97,6 +109,18 @@ class WaitingSheet extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 18),
+              if (chat != null) ...[chat!, const SizedBox(height: 10)],
+              if (onMoreTime != null) ...[
+                AppButton(
+                  label: moreTime,
+                  icon: Icons.more_time_rounded,
+                  secondary: true,
+                  height: 48,
+                  loading: moreTimeLoading,
+                  onPressed: loading ? null : onMoreTime,
+                ),
+                const SizedBox(height: 10),
+              ],
               AppButton(label: action, loading: loading, onPressed: onAction),
             ],
           ),
@@ -116,7 +140,7 @@ class WaitingSheet extends StatelessWidget {
 /// descartar a mano: manda el estado del viaje.
 mixin WaitingSheetHost<T extends StatefulWidget> on State<T> {
   bool _shown = false;
-  ModalRoute<void>? _route;
+  Route<void>? _route;
 
   /// Llamar con cada cambio. La hoja se redibuja con [listenable].
   void syncWaitingSheet({
@@ -128,35 +152,36 @@ mixin WaitingSheetHost<T extends StatefulWidget> on State<T> {
     if (!visible) return closeWaitingSheet();
     _shown = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_shown) return;
-      showModalBottomSheet<void>(
-        context: context,
+      if (!mounted || !_shown || _route != null) return;
+      final route = ModalBottomSheetRoute<void>(
+        isScrollControlled: true,
         isDismissible: false,
         enableDrag: false,
-        useRootNavigator: true,
-        isScrollControlled: true,
         backgroundColor: Colors.transparent,
-        builder: (sheetContext) {
-          _route = ModalRoute.of(sheetContext);
-          return ListenableBuilder(
+        // `isDismissible` no detiene el botón atrás de Android.
+        builder: (_) => PopScope(
+          canPop: false,
+          child: ListenableBuilder(
             listenable: listenable,
             builder: (context, _) => builder(context),
-          );
-        },
-      ).whenComplete(() {
-        _shown = false;
-        _route = null;
-      });
+          ),
+        ),
+      );
+      _route = route;
+      // Si venía del chat, el teclado tapaba los botones.
+      FocusManager.instance.primaryFocus?.unfocus();
+      Navigator.of(context, rootNavigator: true).push(route);
     });
   }
 
-  /// Solo si la hoja sigue arriba: un `pop` de más se lleva la pantalla del
-  /// viaje.
   void closeWaitingSheet() {
     final route = _route;
     _shown = false;
     _route = null;
-    if (!mounted || route == null || !route.isCurrent) return;
-    Navigator.of(context, rootNavigator: true).pop();
+    if (!mounted || route == null || !route.isActive) return;
+    final navigator = Navigator.of(context, rootNavigator: true);
+    // Con el chat encima, un `pop` cerraba el chat y dejaba esta hoja puesta
+    // para siempre.
+    route.isCurrent ? navigator.pop() : navigator.removeRoute(route);
   }
 }

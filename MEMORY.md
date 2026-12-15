@@ -25,9 +25,10 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
     falta probar en dispositivo). Sigue legacy:
     membresía/activación, historial y ayuda
   - ◐ Viaje en curso → `ui/client_trip/`, `ui/driver_trip/` y `ui/trip_chat/` (2026-12-15,
-    diseño "A"). **Falta probar con dos teléfonos antes de publicar**, sobre todo el GPS del
-    conductor con la pantalla apagada. Sigue legacy: ayuda del cliente
-    (`features/trip_tracking_cliente/`), `sancion_conductor/` y `TrackingService` (core)
+    diseño "A"; chat, espera y ayuda probados por el usuario 2026-12-15). Confirmar antes
+    de publicar: GPS del conductor con la pantalla apagada. Más tiempo de espera = mover
+    `esperaIniciadaEn` (el cliente una vez: `esperaAmpliadaPorCliente`). Sigue legacy:
+    `sancion_conductor/` y `TrackingService` (core)
   - ☐ 4. Historial (cliente, conductor, perfil, comentarios)
 
 ## Decisiones (y por qué)

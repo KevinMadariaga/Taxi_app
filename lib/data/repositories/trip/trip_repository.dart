@@ -22,12 +22,18 @@ abstract class TripRepository {
     required DriverProfile after,
   });
 
+  /// Dar más tiempo: la espera vuelve a 3:00 en los dos teléfonos. El cliente
+  /// solo puede una vez por viaje. No hace nada si la espera ya terminó.
+  Future<Result<void>> extendWait(String tripId, {required bool asClient});
+
   // ── Cliente ────────────────────────────────────────────────────────────
 
   /// "Voy en camino" al vehículo.
   Future<Result<void>> confirmOnMyWay(String tripId);
 
   Future<Result<void>> cancelAsClient(String tripId);
+
+  Future<Result<void>> setPaymentMethod(String tripId, String method);
 
   // ── Conductor ──────────────────────────────────────────────────────────
 
@@ -39,8 +45,9 @@ abstract class TripRepository {
 
   Future<Result<void>> finish(String tripId);
 
-  /// Se acabó la espera. No hace nada si el cliente alcanzó a confirmar.
-  Future<Result<void>> markNoResponse(String tripId);
+  /// Se acabó la espera que empezó en [waitingSince]. No hace nada si el
+  /// cliente alcanzó a confirmar o si se dio más tiempo.
+  Future<Result<void>> markNoResponse(String tripId, {DateTime? waitingSince});
 
   Future<Result<void>> cancelAsDriver(String tripId, {required String reason});
 }

@@ -87,4 +87,36 @@ void main() {
     expect(find.text('Espera'), findsNothing);
     expect(find.text('Viaje'), findsOneWidget);
   });
+
+  testWidgets('con otra pantalla encima se quita solo la hoja', (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final visible = ValueNotifier(false);
+    await tester.pumpWidget(MaterialApp(home: _Trip(visible)));
+    visible.value = true;
+    await tester.pumpAndSettle();
+
+    // El botón atrás no la cierra.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Espera'), findsOneWidget);
+
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('Chat')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    visible.value = false;
+    await tester.pumpAndSettle();
+    expect(find.text('Chat'), findsOneWidget);
+
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('Espera'), findsNothing);
+    expect(find.text('Viaje'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

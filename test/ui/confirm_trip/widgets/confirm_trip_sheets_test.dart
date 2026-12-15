@@ -21,7 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:taxi_app/ui/confirm_trip/view_models/confirm_trip_view_model.dart';
 import 'package:taxi_app/ui/confirm_trip/widgets/comment_sheet.dart';
-import 'package:taxi_app/ui/confirm_trip/widgets/payment_method_sheet.dart';
+import 'package:taxi_app/ui/core/widgets/payment_method_sheet.dart';
 import 'package:taxi_app/ui/confirm_trip/widgets/vehicle_type_sheet.dart';
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
 import 'package:taxi_app/core/modelos/location_model.dart';
@@ -172,17 +172,19 @@ void main() {
     });
   });
 
-  testWidgets('método de pago: elegir Nequi lo guarda y cierra la hoja', (
+  testWidgets('método de pago: devuelve el elegido y cierra la hoja', (
     tester,
   ) async {
-    final vm = buildVm();
-    addTearDown(vm.dispose);
+    String? chosen;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: Builder(
             builder: (ctx) => ElevatedButton(
-              onPressed: () => showPaymentMethodSheet(ctx, vm),
+              onPressed: () async => chosen = await showPaymentMethodSheet(
+                ctx,
+                selected: 'efectivo',
+              ),
               child: const Text('pago'),
             ),
           ),
@@ -195,7 +197,7 @@ void main() {
 
     await tester.tap(find.text('Nequi'));
     await tester.pumpAndSettle();
-    expect(vm.paymentMethod, 'Nequi');
+    expect(chosen, 'Nequi');
     expect(find.text('¿Cómo vas a pagar?'), findsNothing);
   });
 

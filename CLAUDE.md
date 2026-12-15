@@ -49,8 +49,6 @@ View → ViewModel/Controller → UseCase/Repository/Service → Firebase → no
   - `resumen_viaje/` — Pantalla de resumen post-viaje con calificación.
   - `admin/` — Panel de administrador.
   - `client/` — Data legacy de cliente.
-  - `trip_tracking_cliente/` — solo el servicio y los modelos que usan las pantallas de
-    ayuda del cliente. No agregar nada ahí.
 - **`screens/`** — Flujos legacy aún productivos: `usuario_cliente/` y `usuario_conductor/`
   (home del cliente, home del conductor, perfil, historial). Las pantallas de ruta
   (`RutaDestinoView`, `RutaClienteDestinoView`) se eliminaron: las reemplazan

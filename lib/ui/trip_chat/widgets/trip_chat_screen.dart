@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:taxi_app/core/app_colores.dart';
@@ -5,6 +7,7 @@ import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/theme/control_colors.dart';
 import 'package:taxi_app/domain/models/chat_message.dart';
 import 'package:taxi_app/ui/trip_chat/view_models/trip_chat_view_model.dart';
+import 'package:taxi_app/utils/result.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
 
 /// Chat del viaje, el mismo para el cliente y el conductor.
@@ -29,16 +32,20 @@ class TripChatScreen extends StatefulWidget {
   State<TripChatScreen> createState() => _TripChatScreenState();
 }
 
-class _TripChatScreenState extends State<TripChatScreen> {
+class _TripChatScreenState extends State<TripChatScreen>
+    with WidgetsBindingObserver {
   late final TripChatViewModel _vm;
+  bool _opened = false;
 
-  final TextEditingController _textController = TextEditingController();
+  late final TextEditingController _textController = TextEditingController(
+    text: _vm.draft,
+  );
   final ScrollController _scrollController = ScrollController();
-  final FocusNode _focusNode = FocusNode();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _vm =
         widget.viewModel ??
         (TripChatViewModel(
@@ -53,16 +60,23 @@ class _TripChatScreenState extends State<TripChatScreen> {
     // abajo, que no se puede reconstruir a mitad de este.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _focusNode.requestFocus();
+      _opened = true;
       _vm.screenOpened();
     });
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) _vm.paused();
+    if (state == AppLifecycleState.resumed) _vm.resumed();
+  }
+
+  @override
   void dispose() {
-    _vm.screenClosed();
+    WidgetsBinding.instance.removeObserver(this);
+    if (_opened) _vm.screenClosed();
+    _vm.draft = _textController.text;
     if (widget.viewModel == null) _vm.dispose();
-    _focusNode.dispose();
     _textController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -73,14 +87,22 @@ class _TripChatScreenState extends State<TripChatScreen> {
     if (text.isEmpty) return;
 
     _textController.clear();
-    await _vm.send(text);
-
-    if (!_scrollController.hasClients) return;
-    _scrollController.animateTo(
-      _scrollController.position.maxScrollExtent + 80,
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeOut,
-    );
+    if (_scrollController.hasClients) {
+      _scrollController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+      );
+    }
+    final result = await _vm.send(text);
+    if (!mounted) return;
+    if (result case Error(:final error)) {
+      // Se devuelve el texto para reintentar, sin pisar lo que ya escribe.
+      if (_textController.text.isEmpty) _textController.text = text;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo enviar el mensaje. $error')),
+      );
+    }
   }
 
   @override
@@ -110,14 +132,20 @@ class _TripChatScreenState extends State<TripChatScreen> {
                         ? _EmptyChat(otherPartyLabel: widget.otherPartyLabel)
                         : ListView.builder(
                             controller: _scrollController,
+                            // Anclada abajo: se abre en lo último, y ni el
+                            // teclado ni un mensaje nuevo lo esconden.
+                            reverse: true,
                             padding: const EdgeInsets.symmetric(vertical: 8),
                             itemCount: _vm.messages.length,
-                            itemBuilder: (context, index) => _Bubble(
-                              message: _vm.messages[index],
-                              mine:
-                                  _vm.messages[index].senderId ==
-                                  widget.currentUserId,
-                            ),
+                            itemBuilder: (context, index) {
+                              final message =
+                                  _vm.messages[_vm.messages.length - 1 - index];
+                              return _Bubble(
+                                key: ValueKey(message.id),
+                                message: message,
+                                mine: message.senderId == widget.currentUserId,
+                              );
+                            },
                           ),
                   ),
                 ),
@@ -137,13 +165,17 @@ class _TripChatScreenState extends State<TripChatScreen> {
                           Expanded(
                             child: TextField(
                               controller: _textController,
-                              focusNode: _focusNode,
                               // Crece con el mensaje (hasta 5 líneas) para leerlo completo.
                               minLines: 1,
                               maxLines: 5,
+                              // Con el teclado de varias líneas, la tecla de
+                              // enviar se vuelve un salto de línea.
+                              keyboardType: TextInputType.text,
                               textInputAction: TextInputAction.send,
+                              // Sin `onSubmitted`: ese cierra el teclado con
+                              // cada mensaje.
+                              onEditingComplete: _send,
                               textCapitalization: TextCapitalization.sentences,
-                              onSubmitted: (_) => _send(),
                               style: TextStyle(
                                 color: context.palette.textPrimary,
                               ),
@@ -185,12 +217,35 @@ class _TripChatScreenState extends State<TripChatScreen> {
   }
 }
 
+/// Abre el chat desde la pantalla del viaje o desde una de sus hojas.
+mixin TripChatHost<T extends StatefulWidget> on State<T> {
+  Route<void>? _chatRoute;
+
+  void openTripChat(TripChatViewModel chat) {
+    final navigator = Navigator.of(context, rootNavigator: true);
+    // La hoja de la espera pudo salir encima del chat: se trae al frente en
+    // vez de dejar dos.
+    final previous = _chatRoute;
+    if (previous != null && previous.isActive) navigator.removeRoute(previous);
+    navigator.push(
+      _chatRoute = MaterialPageRoute<void>(
+        builder: (_) => TripChatScreen(
+          tripId: chat.tripId,
+          currentUserId: chat.currentUserId,
+          otherPartyLabel: chat.otherPartyLabel,
+          viewModel: chat,
+        ),
+      ),
+    );
+  }
+}
+
 /// Burbuja de mensaje. La propia va sobre el ámbar de marca, así que su texto
 /// y sus íconos son oscuros fijos (`colorContenidoSobre`): con
 /// `palette.textPrimary`, en modo oscuro el texto casi blanco quedaba en
 /// 1.65:1 sobre el ámbar. La ajena usa la paleta del tema.
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.message, required this.mine});
+  const _Bubble({super.key, required this.message, required this.mine});
 
   final ChatMessage message;
   final bool mine;
@@ -214,7 +269,8 @@ class _Bubble extends StatelessWidget {
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * 0.78,
+          // En tablet la columna mide 640: el ancho de la pantalla no sirve.
+          maxWidth: math.min(MediaQuery.sizeOf(context).width, 640) * 0.78,
         ),
         child: Container(
           margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -249,7 +305,12 @@ class _Bubble extends StatelessWidget {
                   if (mine) ...[
                     const SizedBox(width: 4),
                     Icon(
-                      read ? Icons.done_all : Icons.done,
+                      sentAt == null
+                          ? Icons.schedule_rounded
+                          : (read ? Icons.done_all : Icons.done),
+                      semanticLabel: sentAt == null
+                          ? 'Enviando'
+                          : (read ? 'Leído' : 'Enviado'),
                       size: 15,
                       color: read ? _readBlue : metaColor,
                     ),

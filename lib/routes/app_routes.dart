@@ -13,10 +13,6 @@ import 'package:taxi_app/screens/usuario_conductor/presentacion/view/resumen_con
 import 'package:taxi_app/features/admin/admin_home_screen.dart';
 import 'package:taxi_app/features/phone_auth/screens/admin_hub_screen.dart';
 import 'package:taxi_app/ui/driver_home/widgets/driver_home_screen.dart';
-import 'package:taxi_app/screens/usuario_cliente/presentacion/view/ayuda/estado_solicitud_view.dart';
-import 'package:taxi_app/screens/usuario_cliente/presentacion/view/ayuda/cambiar_destino_view.dart';
-import 'package:taxi_app/screens/usuario_cliente/presentacion/view/ayuda/problemas_conductor_view.dart';
-import 'package:taxi_app/screens/usuario_cliente/presentacion/view/ayuda/metodo_pago_view.dart';
 import 'package:taxi_app/screens/usuario_cliente/presentacion/view/soporte_chat_screen.dart';
 
 /// Construye las rutas; los nombres viven en [RutasApp].
@@ -91,42 +87,7 @@ class AppRoutes {
             solicitudId: (args['solicitudId'] ?? '').toString(),
           ),
         );
-      case RutasApp.ayudaEstadoSolicitud:
-        return MaterialPageRoute(
-          settings: settings,
-          builder: (_) => EstadoSolicitudView(
-            solicitudId: (args['solicitudId'] ?? '').toString(),
-          ),
-        );
-      case RutasApp.ayudaCambiarDestino:
-        final lat = args['lat'];
-        final lng = args['lng'];
-        return MaterialPageRoute(
-          settings: settings,
-          builder: (_) => CambiarDestinoView(
-            solicitudId: (args['solicitudId'] ?? '').toString(),
-            destinoInicial: (lat is num && lng is num)
-                ? LatLng(lat.toDouble(), lng.toDouble())
-                : null,
-            direccionInicial: (args['direccion'] ?? '').toString(),
-          ),
-        );
-      case RutasApp.ayudaProblemasConductor:
-        return MaterialPageRoute(
-          settings: settings,
-          builder: (_) => ProblemasConductorView(
-            solicitudId: (args['solicitudId'] ?? '').toString(),
-            nombreConductor: (args['nombreConductor'] ?? '').toString(),
-          ),
-        );
-      case RutasApp.ayudaMetodoPago:
-        return MaterialPageRoute(
-          settings: settings,
-          builder: (_) => MetodoPagoView(
-            solicitudId: (args['solicitudId'] ?? '').toString(),
-            metodoActual: (args['metodoActual'] ?? '').toString(),
-          ),
-        );
+
       default:
         return MaterialPageRoute(
           builder: (_) => Scaffold(

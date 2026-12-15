@@ -61,6 +61,7 @@ lib/
 │   │   ├── driver_presence/driver_presence_firestore_service.dart  # publicar posición
 │   │   ├── trip/trip_firestore_service.dart            # viaje en curso y código de recogida
 │   │   ├── trip/trip_route_cache_service.dart          # última ruta del viaje en el teléfono
+│   │   ├── report/report_firestore_service.dart        # reportes
 │   │   ├── trip_chat/trip_chat_firestore_service.dart  # solicitudes/{id}/mensajes
 │   │   └── trip_request/{trip_request,driver_request}_firestore_service.dart  # lado cliente / lado conductor
 │   └── repositories/
@@ -77,6 +78,7 @@ lib/
 │       ├── trip/trip_repository{,_firebase}.dart         # viaje en curso: seguir, llegada, código, terminar, cancelar
 │       ├── trip_cache/trip_cache_repository{,_local}.dart  # reabrir el viaje si se cierra la app
 │       ├── trip_chat/trip_chat_repository{,_firebase}.dart
+│       ├── report/report_repository{,_firebase}.dart      # problemas con el conductor
 │       ├── driver_tracking/driver_tracking_repository{,_legacy}.dart  # GPS del conductor en el viaje
 │       ├── driver_presence/driver_presence_repository{,_legacy}.dart  # conductores_conectados
 │       └── trip_alerts/trip_alerts_repository{,_local}.dart  # avisos locales del viaje
@@ -87,7 +89,7 @@ lib/
 │   │           route_info,trip_stop,trip_draft,create_trip_outcome,
 │   │           trip_search,connected_driver,driver_profile,
 │   │           open_trip_request,driver_request_exceptions,
-│   │           trip,pickup_code,waiting_countdown,chat_message}.dart
+│   │           trip,pickup_code,waiting_countdown,server_clock,chat_message}.dart
 │   └── use_cases/{sign_in,complete_profile,restore_session}_use_case.dart
 ├── ui/
 │   ├── core/trip_metrics.dart                # tiempo de llegada y Coordinates ↔ LatLng
@@ -100,6 +102,7 @@ lib/
 │   ├── core/widgets/trip_layout.dart         # pantalla del viaje: mapa, tiempo arriba y hoja
 │   ├── core/widgets/trip_details_sheet.dart  # detalles del viaje, cliente y conductor
 │   ├── core/widgets/waiting_sheet.dart       # espera en la recogida, cliente y conductor
+│   ├── core/widgets/payment_method_sheet.dart # con qué se paga, al pedir y durante el viaje
 │   ├── core/widgets/party_avatar.dart        # foto o iniciales del cliente o conductor
 │   ├── core/widgets/sos_button.dart          # llamar al 123
 │   ├── core/widgets/leg_camera.dart          # cámara mirando del vehículo a su destino
@@ -121,7 +124,7 @@ lib/
 │   ├── confirm_trip/                         # "Detalle de la solicitud"
 │   │   ├── view_models/confirm_trip_view_model.dart
 │   │   └── widgets/{confirm_trip_screen,confirm_trip_submit_bar,route_map_card,
-│   │                route_stops_card,trip_options_row,payment_method_sheet,
+│   │                route_stops_card,trip_options_row,
 │   │                comment_sheet,vehicle_type_sheet}.dart
 │   ├── trip_search/                          # "Buscando conductor"
 │   │   ├── view_models/trip_search_view_model.dart
@@ -139,11 +142,12 @@ lib/
 │   │                request_preview_map,counteroffer_sheet}.dart
 │   ├── trip_chat/                            # chat del viaje, cliente y conductor
 │   │   ├── view_models/trip_chat_view_model.dart
-│   │   └── widgets/trip_chat_screen.dart
+│   │   └── widgets/{trip_chat_screen,chat_shortcut}.dart
 │   ├── client_trip/                          # viaje en curso del cliente
-│   │   ├── view_models/{client_trip_view_model,driver_movement}.dart
+│   │   ├── view_models/{client_trip_view_model,driver_movement,driver_report_view_model}.dart
 │   │   └── widgets/{client_trip_screen,client_trip_card,driver_vehicle_info,
-│   │                pickup_code_banner,trip_help_sheet}.dart
+│   │                pickup_code_banner,trip_help_sheet,trip_status_screen,
+│   │                driver_report_screen}.dart
 │   ├── driver_trip/                          # viaje en curso del conductor
 │   │   ├── view_models/{driver_trip_view_model,driver_leg,pickup_wait,trip_simulation}.dart
 │   │   └── widgets/{driver_trip_screen,driver_trip_card,client_header,arrival_sheet,
@@ -158,7 +162,7 @@ lib/
 └── utils/{command,result,app_exception}.dart
 test/domain/  test/data/  test/ui/{auth,client_home,driver_home,location_search,map_picker,confirm_trip,trip_search,client_trip,driver_trip,trip_chat}/  test/utils/
 testing/fakes/fake_{auth,user,session,location,favorite_places,recent_places,place_search,
-                external_apps,route,driver_tracking,trip,trip_cache,trip_chat,trip_request,driver_presence,trip_alerts}_repository.dart
+                external_apps,route,driver_tracking,report,trip,trip_cache,trip_chat,trip_request,driver_presence,trip_alerts}_repository.dart
 ```
 Auth migrada (plan: `docs/plans/auth-session-migration.md`). El arranque legacy
 `routes/initial_screen_resolver.dart` ya decide rol y perfil con `RestoreSessionUseCase`;

@@ -45,6 +45,8 @@ class Trip {
     this.paymentMethod = '',
     this.isMoto = false,
     this.waitingSince,
+    this.clientExtendedWait = false,
+    this.serverTime,
   });
 
   final String id;
@@ -62,6 +64,13 @@ class Trip {
   /// Cuándo empezó la espera del cliente, con la hora del servidor: los dos
   /// teléfonos cuentan desde el mismo instante. `null` si no ha empezado.
   final DateTime? waitingSince;
+
+  /// El cliente ya usó su única ampliación de la espera.
+  final bool clientExtendedWait;
+
+  /// Cuándo se escribió este cambio, con la hora del servidor; `null` si salió
+  /// de la copia del teléfono.
+  final DateTime? serverTime;
 }
 
 /// La solicitud ya no se puede leer: la borraron o pasó a otro conductor.

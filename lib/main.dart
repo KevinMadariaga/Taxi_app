@@ -94,6 +94,8 @@ void _manejarTapNotificacion(String? payload) {
     final viajeId = partes[1];
     final currentUserId = partes[2];
     final otherPartyLabel = partes[3];
+    // Ya lo tiene abierto: otro encima obligaba a cerrarlo dos veces.
+    if (FcmService.instance.chatAbierto(viajeId)) return;
     nav.push(
       MaterialPageRoute(
         builder: (_) => TripChatScreen(

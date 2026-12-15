@@ -1,9 +1,8 @@
 // Contrato del documento `solicitudes`.
 //
 // Hay UN solo sitio que crea el documento (`SolicitudRepositoryImpl.crear`) y
-// tres lectores independientes que lo interpretan: la lista del conductor
-// (`OpenTripRequest`), el seguimiento del cliente (`SolicitudModel`) y las
-// pantallas de viaje (`TripFirestoreService`). Cada uno resuelve los mismos datos por su
+// dos lectores independientes que lo interpretan: la lista del conductor
+// (`OpenTripRequest`) y las pantallas de viaje (`TripFirestoreService`). Cada uno resuelve los mismos datos por su
 // cuenta, probando varias claves alternativas.
 //
 // La auditoría encontró siete inconsistencias en ese esquema (origen escrito
@@ -13,7 +12,7 @@
 // en el escritor puede dejar a uno de ellos con `null` sin que nada avise.
 //
 // Este test hace el round-trip completo —escribir de verdad y leer con los
-// tres modelos— para que esa clase de regresión falle acá y no en producción.
+// dos modelos— para que esa clase de regresión falle acá y no en producción.
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
@@ -40,7 +39,6 @@ import '../testing/fakes/fake_route_repository.dart';
 import 'package:taxi_app/data/services/trip/trip_firestore_service.dart';
 import 'package:taxi_app/core/constants/estado_contraoferta.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
-import 'package:taxi_app/features/trip_tracking_cliente/models/solicitud_model.dart';
 import 'package:taxi_app/core/modelos/location_model.dart';
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
 
@@ -185,16 +183,6 @@ void main() {
       expect(item.myOffer, isNull);
     });
 
-    test('SolicitudModel (seguimiento del cliente)', () async {
-      final doc = await crearYLeer();
-      final model = SolicitudModel.fromFirestore(doc);
-
-      expect(model.estado, SolicitudEstado.buscando);
-      expect(model.valorServicio, 12000);
-      expect(model.metodoPago, 'Efectivo');
-      expect(model.destinoDireccion, 'Terminal de transportes');
-    });
-
     test('TripFirestoreService (pantallas de viaje)', () async {
       final doc = await crearYLeer();
       final viaje = readTrip(doc);
@@ -205,15 +193,14 @@ void main() {
       expect(viaje.destination?.latitude, destino.position.latitude);
     });
 
-    test('los tres coinciden en el precio', () async {
+    test('los dos coinciden en el precio', () async {
       final doc = await crearYLeer(valor: 9500);
 
       expect(openRequest(doc).fare, 9500);
-      expect(SolicitudModel.fromFirestore(doc).valorServicio, 9500);
       expect(readTrip(doc).fare, 9500);
     });
 
-    test('los tres coinciden en el punto de recogida', () async {
+    test('los dos coinciden en el punto de recogida', () async {
       final doc = await crearYLeer();
       final esperado = origen.position.latitude;
 

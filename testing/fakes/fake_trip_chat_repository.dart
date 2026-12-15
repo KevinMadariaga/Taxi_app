@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:taxi_app/data/repositories/trip_chat/trip_chat_repository.dart';
 import 'package:taxi_app/domain/models/chat_message.dart';
+import 'package:taxi_app/utils/app_exception.dart';
 import 'package:taxi_app/utils/result.dart';
 
 /// [TripChatRepository] en memoria.
@@ -10,6 +11,8 @@ class FakeTripChatRepository implements TripChatRepository {
 
   void emit(List<ChatMessage> messages) => _messages.add(messages);
 
+  /// `true` = no se puede enviar.
+  bool fail = false;
   final sent = <String>[];
   final read = <String>[];
 
@@ -22,6 +25,7 @@ class FakeTripChatRepository implements TripChatRepository {
     required String senderId,
     required String text,
   }) async {
+    if (fail) return const Result.error(AppException('Revisa tu conexión.'));
     sent.add(text);
     return const Result.ok(null);
   }

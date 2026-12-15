@@ -3,13 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 
-import 'package:taxi_app/ui/confirm_trip/view_models/confirm_trip_view_model.dart';
-
-Future<void> showPaymentMethodSheet(
-  BuildContext context,
-  ConfirmTripViewModel vm,
-) {
-  return showModalBottomSheet<void>(
+/// Con qué se paga el viaje; `null` si se cerró sin elegir.
+Future<String?> showPaymentMethodSheet(
+  BuildContext context, {
+  required String selected,
+}) {
+  return showModalBottomSheet<String>(
     context: context,
     showDragHandle: true,
     // Con tres opciones no entra en el 9/16 de alto por defecto de un
@@ -20,10 +19,9 @@ Future<void> showPaymentMethodSheet(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
     builder: (ctx) {
-      void elegir(String metodo) {
-        vm.setPaymentMethod(metodo);
-        Navigator.of(ctx).pop();
-      }
+      void elegir(String metodo) => Navigator.of(ctx).pop(metodo);
+      // Las solicitudes viejas lo guardaban en minúsculas.
+      bool es(String metodo) => selected.toLowerCase() == metodo.toLowerCase();
 
       return SafeArea(
         child: SingleChildScrollView(
@@ -46,7 +44,7 @@ Future<void> showPaymentMethodSheet(
                 fondoIcono: AppColores.success.withValues(alpha: 0.14),
                 titulo: 'Efectivo',
                 descripcion: 'Pagas en efectivo al llegar',
-                seleccionado: vm.paymentMethod == 'Efectivo',
+                seleccionado: es('Efectivo'),
                 onTap: () => elegir('Efectivo'),
               ),
               const SizedBox(height: 10),
@@ -61,7 +59,7 @@ Future<void> showPaymentMethodSheet(
                 fondoIcono: Colors.white,
                 titulo: 'Nequi',
                 descripcion: 'Transfieres desde tu app de Nequi',
-                seleccionado: vm.paymentMethod == 'Nequi',
+                seleccionado: es('Nequi'),
                 onTap: () => elegir('Nequi'),
               ),
               const SizedBox(height: 10),
@@ -74,7 +72,7 @@ Future<void> showPaymentMethodSheet(
                 fondoIcono: AppColores.secondary.withValues(alpha: 0.12),
                 titulo: 'Transferencia',
                 descripcion: 'Transfieres desde tu banco al conductor',
-                seleccionado: vm.paymentMethod == 'Transferencia',
+                seleccionado: es('Transferencia'),
                 onTap: () => elegir('Transferencia'),
               ),
             ],

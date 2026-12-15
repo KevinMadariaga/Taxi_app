@@ -41,6 +41,8 @@ class PickupWait {
   void sync(DateTime? since) {
     if (!visible || clientReady) return;
     secondsLeft = waitingSecondsLeft(since: since, now: now());
+    // Se dio más tiempo justo al llegar a cero, o no se pudo cancelar sin red.
+    _startTimer();
   }
 
   void confirm() {
@@ -84,7 +86,12 @@ class PickupWait {
     visible = true;
     clientReady = false;
     _stopTimer();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+    _startTimer();
+    onChange();
+  }
+
+  void _startTimer() {
+    _timer ??= Timer.periodic(const Duration(seconds: 1), (_) {
       if (secondsLeft > 0) {
         secondsLeft--;
       } else {
@@ -93,7 +100,6 @@ class PickupWait {
       }
       onChange();
     });
-    onChange();
   }
 
   void _stopTimer() {

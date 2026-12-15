@@ -5,8 +5,28 @@ import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/validators/vehiculo_validator.dart';
 import 'package:taxi_app/domain/models/trip.dart';
+import 'package:taxi_app/ui/core/widgets/party_avatar.dart';
 
-/// Detalles del viaje: con quién se viaja, direcciones, value y pago.
+/// Abre los detalles y los mantiene al día con [listenable]: el estado, el
+/// pago o el vehículo pueden cambiar con la hoja abierta.
+Future<void> showTripDetailsSheet(
+  BuildContext context, {
+  required Listenable listenable,
+  required WidgetBuilder builder,
+}) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  backgroundColor: context.palette.surface,
+  shape: const RoundedRectangleBorder(
+    borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+  ),
+  builder: (_) => ListenableBuilder(
+    listenable: listenable,
+    builder: (context, _) => builder(context),
+  ),
+);
+
+/// Detalles del viaje: con quién se viaja, direcciones, valor y pago.
 class TripDetailsSheet extends StatelessWidget {
   const TripDetailsSheet({
     super.key,
@@ -68,20 +88,7 @@ class TripDetailsSheet extends StatelessWidget {
               // Persona (contraparte) + vehículo.
               Row(
                 children: [
-                  CircleAvatar(
-                    radius: 32,
-                    backgroundColor: AppColores.primary,
-                    backgroundImage: person.photoUrl.isNotEmpty
-                        ? NetworkImage(person.photoUrl)
-                        : null,
-                    child: person.photoUrl.isEmpty
-                        ? const Icon(
-                            Icons.person,
-                            size: 32,
-                            color: AppColores.ink900,
-                          )
-                        : null,
-                  ),
+                  PartyAvatar(name: person.name, photoUrl: person.photoUrl),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(

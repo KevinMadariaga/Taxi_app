@@ -22,6 +22,7 @@ Trip _trip(
   String status, {
   Coordinates driver = const Coordinates(4.70, -74.10),
   DateTime? waitingSince,
+  bool extended = false,
 }) => Trip(
   id: 'v1',
   status: status,
@@ -30,6 +31,7 @@ Trip _trip(
   destinationAddress: 'Cl. 7',
   destination: _destination,
   waitingSince: waitingSince,
+  clientExtendedWait: extended,
 );
 
 void main() {
@@ -141,6 +143,27 @@ void main() {
     await vm.confirmOnMyWay.execute();
     expect(vm.waitingVisible, isFalse);
     expect(trips.statuses, [SolicitudEstado.enCamino]);
+  });
+
+  test('más tiempo: una vez, y la cuenta vuelve a 3:00', () async {
+    await start();
+    addTearDown(() => vm.dispose());
+    await emit(
+      _trip(
+        SolicitudEstado.enEspera,
+        waitingSince: now.subtract(const Duration(seconds: 170)),
+      ),
+    );
+    expect(vm.waitingSeconds.value, 10);
+    expect(vm.canExtendWait, isTrue);
+    await vm.extendWait.execute();
+    expect(trips.extensions, ['cliente']);
+
+    await emit(
+      _trip(SolicitudEstado.enEspera, waitingSince: now, extended: true),
+    );
+    expect(vm.waitingSeconds.value, 180);
+    expect(vm.canExtendWait, isFalse);
   });
 
   test('el código solo se ve entre que se genera y se valida', () async {

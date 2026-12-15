@@ -109,10 +109,21 @@ class TripRepositoryFirebase implements TripRepository {
   );
 
   @override
-  Future<Result<void>> markNoResponse(String tripId) => _run(
+  Future<Result<void>> markNoResponse(
+    String tripId, {
+    DateTime? waitingSince,
+  }) => _run(
     'sin respuesta',
-    () => _service.setStatus(tripId, SolicitudEstado.sinRespuesta),
+    () => _service.markNoResponse(tripId, waitingSince: waitingSince),
   );
+
+  @override
+  Future<Result<void>> extendWait(String tripId, {required bool asClient}) =>
+      _run('más tiempo', () => _service.extendWait(tripId, asClient: asClient));
+
+  @override
+  Future<Result<void>> setPaymentMethod(String tripId, String method) =>
+      _run('método de pago', () => _service.setPaymentMethod(tripId, method));
 
   /// `conductor` lo lee la Cloud Function para avisar al cliente y contar la
   /// cancelación en la pausa del conductor.

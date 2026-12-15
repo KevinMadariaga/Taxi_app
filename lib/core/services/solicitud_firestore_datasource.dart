@@ -33,6 +33,7 @@ class SolicitudFirestoreDatasource {
   Future<void> actualizarEstado({
     required String solicitudId,
     required String estado,
+    DateTime? esperaDesde,
     Map<String, dynamic>? extra,
   }) async {
     final normalized = SolicitudEstado.normalize(estado);
@@ -52,8 +53,8 @@ class SolicitudFirestoreDatasource {
     // cliente y conductor calculaban el remanente contra el momento en que
     // CADA dispositivo veía `en espera` por primera vez, así que el cliente
     // que entraba tarde a la pantalla volvía a ver 3:00 completos.
-    // `TripRepository.reportArrival` es el único punto que escribe este estado,
-    // así que el ancla no se mueve entre escrituras posteriores.
+    // `TripRepository.reportArrival` es el único punto que escribe este estado;
+    // después solo la mueve `TripRepository.extendWait`, para dar más tiempo.
     if (normalized == SolicitudEstado.enEspera) {
       payload['esperaIniciadaEn'] = FieldValue.serverTimestamp();
     }
@@ -85,6 +86,13 @@ class SolicitudFirestoreDatasource {
           (data['estado'] ?? data['status'] ?? '').toString(),
         );
         if (estadoServidor != SolicitudEstado.enEspera) return;
+        // Alguien dio más tiempo y este teléfono aún no se enteraba.
+        final inicio = data['esperaIniciadaEn'];
+        if (esperaDesde != null &&
+            inicio is Timestamp &&
+            !inicio.toDate().isAtSameMomentAs(esperaDesde)) {
+          return;
+        }
         tx.set(documento, payload, SetOptions(merge: true));
       });
       return;
@@ -116,10 +124,6 @@ class SolicitudFirestoreDatasource {
     }
 
     await ref(solicitudId).set(payload, SetOptions(merge: true));
-  }
-
-  Future<void> eliminarSolicitud({required String solicitudId}) async {
-    await ref(solicitudId).delete();
   }
 
   /// Actualiza solo `conductor.*` (nombre/foto/placa/fotoVehiculo/modelo/color) sin tocar

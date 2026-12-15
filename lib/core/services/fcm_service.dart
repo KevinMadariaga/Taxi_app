@@ -635,6 +635,9 @@ class FcmService {
     );
   }
 
+  bool chatAbierto(String solicitudId) =>
+      _chatsAbiertos.containsKey(solicitudId);
+
   void limpiarChatAbierto(String solicitudId) =>
       _liberar(_chatsAbiertos, solicitudId);
 

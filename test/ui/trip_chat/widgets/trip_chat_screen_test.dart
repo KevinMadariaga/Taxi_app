@@ -39,9 +39,16 @@ void main() {
     expect(find.textContaining('Escríbele al conductor'), findsOneWidget);
     expect(alerts.openChats, ['v1']);
 
-    chats.emit(const [
-      ChatMessage(id: '1', senderId: 'c1', text: 'Estoy afuera'),
-      ChatMessage(id: '2', senderId: 'u1', text: 'Voy', readBy: {'u1', 'c1'}),
+    chats.emit([
+      const ChatMessage(id: '1', senderId: 'c1', text: 'Estoy afuera'),
+      ChatMessage(
+        id: '2',
+        senderId: 'u1',
+        text: 'Voy',
+        sentAt: DateTime(2026),
+        readBy: const {'u1', 'c1'},
+      ),
+      const ChatMessage(id: '3', senderId: 'u1', text: 'Sin red'),
     ]);
     await tester.pump();
     await tester.pump();
@@ -52,6 +59,32 @@ void main() {
     await tester.tap(find.byTooltip('Enviar'));
     await tester.pumpAndSettle();
     expect(chats.sent, ['Ya bajo']);
+
+    expect(find.byIcon(Icons.schedule_rounded), findsOneWidget);
+
+    // El último se ve aunque la conversación no quepa con el teclado abierto.
+    chats.emit([
+      for (var i = 0; i < 40; i++)
+        ChatMessage(id: 'x$i', senderId: 'c1', text: 'mensaje $i'),
+    ]);
+    await tester.pumpAndSettle();
+    expect(find.text('mensaje 39').hitTestable(), findsOneWidget);
+
+    // Enviar con la tecla del teclado no lo cierra.
+    await tester.enterText(find.byType(TextField), 'Dos');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pumpAndSettle();
+    expect(chats.sent, ['Ya bajo', 'Dos']);
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    // Si falla, el texto vuelve al cuadro.
+    chats.fail = true;
+    await tester.enterText(find.byType(TextField), 'Tres');
+    await tester.tap(find.byTooltip('Enviar'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Tres'), findsOneWidget);
+    expect(find.textContaining('No se pudo enviar'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     expect(alerts.openChats, isEmpty);

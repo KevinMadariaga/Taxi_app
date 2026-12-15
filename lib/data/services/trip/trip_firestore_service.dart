@@ -14,13 +14,20 @@ class TripFirestoreService {
   TripFirestoreService({FirebaseFirestore? firestore})
     : _requests = SolicitudFirestoreDatasource(firestore: firestore);
 
-  // ponytail: las escrituras de estado siguen en core porque las comparten las
-  // pantallas de ayuda; se traen aquí cuando esas se migren.
+  // ponytail: las escrituras de estado siguen en core porque las comparte
+  // `FirebaseService`; se traen aquí cuando ese se migre.
   final SolicitudFirestoreDatasource _requests;
 
   Stream<Trip> watch(String tripId) => _requests
       .watch(tripId)
-      .map((doc) => parse(doc.id, doc.data() ?? const {}))
+      .map(
+        (doc) => parse(
+          doc.id,
+          doc.data() ?? const {},
+          fromServer:
+              !doc.metadata.isFromCache && !doc.metadata.hasPendingWrites,
+        ),
+      )
       // Borrado o ya de otro: las reglas cortan la lectura.
       .handleError(
         (Object _) => throw const TripUnavailableException(),
@@ -29,6 +36,45 @@ class TripFirestoreService {
 
   Future<void> setStatus(String tripId, String status) =>
       _requests.actualizarEstado(solicitudId: tripId, estado: status);
+
+  /// [waitingSince]: la espera que se acabó. Si entretanto se amplió, el
+  /// servidor tiene otra y no se cancela nada.
+  Future<void> markNoResponse(String tripId, {DateTime? waitingSince}) =>
+      _requests.actualizarEstado(
+        solicitudId: tripId,
+        estado: SolicitudEstado.sinRespuesta,
+        esperaDesde: waitingSince,
+      );
+
+  /// La espera vuelve a empezar. Se mueve su inicio en vez de guardar un tiempo
+  /// extra: así las versiones viejas de la app también cuentan bien.
+  ///
+  /// En transacción: el cliente pudo confirmar, o el viaje cancelarse, justo
+  /// antes. El cliente solo puede una vez.
+  Future<void> extendWait(String tripId, {required bool asClient}) {
+    final ref = _requests.ref(tripId);
+    return ref.firestore.runTransaction((tx) async {
+      final data = (await tx.get(ref)).data() ?? const <String, dynamic>{};
+      final status = SolicitudEstado.normalize(
+        (data['estado'] ?? data['status'] ?? '').toString(),
+      );
+      if (status != SolicitudEstado.enEspera) return;
+      if (asClient && data['esperaAmpliadaPorCliente'] == true) return;
+      tx.update(ref, {
+        'esperaIniciadaEn': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+        if (asClient) 'esperaAmpliadaPorCliente': true,
+      });
+    });
+  }
+
+  /// Las dos claves: cada lector usa una distinta.
+  Future<void> setPaymentMethod(String tripId, String method) =>
+      _requests.ref(tripId).set({
+        'paymentMethod': method,
+        'metodoPago': method,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
 
   Future<void> cancel(String tripId, {required String by, String? reason}) =>
       _requests.marcarCancelada(
@@ -82,7 +128,12 @@ class TripFirestoreService {
 
   // ── Lectura, con las mismas variantes de claves que acepta la app ──────
 
-  static Trip parse(String id, Map<String, dynamic> data) {
+  static Trip parse(
+    String id,
+    Map<String, dynamic> data, {
+    bool fromServer = false,
+  }) {
+    final updatedTs = data['updatedAt'];
     final waitingTs = data['esperaIniciadaEn'];
     final destination = _asStringMap(data['destino']);
     final fare = _asStringMap(data['tarifa']);
@@ -103,6 +154,10 @@ class TripFirestoreService {
               .toString(),
       destination: _position(destination),
       waitingSince: waitingTs is Timestamp ? waitingTs.toDate() : null,
+      clientExtendedWait: data['esperaAmpliadaPorCliente'] == true,
+      serverTime: fromServer && updatedTs is Timestamp
+          ? updatedTs.toDate()
+          : null,
       fare:
           _double(
             fare?['total'] ??

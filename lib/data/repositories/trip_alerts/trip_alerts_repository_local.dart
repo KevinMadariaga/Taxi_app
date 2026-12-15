@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/core/services/avisos_solicitud_store.dart';
 import 'package:taxi_app/core/services/services.dart';
@@ -96,18 +97,26 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
     required String from,
     required String text,
     int count = 1,
-  }) => _show(
-    () => NotificacionesServicio.instance.showChatNotification(
-      senderName: count > 1
-          ? '\u{1F4AC} $count mensajes del $from'
-          : '\u{1F4AC} Nuevo mensaje del $from',
-      message: text,
-      // Formato que lee `_manejarTapNotificacion` (main.dart) para abrir el
-      // chat al tocar el aviso.
-      payload: 'viaje_chat:$tripId:$userId:$from',
-      push: AvisoPush('trip_chat_message', tripId),
-    ),
-  );
+  }) async {
+    // Abierto desde la notificación hay dos chats del mismo viaje: el de la
+    // pantalla de abajo no sabe que ya se está leyendo.
+    if (FcmService.instance.chatAbierto(tripId) &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      return;
+    }
+    await _show(
+      () => NotificacionesServicio.instance.showChatNotification(
+        senderName: count > 1
+            ? '\u{1F4AC} $count mensajes del $from'
+            : '\u{1F4AC} Nuevo mensaje del $from',
+        message: text,
+        // Formato que lee `_manejarTapNotificacion` (main.dart) para abrir el
+        // chat al tocar el aviso.
+        payload: 'viaje_chat:$tripId:$userId:$from',
+        push: AvisoPush('trip_chat_message', tripId),
+      ),
+    );
+  }
 
   @override
   void chatOpened(String tripId) =>

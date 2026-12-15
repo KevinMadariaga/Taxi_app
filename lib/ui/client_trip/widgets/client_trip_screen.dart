@@ -6,17 +6,21 @@ import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/ui/client_trip/view_models/client_trip_view_model.dart';
 import 'package:taxi_app/ui/core/widgets/dialog_actions.dart';
+import 'package:taxi_app/ui/core/widgets/payment_method_sheet.dart';
 import 'package:taxi_app/ui/core/widgets/sos_button.dart';
 import 'package:taxi_app/ui/core/widgets/trip_details_sheet.dart';
 import 'package:taxi_app/ui/core/widgets/trip_layout.dart';
 import 'package:taxi_app/ui/core/widgets/trip_map.dart';
 import 'package:taxi_app/ui/core/widgets/waiting_sheet.dart';
 import 'package:taxi_app/ui/trip_chat/view_models/trip_chat_view_model.dart';
+import 'package:taxi_app/ui/trip_chat/widgets/chat_shortcut.dart';
 import 'package:taxi_app/ui/trip_chat/widgets/trip_chat_screen.dart';
 import 'package:taxi_app/widgets/intermediate_transition_view.dart';
 
 import 'client_trip_card.dart';
+import 'driver_report_screen.dart';
 import 'trip_help_sheet.dart';
+import 'trip_status_screen.dart';
 
 /// El viaje en curso del cliente, de `asignado` a `completado`.
 class ClientTripScreen extends StatefulWidget {
@@ -34,7 +38,7 @@ class ClientTripScreen extends StatefulWidget {
 }
 
 class _ClientTripScreenState extends State<ClientTripScreen>
-    with WidgetsBindingObserver, WaitingSheetHost {
+    with WidgetsBindingObserver, WaitingSheetHost, TripChatHost {
   late final ClientTripViewModel _vm;
 
   bool _leaving = false;
@@ -83,13 +87,23 @@ class _ClientTripScreenState extends State<ClientTripScreen>
       listenable: Listenable.merge([_vm, _vm.waitingSeconds]),
       builder: (_) => WaitingSheet(
         title: 'El conductor está afuera',
-        message: 'Tienes 3 minutos para confirmar.',
+        message: _vm.canExtendWait
+            ? 'Confirma que vas en camino antes de que se acabe el tiempo.'
+            : 'Ya pediste más tiempo. Si necesitas más, escríbele al '
+                  'conductor.',
         action: 'Voy en camino',
         secondsLeft: _vm.waitingSeconds.value,
         loading: _vm.confirmOnMyWay.running,
         error: _vm.confirmOnMyWay.error
             ? 'No se pudo confirmar. Revisa tu conexión e intenta de nuevo.'
+            : _vm.extendWait.error
+            ? 'No se pudo dar más tiempo. Revisa tu conexión e intenta de '
+                  'nuevo.'
             : null,
+        onMoreTime: _vm.canExtendWait ? _vm.extendWait.execute : null,
+        moreTime: 'Necesito 3 minutos más',
+        moreTimeLoading: _vm.extendWait.running,
+        chat: ChatShortcut(chat: _vm.chat, onTap: _openChat),
         onAction: _vm.confirmOnMyWay.execute,
       ),
     );
@@ -193,49 +207,53 @@ class _ClientTripScreenState extends State<ClientTripScreen>
 
   // ── Hoja de abajo ──────────────────────────────────────────────────────
 
-  void _openChat() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => TripChatScreen(
-          tripId: widget.tripId,
-          currentUserId: widget.currentUserId,
-          otherPartyLabel: 'conductor',
-          viewModel: _vm.chat,
-        ),
-      ),
+  void _openChat() => openTripChat(_vm.chat);
+
+  void _openDetails() {
+    showTripDetailsSheet(
+      context,
+      listenable: _vm,
+      builder: (_) => TripDetailsSheet(trip: _vm.trip),
     );
   }
 
-  void _openDetails() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: context.palette.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+  Future<void> _changePayment() async {
+    final current = _vm.trip?.paymentMethod ?? '';
+    final method = await showPaymentMethodSheet(context, selected: current);
+    if (method == null || !mounted || method == current) return;
+    await _vm.changePayment.execute(method);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          _vm.changePayment.error
+              ? 'No se pudo cambiar el método de pago. Revisa tu conexión e '
+                    'intenta de nuevo.'
+              : 'Método de pago actualizado',
+        ),
       ),
-      builder: (_) => TripDetailsSheet(trip: _vm.trip),
     );
   }
 
   Future<void> _openHelp() async {
     final option = await showTripHelpSheet(context, canCancel: !_vm.onBoard);
     if (option == null || !mounted) return;
-    void push(String route, [Map<String, dynamic> extra = const {}]) =>
-        Navigator.of(
-          context,
-        ).pushNamed(route, arguments: {'solicitudId': widget.tripId, ...extra});
+    void push(Widget screen) => Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => screen));
     switch (option) {
       case TripHelpOption.status:
-        push(RutasApp.ayudaEstadoSolicitud);
+        push(TripStatusScreen(vm: _vm));
       case TripHelpOption.payment:
-        push(RutasApp.ayudaMetodoPago, {
-          'metodoActual': _vm.trip?.paymentMethod ?? '',
-        });
+        await _changePayment();
       case TripHelpOption.driverProblem:
-        push(RutasApp.ayudaProblemasConductor, {
-          'nombreConductor': _vm.driverName,
-        });
+        push(
+          DriverReportScreen(
+            tripId: widget.tripId,
+            clientId: widget.currentUserId,
+            driverName: _vm.driverName,
+          ),
+        );
       case TripHelpOption.details:
         _openDetails();
       case TripHelpOption.cancel:

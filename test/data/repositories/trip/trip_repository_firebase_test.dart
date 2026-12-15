@@ -143,6 +143,62 @@ void main() {
     expect((await saved())['estado'], SolicitudEstado.enCamino);
   });
 
+  group('más tiempo', () {
+    final old = Timestamp.fromDate(DateTime(2020));
+    Future<void> waiting() async {
+      await seed(SolicitudEstado.enEspera);
+      await db.collection('solicitudes').doc('v1').update({
+        'esperaIniciadaEn': old,
+      });
+    }
+
+    test('la espera vuelve a empezar; el cliente, una sola vez', () async {
+      await waiting();
+      await repo.extendWait('v1', asClient: true);
+      var data = await saved();
+      expect(data['esperaIniciadaEn'], isNot(old));
+      expect((await repo.watch('v1').first).clientExtendedWait, isTrue);
+
+      await waiting();
+      await db.collection('solicitudes').doc('v1').update({
+        'esperaAmpliadaPorCliente': true,
+      });
+      await repo.extendWait('v1', asClient: true);
+      data = await saved();
+      expect(data['esperaIniciadaEn'], old);
+
+      await repo.extendWait('v1', asClient: false);
+      expect((await saved())['esperaIniciadaEn'], isNot(old));
+    });
+
+    test('no toca un viaje que ya no está en espera', () async {
+      await waiting();
+      await repo.confirmOnMyWay('v1');
+      await repo.extendWait('v1', asClient: false);
+      expect((await saved())['esperaIniciadaEn'], old);
+    });
+
+    test('si el tiempo se amplió, la espera vieja ya no cancela', () async {
+      await waiting();
+      await repo.extendWait('v1', asClient: true);
+      await repo.markNoResponse('v1', waitingSince: old.toDate());
+      expect((await saved())['estado'], SolicitudEstado.enEspera);
+
+      final since = (await repo.watch('v1').first).waitingSince;
+      await repo.markNoResponse('v1', waitingSince: since);
+      expect((await saved())['estado'], SolicitudEstado.sinRespuesta);
+    });
+  });
+
+  test('el método de pago se guarda con las dos claves', () async {
+    await seed(SolicitudEstado.enRuta);
+    await repo.setPaymentMethod('v1', 'Nequi');
+    final data = await saved();
+    expect(data['paymentMethod'], 'Nequi');
+    expect(data['metodoPago'], 'Nequi');
+    expect(data['estado'], SolicitudEstado.enRuta);
+  });
+
   test('terminar deja la fecha con las dos claves', () async {
     await seed(SolicitudEstado.enRuta);
     await repo.finish('v1');

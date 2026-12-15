@@ -14,6 +14,7 @@ import 'package:taxi_app/ui/core/widgets/trip_map.dart';
 import 'package:taxi_app/ui/core/widgets/waiting_sheet.dart';
 import 'package:taxi_app/ui/driver_trip/view_models/driver_trip_view_model.dart';
 import 'package:taxi_app/ui/trip_chat/view_models/trip_chat_view_model.dart';
+import 'package:taxi_app/ui/trip_chat/widgets/chat_shortcut.dart';
 import 'package:taxi_app/ui/trip_chat/widgets/trip_chat_screen.dart';
 import 'package:taxi_app/widgets/confirmar_dialog.dart';
 import 'package:taxi_app/widgets/intermediate_transition_view.dart';
@@ -34,7 +35,7 @@ class DriverTripScreen extends StatefulWidget {
 }
 
 class _DriverTripScreenState extends State<DriverTripScreen>
-    with WidgetsBindingObserver, WaitingSheetHost {
+    with WidgetsBindingObserver, WaitingSheetHost, TripChatHost {
   late final DriverTripViewModel _vm;
   bool _leaving = false;
 
@@ -90,11 +91,21 @@ class _DriverTripScreenState extends State<DriverTripScreen>
         title: 'En espera del cliente',
         message: _vm.wait.clientReady
             ? 'Cliente confirmado. Ya puedes iniciar la ruta.'
-            : 'Esperando confirmación del cliente (estado en camino).',
+            : _vm.trip?.clientExtendedWait == true
+            ? 'El cliente pidió más tiempo. Esperando que confirme que va en '
+                  'camino.'
+            : 'Esperando que el cliente confirme que va en camino.',
         action: 'Comenzar ruta',
         secondsLeft: _vm.wait.clientReady ? null : _vm.wait.secondsLeft,
         loading: _vm.busy,
         onAction: _vm.wait.clientReady ? _enterCode : null,
+        onMoreTime: _vm.wait.clientReady ? null : _vm.extendWait.execute,
+        moreTimeLoading: _vm.extendWait.running,
+        error: !_vm.wait.clientReady && _vm.extendWait.error
+            ? 'No se pudo dar más tiempo. Revisa tu conexión e intenta de '
+                  'nuevo.'
+            : null,
+        chat: ChatShortcut(chat: _vm.chat, onTap: _openChat),
       ),
     );
 
@@ -175,6 +186,7 @@ class _DriverTripScreenState extends State<DriverTripScreen>
       validated = await showPickupCodeSheet(
         context,
         onValidate: _vm.validateCode,
+        chat: ChatShortcut(chat: _vm.chat, onTap: _openChat),
       );
     } finally {
       _vm.codeClosed(validated: validated == true);
@@ -217,56 +229,34 @@ class _DriverTripScreenState extends State<DriverTripScreen>
     if (confirmed && mounted) await _vm.cancel.execute(reason);
   }
 
-  void _openChat() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => TripChatScreen(
-          tripId: widget.tripId,
-          currentUserId: _vm.driverId,
-          otherPartyLabel: 'cliente',
-          viewModel: _vm.chat,
-        ),
-      ),
-    );
-  }
+  void _openChat() => openTripChat(_vm.chat);
 
   void _openDetails() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: context.palette.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      // En vivo: el cliente puede cambiar el pago con la hoja abierta.
-      builder: (_) => AnimatedBuilder(
-        animation: _vm,
-        builder: (context, _) => TripDetailsSheet(
-          trip: _vm.trip,
-          forDriver: true,
-          footer: !_vm.canCancel
-              ? null
-              : SizedBox(
-                  height: 52,
-                  child: OutlinedButton.icon(
-                    onPressed: _vm.cancel.running
-                        ? null
-                        : () {
-                            Navigator.pop(context);
-                            _cancel();
-                          },
-                    icon: const Icon(Icons.close_rounded),
-                    label: const Text(
-                      'Cancelar viaje',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    style: dangerOutlinedStyle(context),
+    showTripDetailsSheet(
+      context,
+      listenable: _vm,
+      builder: (context) => TripDetailsSheet(
+        trip: _vm.trip,
+        forDriver: true,
+        footer: !_vm.canCancel
+            ? null
+            : SizedBox(
+                height: 52,
+                child: OutlinedButton.icon(
+                  onPressed: _vm.cancel.running
+                      ? null
+                      : () {
+                          Navigator.pop(context);
+                          _cancel();
+                        },
+                  icon: const Icon(Icons.close_rounded),
+                  label: const Text(
+                    'Cancelar viaje',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                   ),
+                  style: dangerOutlinedStyle(context),
                 ),
-        ),
+              ),
       ),
     );
   }

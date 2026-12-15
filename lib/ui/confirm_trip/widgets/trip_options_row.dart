@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:taxi_app/ui/core/widgets/payment_method_sheet.dart';
 import 'package:provider/provider.dart';
 
 import 'package:taxi_app/core/app_colores.dart';
@@ -6,7 +7,6 @@ import 'package:taxi_app/core/theme/app_palette.dart';
 
 import 'package:taxi_app/ui/confirm_trip/view_models/confirm_trip_view_model.dart';
 import 'comment_sheet.dart';
-import 'payment_method_sheet.dart';
 
 /// Pago y nota para el conductor como dos pastillas lado a lado: cada una
 /// muestra lo elegido y abre su selector.
@@ -53,7 +53,14 @@ class TripOptionsRow extends StatelessWidget {
                     size: 20,
                     color: AppColores.success,
                   ),
-            onTap: () => showPaymentMethodSheet(context, vm),
+            onTap: () async {
+              final method = await showPaymentMethodSheet(
+                context,
+                selected: vm.paymentMethod,
+              );
+              if (method != null && context.mounted)
+                vm.setPaymentMethod(method);
+            },
           ),
         ),
         const SizedBox(width: 10),

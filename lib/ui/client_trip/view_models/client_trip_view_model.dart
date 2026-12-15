@@ -14,6 +14,7 @@ import 'package:taxi_app/data/repositories/trip_cache/trip_cache_repository.dart
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/pickup_code.dart';
 import 'package:taxi_app/domain/models/route_info.dart';
+import 'package:taxi_app/domain/models/server_clock.dart';
 import 'package:taxi_app/domain/models/trip.dart';
 import 'package:taxi_app/domain/models/waiting_countdown.dart';
 import 'package:taxi_app/ui/core/trip_metrics.dart';
@@ -46,6 +47,11 @@ class ClientTripViewModel extends ChangeNotifier {
        _now = now ?? DateTime.now {
     confirmOnMyWay = Command0(_confirmOnMyWay)..addListener(_notify);
     cancel = Command0(() => _trips.cancelAsClient(tripId));
+    extendWait = Command0(() => _trips.extendWait(tripId, asClient: true))
+      ..addListener(_notify);
+    changePayment = Command1(
+      (method) => _trips.setPaymentMethod(tripId, method),
+    );
   }
 
   final String tripId;
@@ -56,6 +62,7 @@ class ClientTripViewModel extends ChangeNotifier {
   final ExternalAppsRepository _externalApps;
   final DriverMovement _movement;
   final DateTime Function() _now;
+  late final _clock = ServerClock(_now);
   final _math = const TripRouteMath();
 
   final TripChatViewModel chat;
@@ -63,6 +70,12 @@ class ClientTripViewModel extends ChangeNotifier {
   /// "Voy en camino" al vehículo.
   late final Command0<void> confirmOnMyWay;
   late final Command0<void> cancel;
+
+  /// Pedir 3 minutos más: solo una vez por viaje.
+  late final Command0<void> extendWait;
+  late final Command1<void, String> changePayment;
+
+  bool get canExtendWait => trip?.clientExtendedWait == false;
 
   Trip? trip;
 
@@ -181,7 +194,11 @@ class ClientTripViewModel extends ChangeNotifier {
   /// En segundo plano el mapa no tiene dónde dibujar: se detiene la animación.
   void onPaused() => _movement.pause();
 
-  void onResumed() => _movement.resume(trip?.driver.position?.latLng);
+  void onResumed() {
+    _movement.resume(trip?.driver.position?.latLng);
+    // Con la app dormida la cuenta atrás se detiene.
+    if (waitingVisible) _syncWaiting();
+  }
 
   /// La última ruta guardada evita el mapa vacío hasta que responda la red; la
   /// reemplaza la primera que se trace.
@@ -200,6 +217,7 @@ class ClientTripViewModel extends ChangeNotifier {
   Future<void> _onTrip(Trip incoming) async {
     if (_disposed) return;
     trip = incoming;
+    _clock.observe(incoming.serverTime);
     if (waitingVisible) _syncWaiting();
     _notify();
 
@@ -361,16 +379,16 @@ class ClientTripViewModel extends ChangeNotifier {
     if (waitingVisible) return;
     waitingVisible = true;
     _syncWaiting();
-    _waitingTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (waitingSeconds.value <= 0) return timer.cancel();
-      waitingSeconds.value--;
+    _waitingTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      // En cero sigue viva: pueden dar más tiempo.
+      if (waitingSeconds.value > 0) waitingSeconds.value--;
     });
     _notify();
   }
 
   void _syncWaiting() => waitingSeconds.value = waitingSecondsLeft(
     since: trip?.waitingSince,
-    now: _now(),
+    now: _clock.now(),
   );
 
   void _closeWaiting() {
@@ -397,6 +415,7 @@ class ClientTripViewModel extends ChangeNotifier {
     _codeSub?.cancel();
     _waitingTimer?.cancel();
     confirmOnMyWay.removeListener(_notify);
+    extendWait.removeListener(_notify);
     waitingSeconds.dispose();
     chat.dispose();
     _movement.dispose();

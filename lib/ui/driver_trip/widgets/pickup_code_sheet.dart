@@ -12,6 +12,7 @@ import 'package:taxi_app/utils/result.dart';
 Future<bool?> showPickupCodeSheet(
   BuildContext context, {
   required Future<Result<PickupCodeResult>> Function(String code) onValidate,
+  required Widget chat,
 }) => showModalBottomSheet<bool>(
   context: context,
   isScrollControlled: true,
@@ -22,13 +23,16 @@ Future<bool?> showPickupCodeSheet(
   shape: const RoundedRectangleBorder(
     borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
   ),
-  builder: (_) => _PickupCodeSheet(onValidate: onValidate),
+  builder: (_) => _PickupCodeSheet(onValidate: onValidate, chat: chat),
 );
 
 class _PickupCodeSheet extends StatefulWidget {
-  const _PickupCodeSheet({required this.onValidate});
+  const _PickupCodeSheet({required this.onValidate, required this.chat});
 
   final Future<Result<PickupCodeResult>> Function(String code) onValidate;
+
+  /// Si el cliente se demora o no encuentra el código, escribe por aquí.
+  final Widget chat;
 
   @override
   State<_PickupCodeSheet> createState() => _PickupCodeSheetState();
@@ -171,6 +175,8 @@ class _PickupCodeSheetState extends State<_PickupCodeSheet> {
                   loading: _validating,
                   onPressed: _submit,
                 ),
+                const SizedBox(height: 10),
+                widget.chat,
               ],
             ),
           ),

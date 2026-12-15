@@ -1,45 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
-/// Escribe reportes de usuario en la colección `reportes`. Antes
-/// `ProblemasConductorView` escribía a Firestore directo desde el widget.
+/// Reportes de usuario (colección `reportes`) para el panel del administrador.
+/// Los del cliente los crea `ReportRepository`.
 class ReportesService {
   ReportesService._();
   static final ReportesService instance = ReportesService._();
-
-  /// Escribe `visto: false` al crear — sin esto, el badge de la campana de
-  /// admin (`where('visto', isEqualTo: false)`) nunca contaba un reporte
-  /// nuevo: Firestore excluye de un `where` los docs donde el campo no
-  /// existe, así que solo empezaba a "existir" para el badge cuando
-  /// [marcarVisto] lo dejaba en `true` — momento en el que ya no debía
-  /// contar. La lista de `AdminHubScreen` sí lo mostraba bien (usa `?? false`
-  /// al leer), por eso el badge y la lista se contradecían.
-  Future<void> enviarReporteConductor({
-    required String solicitudId,
-    required String clienteId,
-    required String conductor,
-    required List<String> motivos,
-    required String comentario,
-  }) async {
-    try {
-      await FirebaseFirestore.instance.collection('reportes').add({
-        'tipo': 'problema_conductor',
-        'solicitudId': solicitudId,
-        'clienteId': clienteId,
-        'conductor': conductor,
-        'motivos': motivos,
-        'comentario': comentario,
-        'createdAt': FieldValue.serverTimestamp(),
-        'visto': false,
-      });
-      debugPrint(
-        '[ReportesService] Reporte de conductor enviado para $solicitudId',
-      );
-    } catch (e) {
-      debugPrint('[ReportesService] Error: $e');
-      rethrow;
-    }
-  }
 
   /// Reporte que envía el CONDUCTOR sobre un problema con el cliente/viaje
   /// (antes `ReportarProblemaScreen` escribía a Firestore directo).

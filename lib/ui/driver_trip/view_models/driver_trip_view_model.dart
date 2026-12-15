@@ -16,6 +16,7 @@ import 'package:taxi_app/data/repositories/user/user_repository.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/pickup_code.dart';
+import 'package:taxi_app/domain/models/server_clock.dart';
 import 'package:taxi_app/domain/models/trip.dart';
 import 'package:taxi_app/ui/core/trip_metrics.dart';
 import 'package:taxi_app/ui/trip_chat/view_models/trip_chat_view_model.dart';
@@ -54,10 +55,12 @@ class DriverTripViewModel extends ChangeNotifier {
     reportArrival = Command0(_reportArrival)..addListener(_notify);
     finish = Command0(_finish)..addListener(_notify);
     cancel = Command1(_cancel)..addListener(_notify);
+    extendWait = Command0(() => _trips.extendWait(tripId, asClient: false))
+      ..addListener(_notify);
     wait = PickupWait(
       onChange: _notify,
       onTimeout: () => unawaited(_markNoResponse()),
-      now: _now,
+      now: _clock.now,
     );
   }
 
@@ -72,6 +75,7 @@ class DriverTripViewModel extends ChangeNotifier {
   final ExternalAppsRepository _externalApps;
   final SancionConductorRepository _penalties;
   final DateTime Function() _now;
+  late final _clock = ServerClock(_now);
 
   final TripChatViewModel chat;
 
@@ -80,6 +84,9 @@ class DriverTripViewModel extends ChangeNotifier {
 
   /// Recibe el motivo.
   late final Command1<void, String> cancel;
+
+  /// Darle 3 minutos más al cliente.
+  late final Command0<void> extendWait;
 
   late final PickupWait wait;
   final leg = DriverLeg();
@@ -202,6 +209,7 @@ class DriverTripViewModel extends ChangeNotifier {
     }
     trip = incoming;
     loading = false;
+    _clock.observe(incoming.serverTime);
     if (incoming.status == SolicitudEstado.enEspera) {
       wait.sync(incoming.waitingSince);
     }
@@ -361,7 +369,7 @@ class DriverTripViewModel extends ChangeNotifier {
   Future<void> _markNoResponse() async {
     if (status != SolicitudEstado.enEspera) return;
     _orFail(
-      await _trips.markNoResponse(tripId),
+      await _trips.markNoResponse(tripId, waitingSince: trip?.waitingSince),
       'No se pudo marcar sin respuesta.',
     );
   }
@@ -397,6 +405,9 @@ class DriverTripViewModel extends ChangeNotifier {
 
   Future<void> onResumed() async {
     _inBackground = false;
+    // Con la app dormida la cuenta atrás se detiene.
+    if (status == SolicitudEstado.enEspera) wait.sync(trip?.waitingSince);
+    _notify();
     // El sistema pudo haber cerrado el envío para ahorrar memoria.
     if (!_tracking.active) await _tracking.start();
     if (_disposed) return;
@@ -426,6 +437,7 @@ class DriverTripViewModel extends ChangeNotifier {
     reportArrival.removeListener(_notify);
     finish.removeListener(_notify);
     cancel.removeListener(_notify);
+    extendWait.removeListener(_notify);
     wait.dispose();
     chat.dispose();
     unawaited(_tracking.stop());

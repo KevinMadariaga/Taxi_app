@@ -13,6 +13,8 @@ import 'package:taxi_app/data/repositories/place_search/place_search_repository.
 import 'package:taxi_app/data/repositories/place_search/place_search_repository_legacy.dart';
 import 'package:taxi_app/data/repositories/recent_places/recent_places_repository.dart';
 import 'package:taxi_app/data/repositories/recent_places/recent_places_repository_legacy.dart';
+import 'package:taxi_app/data/repositories/report/report_repository.dart';
+import 'package:taxi_app/data/repositories/report/report_repository_firebase.dart';
 import 'package:taxi_app/data/repositories/route/route_repository.dart';
 import 'package:taxi_app/data/repositories/route/route_repository_legacy.dart';
 import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
@@ -30,6 +32,7 @@ import 'package:taxi_app/data/repositories/driver_tracking/driver_tracking_repos
 import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository.dart';
 import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository_local.dart';
 import 'package:taxi_app/data/services/driver_presence/driver_presence_firestore_service.dart';
+import 'package:taxi_app/data/services/report/report_firestore_service.dart';
 import 'package:taxi_app/data/services/trip/trip_firestore_service.dart';
 import 'package:taxi_app/data/services/trip/trip_route_cache_service.dart';
 import 'package:taxi_app/data/services/trip_chat/trip_chat_firestore_service.dart';
@@ -74,6 +77,7 @@ List<SingleChildWidget> buildProviders({
     Provider(create: (_) => TripFirestoreService()),
     Provider(create: (_) => TripRouteCacheService()),
     Provider(create: (_) => TripChatFirestoreService()),
+    Provider(create: (_) => ReportFirestoreService()),
     Provider(create: (_) => DriverPresenceFirestoreService()),
     Provider(create: (_) => ExternalAppService()),
 
@@ -129,6 +133,10 @@ List<SingleChildWidget> buildProviders({
     ),
     Provider<TripChatRepository>(
       create: (c) => TripChatRepositoryFirebase(service: c.read()),
+    ),
+
+    Provider<ReportRepository>(
+      create: (c) => ReportRepositoryFirebase(service: c.read()),
     ),
 
     // Casos de uso: solo los que combinan más de un repositorio.

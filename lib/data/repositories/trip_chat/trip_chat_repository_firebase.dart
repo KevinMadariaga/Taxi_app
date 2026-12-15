@@ -44,9 +44,13 @@ class TripChatRepositoryFirebase implements TripChatRepository {
     String tripId, {
     required Iterable<String> messageIds,
     required String userId,
-  }) => _run('leídos', () async {
-    for (final id in messageIds) {
-      await _service.markRead(tripId, messageId: id, userId: userId);
-    }
-  });
+  }) => _run(
+    'leídos',
+    // A la vez: sin red cada una espera a que vuelva, y en fila solo se
+    // guardaba la primera.
+    () => Future.wait([
+      for (final id in messageIds)
+        _service.markRead(tripId, messageId: id, userId: userId),
+    ]),
+  );
 }

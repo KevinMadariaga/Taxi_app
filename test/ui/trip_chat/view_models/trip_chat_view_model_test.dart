@@ -58,6 +58,7 @@ void main() {
 
     await receive([theirs('1'), theirs('2')]);
     expect(alerts.alerts, isEmpty);
+    expect(chats.read, ['1', '2'], reason: 'se lee al llegar, una vez');
 
     vm.screenClosed();
     expect(alerts.openChats, isEmpty);
@@ -69,5 +70,28 @@ void main() {
     await vm.send('  ');
     await vm.send(' ya bajo ');
     expect(chats.sent, ['ya bajo']);
+  });
+
+  test('con la app minimizada avisa, y al volver marca como leído', () async {
+    await receive([theirs('1')]);
+    vm.screenOpened();
+    vm.paused();
+    await receive([theirs('1'), theirs('2')]);
+    expect(alerts.alerts, ['chat:1:texto 2']);
+    expect(vm.lastUnread!.id, '2');
+    vm.resumed();
+    expect(chats.read, ['1', '2']);
+    expect(vm.unreadCount, 0);
+  });
+
+  test('cambiar una pantalla del chat por otra no lo deja cerrado', () async {
+    await receive([theirs('1')]);
+    vm
+      ..screenOpened()
+      ..screenOpened()
+      ..screenClosed();
+    await receive([theirs('1'), theirs('2')]);
+    expect(alerts.alerts, isEmpty);
+    expect(vm.unreadCount, 0);
   });
 }

@@ -26,6 +26,8 @@ class FakeTripRepository implements TripRepository {
 
   /// Estados escritos, en orden.
   final statuses = <String>[];
+  final extensions = <String>[];
+  final payments = <String>[];
   final cancellations = <({String by, String? reason})>[];
   final driverChanges = <(String before, String after)>[];
 
@@ -72,8 +74,18 @@ class FakeTripRepository implements TripRepository {
       _run(() => statuses.add(SolicitudEstado.completado));
 
   @override
-  Future<Result<void>> markNoResponse(String tripId) =>
-      _run(() => statuses.add(SolicitudEstado.sinRespuesta));
+  Future<Result<void>> markNoResponse(
+    String tripId, {
+    DateTime? waitingSince,
+  }) => _run(() => statuses.add(SolicitudEstado.sinRespuesta));
+
+  @override
+  Future<Result<void>> extendWait(String tripId, {required bool asClient}) =>
+      _run(() => extensions.add(asClient ? 'cliente' : 'conductor'));
+
+  @override
+  Future<Result<void>> setPaymentMethod(String tripId, String method) =>
+      _run(() => payments.add(method));
 
   @override
   Future<Result<void>> cancelAsDriver(

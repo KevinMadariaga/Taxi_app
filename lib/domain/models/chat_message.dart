@@ -21,12 +21,4 @@ class ChatMessage {
   bool isReadBy(String userId) => readBy.contains(userId);
 
   bool get readByOther => readBy.any((id) => id != senderId);
-
-  ChatMessage markedReadBy(String userId) => ChatMessage(
-    id: id,
-    senderId: senderId,
-    text: text,
-    sentAt: sentAt,
-    readBy: {...readBy, userId},
-  );
 }

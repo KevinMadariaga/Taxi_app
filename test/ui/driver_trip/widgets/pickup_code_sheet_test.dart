@@ -27,6 +27,7 @@ void main() {
             builder: (context) => TextButton(
               onPressed: () async => closedWith = await showPickupCodeSheet(
                 context,
+                chat: const Text('Chat'),
                 onValidate: (code) {
                   sent.add(code);
                   return validate();
