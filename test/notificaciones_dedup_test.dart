@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:taxi_app/core/services/fcm_service.dart';
 import 'package:taxi_app/core/services/notificacion_servicio.dart';
 import 'package:taxi_app/core/services/registro_avisos.dart';
 import 'package:taxi_app/core/utils/notificacion_clave.dart';
@@ -140,5 +141,28 @@ void main() {
         );
       }
     });
+  });
+
+  test('solo la búsqueda que canceló el cliente se borra sola', () {
+    Map<String, dynamic> push(String id, String estado) => {
+      'type': 'trip_status_change',
+      'solicitudId': id,
+      'estado': estado,
+    };
+    FcmService.registrarBusquedaCancelada('propia');
+
+    expect(
+      FcmService.esBusquedaCanceladaPropia(push('propia', 'cancelado')),
+      isTrue,
+    );
+    expect(
+      FcmService.esBusquedaCanceladaPropia(push('propia', 'asignado')),
+      isFalse,
+    );
+    // La canceló el conductor: ese aviso se queda hasta que lo lean.
+    expect(
+      FcmService.esBusquedaCanceladaPropia(push('otra', 'cancelado')),
+      isFalse,
+    );
   });
 }

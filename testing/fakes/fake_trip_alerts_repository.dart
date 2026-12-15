@@ -18,6 +18,9 @@ class FakeTripAlertsRepository implements TripAlertsRepository {
   Future<void> cancelledForInactivity(String requestId) async =>
       alerts.add('inactividad');
 
+  @override
+  void searchCancelled(String requestId) => alerts.add('cancelada');
+
   /// Pantallas abiertas ahora mismo.
   final openScreens = <String>[];
 

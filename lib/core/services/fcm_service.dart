@@ -18,6 +18,7 @@ import 'package:taxi_app/core/services/soporte_notification_service.dart';
 import 'package:taxi_app/core/utils/notificacion_clave.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
+import 'package:taxi_app/core/constants/solicitud_estado.dart';
 
 /// Handler de nivel TOP para mensajes recibidos en background/terminated.
 ///
@@ -603,6 +604,20 @@ class FcmService {
   void limpiarPantallaDeViaje(String solicitudId) =>
       _liberar(_pantallasDeViaje, solicitudId);
 
+  /// Búsquedas que el cliente canceló en esta sesión.
+  static final Set<String> _busquedasCanceladas = {};
+
+  /// El cliente canceló [solicitudId]: su aviso solo confirma lo que acaba de
+  /// hacer, así que sale una vez, reemplaza al anterior y se borra solo.
+  static void registrarBusquedaCancelada(String solicitudId) =>
+      _busquedasCanceladas.add(solicitudId);
+
+  @visibleForTesting
+  static bool esBusquedaCanceladaPropia(Map<String, dynamic> data) =>
+      data['type'] == 'trip_status_change' &&
+      data['estado'] == SolicitudEstado.cancelado &&
+      _busquedasCanceladas.contains(data['solicitudId']);
+
   /// Abrir el chat es lo que marca sus mensajes como vistos: se cancela su
   /// notificación acá en vez de barrer la bandeja entera al volver a
   /// foreground, que se llevaba puestos avisos que el usuario no había leído.
@@ -715,8 +730,12 @@ class FcmService {
         CanalesNotificacion.para(push.tipo, estado: push.estado);
     if (canal != null) {
       // Con la app abierta suena una vez: el conductor ya ve la solicitud.
+      final propia = esBusquedaCanceladaPropia(message.data);
       NotificacionesServicio.instance.showNotification(
-        id: idNotificacionDeMensaje(message.data),
+        id: propia
+            ? NotificacionesServicio.busquedaCanceladaNotificationId
+            : idNotificacionDeMensaje(message.data),
+        desapareceEn: propia ? const Duration(seconds: 6) : null,
         title: title,
         body: body,
         channelId: canal.id,

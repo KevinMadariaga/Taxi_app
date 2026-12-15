@@ -11,6 +11,10 @@ abstract class TripAlertsRepository {
 
   Future<void> cancelledForInactivity(String requestId);
 
+  /// El propio cliente canceló la búsqueda: el aviso del servidor sale una
+  /// vez y se borra solo, sin acumularse.
+  void searchCancelled(String requestId);
+
   /// La pantalla de [requestId] ya avisa por su cuenta: mientras esté abierta,
   /// el push en primer plano del mismo viaje no sale (si no, salen dos).
   void screenOpened(String requestId);

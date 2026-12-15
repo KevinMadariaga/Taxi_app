@@ -331,6 +331,8 @@ class TripSearchViewModel extends ChangeNotifier {
   }
 
   Future<Result<void>> _cancel() async {
+    // Antes de escribir: el push puede llegar antes de que termine.
+    _alerts.searchCancelled(requestId);
     final result = await _trips.cancel(requestId);
     await _session.forgetActiveTrip();
     return result;

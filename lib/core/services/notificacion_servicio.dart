@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
@@ -25,6 +27,9 @@ class NotificacionesServicio {
       FlutterLocalNotificationsPlugin();
   bool _initialized = false;
 
+  /// Retiros pendientes por id: si el aviso se repite, el reloj vuelve a cero.
+  final Map<int, Timer> _retiros = {};
+
   // IDs de notificaciones por tipo. Públicos porque quien muestra un aviso
   // es también quien tiene que poder cancelarlo (ver `cancel`).
   static const int chatNotificationId = 1;
@@ -32,6 +37,7 @@ class NotificacionesServicio {
   static const int systemNotificationId = 3;
   static const int progresoViajeNotificationId = 4;
   static const int sonidoEstadoViajeNotificationId = 5;
+  static const int busquedaCanceladaNotificationId = 6;
 
   // Canales de notificación
   static const String _chatChannelId = 'taxi_chat_channel';
@@ -230,6 +236,7 @@ class NotificacionesServicio {
   }
 
   /// Notificación simple (genérica) con ID opcional
+  /// [desapareceEn] la borra sola de la bandeja pasado ese tiempo.
   Future<void> showNotification({
     int? id,
     required String title,
@@ -240,6 +247,7 @@ class NotificacionesServicio {
     AvisoPush? push,
     bool desdePush = false,
     bool insistente = false,
+    Duration? desapareceEn,
   }) async {
     if (!await _debeMostrar(push, desdePush)) return;
     await _ensureInitialized();
@@ -272,7 +280,7 @@ class NotificacionesServicio {
           : null,
       timeoutAfter: insistente && (canal?.insistente ?? false)
           ? _topeInsistente.inMilliseconds
-          : null,
+          : desapareceEn?.inMilliseconds,
       icon: 'ic_notification',
       largeIcon: const DrawableResourceAndroidBitmap('ic_notification_color'),
       color: const Color(0xFF081B33),
@@ -294,13 +302,22 @@ class NotificacionesServicio {
       iOS: iosDetails,
     );
 
+    final idFinal = id ?? systemNotificationId;
     await _plugin.show(
-      id ?? systemNotificationId,
+      idFinal,
       title,
       body,
       notificationDetails,
       payload: payload,
     );
+    // Android la retira solo (`timeoutAfter`); iOS no tiene equivalente.
+    _retiros.remove(idFinal)?.cancel();
+    if (desapareceEn != null && Platform.isIOS) {
+      _retiros[idFinal] = Timer(desapareceEn, () {
+        _retiros.remove(idFinal);
+        unawaited(_plugin.cancel(idFinal));
+      });
+    }
   }
 
   /// Notificación de chat con sonido y vibración

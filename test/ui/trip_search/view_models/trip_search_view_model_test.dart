@@ -316,6 +316,11 @@ void main() {
     });
   });
 
+  test('cancelar marca la búsqueda para que su aviso no se acumule', () async {
+    await vm.cancel.execute();
+    expect(alerts.alerts, ['cancelada']);
+  });
+
   group('abandono de la app', () {
     test('6 min en segundo plano cancela y avisa', () {
       fakeAsync((async) {

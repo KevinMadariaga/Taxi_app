@@ -78,6 +78,10 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
   );
 
   @override
+  void searchCancelled(String requestId) =>
+      FcmService.registrarBusquedaCancelada(requestId);
+
+  @override
   void screenOpened(String requestId) =>
       FcmService.instance.registrarPantallaDeViaje(requestId);
 

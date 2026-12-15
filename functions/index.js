@@ -18,6 +18,7 @@ const { getMessaging } = require("firebase-admin/messaging");
 const { onRequest, onCall, HttpsError } = require("firebase-functions/v2/https");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const {
+  claveNotificacion,
   buildFcmMessage,
   buildRetiroMessage,
 } = require("./notificaciones");
@@ -568,6 +569,12 @@ exports.onSolicitudEstadoChange = onDocumentUpdated(
       body: mensaje.body,
       type: "trip_status_change",
       entidad: event.params.solicitudId,
+      // Cada búsqueda es otra solicitud: con su propia clave, cancelar cinco
+      // veces dejaba cinco avisos iguales. Uno por cliente, el más reciente.
+      claveBandeja:
+        estadoAnterior === "buscando" && estadoNuevo === "cancelado"
+          ? claveNotificacion("busqueda_cancelada", clienteId)
+          : undefined,
       extraData: {
         solicitudId: event.params.solicitudId,
         estado: estadoNuevo,

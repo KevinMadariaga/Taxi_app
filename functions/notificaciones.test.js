@@ -297,3 +297,25 @@ test("cancelado y mensajes suenan con su sonido", () => {
   assert.equal(chat.android.notification.channelId, "mensajes_v1");
   assert.equal(chat.apns.payload.aps.sound, "mensaje.caf");
 });
+
+test("claveBandeja: dos búsquedas canceladas comparten aviso sin perder su evento", () => {
+  const aviso = (solicitud) =>
+    buildFcmMessage({
+      token: "tok",
+      title: "T",
+      body: "B",
+      type: "trip_status_change",
+      entidad: solicitud,
+      claveBandeja: claveNotificacion("busqueda_cancelada", "cli1"),
+      extraData: { estado: "cancelado" },
+    });
+  const a = aviso("s1");
+  const b = aviso("s2");
+
+  assert.equal(a.android.notification.tag, "busqueda_cancelada_cli1");
+  assert.equal(a.android.notification.tag, b.android.notification.tag);
+  assert.equal(a.android.collapseKey, b.android.collapseKey);
+  assert.equal(a.apns.headers["apns-collapse-id"], b.apns.headers["apns-collapse-id"]);
+  assert.equal(a.data.notifId, b.data.notifId);
+  assert.notEqual(a.data.notifClave, b.data.notifClave);
+});

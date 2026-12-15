@@ -143,6 +143,9 @@ function canalPara(type, estado) {
  * @param {string} opts.body
  * @param {string} opts.type Va en `data.type` y es la base de la clave.
  * @param {string} [opts.entidad] Ver [claveNotificacion].
+ * @param {string} [opts.claveBandeja] Qué aviso reemplaza en la bandeja, si no
+ *   es el de su propia clave. `data.notifClave` no cambia: la app la usa para
+ *   reconocer el evento, y repetida descartaría el segundo aviso.
  * @param {object} [opts.extraData] Campos extra para `data`.
  * @param {boolean} [opts.soloData] Si es `true`, omite TANTO el `notification{}`
  *   de nivel superior COMO `android.notification`. Las dos cosas: en FCM v1
@@ -169,12 +172,14 @@ function buildFcmMessage({
   body,
   type,
   entidad,
+  claveBandeja,
   extraData = {},
   soloData = false,
   channelId = "taxi_trip_channel",
 }) {
   const clave = claveNotificacion(type, entidad);
-  const notifId = idNotificacion(clave);
+  const enBandeja = claveBandeja || clave;
+  const notifId = idNotificacion(enBandeja);
   const canal = canalPara(type, extraData.estado);
   const sonido = canal && canal.sonido;
 
@@ -210,7 +215,7 @@ function buildFcmMessage({
       headers: {
         "apns-priority": "10",
         // Reemplaza la anterior con la misma clave en vez de apilarla.
-        "apns-collapse-id": clave,
+        "apns-collapse-id": enBandeja,
       },
     },
     android: {
@@ -222,7 +227,7 @@ function buildFcmMessage({
       // eso descarta de forma impredecible. Como las claves son por entidad
       // (`viaje_<solicitud>`, `chat_<solicitud>`, `nueva_solicitud_<cliente>`),
       // un usuario normal tiene 1-3 a la vez.
-      collapseKey: clave,
+      collapseKey: enBandeja,
     },
   };
 
@@ -233,7 +238,7 @@ function buildFcmMessage({
       sound: sonido || "default",
       priority: "high",
       // Reemplaza la anterior YA ENTREGADA en la bandeja.
-      tag: clave,
+      tag: enBandeja,
     };
   }
 
