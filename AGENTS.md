@@ -173,8 +173,8 @@ Se revisan en **cada** cambio de UI antes de darlo por terminado:
    continúa con la acción del teclado ("Siguiente"/"Listo").
 4. **Estilo de Ride, no el de Material por defecto:** colores de `AppColores` y
    `context.palette` (nunca colores sueltos ni los morados/teal por defecto), botones con
-   `ui/core/widgets/app_button.dart` (principal en color de marca con texto negro;
-   secundario con borde), radios de 16, títulos en `w800`, y modo claro y oscuro. Las
+   `ui/core/widgets/app_button.dart`, radios de 16, títulos en `w800`, y modo claro y
+   oscuro, según el "Estándar visual" de abajo. Las
    pantallas de terceros que se pueden configurar (recortar foto, selectores) también se
    ajustan a esos colores. Referencia visual: `ui/auth/complete_profile/`.
 5. **Barra de estado del color de la pantalla:** la franja de la hora y las notificaciones
@@ -194,6 +194,54 @@ Se revisan en **cada** cambio de UI antes de darlo por terminado:
    sobre el botón, y el botón (relleno o borde) de 3:1 sobre su fondo en oscuro.
    Revisar cada botón en los dos modos.
 8. Verificar en dispositivo real abriendo y cerrando el teclado en cada campo.
+9. **Estándar visual:** botones, modales y cuadros de texto siguen "Negro y ámbar, forma
+   Suave" (sección siguiente). No se inventan variantes por pantalla.
+
+### Estándar visual: Negro y ámbar, forma Suave (obligatorio en pantallas nuevas)
+Elegido el 2026-12-15. Manda sobre el estilo de las pantallas que aún no se han ajustado:
+no copiar de ellas el botón naranja con texto negro. Se usa con los widgets de
+`ui/core/widgets/`; si uno todavía no cumple el estándar, se ajusta el widget compartido
+(avisando antes), no se crea una copia en la pantalla.
+
+**Botones** (radio 16; texto `w800`)
+
+| Tipo | Claro | Oscuro |
+|---|---|---|
+| Principal | fondo `#101418`, texto blanco, ícono ámbar | fondo `#2B3138`, texto blanco, ícono y borde de 2 ámbar |
+| Secundario | fondo blanco, borde de 1,5 `#878E98`, texto negro | fondo `#333941`, borde `#8B93A0`, texto claro |
+| Peligro (no se deshace) | fondo `#D32F2F`, texto blanco | igual |
+| Peligro secundario | borde y texto `#B3261E` | borde y texto `#FF8A84` |
+| WhatsApp | fondo `#15803D`, texto blanco | igual |
+| Solo texto | `#101418`, o `#A85600` si es un enlace | `#F2F3F5`, o ámbar si es un enlace |
+| Bloqueado | fondo `#E2E5EA`, texto `#5C6570` | fondo `#2E343B`, texto `#9098A3` |
+
+- Altos: 54 el normal, 48 en modales con dos botones, 44 el compacto. Nunca menos de 44.
+- Un solo botón principal por pantalla o modal. El rojo solo para lo que no se puede
+  deshacer y para emergencias; "Aprobar", "Ya llegué" o "Enviar reporte" van en principal.
+- Opciones para elegir (valores sugeridos): alto 44, radio 12; la elegida, con los colores
+  del botón principal.
+- Ámbar = `AppColores.primary` (`#FFAD3B`): solo íconos, bordes en oscuro y detalles.
+  Nunca texto blanco sobre ámbar ni texto ámbar sobre fondo claro (no se leen).
+- Google y Apple conservan sus colores.
+
+**Cuadros de texto** (radio 16; alto 54; borde de 1,5 `#878E98` claro / `#8B93A0` oscuro)
+- El ancho es el del dato, no el de la pantalla: valor en pesos, días, placa, celular y
+  códigos van en cuadros cortos. Ancho completo solo para nombres, búsquedas, mensajes y
+  textos largos.
+- Valor en pesos: cuadro compacto centrado, alto 64, número de 32 `w800`, `$` más pequeño
+  en gris, con el título centrado encima. Crece con el número y no se corta.
+- Código de verificación: una casilla de 60×64 por dígito.
+- Con foco: borde de 2, negro en claro y ámbar en oscuro, con halo ámbar suave.
+- Error: borde de 2 y mensaje con ícono debajo, en `#C62828` claro / `#FF8A84` oscuro.
+- El título va encima del cuadro, no solo como texto de ejemplo dentro.
+
+**Modales:** diálogos con radio 24 y hojas inferiores con radio 28 arriba y agarradera;
+título de 19-20 `w800` centrado; dos acciones cortas van lado a lado (secundario a la
+izquierda, principal o peligro a la derecha) y, si el texto no cabe, apiladas con la
+principal arriba.
+
+**Textos grandes:** con la letra del sistema ampliada, botones y cuadros crecen en alto; el
+texto no se corta.
 
 ### Reglas de arquitectura (obligatorias)
 1. Todo archivo nuevo o migrado va en su carpeta de la estructura objetivo.
