@@ -1,76 +1,76 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:taxi_app/core/services/bandeja_notificaciones.dart';
+import 'package:taxi_app/data/services/notifications/notification_inbox_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  Future<void> guardar(String id, {String tipo = 'promo'}) =>
-      BandejaNotificaciones.guardar(
+  Future<void> guardar(String id, {String type = 'promo'}) =>
+      NotificationInboxService.save(
         id: id,
-        titulo: 'Título $id',
-        cuerpo: 'Cuerpo',
-        tipo: tipo,
+        title: 'Título $id',
+        body: 'Cuerpo',
+        type: type,
       );
 
   test(
     'cuenta no leídas, no duplica el mismo mensaje y marca leídas',
     () async {
-      final bandeja = BandejaNotificaciones.instance;
+      final bandeja = NotificationInboxService.instance;
       await guardar('a');
       await guardar('b');
       await guardar('a'); // mismo push visto al llegar y al tocarlo
-      await bandeja.cargar();
-      expect(bandeja.avisos.value.map((a) => a.id), ['b', 'a']);
-      expect(bandeja.noLeidos, 2);
+      await bandeja.load();
+      expect(bandeja.items.value.map((a) => a.id), ['b', 'a']);
+      expect(bandeja.unread, 2);
 
-      await bandeja.marcarTodasLeidas();
-      await bandeja.cargar();
-      expect(bandeja.noLeidos, 0);
+      await bandeja.markAllRead();
+      await bandeja.load();
+      expect(bandeja.unread, 0);
     },
   );
 
   test('ignora retiros y avisos vacíos; guarda como máximo 50', () async {
-    final bandeja = BandejaNotificaciones.instance;
-    await guardar('r', tipo: 'retirar_notificacion');
-    await BandejaNotificaciones.guardar(
+    final bandeja = NotificationInboxService.instance;
+    await guardar('r', type: 'retirar_notificacion');
+    await NotificationInboxService.save(
       id: 'v',
-      titulo: ' ',
-      cuerpo: '',
-      tipo: 'promo',
+      title: ' ',
+      body: '',
+      type: 'promo',
     );
     for (var i = 0; i < 55; i++) {
       await guardar('$i');
     }
-    await bandeja.cargar();
-    expect(bandeja.avisos.value.length, 50);
-    expect(bandeja.avisos.value.first.id, '54');
-    expect(bandeja.avisos.value.any((a) => a.id == 'r' || a.id == 'v'), false);
+    await bandeja.load();
+    expect(bandeja.items.value.length, 50);
+    expect(bandeja.items.value.first.id, '54');
+    expect(bandeja.items.value.any((a) => a.id == 'r' || a.id == 'v'), false);
   });
 
   test('solo guarda soporte, reportes y promociones', () async {
-    final bandeja = BandejaNotificaciones.instance;
-    for (final tipo in [
+    final bandeja = NotificationInboxService.instance;
+    for (final type in [
       'nueva_solicitud',
       'trip_status_change',
       'trip_chat_message',
       'conductor_cerca',
       'membresia_activada',
     ]) {
-      await guardar(tipo, tipo: tipo);
+      await guardar(type, type: type);
     }
-    for (final tipo in [
+    for (final type in [
       'soporte_chat_respuesta',
       'soporte_chat',
       'reporte',
       'promo',
     ]) {
-      await guardar(tipo, tipo: tipo);
+      await guardar(type, type: type);
     }
-    await bandeja.cargar();
-    expect(bandeja.avisos.value.map((a) => a.tipo).toSet(), {
+    await bandeja.load();
+    expect(bandeja.items.value.map((a) => a.type).toSet(), {
       'soporte_chat_respuesta',
       'soporte_chat',
       'reporte',
@@ -85,8 +85,8 @@ void main() {
           '"fecha":0},{"id":"p","titulo":"Promo","cuerpo":"c","tipo":"promo",'
           '"fecha":0}]',
     });
-    final bandeja = BandejaNotificaciones.instance;
-    await bandeja.cargar();
-    expect(bandeja.avisos.value.map((a) => a.id), ['p']);
+    final bandeja = NotificationInboxService.instance;
+    await bandeja.load();
+    expect(bandeja.items.value.map((a) => a.id), ['p']);
   });
 }

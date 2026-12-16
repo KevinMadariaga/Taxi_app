@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:taxi_app/core/services/fcm_service.dart';
-import 'package:taxi_app/core/services/notificacion_servicio.dart';
-import 'package:taxi_app/core/services/registro_avisos.dart';
+import 'package:taxi_app/data/services/notifications/push_service.dart';
+import 'package:taxi_app/data/services/notifications/local_notifications_service.dart';
+import 'package:taxi_app/data/services/notifications/shown_events_store.dart';
 import 'package:taxi_app/core/utils/notificacion_clave.dart';
 
 void main() {
@@ -36,37 +36,37 @@ void main() {
     });
   });
 
-  group('RegistroAvisos', () {
+  group('ShownEventsStore', () {
     test('el primero reclama; el segundo se descarta', () async {
-      expect(await RegistroAvisos.reclamar('e1'), isTrue);
-      expect(await RegistroAvisos.reclamar('e1'), isFalse);
-      expect(await RegistroAvisos.reclamar('e2'), isTrue);
+      expect(await ShownEventsStore.claim('e1'), isTrue);
+      expect(await ShownEventsStore.claim('e1'), isFalse);
+      expect(await ShownEventsStore.claim('e2'), isTrue);
     });
 
     test('pasada la ventana se puede volver a avisar', () async {
       final t0 = DateTime(2026, 9, 29, 12);
-      expect(await RegistroAvisos.reclamar('e', ahora: t0), isTrue);
+      expect(await ShownEventsStore.claim('e', now: t0), isTrue);
       expect(
-        await RegistroAvisos.reclamar(
+        await ShownEventsStore.claim(
           'e',
-          ahora: t0.add(RegistroAvisos.ventana + const Duration(seconds: 1)),
+          now: t0.add(ShownEventsStore.window + const Duration(seconds: 1)),
         ),
         isTrue,
       );
     });
   });
 
-  group('NotificacionesServicio.debeMostrar', () {
+  group('LocalNotificationsService.shouldShow', () {
     final asignado = AvisoPush('trip_status_change', 's', estado: 'asignado');
 
     test(
       'aviso local en background: lo cubre el push, no se muestra',
       () async {
         expect(
-          await NotificacionesServicio.debeMostrar(
+          await LocalNotificationsService.shouldShow(
             asignado,
-            desdePush: false,
-            enPrimerPlano: false,
+            fromPush: false,
+            inForeground: false,
           ),
           isFalse,
         );
@@ -77,18 +77,18 @@ void main() {
       'si llega primero el push, el local del mismo evento no sale',
       () async {
         expect(
-          await NotificacionesServicio.debeMostrar(
+          await LocalNotificationsService.shouldShow(
             asignado,
-            desdePush: true,
-            enPrimerPlano: false,
+            fromPush: true,
+            inForeground: false,
           ),
           isTrue,
         );
         expect(
-          await NotificacionesServicio.debeMostrar(
+          await LocalNotificationsService.shouldShow(
             asignado,
-            desdePush: false,
-            enPrimerPlano: true,
+            fromPush: false,
+            inForeground: true,
           ),
           isFalse,
         );
@@ -99,18 +99,18 @@ void main() {
       'si llega primero el local, el push del mismo evento no sale',
       () async {
         expect(
-          await NotificacionesServicio.debeMostrar(
+          await LocalNotificationsService.shouldShow(
             asignado,
-            desdePush: false,
-            enPrimerPlano: true,
+            fromPush: false,
+            inForeground: true,
           ),
           isTrue,
         );
         expect(
-          await NotificacionesServicio.debeMostrar(
+          await LocalNotificationsService.shouldShow(
             asignado,
-            desdePush: true,
-            enPrimerPlano: true,
+            fromPush: true,
+            inForeground: true,
           ),
           isFalse,
         );
@@ -119,10 +119,10 @@ void main() {
 
     test('sin push gemelo se muestra siempre', () async {
       expect(
-        await NotificacionesServicio.debeMostrar(
+        await LocalNotificationsService.shouldShow(
           null,
-          desdePush: false,
-          enPrimerPlano: false,
+          fromPush: false,
+          inForeground: false,
         ),
         isTrue,
       );
@@ -132,10 +132,10 @@ void main() {
       final chat = AvisoPush('trip_chat_message', 's');
       for (var i = 0; i < 2; i++) {
         expect(
-          await NotificacionesServicio.debeMostrar(
+          await LocalNotificationsService.shouldShow(
             chat,
-            desdePush: false,
-            enPrimerPlano: true,
+            fromPush: false,
+            inForeground: true,
           ),
           isTrue,
         );
@@ -149,19 +149,19 @@ void main() {
       'solicitudId': id,
       'estado': estado,
     };
-    FcmService.registrarBusquedaCancelada('propia');
+    PushService.searchCancelled('propia');
 
     expect(
-      FcmService.esBusquedaCanceladaPropia(push('propia', 'cancelado')),
+      PushService.isOwnCancelledSearch(push('propia', 'cancelado')),
       isTrue,
     );
     expect(
-      FcmService.esBusquedaCanceladaPropia(push('propia', 'asignado')),
+      PushService.isOwnCancelledSearch(push('propia', 'asignado')),
       isFalse,
     );
     // La canceló el conductor: ese aviso se queda hasta que lo lean.
     expect(
-      FcmService.esBusquedaCanceladaPropia(push('otra', 'cancelado')),
+      PushService.isOwnCancelledSearch(push('otra', 'cancelado')),
       isFalse,
     );
   });

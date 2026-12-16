@@ -7,6 +7,7 @@ import 'package:taxi_app/data/repositories/external_apps/external_apps_repositor
 import 'package:taxi_app/data/repositories/favorite_places/favorite_places_repository.dart';
 import 'package:taxi_app/data/repositories/location/location_repository.dart';
 import 'package:taxi_app/data/repositories/session/session_repository.dart';
+import 'package:taxi_app/data/repositories/support_chat/support_chat_repository.dart';
 import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
 import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
 import 'package:taxi_app/data/repositories/user/user_repository.dart';
@@ -28,6 +29,7 @@ class ClientHomeViewModel extends ChangeNotifier {
     required ExternalAppsRepository externalApps,
     required TripRepository trips,
     required TripRequestRepository requests,
+    required SupportChatRepository support,
     String? initialUserId,
   }) : _auth = auth,
        _users = users,
@@ -37,6 +39,7 @@ class ClientHomeViewModel extends ChangeNotifier {
        _externalApps = externalApps,
        _trips = trips,
        _requests = requests,
+       _support = support,
        _initialUserId = initialUserId {
     load = Command0<void>(_load)..addListener(notifyListeners);
     refreshLocation = Command0<void>(() => _refreshLocation(force: false))
@@ -58,6 +61,8 @@ class ClientHomeViewModel extends ChangeNotifier {
   final ExternalAppsRepository _externalApps;
   final TripRepository _trips;
   final TripRequestRepository _requests;
+  final SupportChatRepository _support;
+  bool _watchingSupport = false;
   final String? _initialUserId;
 
   /// Por debajo de esto la posición del GPS se considera la misma: no se
@@ -189,6 +194,10 @@ class ClientHomeViewModel extends ChangeNotifier {
 
     final uid = clientId;
     if (uid != null) {
+      if (!_watchingSupport) {
+        _watchingSupport = true;
+        _support.watchReplies(uid);
+      }
       _pendingSub ??= _requests.watchPending(uid).listen((trips) {
         _pendingTrips = trips;
         _notify();
@@ -294,6 +303,7 @@ class ClientHomeViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    if (_watchingSupport) _support.stopWatchingReplies();
     _nameSub?.cancel();
     _pendingSub?.cancel();
     // Sin `dispose()` de los Command: si alguno sigue corriendo, su

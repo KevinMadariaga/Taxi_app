@@ -85,7 +85,7 @@ void main() {
       expect((await doc())['nombre'], 'Juan');
     });
 
-    // Carrera: FcmService guardó el token antes que el perfil.
+    // Carrera: PushService guardó el token antes que el perfil.
     test(
       'doc con solo el token FCM: alta nueva que conserva el token',
       () async {

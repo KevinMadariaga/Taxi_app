@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:taxi_app/core/modelos/contacto_emergencia.dart';
-import 'package:taxi_app/core/services/fcm_service.dart';
+import 'package:taxi_app/data/services/notifications/push_service.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/data/services/user/profile_image_storage_service.dart';
 import 'package:taxi_app/data/services/user/user_firestore_service.dart';
@@ -28,8 +28,7 @@ class UserRepositoryFirebase implements UserRepository {
   final UserFirestoreService _users;
   final ProfileImageStorageService _images;
 
-  // ponytail: las promos por rol siguen en `FcmService` (core) hasta migrar
-  // notificaciones.
+  /// Para las pruebas: en la app es `PushService.syncPromos`.
   final Future<void> Function()? _syncPromos;
 
   /// Sin red, Firestore deja la escritura en cola y no responde.
@@ -100,7 +99,7 @@ class UserRepositoryFirebase implements UserRepository {
         await _users
             .registerDriver(uid, vehicle, photoUrl: photoUrl)
             .timeout(_writeTimeout);
-        unawaited((_syncPromos ?? FcmService.instance.sincronizarPromos)());
+        unawaited((_syncPromos ?? PushService.instance.syncPromos)());
       });
 
   @override
@@ -206,12 +205,12 @@ class UserRepositoryFirebase implements UserRepository {
   @override
   Future<Result<void>> switchToDriver(String uid) => _guard(() async {
     await _users.switchToDriver(uid).timeout(_writeTimeout);
-    unawaited((_syncPromos ?? FcmService.instance.sincronizarPromos)());
+    unawaited((_syncPromos ?? PushService.instance.syncPromos)());
   });
 
   @override
   Future<Result<void>> switchToClient(String uid) => _guard(() async {
     await _users.switchToClient(uid).timeout(_writeTimeout);
-    unawaited((_syncPromos ?? FcmService.instance.sincronizarPromos)());
+    unawaited((_syncPromos ?? PushService.instance.syncPromos)());
   });
 }

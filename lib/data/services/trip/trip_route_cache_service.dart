@@ -16,6 +16,7 @@ class TripRouteCacheService {
     'trip_cache_solicitud_',
     'trip_cache_messages_',
     'trip_cache_pending_locations_',
+    'route_cache_',
   ];
 
   Future<void> write(String tripId, RouteInfo route) async {

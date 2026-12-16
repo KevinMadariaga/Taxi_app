@@ -5,7 +5,7 @@ import 'package:taxi_app/utils/result.dart';
 abstract class DriverTrackingRepository {
   /// Cada pantalla abre el suyo: si compartieran uno, al cerrarse la anterior
   /// apagaría el GPS de la nueva.
-  TripTracking open({required String driverId, required String tripId});
+  TripTracking open({required String tripId});
 }
 
 abstract class TripTracking {

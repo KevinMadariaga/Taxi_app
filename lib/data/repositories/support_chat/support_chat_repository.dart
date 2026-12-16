@@ -24,4 +24,9 @@ abstract class SupportChatRepository {
   /// Con el chat a la vista no se avisa de lo que se está leyendo.
   void opened(String userId);
   void closed();
+
+  /// Avisa en el teléfono cuando soporte responde, con la app abierta. Lo usa
+  /// cada inicio mientras está montado.
+  void watchReplies(String userId);
+  void stopWatchingReplies();
 }

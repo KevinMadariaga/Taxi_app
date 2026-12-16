@@ -1,56 +1,61 @@
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:taxi_app/core/helpers/permisos_helper.dart';
-import 'package:taxi_app/core/services/tracking_service.dart';
-import 'package:taxi_app/core/services/ubicacion_servicio.dart';
 import 'package:taxi_app/core/utils/direccion_format.dart';
+import 'package:taxi_app/data/services/location/mock_location_detector.dart';
+import 'package:taxi_app/data/services/permissions/permissions_service.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 
 /// GPS, geocodificación inversa y última ubicación guardada en el teléfono.
 class DeviceLocationService {
-  DeviceLocationService({UbicacionService? gps})
-    : _gps = gps ?? UbicacionService();
-
   // Claves de siempre: cambiarlas haría perder la última ubicación al
   // actualizar la app.
   static const _latKey = 'cli_last_lat';
   static const _lngKey = 'cli_last_lng';
 
-  // ponytail: el GPS y el permiso siguen en `UbicacionService` (legacy, lo
-  // usan otras pantallas); se mueve aquí cuando se migren.
-  final UbicacionService _gps;
-
   Future<bool> isServiceEnabled() =>
-      PermissionsHelper.isLocationServiceEnabled();
+      PermissionsService.isLocationServiceEnabled();
 
-  Future<bool> hasPermission() => PermissionsHelper.hasLocationPermission();
+  Future<bool> hasPermission() => PermissionsService.hasLocationPermission();
 
   Future<bool> requestPermission() =>
-      PermissionsHelper.requestLocationPermission();
+      PermissionsService.requestLocationPermission();
 
   /// Abre los ajustes de ubicación del sistema.
   Future<void> openSettings() => Geolocator.openLocationSettings();
 
-  /// `null` si no hay permiso o el GPS no responde en 15 s: bajo techo
-  /// `getCurrentPosition` puede no terminar nunca y el inicio queda tapado
-  /// por "Obteniendo ubicación...".
+  static const Duration _maxWait = Duration(seconds: 15);
+
+  /// Una lectura del GPS, pidiendo el permiso si falta. `null` si no hay
+  /// permiso o el GPS no responde en 15 s: bajo techo `getCurrentPosition`
+  /// puede no terminar nunca.
+  Future<Position?> readPosition() async {
+    if (!await requestPermission()) return null;
+    try {
+      return await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: _maxWait,
+        ),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// El tope cuenta también la pregunta del permiso: si no, el inicio queda
+  /// tapado por "Obteniendo ubicación...".
   Future<Coordinates?> currentPosition() async {
-    final p = await _gps.obtenerUbicacionActual().timeout(
-      const Duration(seconds: 15),
-      onTimeout: () => null,
-    );
+    final p = await readPosition().timeout(_maxWait, onTimeout: () => null);
     return p == null ? null : Coordinates(p.latitude, p.longitude);
   }
 
-  // ponytail: `TrackingService` (legacy) revisa además el GPS simulado; se
-  // mueve aquí al migrar el viaje del conductor.
+  /// Igual, y avisa a Crashlytics si la ubicación es falsa.
   Future<Coordinates?> currentDriverPosition() async {
-    final p = await TrackingService().obtenerUbicacionActual().timeout(
-      const Duration(seconds: 15),
-      onTimeout: () => null,
-    );
-    return p == null ? null : Coordinates(p.latitude, p.longitude);
+    final p = await readPosition().timeout(_maxWait, onTimeout: () => null);
+    if (p == null) return null;
+    MockLocationDetector.instance.check(p, origin: 'lectura puntual');
+    return Coordinates(p.latitude, p.longitude);
   }
 
   /// Más vieja que esto, el conductor ya puede estar en otro lado.
@@ -64,15 +69,15 @@ class DeviceLocationService {
   }
 
   Future<bool> hasBackgroundPermission() =>
-      PermissionsHelper.hasBackgroundLocationPermission();
+      PermissionsService.hasBackgroundLocationPermission();
 
   Future<bool> requestBackgroundPermission() =>
-      PermissionsHelper.requestBackgroundLocationPermission();
+      PermissionsService.requestBackgroundLocationPermission();
 
   Future<void> openAppSettings() => Geolocator.openAppSettings();
 
   Future<void> requestUnrestrictedBattery() =>
-      PermissionsHelper.requestIgnoreBatteryOptimizations();
+      PermissionsService.requestIgnoreBatteryOptimizations();
 
   Future<Coordinates?> readLastKnown() async {
     final prefs = await SharedPreferences.getInstance();

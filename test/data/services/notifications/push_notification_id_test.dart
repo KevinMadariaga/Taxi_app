@@ -1,15 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:taxi_app/core/services/fcm_service.dart';
-import 'package:taxi_app/core/services/notificacion_servicio.dart';
+import 'package:taxi_app/data/services/notifications/push_service.dart';
+import 'package:taxi_app/data/services/notifications/local_notifications_service.dart';
 import 'package:taxi_app/core/utils/notificacion_clave.dart';
 
 /// Para poder RETIRAR el aviso "Solicitud entrante" de la bandeja del
 /// conductor, el id con el que se muestra tiene que ser el mismo con el que
 /// se cancela. Qué avisos retirar lo prueba `driver_home_view_model_test`.
 void main() {
-  group('idNotificacionDeMensaje', () {
+  group('notificationIdFor', () {
     test('usa el notifId que manda el backend', () {
-      final id = idNotificacionDeMensaje({
+      final id = notificationIdFor({
         'notifId': '12345',
         'notifClave': 'nueva_solicitud_cliX',
         'type': 'nueva_solicitud',
@@ -19,7 +19,7 @@ void main() {
     });
 
     test('cae a la clave si no vino el id', () {
-      final id = idNotificacionDeMensaje({
+      final id = notificationIdFor({
         'notifClave': 'nueva_solicitud_cliX',
         'type': 'nueva_solicitud',
         'solicitudId': 'sol1',
@@ -28,7 +28,7 @@ void main() {
     });
 
     test('cae a tipo+solicitud si tampoco vino la clave', () {
-      final id = idNotificacionDeMensaje({
+      final id = notificationIdFor({
         'type': 'trip_status_change',
         'solicitudId': 'sol1',
       });
@@ -37,12 +37,12 @@ void main() {
 
     test('con un push sin nada reconocible cae al id del canal de viajes', () {
       expect(
-        idNotificacionDeMensaje({'type': 'algo_raro'}),
-        NotificacionesServicio.tripNotificationId,
+        notificationIdFor({'type': 'algo_raro'}),
+        LocalNotificationsService.tripNotificationId,
       );
       expect(
-        idNotificacionDeMensaje(const {}),
-        NotificacionesServicio.tripNotificationId,
+        notificationIdFor(const {}),
+        LocalNotificationsService.tripNotificationId,
       );
     });
 
@@ -55,14 +55,14 @@ void main() {
       const clienteId = 'cliX';
       final clave = claveNotificacion('nueva_solicitud', clienteId);
 
-      final mostrado = idNotificacionDeMensaje({
+      final mostrado = notificationIdFor({
         'notifId': '${idNotificacion(clave)}',
         'notifClave': clave,
         'type': 'nueva_solicitud',
         'clienteId': clienteId,
       });
       // El retiro NO reenvía el id original: lo deriva de la clave.
-      final retirado = idNotificacionDeMensaje({
+      final retirado = notificationIdFor({
         'notifClave': clave,
         'type': 'retirar_notificacion',
       });
@@ -75,7 +75,7 @@ void main() {
 
     test('el retiro de OTRO cliente no borra este aviso', () {
       final deA = idNotificacionDe('nueva_solicitud', 'cliA');
-      final deB = idNotificacionDeMensaje({
+      final deB = notificationIdFor({
         'notifClave': claveNotificacion('nueva_solicitud', 'cliB'),
         'type': 'retirar_notificacion',
       });

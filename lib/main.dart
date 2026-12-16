@@ -40,7 +40,12 @@ Future<void> main() async {
   runApp(MyApp(themeController: themeController));
 
   // No bloquea el primer frame: los permisos se piden con el splash a la vista.
-  unawaited(startup.startDeferred(onNotificationTap: handleNotificationTap));
+  unawaited(
+    startup.startDeferred(
+      onNotificationTap: handleNotificationTap,
+      onPushTap: handlePushTap,
+    ),
+  );
 }
 
 const SystemUiOverlayStyle _globalSystemOverlayStyle = SystemUiOverlayStyle(

@@ -15,6 +15,7 @@ import 'package:taxi_app/data/repositories/location/location_repository.dart';
 import 'package:taxi_app/data/repositories/place_search/place_search_repository.dart';
 import 'package:taxi_app/data/repositories/recent_places/recent_places_repository.dart';
 import 'package:taxi_app/data/repositories/session/session_repository.dart';
+import 'package:taxi_app/data/repositories/support_chat/support_chat_repository.dart';
 import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
 import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
 import 'package:taxi_app/data/repositories/user/user_repository.dart';
@@ -32,6 +33,7 @@ import '../../../../testing/fakes/fake_location_repository.dart';
 import '../../../../testing/fakes/fake_place_search_repository.dart';
 import '../../../../testing/fakes/fake_recent_places_repository.dart';
 import '../../../../testing/fakes/fake_session_repository.dart';
+import '../../../../testing/fakes/fake_support_chat_repository.dart';
 import '../../../../testing/fakes/fake_trip_repository.dart';
 import '../../../../testing/fakes/fake_trip_request_repository.dart';
 import '../../../../testing/fakes/fake_user_repository.dart';
@@ -54,6 +56,7 @@ Widget _app(
         value: FakeUserRepository(user: fakeAppUser(firstName: 'ANA maría')),
       ),
       Provider<SessionRepository>.value(value: session),
+      Provider<SupportChatRepository>.value(value: FakeSupportChatRepository()),
       Provider<TripRepository>.value(value: FakeTripRepository()),
       Provider<TripRequestRepository>.value(value: FakeTripRequestRepository()),
       Provider<AppInfoRepository>.value(value: FakeAppInfoRepository()),

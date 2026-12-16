@@ -11,11 +11,11 @@ import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:google_maps_flutter_android/google_maps_flutter_android.dart';
 import 'package:google_maps_flutter_platform_interface/google_maps_flutter_platform_interface.dart';
 import 'package:taxi_app/core/constants/app_constants.dart';
-import 'package:taxi_app/core/helpers/permisos_helper.dart';
-import 'package:taxi_app/core/services/background_tracking_service.dart';
-import 'package:taxi_app/core/services/fcm_service.dart';
-import 'package:taxi_app/core/services/notificacion_servicio.dart';
-import 'package:taxi_app/core/services/tracking_service.dart';
+import 'package:taxi_app/data/services/permissions/permissions_service.dart';
+import 'package:taxi_app/data/services/location/background_tracking_service.dart';
+import 'package:taxi_app/data/services/notifications/push_service.dart';
+import 'package:taxi_app/data/services/notifications/local_notifications_service.dart';
+import 'package:taxi_app/data/services/location/driver_tracking_service.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/firebase_options.dart';
 
@@ -39,37 +39,37 @@ class AppStartupService {
   /// Cada paso va protegido para que un fallo no detenga el resto.
   Future<void> startDeferred({
     required void Function(String? payload) onNotificationTap,
+    required void Function(Map<String, dynamic> data) onPushTap,
   }) async {
     try {
-      await PermissionsHelper.requestAllPermissions();
+      await PermissionsService.requestInitialPermissions();
     } catch (e, st) {
       ErrorReporter.report(e, st, reason: 'arranque');
     }
     try {
-      await NotificacionesServicio.instance.init();
-      NotificacionesServicio.onNotificationTap = onNotificationTap;
-      await NotificacionesServicio.instance.limpiarAlAbrir();
+      await LocalNotificationsService.instance.init();
+      LocalNotificationsService.onNotificationTap = onNotificationTap;
+      await LocalNotificationsService.instance.clearOnOpen();
     } catch (e, st) {
       ErrorReporter.report(e, st, reason: 'arranque');
     }
     try {
-      await initializeLocationNotificationChannel();
+      await createTrackingNotificationChannels();
     } catch (e, st) {
       ErrorReporter.report(e, st, reason: 'arranque');
     }
     try {
-      await initializeTrackingNotificationChannel();
-    } catch (e, st) {
-      ErrorReporter.report(e, st, reason: 'arranque');
-    }
-    try {
-      await initializeBackgroundService();
+      final oldTracking = BackgroundTrackingService();
+      await oldTracking.configure();
+      // Por si una versión anterior lo dejó encendido.
+      await oldTracking.stop();
     } catch (e, st) {
       ErrorReporter.report(e, st, reason: 'arranque');
     }
     // FCM al final: en iOS la espera del token APNs puede tardar varios segundos.
     try {
-      await FcmService.instance.init();
+      PushService.onTap = onPushTap;
+      await PushService.instance.init();
     } catch (e, st) {
       ErrorReporter.report(e, st, reason: 'arranque');
     }

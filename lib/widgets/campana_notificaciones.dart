@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:taxi_app/core/app_colores.dart';
-import 'package:taxi_app/core/services/bandeja_notificaciones.dart';
-import 'package:taxi_app/core/services/fcm_service.dart';
-import 'package:taxi_app/core/services/soporte_notification_service.dart';
+import 'package:taxi_app/core/constants/rutas_app.dart';
+import 'package:taxi_app/data/services/notifications/notification_inbox_service.dart';
+import 'package:taxi_app/data/services/notifications/push_service.dart';
+import 'package:taxi_app/domain/models/inbox_notification.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 
 /// Campana con el número de notificaciones sin leer. Al tocarla muestra lo
@@ -17,12 +18,12 @@ class CampanaNotificaciones extends StatefulWidget {
 }
 
 class _CampanaNotificacionesState extends State<CampanaNotificaciones> {
-  final _bandeja = BandejaNotificaciones.instance;
+  final _bandeja = NotificationInboxService.instance;
 
   @override
   void initState() {
     super.initState();
-    _bandeja.cargar();
+    _bandeja.load();
   }
 
   Future<void> _abrir() async {
@@ -36,15 +37,15 @@ class _CampanaNotificacionesState extends State<CampanaNotificaciones> {
       ),
       builder: (_) => const _ListaNotificaciones(),
     );
-    await _bandeja.marcarTodasLeidas();
+    await _bandeja.markAllRead();
   }
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<List<AvisoBandeja>>(
-      valueListenable: _bandeja.avisos,
+    return ValueListenableBuilder<List<InboxNotification>>(
+      valueListenable: _bandeja.items,
       builder: (context, _, _) {
-        final n = _bandeja.noLeidos;
+        final n = _bandeja.unread;
         return IconButton(
           tooltip: n == 0 ? 'Notificaciones' : '$n notificaciones sin leer',
           onPressed: _abrir,
@@ -71,14 +72,14 @@ class _ListaNotificaciones extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final bandeja = BandejaNotificaciones.instance;
+    final bandeja = NotificationInboxService.instance;
     return SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(context).height * 0.75,
         ),
-        child: ValueListenableBuilder<List<AvisoBandeja>>(
-          valueListenable: bandeja.avisos,
+        child: ValueListenableBuilder<List<InboxNotification>>(
+          valueListenable: bandeja.items,
           builder: (context, avisos, _) {
             return Column(
               mainAxisSize: MainAxisSize.min,
@@ -100,7 +101,7 @@ class _ListaNotificaciones extends StatelessWidget {
                       ),
                       if (avisos.isNotEmpty)
                         TextButton(
-                          onPressed: bandeja.borrarTodo,
+                          onPressed: bandeja.clear,
                           child: const Text('Borrar todo'),
                         ),
                     ],
@@ -148,7 +149,7 @@ class _ListaNotificaciones extends StatelessWidget {
 class _FilaAviso extends StatelessWidget {
   const _FilaAviso({required this.aviso});
 
-  final AvisoBandeja aviso;
+  final InboxNotification aviso;
 
   static IconData _icono(String tipo) {
     if (tipo.contains('chat') || tipo.contains('soporte')) {
@@ -173,17 +174,17 @@ class _FilaAviso extends StatelessWidget {
   }
 
   /// Soporte abre el chat en vivo; una promoción, su ventana.
-  bool get _abreChatSoporte => aviso.tipo == 'soporte_chat_respuesta';
-  bool get _abrePromocion => aviso.tipo == 'promo' && aviso.entidad.isNotEmpty;
+  bool get _abreChatSoporte => aviso.type == 'soporte_chat_respuesta';
+  bool get _abrePromocion => aviso.type == 'promo' && aviso.entity.isNotEmpty;
   bool get _tocable => _abreChatSoporte || _abrePromocion;
 
   void _abrir(BuildContext context) {
     final nav = Navigator.of(context);
     nav.pop(); // cierra la lista
     if (_abrePromocion) {
-      FcmService.instance.abrirPromocion(aviso.entidad, aunqueYaVista: true);
+      PushService.instance.openPromotion(aviso.entity, evenIfSeen: true);
     } else {
-      SoporteNotificationService.instance.abrirChat(nav);
+      nav.pushNamed(RutasApp.soporteChat);
     }
   }
 
@@ -206,7 +207,7 @@ class _FilaAviso extends StatelessWidget {
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(
-                _icono(aviso.tipo),
+                _icono(aviso.type),
                 size: 20,
                 color: AppColores.primary,
               ),
@@ -220,12 +221,12 @@ class _FilaAviso extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          aviso.titulo,
+                          aviso.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 14.5,
-                            fontWeight: aviso.leido
+                            fontWeight: aviso.read
                                 ? FontWeight.w600
                                 : FontWeight.w800,
                             color: palette.textPrimary,
@@ -234,13 +235,13 @@ class _FilaAviso extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        _hace(aviso.fecha),
+                        _hace(aviso.date),
                         style: TextStyle(
                           fontSize: 11.5,
                           color: palette.textSecondary,
                         ),
                       ),
-                      if (!aviso.leido) ...[
+                      if (!aviso.read) ...[
                         const SizedBox(width: 6),
                         Container(
                           width: 8,
@@ -253,10 +254,10 @@ class _FilaAviso extends StatelessWidget {
                       ],
                     ],
                   ),
-                  if (aviso.cuerpo.isNotEmpty) ...[
+                  if (aviso.body.isNotEmpty) ...[
                     const SizedBox(height: 3),
                     Text(
-                      aviso.cuerpo,
+                      aviso.body,
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

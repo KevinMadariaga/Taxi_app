@@ -9,6 +9,7 @@ import 'package:taxi_app/data/repositories/location/location_repository.dart';
 import 'package:taxi_app/data/repositories/penalty/penalty_repository.dart';
 import 'package:taxi_app/data/repositories/route/route_repository.dart';
 import 'package:taxi_app/data/repositories/session/session_repository.dart';
+import 'package:taxi_app/data/repositories/support_chat/support_chat_repository.dart';
 import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository.dart';
 import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
 import 'package:taxi_app/data/repositories/user/user_repository.dart';
@@ -33,6 +34,7 @@ import '../../../../testing/fakes/fake_driver_presence_repository.dart';
 import '../../../../testing/fakes/fake_location_repository.dart';
 import '../../../../testing/fakes/fake_route_repository.dart';
 import '../../../../testing/fakes/fake_session_repository.dart';
+import '../../../../testing/fakes/fake_support_chat_repository.dart';
 import '../../../../testing/fakes/fake_trip_alerts_repository.dart';
 import '../../../../testing/fakes/fake_trip_request_repository.dart';
 import '../../../../testing/fakes/fake_user_repository.dart';
@@ -80,6 +82,9 @@ void main() {
             value: FakePenaltyRepository(pending: true),
           ),
           Provider<SessionRepository>.value(value: FakeSessionRepository()),
+          Provider<SupportChatRepository>.value(
+            value: FakeSupportChatRepository(),
+          ),
           Provider<TripRepository>.value(
             value: FakeTripRepository()..unrated = unratedTripId,
           ),

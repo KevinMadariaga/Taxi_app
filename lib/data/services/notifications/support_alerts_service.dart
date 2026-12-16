@@ -1,19 +1,16 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:taxi_app/core/constants/rutas_app.dart';
-import 'package:taxi_app/core/services/notificacion_servicio.dart';
+import 'package:taxi_app/data/services/notifications/local_notifications_service.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/core/utils/notificacion_clave.dart';
 
 /// Escucha cambios en soporte_chats y muestra notificaciones locales.
 /// Funciona mientras la app está en primer plano o en segundo plano activo.
-class SoporteNotificationService {
-  SoporteNotificationService._();
-  static final SoporteNotificationService instance =
-      SoporteNotificationService._();
+class SupportAlertsService {
+  SupportAlertsService._();
+  static final SupportAlertsService instance = SupportAlertsService._();
 
   StreamSubscription<QuerySnapshot>? _userSub;
   StreamSubscription<QuerySnapshot>? _adminSub;
@@ -50,25 +47,25 @@ class SoporteNotificationService {
   static const int _maxVistos = 300;
   Future<void>? _cargaEnCurso;
 
-  static const String claveAdmin = 'admin';
-  static const String claveEmergencias = 'emergencias';
-  static const String claveReportes = 'reportes';
-  static const String claveConductores = 'conductores';
-  static const String claveSugerencias = 'sugerencias';
+  static const String _claveAdmin = 'admin';
+  static const String _claveEmergencias = 'emergencias';
+  static const String _claveReportes = 'reportes';
+  static const String _claveConductores = 'conductores';
+  static const String _claveSugerencias = 'sugerencias';
 
   /// Carga los marcadores persistidos. Idempotente y seguro ante llamadas
   /// concurrentes: se guarda el Future, no una bandera puesta antes del
   /// `await` (con la bandera, la segunda llamada volvía enseguida con la
   /// lista todavía vacía y las escuchas arrancaban sin marcadores — el bug
   /// que esto venía a arreglar).
-  Future<void> cargarUltimosVistos() => _cargaEnCurso ??= _cargar();
+  Future<void> _cargarVistos() => _cargaEnCurso ??= _cargar();
 
   Future<void> _cargar() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       _yaVistos.addAll(prefs.getStringList(_prefsClave) ?? const <String>[]);
     } catch (e, st) {
-      ErrorReporter.report(e, st, reason: 'SoporteNotificationService');
+      ErrorReporter.report(e, st, reason: 'SupportAlertsService');
     }
   }
 
@@ -91,24 +88,25 @@ class SoporteNotificationService {
       }
       await prefs.setStringList(_prefsClave, lista);
     } catch (e, st) {
-      ErrorReporter.report(e, st, reason: 'SoporteNotificationService');
+      ErrorReporter.report(e, st, reason: 'SupportAlertsService');
     }
   }
 
   /// Pantallas de chat de soporte del usuario abiertas: con el chat a la
   /// vista no se notifica la respuesta, el usuario ya la está leyendo.
-  int chatUsuarioAbierto = 0;
+  int _openChats = 0;
+  bool get isChatOpen => _openChats > 0;
+  void chatOpened() => _openChats++;
+  void chatClosed() => _openChats--;
 
-  /// Abre el chat de soporte desde la campana o al tocar la notificación
-  /// (local o del sistema). Si ya está a la vista, no apila otro.
-  void abrirChat(NavigatorState nav, {String? userType}) {
-    if (chatUsuarioAbierto > 0) return;
-    nav.pushNamed(RutasApp.soporteChat, arguments: {'userType': ?userType});
-  }
+  /// Inicios que la están usando: al cambiar de cliente a conductor el nuevo
+  /// se abre antes de que se cierre el anterior, que no debe apagarla.
+  int _watchers = 0;
 
   /// Llama cuando el usuario (cliente o conductor) inicia sesión.
   /// Muestra notificación cuando el admin responde en el chat de soporte.
-  void iniciarEscuchaUsuario(String userId) {
+  void watchReplies(String userId) {
+    _watchers++;
     if (_currentUserId == userId) return;
     _currentUserId = userId;
     _userSub?.cancel();
@@ -128,7 +126,7 @@ class SoporteNotificationService {
               if (data == null) continue;
 
               final esAdmin = data['esAdmin'] as bool? ?? false;
-              if (!esAdmin || chatUsuarioAbierto > 0) continue;
+              if (!esAdmin || isChatOpen) continue;
 
               final ts = data['creadoEn'] as Timestamp?;
               final msgTime = ts?.toDate();
@@ -143,7 +141,7 @@ class SoporteNotificationService {
 
               final texto =
                   data['texto'] as String? ?? 'Tienes un mensaje de soporte.';
-              NotificacionesServicio.instance.showNotification(
+              LocalNotificationsService.instance.showNotification(
                 id: 900001,
                 title: 'Soporte — Respuesta recibida',
                 body: texto,
@@ -153,14 +151,25 @@ class SoporteNotificationService {
             }
           },
           onError: (Object e, StackTrace st) {
-            ErrorReporter.report(e, st, reason: 'SoporteNotificationService');
+            ErrorReporter.report(e, st, reason: 'SupportAlertsService');
           },
         );
   }
 
-  /// Llama cuando el admin inicia sesión.
+  /// Todo lo que le avisa al admin. Primero los marcadores de "ya
+  /// notificado", o al reabrir el panel vuelven a salir las emergencias y
+  /// reportes que ya vio.
+  Future<void> watchAdmin() async {
+    await _cargarVistos();
+    _escucharChats();
+    _escucharReportes();
+    _escucharEmergencias();
+    _escucharConductores();
+    _escucharSugerencias();
+  }
+
   /// Muestra notificación cuando un usuario envía un mensaje de soporte.
-  void iniciarEscuchaAdmin() {
+  void _escucharChats() {
     _adminSub?.cancel();
     _adminListenerStarted = DateTime.now();
 
@@ -193,13 +202,13 @@ class SoporteNotificationService {
                   )) {
                 continue;
               }
-              if (_yaNotificado(claveAdmin, change.doc.id)) continue;
+              if (_yaNotificado(_claveAdmin, change.doc.id)) continue;
 
               final userName = data['userName'] as String? ?? 'Usuario';
               final texto =
                   data['ultimoMensaje'] as String? ??
                   'Nuevo mensaje de soporte.';
-              NotificacionesServicio.instance.showNotification(
+              LocalNotificationsService.instance.showNotification(
                 // Por usuario, no por nombre: `userName.hashCode` hacía que
                 // todos los usuarios sin nombre compartieran una sola entrada.
                 // El id del doc de `soporte_chats` es el uid, y así coincide
@@ -213,13 +222,13 @@ class SoporteNotificationService {
             }
           },
           onError: (Object e, StackTrace st) {
-            ErrorReporter.report(e, st, reason: 'SoporteNotificationService');
+            ErrorReporter.report(e, st, reason: 'SupportAlertsService');
           },
         );
   }
 
   /// Escucha nuevas emergencias (botón de pánico) de los clientes.
-  void iniciarEscuchaEmergencias() {
+  void _escucharEmergencias() {
     _emergenciasSub?.cancel();
     _emergenciasListenerStarted = DateTime.now();
 
@@ -244,14 +253,14 @@ class SoporteNotificationService {
                   )) {
                 continue;
               }
-              if (_yaNotificado(claveEmergencias, change.doc.id)) continue;
+              if (_yaNotificado(_claveEmergencias, change.doc.id)) continue;
 
               final motivos =
                   (data['motivos'] as List?)
                       ?.map((e) => e.toString())
                       .join(', ') ??
                   'Emergencia activada';
-              NotificacionesServicio.instance.showNotification(
+              LocalNotificationsService.instance.showNotification(
                 id: change.doc.id.hashCode & 0x7fffffff,
                 title: '🚨 EMERGENCIA — cliente en peligro',
                 body: motivos.isNotEmpty
@@ -265,24 +274,20 @@ class SoporteNotificationService {
             }
           },
           onError: (Object e, StackTrace st) {
-            ErrorReporter.report(e, st, reason: 'SoporteNotificationService');
+            ErrorReporter.report(e, st, reason: 'SupportAlertsService');
           },
         );
   }
 
-  void detenerEscuchaEmergencias() {
-    _emergenciasSub?.cancel();
-    _emergenciasSub = null;
-  }
-
-  void detenerEscuchaUsuario() {
+  void stopWatchingReplies() {
+    if (--_watchers > 0) return;
     _userSub?.cancel();
     _userSub = null;
     _currentUserId = null;
   }
 
   /// Escucha nuevos reportes de conductores enviados por clientes.
-  void iniciarEscuchaReportes() {
+  void _escucharReportes() {
     _reportesSub?.cancel();
     _reportesListenerStarted = DateTime.now();
 
@@ -308,7 +313,7 @@ class SoporteNotificationService {
                   )) {
                 continue;
               }
-              if (_yaNotificado(claveReportes, change.doc.id)) continue;
+              if (_yaNotificado(_claveReportes, change.doc.id)) continue;
 
               final conductor = (data['conductor'] ?? 'conductor').toString();
               final motivos =
@@ -316,7 +321,7 @@ class SoporteNotificationService {
                       ?.map((e) => e.toString())
                       .join(', ') ??
                   '';
-              NotificacionesServicio.instance.showNotification(
+              LocalNotificationsService.instance.showNotification(
                 id: change.doc.id.hashCode & 0x7fffffff,
                 title: 'Nuevo reporte — $conductor',
                 body: motivos.isNotEmpty
@@ -328,13 +333,13 @@ class SoporteNotificationService {
             }
           },
           onError: (Object e, StackTrace st) {
-            ErrorReporter.report(e, st, reason: 'SoporteNotificationService');
+            ErrorReporter.report(e, st, reason: 'SupportAlertsService');
           },
         );
   }
 
   /// Escucha nuevas sugerencias de clientes y conductores.
-  void iniciarEscuchaSugerencias() {
+  void _escucharSugerencias() {
     _sugerenciasSub?.cancel();
     _sugerenciasListenerStarted = DateTime.now();
 
@@ -359,11 +364,11 @@ class SoporteNotificationService {
                   )) {
                 continue;
               }
-              if (_yaNotificado(claveSugerencias, change.doc.id)) continue;
+              if (_yaNotificado(_claveSugerencias, change.doc.id)) continue;
 
               final tipo = (data['tipo'] ?? 'usuario').toString();
               final mensaje = (data['mensaje'] ?? '').toString().trim();
-              NotificacionesServicio.instance.showNotification(
+              LocalNotificationsService.instance.showNotification(
                 id: idNotificacionDe('sugerencia', change.doc.id),
                 title: 'Nueva sugerencia — $tipo',
                 body: mensaje.isNotEmpty
@@ -375,14 +380,14 @@ class SoporteNotificationService {
             }
           },
           onError: (Object e, StackTrace st) {
-            ErrorReporter.report(e, st, reason: 'SoporteNotificationService');
+            ErrorReporter.report(e, st, reason: 'SupportAlertsService');
           },
         );
   }
 
   /// Escucha nuevas solicitudes de registro de conductor.
   /// Notifica al admin cuando un conductor completa su registro y espera activación.
-  void iniciarEscuchaConductores() {
+  void _escucharConductores() {
     _conductoresSub?.cancel();
     _conductoresListenerStarted = DateTime.now();
 
@@ -410,7 +415,7 @@ class SoporteNotificationService {
                   )) {
                 continue;
               }
-              if (_yaNotificado(claveConductores, change.doc.id)) continue;
+              if (_yaNotificado(_claveConductores, change.doc.id)) continue;
 
               // No notificar si ya tiene membresía activa.
               final membresia = (data['membresia'] ?? '')
@@ -421,7 +426,7 @@ class SoporteNotificationService {
               final nombre =
                   (data['nombre'] ?? data['displayName'] ?? 'Un conductor')
                       .toString();
-              NotificacionesServicio.instance.showNotification(
+              LocalNotificationsService.instance.showNotification(
                 id: change.doc.id.hashCode & 0x7fffffff,
                 title: 'Nuevo conductor registrado',
                 body: '$nombre quiere activar el servicio, revisa.',
@@ -433,17 +438,12 @@ class SoporteNotificationService {
             }
           },
           onError: (Object e, StackTrace st) {
-            ErrorReporter.report(e, st, reason: 'SoporteNotificationService');
+            ErrorReporter.report(e, st, reason: 'SupportAlertsService');
           },
         );
   }
 
-  void detenerEscuchaConductores() {
-    _conductoresSub?.cancel();
-    _conductoresSub = null;
-  }
-
-  void detenerEscuchaAdmin() {
+  void stopWatchingAdmin() {
     _adminSub?.cancel();
     _adminSub = null;
     _reportesSub?.cancel();
@@ -454,10 +454,5 @@ class SoporteNotificationService {
     _conductoresSub = null;
     _sugerenciasSub?.cancel();
     _sugerenciasSub = null;
-  }
-
-  void detenerTodo() {
-    detenerEscuchaUsuario();
-    detenerEscuchaAdmin();
   }
 }

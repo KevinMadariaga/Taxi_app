@@ -1,16 +1,15 @@
 import 'package:flutter/widgets.dart';
 import 'package:taxi_app/core/constants/canales_notificacion.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
-import 'package:taxi_app/core/services/avisos_solicitud_store.dart';
-import 'package:taxi_app/core/services/services.dart';
+import 'package:taxi_app/data/services/notifications/shown_requests_store.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/core/utils/moneda_format.dart';
 import 'package:taxi_app/core/utils/notificacion_clave.dart';
+import 'package:taxi_app/data/services/notifications/local_notifications_service.dart';
+import 'package:taxi_app/data/services/notifications/push_service.dart';
 
 import 'trip_alerts_repository.dart';
 
-// ponytail: delega en `NotificacionesServicio` (core); se mueve a
-// data/services con la feature de notificaciones.
 class TripAlertsRepositoryLocal implements TripAlertsRepository {
   Future<void> _show(Future<void> Function() action) async {
     try {
@@ -26,7 +25,7 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
     final lowest = fares.reduce((a, b) => a < b ? a : b);
     final text = formatCurrency(lowest.round());
     await _show(
-      () => NotificacionesServicio.instance.showNotification(
+      () => LocalNotificationsService.instance.showNotification(
         // Misma clave que el push del backend: no se duplican.
         id: idNotificacionDe('contraoferta', requestId),
         title: fares.length == 1
@@ -42,7 +41,7 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
 
   @override
   Future<void> driverAssigned(String requestId) => _show(
-    () => NotificacionesServicio.instance.showNotification(
+    () => LocalNotificationsService.instance.showNotification(
       id: 1001,
       title: 'Solicitud asignada',
       body: '¡Un conductor ha sido asignado a tu viaje!',
@@ -56,7 +55,7 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
 
   @override
   Future<void> suggestNewOffer() => _show(
-    () => NotificacionesServicio.instance.showNotification(
+    () => LocalNotificationsService.instance.showNotification(
       id: 1003,
       title: 'Seguimos buscando conductor',
       body:
@@ -67,7 +66,7 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
 
   @override
   Future<void> cancelledForInactivity(String requestId) => _show(
-    () => NotificacionesServicio.instance.showNotification(
+    () => LocalNotificationsService.instance.showNotification(
       id: 1004,
       title: 'Búsqueda cancelada',
       body: 'Cancelamos tu solicitud automáticamente por inactividad.',
@@ -81,15 +80,15 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
 
   @override
   void searchCancelled(String requestId) =>
-      FcmService.registrarBusquedaCancelada(requestId);
+      PushService.searchCancelled(requestId);
 
   @override
   void screenOpened(String requestId) =>
-      FcmService.instance.registrarPantallaDeViaje(requestId);
+      PushService.instance.tripScreenOpened(requestId);
 
   @override
   void screenClosed(String requestId) =>
-      FcmService.instance.limpiarPantallaDeViaje(requestId);
+      PushService.instance.tripScreenClosed(requestId);
 
   @override
   Future<void> chatMessage({
@@ -101,12 +100,12 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
   }) async {
     // Abierto desde la notificación hay dos chats del mismo viaje: el de la
     // pantalla de abajo no sabe que ya se está leyendo.
-    if (FcmService.instance.chatAbierto(tripId) &&
+    if (PushService.instance.isChatOpen(tripId) &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
       return;
     }
     await _show(
-      () => NotificacionesServicio.instance.showChatNotification(
+      () => LocalNotificationsService.instance.showChatNotification(
         senderName: count > 1
             ? '\u{1F4AC} $count mensajes del $from'
             : '\u{1F4AC} Nuevo mensaje del $from',
@@ -120,12 +119,10 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
   }
 
   @override
-  void chatOpened(String tripId) =>
-      FcmService.instance.registrarChatAbierto(tripId);
+  void chatOpened(String tripId) => PushService.instance.chatOpened(tripId);
 
   @override
-  void chatClosed(String tripId) =>
-      FcmService.instance.limpiarChatAbierto(tripId);
+  void chatClosed(String tripId) => PushService.instance.chatClosed(tripId);
 
   @override
   Future<void> tripProgress({
@@ -134,7 +131,7 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
     required String distance,
     required double progress,
   }) => _show(
-    () => NotificacionesServicio.instance.showOrUpdateProgresoViaje(
+    () => LocalNotificationsService.instance.showTripProgress(
       title: toDestination
           ? 'En camino a tu destino'
           : 'Tu conductor va en camino',
@@ -145,7 +142,7 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
 
   @override
   Future<void> driverNearby(String tripId) => _show(
-    () => NotificacionesServicio.instance.showNotification(
+    () => LocalNotificationsService.instance.showNotification(
       id: 77701,
       title: 'Tu conductor está cerca',
       body: 'El conductor esta por llegar. ¡Prepárate para abordar!',
@@ -155,7 +152,7 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
 
   @override
   Future<void> tripOngoing() => _show(
-    () => NotificacionesServicio.instance.showNotification(
+    () => LocalNotificationsService.instance.showNotification(
       // Fijo: uno por arranque dejaba una notificación más cada vez.
       id: idNotificacionDe('solicitud_activa'),
       title: 'Solicitud activa',
@@ -165,15 +162,15 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
 
   @override
   Future<void> tripFinished(String tripId, {required bool asDriver}) => _show(
-    () => NotificacionesServicio.instance.showNotification(
-      id: NotificacionesServicio.viajeTerminadoNotificationId,
+    () => LocalNotificationsService.instance.showNotification(
+      id: LocalNotificationsService.tripFinishedNotificationId,
       title: asDriver ? '🏁 Llegaste al destino' : '✅ El servicio ha terminado',
       body: asDriver
           ? 'Fin del servicio. ¡Buen trabajo!'
           : '¡Gracias por elegirnos! Esperamos verte pronto.',
       channelId: CanalesNotificacion.estadoViaje.id,
       // El resumen ya está en pantalla: solo avisa y se borra sola.
-      desapareceEn: const Duration(seconds: 8),
+      dismissAfter: const Duration(seconds: 8),
       push: asDriver
           ? null
           : AvisoPush(
@@ -185,11 +182,12 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
   );
 
   @override
-  Future<void> clearAll() => _show(NotificacionesServicio.instance.cancelAll);
+  Future<void> clearAll() =>
+      _show(LocalNotificationsService.instance.cancelAll);
 
   @override
   Future<void> paymentMethodChanged(String tripId, String method) => _show(
-    () => NotificacionesServicio.instance.showTripNotification(
+    () => LocalNotificationsService.instance.showTripNotification(
       title: '💳 Cambió el método de pago',
       body: 'El cliente actualizó su forma de pago a "$method".',
       push: AvisoPush('payment_method_change', tripId),
@@ -198,7 +196,7 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
 
   @override
   Future<void> clientOnTheWay(String tripId) => _show(
-    () => NotificacionesServicio.instance.showTripNotification(
+    () => LocalNotificationsService.instance.showTripNotification(
       title: 'Cliente en camino',
       body: 'El cliente va en camino, espera que llegue al vehículo.',
       push: AvisoPush(
@@ -211,7 +209,7 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
 
   @override
   Future<void> clientNoResponse(String tripId) => _show(
-    () => NotificacionesServicio.instance.showTripNotification(
+    () => LocalNotificationsService.instance.showTripNotification(
       title: '⚠️ Sin respuesta del cliente',
       body: 'El cliente no contestó la validación, se cancelará el servicio.',
       push: AvisoPush(
@@ -224,7 +222,7 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
 
   @override
   Future<void> cancelledByClient(String tripId) => _show(
-    () => NotificacionesServicio.instance.showNotification(
+    () => LocalNotificationsService.instance.showNotification(
       id: idNotificacionDe('servicio_cancelado', tripId),
       title: 'Servicio cancelado',
       body: 'El cliente ha cancelado el servicio.',
@@ -238,7 +236,7 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
 
   @override
   Future<void> membershipActivated(String driverId) => _show(
-    () => NotificacionesServicio.instance.showNotification(
+    () => LocalNotificationsService.instance.showNotification(
       id: 'membresia_activada'.hashCode,
       title: '¡Membresía activada!',
       body:
@@ -253,19 +251,19 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
     if (clientIds.isEmpty) return;
     for (final id in clientIds) {
       await _show(
-        () => NotificacionesServicio.instance.cancel(
+        () => LocalNotificationsService.instance.cancel(
           idNotificacionDe('nueva_solicitud', id),
           tag: claveNotificacion('nueva_solicitud', id),
         ),
       );
     }
-    await AvisosSolicitudStore.olvidar(clientIds);
+    await ShownRequestsStore.forget(clientIds);
   }
 
   @override
   Future<void> dismissStaleIncomingRequests(
     Set<String> currentClientIds,
   ) async => dismissIncomingRequests(
-    (await AvisosSolicitudStore.mostrados()).difference(currentClientIds),
+    (await ShownRequestsStore.shown()).difference(currentClientIds),
   );
 }

@@ -2,7 +2,7 @@
 /// contrato que comparte con `functions/notificaciones.js`.
 ///
 /// La app cancela una notificación por su id entero
-/// (`NotificacionesServicio.cancel`), y para los avisos que llegan por FCM ese
+/// (`LocalNotificationsService.cancel`), y para los avisos que llegan por FCM ese
 /// id lo calcula el backend y viaja en `data.notifId`. Este módulo existe para
 /// las notificaciones que la app arma por su cuenta, y para poder derivar el
 /// mismo id cuando el backend no lo mandó (app nueva contra backend viejo).

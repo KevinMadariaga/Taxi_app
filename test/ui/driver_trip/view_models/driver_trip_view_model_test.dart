@@ -322,7 +322,7 @@ void main() {
   group('salida', () {
     test('la canceló el cliente: avisa, sale y olvida el viaje', () async {
       await emit(_trip(SolicitudEstado.asignado));
-      expect(cache.remembered, [SolicitudEstado.asignado]);
+      expect(cache.remembered.toSet(), hasLength(1));
       await emit(_trip(SolicitudEstado.cancelado));
       expect(vm.shouldExit, isTrue);
       expect(vm.exitMessage, contains('El cliente canceló'));

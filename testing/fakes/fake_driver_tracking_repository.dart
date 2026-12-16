@@ -15,7 +15,7 @@ class FakeDriverTrackingRepository
   bool active = false;
 
   @override
-  TripTracking open({required String driverId, required String tripId}) => this;
+  TripTracking open({required String tripId}) => this;
 
   /// Con qué modo se encendió la última vez.
   bool? background;

@@ -3,7 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// Preferencia de apariencia (claro/oscuro/sistema) del dispositivo — no de
 /// Firestore: es un ajuste del aparato, no del perfil del usuario, así que
-/// sobrevive al logout (`AuthService.clearPersistedSessionAndCaches` no
+/// sobrevive al logout (`SessionCacheService.clear` no
 /// conoce esta clave y no debe agregársela) y no viaja entre dispositivos.
 ///
 /// Mismo patrón directo de `SharedPreferences.getInstance()` que ya usan

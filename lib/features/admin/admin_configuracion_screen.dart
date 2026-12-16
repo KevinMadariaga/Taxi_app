@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
-import 'package:taxi_app/core/services/auth_service.dart';
+import 'package:taxi_app/data/repositories/session/session_repository.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
 import 'package:taxi_app/widgets/confirmar_dialog.dart';
@@ -78,6 +79,7 @@ class _AdminConfiguracionScreenState extends State<AdminConfiguracionScreen> {
 
     setState(() => _busy = true);
 
+    final session = context.read<SessionRepository>();
     // Navegar ANTES de cerrar sesión: desmontar el árbol cancela los listeners
     // de Firestore en sus `dispose()`. Al revés, el `signOut()` los dejaba
     // suscritos sin autenticación y reventaban con `permission-denied`
@@ -87,7 +89,7 @@ class _AdminConfiguracionScreenState extends State<AdminConfiguracionScreen> {
     ).pushNamedAndRemoveUntil(RutasApp.login, (route) => false);
 
     // Sin `context` de acá en adelante: este State ya fue desmontado.
-    await AuthService().logout();
+    await session.logout();
   }
 
   @override

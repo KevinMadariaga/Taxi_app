@@ -1,7 +1,7 @@
 /// Nombres de las rutas con nombre de la app.
 ///
 /// Viven en `core` (y no en `routing/app_routes.dart`) para que los servicios
-/// de `core` —p. ej. `FcmService` al tocar una notificación— puedan navegar
+/// de `core` —p. ej. `PushService` al tocar una notificación— puedan navegar
 /// sin importar pantallas: `routing/` depende de las pantallas, `core` no.
 class RutasApp {
   RutasApp._();

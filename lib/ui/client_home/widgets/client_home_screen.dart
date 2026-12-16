@@ -13,7 +13,6 @@ import 'package:taxi_app/caracteristicas/tour_introductorio/presentacion/tour_in
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/core/modelos/location_model.dart';
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
-import 'package:taxi_app/core/services/soporte_notification_service.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/favorite_place.dart';
@@ -59,6 +58,7 @@ class ClientHomeScreen extends StatelessWidget {
         externalApps: c.read(),
         trips: c.read(),
         requests: c.read(),
+        support: c.read(),
         initialUserId: authUid,
       )..load.execute(),
       child: const _ClientHomeView(),
@@ -117,10 +117,6 @@ class _ClientHomeViewState extends State<_ClientHomeView>
     super.initState();
     _vm.addListener(_maybeShowPickupHint);
     WidgetsBinding.instance.addObserver(this);
-    final uid = _vm.clientId;
-    if (uid != null) {
-      SoporteNotificationService.instance.iniciarEscuchaUsuario(uid);
-    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _startLocation();
       // En cadena, no en paralelo: cada uno puede abrir algo encima del
@@ -140,7 +136,6 @@ class _ClientHomeViewState extends State<_ClientHomeView>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    SoporteNotificationService.instance.detenerEscuchaUsuario();
     _vm.removeListener(_maybeShowPickupHint);
     _pickupHintTimer?.cancel();
     _promotionsEnabled.dispose();

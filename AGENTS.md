@@ -56,7 +56,15 @@ lib/
 │   │   ├── startup/app_startup_service.dart            # Firebase, errores, mapas y permisos al arrancar
 │   │   ├── auth/{firebase_auth,google_sign_in,apple_sign_in}_service.dart
 │   │   ├── user/{user_firestore,profile_image_storage}_service.dart
-│   │   ├── session/session_cache_service.dart          # SharedPreferences
+│   │   ├── session/session_cache_service.dart          # SharedPreferences: rol, nombre y viaje en curso
+│   │   ├── notifications/push_service.dart             # FCM: token, promociones y qué se muestra
+│   │   ├── notifications/local_notifications_service.dart  # avisos que dibuja la app
+│   │   ├── notifications/notification_inbox_service.dart   # lo que muestra la campana
+│   │   ├── notifications/support_alerts_service.dart   # avisos de soporte con la app abierta
+│   │   ├── notifications/shown_{events,requests}_store.dart  # para no repetir ni dejar avisos viejos
+│   │   ├── permissions/permissions_service.dart        # ubicación, avisos y batería
+│   │   ├── location/{driver_tracking,background_tracking}_service.dart  # GPS del viaje; apagar el servicio viejo
+│   │   ├── location/mock_location_detector.dart        # GPS falso, solo se reporta
 │   │   ├── location/device_location_service.dart       # GPS, geocoding
 │   │   ├── place_search/{place_search,map_link}_service.dart   # Google Places y enlaces de mapas pegados
 │   │   ├── favorite_places/favorite_places_firestore_service.dart  # usuarios/{uid}/favoritos
@@ -100,7 +108,7 @@ lib/
 │       ├── client_rating/client_rating_repository{,_firebase}.dart
 │       ├── app_feedback/app_feedback_repository{,_firebase}.dart
 │       ├── report/report_repository{,_firebase}.dart      # problemas con el conductor
-│       ├── driver_tracking/driver_tracking_repository{,_legacy}.dart  # GPS del conductor en el viaje
+│       ├── driver_tracking/driver_tracking_repository{,_device}.dart  # GPS del conductor en el viaje
 │       ├── driver_presence/driver_presence_repository{,_legacy}.dart  # conductores_conectados
 │       └── trip_alerts/trip_alerts_repository{,_local}.dart  # avisos locales del viaje
 ├── domain/
@@ -110,7 +118,7 @@ lib/
 │   │           route_info,trip_stop,trip_draft,trip_client,fare_rules,create_trip_outcome,
 │   │           trip_search,connected_driver,driver_profile,
 │   │           open_trip_request,driver_request_exceptions,
-│   │           account_profile,profile_changes,vehicle,notification_topic,
+│   │           account_profile,inbox_notification,profile_changes,vehicle,notification_topic,
 │   │           trip,pending_trip,driver_pause,client_rating,penalty,pickup_code,waiting_countdown,server_clock,chat_message}.dart
 │   └── use_cases/{sign_in,complete_profile,restore_session,resolve_startup,update_profile,create_trip}_use_case.dart
 ├── ui/

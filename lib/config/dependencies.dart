@@ -40,7 +40,7 @@ import 'package:taxi_app/data/repositories/trip_request/trip_request_repository_
 import 'package:taxi_app/data/repositories/driver_presence/driver_presence_repository.dart';
 import 'package:taxi_app/data/repositories/driver_presence/driver_presence_repository_legacy.dart';
 import 'package:taxi_app/data/repositories/driver_tracking/driver_tracking_repository.dart';
-import 'package:taxi_app/data/repositories/driver_tracking/driver_tracking_repository_legacy.dart';
+import 'package:taxi_app/data/repositories/driver_tracking/driver_tracking_repository_device.dart';
 import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository.dart';
 import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository_local.dart';
 import 'package:taxi_app/data/services/client_rating/client_rating_firestore_service.dart';
@@ -70,7 +70,10 @@ import 'package:taxi_app/data/services/favorite_places/favorite_places_firestore
 import 'package:taxi_app/data/services/place_search/place_search_service.dart';
 import 'package:taxi_app/data/services/recent_places/recent_places_service.dart';
 import 'package:taxi_app/data/services/route/route_service.dart';
+import 'package:taxi_app/data/services/location/background_tracking_service.dart';
 import 'package:taxi_app/data/services/location/device_location_service.dart';
+import 'package:taxi_app/data/services/notifications/local_notifications_service.dart';
+import 'package:taxi_app/data/services/notifications/push_service.dart';
 import 'package:taxi_app/data/services/session/session_cache_service.dart';
 import 'package:taxi_app/data/services/user/profile_image_storage_service.dart';
 import 'package:taxi_app/data/repositories/notification_settings/notification_settings_repository.dart';
@@ -104,6 +107,10 @@ List<SingleChildWidget> buildProviders({
     Provider(create: (_) => ProfileImageStorageService()),
     Provider(create: (_) => SessionCacheService()),
     Provider(create: (_) => DeviceLocationService()),
+    Provider(create: (_) => BackgroundTrackingService()),
+    // Únicos en la app: los push también llegan sin pantallas.
+    Provider.value(value: PushService.instance),
+    Provider.value(value: LocalNotificationsService.instance),
     Provider(create: (_) => FavoritePlacesFirestoreService()),
     Provider(create: (_) => RecentPlacesService()),
     Provider(create: (_) => PlaceSearchService()),
@@ -146,7 +153,14 @@ List<SingleChildWidget> buildProviders({
       create: (c) => UserRepositoryFirebase(users: c.read(), images: c.read()),
     ),
     Provider<SessionRepository>(
-      create: (c) => SessionRepositoryLocal(cache: c.read()),
+      create: (c) => SessionRepositoryLocal(
+        cache: c.read(),
+        auth: c.read(),
+        presence: c.read(),
+        oldTracking: c.read(),
+        push: c.read(),
+        notifications: c.read(),
+      ),
     ),
     Provider<LocationRepository>(
       create: (c) => LocationRepositoryDevice(service: c.read()),
@@ -187,7 +201,11 @@ List<SingleChildWidget> buildProviders({
       create: (c) => TripRepositoryFirebase(service: c.read()),
     ),
     Provider<DriverTrackingRepository>(
-      create: (_) => DriverTrackingRepositoryLegacy(),
+      create: (c) => DriverTrackingRepositoryDevice(
+        trips: c.read(),
+        device: c.read(),
+        oldService: c.read(),
+      ),
     ),
     Provider<TripCacheRepository>(
       create: (c) =>

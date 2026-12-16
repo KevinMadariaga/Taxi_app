@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
-import 'package:taxi_app/core/services/soporte_notification_service.dart';
+import 'package:taxi_app/data/services/notifications/support_alerts_service.dart';
 import 'package:taxi_app/core/services/sugerencias_service.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/features/admin/admin_configuracion_screen.dart';
@@ -80,22 +80,12 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   @override
   void initState() {
     super.initState();
-    // Primero los marcadores de "ya notificado", o al reabrir el panel
-    // vuelven a salir las emergencias y reportes que el admin ya vio.
-    unawaited(
-      SoporteNotificationService.instance.cargarUltimosVistos().then((_) {
-        SoporteNotificationService.instance.iniciarEscuchaAdmin();
-        SoporteNotificationService.instance.iniciarEscuchaReportes();
-        SoporteNotificationService.instance.iniciarEscuchaEmergencias();
-        SoporteNotificationService.instance.iniciarEscuchaConductores();
-        SoporteNotificationService.instance.iniciarEscuchaSugerencias();
-      }),
-    );
+    unawaited(SupportAlertsService.instance.watchAdmin());
   }
 
   @override
   void dispose() {
-    SoporteNotificationService.instance.detenerEscuchaAdmin();
+    SupportAlertsService.instance.stopWatchingAdmin();
     super.dispose();
   }
 

@@ -77,6 +77,9 @@ class FakeSessionRepository implements SessionRepository {
   String? activeTrip;
 
   @override
+  Future<bool> hasActiveTrip() async => activeTrip != null;
+
+  @override
   Future<void> rememberActiveTrip(String requestId) async =>
       activeTrip = requestId;
 

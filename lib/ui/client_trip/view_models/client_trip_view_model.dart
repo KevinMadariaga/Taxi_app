@@ -237,7 +237,7 @@ class ClientTripViewModel extends ChangeNotifier {
     if (SolicitudEstado.isTerminal(incoming.status)) {
       unawaited(_cache.forget(tripId));
     } else if (SolicitudEstado.isSesionActiva(incoming.status)) {
-      unawaited(_cache.remember(incoming, asDriver: false));
+      unawaited(_cache.remember(incoming.id));
     }
 
     // Antes que la posición: al arrancar el tramo al destino hay que tener su

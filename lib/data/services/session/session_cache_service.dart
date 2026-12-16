@@ -1,21 +1,105 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Caché local de la sesión, usada SOLO para abrir la app sin red.
+/// Lo que el teléfono recuerda de la sesión: con qué abrir la app sin red, el
+/// nombre y el viaje en curso.
 ///
-/// Las claves son las de siempre (`user_role`, `profile_complete`): si
-/// cambiaran, los usuarios que actualicen la app perderían el respaldo
-/// offline.
+/// Las claves son las de siempre: si cambiaran, quienes actualicen la app
+/// perderían su respaldo.
 class SessionCacheService {
   static const _roleKey = 'user_role';
   static const _profileCompleteKey = 'profile_complete';
+  static const _loggedInKey = 'is_logged_in';
+  static const _uidKey = 'user_uid';
+  static const _nameKey = 'cached_user_name';
+  static const _activeTripKey = 'active_solicitud_id';
+  static const _activeTripScreenKey = 'active_solicitud_screen';
 
-  Future<String?> readRole() async =>
-      (await SharedPreferences.getInstance()).getString(_roleKey);
+  /// Las escribían versiones anteriores; aquí solo se leen o se borran.
+  static const _oldDriverTripKey = 'conductor_solicitud_activa';
+  static const _oldClientTripKey = 'cliente_solicitud_activa';
+  static const _oldProgressPrefix = 'solicitud_progreso_';
 
-  /// Es por cuenta: el `true` del anterior dejaba a uno nuevo saltarse
-  /// "Completa tu perfil" en el mismo teléfono.
-  Future<void> clearProfileComplete() async =>
-      (await SharedPreferences.getInstance()).remove(_profileCompleteKey);
+  final _names = StreamController<String>.broadcast();
+
+  /// Cambios del nombre guardado.
+  Stream<String> get nameChanges => _names.stream;
+
+  Future<String?> readName() => _read(_nameKey);
+
+  Future<void> writeName(String name) async {
+    await _write(_nameKey, name);
+    _names.add(name);
+  }
+
+  Future<String?> _read(String key) async =>
+      (await SharedPreferences.getInstance()).getString(key);
+
+  Future<void> _write(String key, String value) async =>
+      (await SharedPreferences.getInstance()).setString(key, value);
+
+  Future<void> writeSession({required String role, required String uid}) async {
+    await (await SharedPreferences.getInstance()).setBool(_loggedInKey, true);
+    await _write(_roleKey, role);
+    if (uid.isNotEmpty) await _write(_uidKey, uid);
+  }
+
+  Future<String?> readActiveTrip() => _read(_activeTripKey);
+
+  Future<void> writeActiveTrip(String tripId) => _write(_activeTripKey, tripId);
+
+  /// La pantalla que tenía abierta ese viaje.
+  Future<String?> readActiveTripScreen() => _read(_activeTripScreenKey);
+
+  Future<void> writeActiveTripScreen(String screen) =>
+      _write(_activeTripScreenKey, screen);
+
+  Future<void> clearActiveTrip() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_activeTripKey);
+    await prefs.remove(_activeTripScreenKey);
+  }
+
+  /// Borra todo lo de la cuenta: nada suyo le queda a quien entre después en
+  /// este teléfono.
+  Future<void> clear() async {
+    final prefs = await SharedPreferences.getInstance();
+    final uid = prefs.getString(_uidKey) ?? '';
+    for (final key in const [
+      _loggedInKey,
+      _roleKey,
+      _uidKey,
+      _nameKey,
+      _profileCompleteKey,
+      _activeTripKey,
+      _activeTripScreenKey,
+      _oldDriverTripKey,
+      _oldClientTripKey,
+    ]) {
+      await prefs.remove(key);
+    }
+    const tripPrefixes = [_oldProgressPrefix, 'route_cache_', 'trip_cache_'];
+    for (final key in prefs.getKeys().toList()) {
+      if (tripPrefixes.any(key.startsWith)) await prefs.remove(key);
+    }
+    if (uid.isNotEmpty) await _deletePhotos(uid);
+  }
+
+  /// Copias locales de las fotos que guardaban versiones anteriores.
+  Future<void> _deletePhotos(String uid) async {
+    final dir = await getApplicationDocumentsDirectory();
+    for (final name in ['profile_$uid', 'vehicle_$uid']) {
+      for (final type in ['jpg', 'webp']) {
+        final file = File('${dir.path}/$name.$type');
+        if (file.existsSync()) await file.delete();
+      }
+    }
+  }
+
+  Future<String?> readRole() => _read(_roleKey);
 
   Future<bool?> readProfileComplete() async =>
       (await SharedPreferences.getInstance()).getBool(_profileCompleteKey);
@@ -51,14 +135,13 @@ class SessionCacheService {
   /// Viaje en curso que dejó guardado una versión vieja de la app.
   Future<String?> readLegacyTrip({required bool asDriver}) async {
     final prefs = await SharedPreferences.getInstance();
-    if (asDriver) return prefs.getString('conductor_solicitud_activa');
-    final explicit = prefs.getString('cliente_solicitud_activa') ?? '';
+    if (asDriver) return prefs.getString(_oldDriverTripKey);
+    final explicit = prefs.getString(_oldClientTripKey) ?? '';
     if (explicit.isNotEmpty) return explicit;
-    const progress = 'solicitud_progreso_';
     return prefs
         .getKeys()
-        .where((key) => key.startsWith(progress))
-        .map((key) => key.substring(progress.length))
+        .where((key) => key.startsWith(_oldProgressPrefix))
+        .map((key) => key.substring(_oldProgressPrefix.length))
         .firstOrNull;
   }
 

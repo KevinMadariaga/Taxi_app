@@ -20,7 +20,7 @@ abstract class AuthRepository {
   Future<Result<AuthIdentity>> signIn(SignInProvider provider);
 
   /// Cierra la sesión de Firebase Auth. El cierre de sesión completo (token
-  /// FCM, caché, rastreo en segundo plano) sigue en `AuthService.logout`.
+  /// FCM, caché, rastreo en segundo plano) es `SessionRepository.logout`.
   Future<Result<void>> signOut();
 
   /// Confirma que es la persona dueña de la cuenta, paso previo a eliminarla.

@@ -29,8 +29,7 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
   - ◐ Viaje en curso → `ui/client_trip/`, `ui/driver_trip/` y `ui/trip_chat/` (2026-12-15,
     diseño "A"; chat, espera y ayuda probados por el usuario 2026-12-15). Confirmar antes
     de publicar: GPS del conductor con la pantalla apagada. Más tiempo de espera = mover
-    `esperaIniciadaEn` (el cliente una vez: `esperaAmpliadaPorCliente`). Sigue legacy:
-    `TrackingService` (core)
+    `esperaIniciadaEn` (el cliente una vez: `esperaAmpliadaPorCliente`).
   - ◐ Fin del viaje → `ui/trip_summary/` (2026-12-15, diseño "B"; falta probar en
     dispositivo), con viaje pendiente, pausa por cancelaciones y promedio del cliente.
     Calificar es obligatorio para los dos; al conductor solo se le pide la última carrera.
@@ -50,6 +49,9 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
     (2026-12-15; falta probar en dispositivo). Los tres leen `TripRepository.watchCompleted`.
     El promedio del conductor se guarda una vez por pantalla: en vivo, el servidor contaría
     dos veces la calificación recién llegada
+  - ◐ 5. Notificaciones, GPS y cierre de sesión → `data/services/{notifications,location,permissions,session}`
+    (2026-12-16; falta probar en dispositivo: push con la app abierta, en segundo plano y cerrada;
+    GPS con la pantalla apagada; cerrar sesión). Sigue legacy: `disponibilidad_conductores/`
 
 ## Decisiones (y por qué)
 - Estructura = guía oficial de Flutter (`data/` por tipo, `ui/` por feature):
@@ -65,8 +67,7 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
 
 ## Aprendizajes y errores a evitar
 - Auth ya está en `data/` + `domain/` + `ui/auth/`; el arranque decide rol/perfil con
-  `RestoreSessionUseCase`. Queda legacy: `core/services/auth_service.dart`
-  (logout y sesión: `SessionRepositoryLocal` lo reutiliza hasta migrar "sesión/logout").
+  `RestoreSessionUseCase`.
 - Casos de uso dependen de repositorios (`data/repositories`), nunca de services ni de UI:
   así lo fija `arquitectura_capas_test`.
 - Debug apunta a Firebase de producción: probar solo con cuentas de prueba.
@@ -89,5 +90,5 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
 
 ## Próximos pasos
 - Cerrar auth: verificación manual del plan (Apple en iPhone, modo avión, admin, conductor).
-- Siguiente: notificaciones, GPS y cierre de sesión (`core/services/`); después panel de
-  administrador y componentes compartidos (`widgets/`, tema).
+- Siguiente: panel de administrador (con anuncios y estadísticas); después
+  `disponibilidad_conductores/` y componentes compartidos (`widgets/`, tema).

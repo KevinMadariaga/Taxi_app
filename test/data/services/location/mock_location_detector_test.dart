@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:taxi_app/core/services/detector_ubicacion_simulada.dart';
+import 'package:taxi_app/data/services/location/mock_location_detector.dart';
 
 Position _posicion({required bool simulada}) => Position(
   latitude: 8.24,
@@ -18,33 +18,33 @@ Position _posicion({required bool simulada}) => Position(
 
 void main() {
   late List<Object> reportes;
-  late DetectorUbicacionSimulada detector;
+  late MockLocationDetector detector;
 
   setUp(() {
     reportes = [];
-    detector = DetectorUbicacionSimulada(
-      reportar: (error, _, {reason}) => reportes.add(error),
+    detector = MockLocationDetector(
+      report: (error, _, {reason}) => reportes.add(error),
     );
   });
 
   test('una ubicación real no se reporta', () {
-    detector.revisar(_posicion(simulada: false), origen: 'tracking');
+    detector.check(_posicion(simulada: false), origin: 'tracking');
     expect(reportes, isEmpty);
   });
 
   test('una ubicación simulada se reporta a Crashlytics', () {
-    detector.revisar(_posicion(simulada: true), origen: 'tracking');
+    detector.check(_posicion(simulada: true), origin: 'tracking');
     expect(reportes, hasLength(1));
-    expect(reportes.single, isA<UbicacionSimuladaDetectada>());
+    expect(reportes.single, isA<MockLocationDetected>());
   });
 
   test(
     'un solo reporte por origen aunque sigan llegando posiciones falsas',
     () {
       for (var i = 0; i < 5; i++) {
-        detector.revisar(_posicion(simulada: true), origen: 'tracking');
+        detector.check(_posicion(simulada: true), origin: 'tracking');
       }
-      detector.revisar(_posicion(simulada: true), origen: 'lectura puntual');
+      detector.check(_posicion(simulada: true), origin: 'lectura puntual');
       expect(reportes, hasLength(2));
     },
   );

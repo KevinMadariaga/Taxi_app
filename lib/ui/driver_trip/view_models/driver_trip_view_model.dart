@@ -47,7 +47,7 @@ class DriverTripViewModel extends ChangeNotifier {
   }) : _trips = trips,
        _routes = routes,
        _users = users,
-       _tracking = tracking.open(driverId: driverId, tripId: tripId),
+       _tracking = tracking.open(tripId: tripId),
        _cache = cache,
        _alerts = alerts,
        _externalApps = externalApps,
@@ -239,7 +239,7 @@ class DriverTripViewModel extends ChangeNotifier {
     if (shouldExit || SolicitudEstado.isTerminal(incoming.status)) {
       unawaited(_cache.forget(tripId));
     } else if (SolicitudEstado.isSesionActiva(incoming.status)) {
-      unawaited(_cache.remember(incoming, asDriver: true));
+      unawaited(_cache.remember(incoming.id));
     }
     _notify();
     if (!shouldExit) unawaited(_traceRoute());

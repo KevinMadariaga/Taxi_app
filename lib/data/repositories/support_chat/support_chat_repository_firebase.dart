@@ -56,4 +56,10 @@ class SupportChatRepositoryFirebase implements SupportChatRepository {
 
   @override
   void closed() => _service.closed();
+
+  @override
+  void watchReplies(String userId) => _service.watchReplies(userId);
+
+  @override
+  void stopWatchingReplies() => _service.stopWatchingReplies();
 }

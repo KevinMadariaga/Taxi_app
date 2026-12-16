@@ -15,9 +15,9 @@ import 'package:taxi_app/core/utils/error_reporter.dart';
 ///
 /// Se escribe desde el handler de FCM —incluido el isolate de background, de
 /// ahí que no haya estado en memoria: cada operación relee— y se consume en
-/// `PendingSolicitudesController`.
-class AvisosSolicitudStore {
-  const AvisosSolicitudStore._();
+/// `TripAlertsRepository.dismissStaleIncomingRequests`.
+class ShownRequestsStore {
+  const ShownRequestsStore._();
 
   static const String _clave = 'avisos_solicitud_mostrados';
 
@@ -25,17 +25,17 @@ class AvisosSolicitudStore {
   /// fin. 40 es holgado: son clientes con una solicitud viva a la vez.
   static const int _maxEntradas = 40;
 
-  static Future<Set<String>> mostrados() async {
+  static Future<Set<String>> shown() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       return (prefs.getStringList(_clave) ?? const <String>[]).toSet();
     } catch (e, st) {
-      ErrorReporter.report(e, st, reason: 'AvisosSolicitudStore');
+      ErrorReporter.report(e, st, reason: 'ShownRequestsStore');
       return <String>{};
     }
   }
 
-  static Future<void> registrar(String clienteId) async {
+  static Future<void> add(String clienteId) async {
     if (clienteId.isEmpty) return;
     await _actualizar((actuales) {
       actuales
@@ -47,13 +47,11 @@ class AvisosSolicitudStore {
     });
   }
 
-  static Future<void> olvidar(Iterable<String> clienteIds) async {
+  static Future<void> forget(Iterable<String> clienteIds) async {
     final aBorrar = clienteIds.where((c) => c.isNotEmpty).toSet();
     if (aBorrar.isEmpty) return;
     await _actualizar((actuales) => actuales.removeWhere(aBorrar.contains));
   }
-
-  static Future<void> limpiar() => _actualizar((actuales) => actuales.clear());
 
   static Future<void> _actualizar(void Function(List<String>) cambio) async {
     try {
@@ -62,7 +60,7 @@ class AvisosSolicitudStore {
       cambio(actuales);
       await prefs.setStringList(_clave, actuales);
     } catch (e, st) {
-      ErrorReporter.report(e, st, reason: 'AvisosSolicitudStore');
+      ErrorReporter.report(e, st, reason: 'ShownRequestsStore');
     }
   }
 }

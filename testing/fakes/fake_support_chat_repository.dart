@@ -48,4 +48,13 @@ class FakeSupportChatRepository implements SupportChatRepository {
 
   @override
   void closed() => openScreens--;
+
+  /// De quién se están avisando las respuestas; `null` si de nadie.
+  String? watching;
+
+  @override
+  void watchReplies(String userId) => watching = userId;
+
+  @override
+  void stopWatchingReplies() => watching = null;
 }

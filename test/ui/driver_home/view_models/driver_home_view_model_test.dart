@@ -15,6 +15,7 @@ import '../../../../testing/fakes/fake_driver_presence_repository.dart';
 import '../../../../testing/fakes/fake_location_repository.dart';
 import '../../../../testing/fakes/fake_route_repository.dart';
 import '../../../../testing/fakes/fake_session_repository.dart';
+import '../../../../testing/fakes/fake_support_chat_repository.dart';
 import '../../../../testing/fakes/fake_trip_alerts_repository.dart';
 import '../../../../testing/fakes/fake_trip_repository.dart';
 import '../../../../testing/fakes/fake_trip_request_repository.dart';
@@ -29,6 +30,7 @@ void main() {
   late FakeRouteRepository routes;
   late FakeTripAlertsRepository alerts;
   late FakeSessionRepository session;
+  late FakeSupportChatRepository support;
   late DriverHomeViewModel vm;
   late List<DriverHomeEvent> events;
 
@@ -72,6 +74,7 @@ void main() {
     vm = DriverHomeViewModel(
       penalties: FakePenaltyRepository(),
       finishedTrips: FakeTripRepository(),
+      support: support,
       auth: FakeAuthRepository(currentUserId: 'c1'),
       users: users,
       trips: trips,
@@ -95,6 +98,7 @@ void main() {
     routes = FakeRouteRepository();
     alerts = FakeTripAlertsRepository();
     session = FakeSessionRepository();
+    support = FakeSupportChatRepository();
     build();
   });
 

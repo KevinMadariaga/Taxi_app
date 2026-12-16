@@ -7,7 +7,6 @@ import 'package:taxi_app/data/services/session/session_cache_service.dart';
 import 'package:taxi_app/data/services/trip/trip_route_cache_service.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/route_info.dart';
-import 'package:taxi_app/domain/models/trip.dart';
 
 import '../../../test_helpers/firebase_test_setup.dart';
 
@@ -48,13 +47,10 @@ void main() {
   });
 
   test('recuerda el viaje con las claves del arranque y lo olvida', () async {
-    const trip = Trip(
-      id: 'v1',
-      status: 'asignado',
-      driver: TripParty(name: 'Juan', plate: 'ABC123'),
-    );
+    // La dejaba una versión anterior; se va con el viaje.
+    SharedPreferences.setMockInitialValues({'route_cache_v1': '{}'});
     await repo.screenOpened(asDriver: false);
-    await repo.remember(trip, asDriver: false);
+    await repo.remember('v1');
     await repo.saveRoute(
       'v1',
       const RouteInfo(
@@ -66,10 +62,6 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('active_solicitud_id'), 'v1');
     expect(prefs.getString('active_solicitud_screen'), 'viaje_cliente');
-    final saved = jsonDecode(prefs.getString('route_cache_v1')!) as Map;
-    expect(saved['role'], 'cliente');
-    expect(saved['conductorName'], 'Juan');
-    expect(saved['conductorPlate'], 'ABC123');
     expect((await repo.readRoute('v1'))!.distanceKm, 2);
 
     await repo.forget('v1');

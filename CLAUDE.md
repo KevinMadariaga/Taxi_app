@@ -37,7 +37,7 @@ View → ViewModel/Controller → UseCase/Repository/Service → Firebase → no
 
 ### Capas activas
 
-- **`core/`** — Infraestructura transversal: constantes, tema, auth adapter, servicios (FCM, tracking, notificaciones, remote config, ubicación), y `core/modelos/` con los modelos compartidos (`VehicleType`, `LocationModel`).
+- **`core/`** — Infraestructura transversal: constantes, tema, auth adapter, servicios (remote config, conectividad, fotos, panel admin), y `core/modelos/` con los modelos compartidos (`VehicleType`, `LocationModel`).
 - **`data/`** y **`domain/`** — Ya en la estructura objetivo (ver `AGENTS.md`).
 - **`caracteristicas/`** — Legacy por feature: `anuncios/`, `estadisticas/`,
   `disponibilidad_conductores/` y `tour_introductorio/`.
@@ -46,7 +46,7 @@ View → ViewModel/Controller → UseCase/Repository/Service → Firebase → no
   - `admin/` — Panel de administrador.
   - `client/` — Data legacy de cliente.
 - **`widgets/`** — Componentes UI reutilizables globales.
-- **`core/helpers/`** — permisos, sesión, mapas, responsive (no existe `lib/helper/`).
+- **`core/helpers/`** — mapas y responsive (no existe `lib/helper/`).
 - **`routing/`** — `AppRoutes.onGenerateRoute`, `startupScreen` (con qué pantalla abre, según `ResolveStartupUseCase`) y los toques en notificaciones. Los nombres de ruta viven en `core/constants/rutas_app.dart` (`RutasApp`) para que `core` navegue sin importar pantallas. `core/` nunca importa capas superiores. Desde el código legacy, para ir a una pantalla se usa `pushNamed(RutasApp.x)` o `navigateWithIntermediateLoader(nextRouteName: ...)`. Lo verifica `test/arquitectura_capas_test.dart`.
 
 ### Gestión de estado
@@ -107,7 +107,7 @@ Los tres roles se leen del **mismo campo**: `usuarios/{uid}.rol` (o `role`; `tip
 
 **Por qué no puede ser una auto-elevación**: `usuarios/{uid}` permite `create`/`update` propios, pero ambas reglas exigen `rol in ['cliente','conductor']` cuando el que escribe es el dueño del doc — un usuario nunca puede ponerse `rol: 'admin'` a sí mismo, ni al registrarse ni después. Solo otro admin (bypass de `isAdminRole()` en esas mismas reglas) o una edición directa en consola pueden otorgarlo. Cubierto por `rules-tests/colecciones.test.js` ("un usuario nuevo NO puede autodeclararse admin al registrarse").
 
-**Consecuencia aceptada**: `AdminFcmService.sendToAllAdmins` (push a todos los admins) sigue leyendo tokens de la colección `administradores`, no de `usuarios` — un admin dado de alta solo por `rol` no recibe esas notificaciones push salvo que además tenga (o se le cree) un doc en `administradores/{uid}` con `fcmToken`. `FcmService` lo sincroniza solo si ese doc ya existe. No bloquea el acceso al panel, solo esa notificación específica.
+**Consecuencia aceptada**: `AdminFcmService.sendToAllAdmins` (push a todos los admins) sigue leyendo tokens de la colección `administradores`, no de `usuarios` — un admin dado de alta solo por `rol` no recibe esas notificaciones push salvo que además tenga (o se le cree) un doc en `administradores/{uid}` con `fcmToken`. `PushService` lo sincroniza solo si ese doc ya existe. No bloquea el acceso al panel, solo esa notificación específica.
 
 ---
 
@@ -115,12 +115,11 @@ Los tres roles se leen del **mismo campo**: `usuarios/{uid}.rol` (o `role`; `tip
 
 | Servicio | Archivo | Propósito |
 |---|---|---|
-| `FcmService` | `core/services/fcm_service.dart` | Push notifications, token FCM en Firestore, handlers foreground/background/terminated. |
-| `TrackingService` | `core/services/tracking_service.dart` | Actualización GPS del conductor en Firestore. |
-| `BackgroundTrackingService` | `core/services/background_tracking_service.dart` | Tracking GPS en segundo plano (flutter_background_service). |
-| `NotificacionesServicio` | `core/services/notificacion_servicio.dart` | Notificaciones locales. |
+| `PushService` | `data/services/notifications/push_service.dart` | Push notifications, token FCM en Firestore, handlers foreground/background/terminated. A qué pantalla va cada toque: `routing/notification_tap_handler.dart`. |
+| `LocalNotificationsService` | `data/services/notifications/local_notifications_service.dart` | Notificaciones locales. |
+| `DriverTrackingService` | `data/services/location/driver_tracking_service.dart` | GPS del conductor durante el viaje, a Firestore. |
+| `SessionCacheService` | `data/services/session/session_cache_service.dart` | Lo que el teléfono recuerda de la sesión y del viaje en curso. El cierre de sesión completo es `SessionRepository.logout`. |
 | `RouteService` | `data/services/route/route_service.dart` | Ruta por calles (Google Directions y OSRM). |
-| `RouteCacheService` | `core/services/route_cache_service.dart` | Caché local de rutas calculadas. |
 
 ---
 

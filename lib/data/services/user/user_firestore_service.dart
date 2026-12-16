@@ -261,7 +261,7 @@ class UserFirestoreService {
   }) async {
     final ref = _doc(uid);
 
-    // Siempre del servidor. En una instalación nueva `FcmService` guarda
+    // Siempre del servidor. En una instalación nueva `PushService` guarda
     // `{fcmToken}` con merge apenas hay sesión, y un `get()` normal podía
     // devolver esa vista local (solo el token, como escritura pendiente): la
     // cuenta real parecía nueva y se le escribía `foto: ''` e
@@ -521,7 +521,7 @@ class UserFirestoreService {
   }
 
   /// Si el doc ya es un perfil y no solo el `fcmToken` que guarda
-  /// `FcmService` al iniciar sesión, a veces antes que el perfil.
+  /// `PushService` al iniciar sesión, a veces antes que el perfil.
   ///
   /// Basta una señal de cuenta real (rol, perfil completo, teléfono o foto):
   /// tratar como nueva a una cuenta vieja sin `rol` la reescribiría con

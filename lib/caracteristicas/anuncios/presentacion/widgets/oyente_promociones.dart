@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:taxi_app/core/services/fcm_service.dart';
+import 'package:taxi_app/data/services/notifications/push_service.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 
 import '../../datos/repositorios/anuncios_repository_impl.dart';
@@ -14,7 +14,7 @@ import 'ventana_promocion.dart';
 /// promoción en dos casos:
 ///
 /// - **Al tocar su notificación** (local o del sistema) o la fila en la
-///   campana: `FcmService.promocionPorAbrir` trae el id.
+///   campana: `PushService.promotionToOpen` trae el id.
 /// - **Sola**: escucha las promociones recientes y muestra la más nueva que
 ///   sea para [publico], esté vigente y no se haya visto en este teléfono.
 ///   Con el inicio a la vista sale apenas el admin la envía.
@@ -53,12 +53,12 @@ class _OyentePromocionesState extends State<OyentePromociones> {
   late final AnunciosRepository _repo =
       widget._repositorio ?? AnunciosRepositoryImpl();
   late final ValueNotifier<String?> _fuente =
-      widget._fuente ?? FcmService.instance.promocionPorAbrir;
+      widget._fuente ?? PushService.instance.promotionToOpen;
   late final bool Function() _forzada =
       widget._forzada ??
       (widget._fuente != null
           ? () => false
-          : () => FcmService.instance.promocionForzada);
+          : () => PushService.instance.forcePromotion);
   late final AppLifecycleListener _ciclo;
   StreamSubscription<List<Promocion>>? _sub;
   List<Promocion> _recientes = const [];

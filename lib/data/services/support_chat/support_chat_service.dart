@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:taxi_app/core/services/notificacion_servicio.dart';
+import 'package:taxi_app/data/services/notifications/local_notifications_service.dart';
 import 'package:taxi_app/core/services/soporte_chat_service.dart';
-import 'package:taxi_app/core/services/soporte_notification_service.dart';
+import 'package:taxi_app/data/services/notifications/support_alerts_service.dart';
 import 'package:taxi_app/core/utils/notificacion_clave.dart';
 import 'package:taxi_app/domain/models/chat_message.dart';
 
@@ -61,13 +61,19 @@ class SupportChatService {
   /// Con el chat abierto no suenan sus avisos, y los que ya estaban en el
   /// teléfono se quitan: el local (id fijo) y el del push (por su clave).
   void opened(String userId) {
-    SoporteNotificationService.instance.chatUsuarioAbierto++;
+    SupportAlertsService.instance.chatOpened();
     final key = claveNotificacion('soporte_chat_respuesta', userId);
-    unawaited(NotificacionesServicio.instance.cancel(900001));
+    unawaited(LocalNotificationsService.instance.cancel(900001));
     unawaited(
-      NotificacionesServicio.instance.cancel(idNotificacion(key), tag: key),
+      LocalNotificationsService.instance.cancel(idNotificacion(key), tag: key),
     );
   }
 
-  void closed() => SoporteNotificationService.instance.chatUsuarioAbierto--;
+  void closed() => SupportAlertsService.instance.chatClosed();
+
+  void watchReplies(String userId) =>
+      SupportAlertsService.instance.watchReplies(userId);
+
+  void stopWatchingReplies() =>
+      SupportAlertsService.instance.stopWatchingReplies();
 }

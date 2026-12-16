@@ -7,18 +7,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// usa SharedPreferences (con `reload()` para ver lo que escribió el otro).
 ///
 /// El primero que "reclama" un evento lo muestra; los demás lo descartan
-/// durante [ventana]. Pasada la ventana la entrada se limpia sola.
-class RegistroAvisos {
-  RegistroAvisos._();
+/// durante [window]. Pasada la ventana la entrada se limpia sola.
+class ShownEventsStore {
+  ShownEventsStore._();
 
   static const String _clave = 'avisos_push_mostrados';
-  static const Duration ventana = Duration(minutes: 3);
+  static const Duration window = Duration(minutes: 3);
 
-  /// `true` si [evento] no se avisó en la [ventana] (y queda reclamado).
-  static Future<bool> reclamar(String evento, {DateTime? ahora}) async {
+  /// `true` si [event] no se avisó en la [window] (y queda reclamado).
+  static Future<bool> claim(String event, {DateTime? now}) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
-    final t = (ahora ?? DateTime.now()).millisecondsSinceEpoch;
+    final t = (now ?? DateTime.now()).millisecondsSinceEpoch;
 
     Map<String, dynamic> vistos;
     try {
@@ -28,10 +28,10 @@ class RegistroAvisos {
     } catch (_) {
       vistos = {};
     }
-    vistos.removeWhere((_, v) => v is! int || t - v > ventana.inMilliseconds);
+    vistos.removeWhere((_, v) => v is! int || t - v > window.inMilliseconds);
 
-    final libre = !vistos.containsKey(evento);
-    if (libre) vistos[evento] = t;
+    final libre = !vistos.containsKey(event);
+    if (libre) vistos[event] = t;
     await prefs.setString(_clave, jsonEncode(vistos));
     return libre;
   }

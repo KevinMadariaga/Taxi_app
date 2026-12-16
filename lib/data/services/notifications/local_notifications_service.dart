@@ -5,23 +5,23 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:taxi_app/core/constants/canales_notificacion.dart';
-import 'package:taxi_app/core/services/registro_avisos.dart';
+import 'package:taxi_app/data/services/notifications/shown_events_store.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/core/utils/notificacion_clave.dart';
 
 /// Servicio centralizado para notificaciones locales.
 /// Implementado como singleton para compartir la misma instancia del plugin.
-class NotificacionesServicio {
+class LocalNotificationsService {
   // Singleton
-  static NotificacionesServicio? _instance;
-  static NotificacionesServicio get instance =>
-      _instance ??= NotificacionesServicio._();
+  static LocalNotificationsService? _instance;
+  static LocalNotificationsService get instance =>
+      _instance ??= LocalNotificationsService._();
 
   /// Callback para tap en notificación. Lo asigna `AppStartupService`.
   static void Function(String? payload)? onNotificationTap;
 
   // Constructor privado
-  NotificacionesServicio._();
+  LocalNotificationsService._();
 
   // Plugin compartido
   final FlutterLocalNotificationsPlugin _plugin =
@@ -29,17 +29,17 @@ class NotificacionesServicio {
   bool _initialized = false;
 
   /// Retiros pendientes por id: si el aviso se repite, el reloj vuelve a cero.
-  final Map<int, Timer> _retiros = {};
+  final Map<int, Timer> _dismissals = {};
 
   // IDs de notificaciones por tipo. Públicos porque quien muestra un aviso
   // es también quien tiene que poder cancelarlo (ver `cancel`).
   static const int chatNotificationId = 1;
   static const int tripNotificationId = 2;
   static const int systemNotificationId = 3;
-  static const int progresoViajeNotificationId = 4;
-  static const int sonidoEstadoViajeNotificationId = 5;
-  static const int busquedaCanceladaNotificationId = 6;
-  static const int viajeTerminadoNotificationId = 7;
+  static const int tripProgressNotificationId = 4;
+  static const int tripSoundNotificationId = 5;
+  static const int searchCancelledNotificationId = 6;
+  static const int tripFinishedNotificationId = 7;
 
   // Canales de notificación
   static const String _chatChannelId = 'taxi_chat_channel';
@@ -64,7 +64,7 @@ class NotificacionesServicio {
   static const String _emergenciaChannelName = 'Emergencias';
 
   /// Lo más que suena en bucle una solicitud sin respuesta.
-  static const Duration _topeInsistente = Duration(seconds: 90);
+  static const Duration _insistentLimit = Duration(seconds: 90);
 
   /// Inicializa el servicio de notificaciones.
   /// Solo se inicializa una vez, llamadas subsecuentes son ignoradas.
@@ -101,8 +101,8 @@ class NotificacionesServicio {
     if (iosGranted != null) {
       debugPrint(
         iosGranted
-            ? '✅ [NotificacionesServicio] Permisos iOS confirmados'
-            : '⚠️ [NotificacionesServicio] Permisos iOS no concedidos',
+            ? '✅ [LocalNotificationsService] Permisos iOS confirmados'
+            : '⚠️ [LocalNotificationsService] Permisos iOS no concedidos',
       );
     }
 
@@ -213,32 +213,32 @@ class NotificacionesServicio {
   ///   evento ya lo dibuja el sistema, y un listener de Firestore que sigue
   ///   vivo en background (tracking del conductor) duplicaba cada aviso.
   /// - Evento único ([AvisoPush.esEventoUnico]): el primero que lo muestre lo
-  ///   reclama en [RegistroAvisos] y los demás lo descartan.
+  ///   reclama en [ShownEventsStore] y los demás lo descartan.
   @visibleForTesting
-  static Future<bool> debeMostrar(
+  static Future<bool> shouldShow(
     AvisoPush? push, {
-    required bool desdePush,
-    required bool enPrimerPlano,
+    required bool fromPush,
+    required bool inForeground,
   }) async {
     if (push == null) return true;
-    if (!desdePush && !enPrimerPlano) return false;
-    if (push.esEventoUnico) return RegistroAvisos.reclamar(push.claveEvento);
+    if (!fromPush && !inForeground) return false;
+    if (push.esEventoUnico) return ShownEventsStore.claim(push.claveEvento);
     return true;
   }
 
-  Future<bool> _debeMostrar(AvisoPush? push, bool desdePush) {
+  Future<bool> _shouldShow(AvisoPush? push, bool fromPush) {
     if (push == null) return Future.value(true);
     // Solo se consulta para avisos locales (isolate principal, con binding).
-    final estado = desdePush ? null : WidgetsBinding.instance.lifecycleState;
-    return debeMostrar(
+    final estado = fromPush ? null : WidgetsBinding.instance.lifecycleState;
+    return shouldShow(
       push,
-      desdePush: desdePush,
-      enPrimerPlano: estado == null || estado == AppLifecycleState.resumed,
+      fromPush: fromPush,
+      inForeground: estado == null || estado == AppLifecycleState.resumed,
     );
   }
 
   /// Notificación simple (genérica) con ID opcional
-  /// [desapareceEn] la borra sola de la bandeja pasado ese tiempo.
+  /// [dismissAfter] la borra sola de la bandeja pasado ese tiempo.
   Future<void> showNotification({
     int? id,
     required String title,
@@ -247,11 +247,11 @@ class NotificacionesServicio {
     String? channelName,
     String? payload,
     AvisoPush? push,
-    bool desdePush = false,
+    bool fromPush = false,
     bool insistente = false,
-    Duration? desapareceEn,
+    Duration? dismissAfter,
   }) async {
-    if (!await _debeMostrar(push, desdePush)) return;
+    if (!await _shouldShow(push, fromPush)) return;
     await _ensureInitialized();
 
     // Todo suena a Ride: el canal con sonido que pidió el llamador o el del
@@ -281,8 +281,8 @@ class NotificacionesServicio {
           ? Int32List.fromList(const [4])
           : null,
       timeoutAfter: insistente && (canal?.insistente ?? false)
-          ? _topeInsistente.inMilliseconds
-          : desapareceEn?.inMilliseconds,
+          ? _insistentLimit.inMilliseconds
+          : dismissAfter?.inMilliseconds,
       icon: 'ic_notification',
       largeIcon: const DrawableResourceAndroidBitmap('ic_notification_color'),
       color: const Color(0xFF081B33),
@@ -313,10 +313,10 @@ class NotificacionesServicio {
       payload: payload,
     );
     // Android la retira solo (`timeoutAfter`); iOS no tiene equivalente.
-    _retiros.remove(idFinal)?.cancel();
-    if (desapareceEn != null && Platform.isIOS) {
-      _retiros[idFinal] = Timer(desapareceEn, () {
-        _retiros.remove(idFinal);
+    _dismissals.remove(idFinal)?.cancel();
+    if (dismissAfter != null && Platform.isIOS) {
+      _dismissals[idFinal] = Timer(dismissAfter, () {
+        _dismissals.remove(idFinal);
         unawaited(_plugin.cancel(idFinal));
       });
     }
@@ -329,7 +329,7 @@ class NotificacionesServicio {
     String? payload,
     AvisoPush? push,
   }) async {
-    if (!await _debeMostrar(push, false)) return;
+    if (!await _shouldShow(push, false)) return;
     await _ensureInitialized();
 
     const canal = CanalesNotificacion.mensajes;
@@ -381,9 +381,9 @@ class NotificacionesServicio {
     int? id,
     String? payload,
     AvisoPush? push,
-    bool desdePush = false,
+    bool fromPush = false,
   }) async {
-    if (!await _debeMostrar(push, desdePush)) return;
+    if (!await _shouldShow(push, fromPush)) return;
     await _ensureInitialized();
 
     // Sin evento declarado es un aviso del viaje en curso.
@@ -433,7 +433,7 @@ class NotificacionesServicio {
 
   /// Notificación persistente y silenciosa con el progreso del viaje activo
   /// (tiempo/distancia restantes), visible en la pantalla de bloqueo —
-  /// `NotificacionesServicio.instance.showOrUpdateProgresoViaje` se llama
+  /// `LocalNotificationsService.instance.showTripProgress` se llama
   /// muchas veces durante un mismo viaje (`ClientTripViewModel`, throttleado
   /// a ~10 s), siempre con el mismo ID: cada llamada REEMPLAZA la anterior en
   /// vez de apilar una nueva, y `onlyAlertOnce` evita que suene o vibre en
@@ -445,7 +445,7 @@ class NotificacionesServicio {
   /// [progreso] (0-100, opcional) dibuja la barra de progreso nativa de la
   /// notificación (Android; en iOS solo se ve el texto). Sin barra (`null`)
   /// si el viaje llama a este método antes de tener un progreso calculable.
-  Future<void> showOrUpdateProgresoViaje({
+  Future<void> showTripProgress({
     required String title,
     required String body,
     int? progreso,
@@ -485,7 +485,7 @@ class NotificacionesServicio {
     );
 
     await _plugin.show(
-      progresoViajeNotificationId,
+      tripProgressNotificationId,
       title,
       body,
       notificationDetails,
@@ -495,11 +495,11 @@ class NotificacionesServicio {
   /// El sonido de estado del viaje, para quien ya mira la pantalla del
   /// viaje: en iOS solo suena; Android no suena sin notificación, así que
   /// aparece y se retira sola a los pocos segundos.
-  Future<void> sonarEstadoViaje(String title) async {
+  Future<void> playTripStatusSound(String title) async {
     await _ensureInitialized();
     const canal = CanalesNotificacion.estadoViaje;
     await _plugin.show(
-      sonidoEstadoViajeNotificationId,
+      tripSoundNotificationId,
       title,
       null,
       NotificationDetails(
@@ -526,17 +526,17 @@ class NotificacionesServicio {
     );
   }
 
-  AppLifecycleListener? _alAbrir;
+  AppLifecycleListener? _onOpen;
 
   /// Vacía la bandeja ahora y cada vez que la app vuelve de segundo plano,
   /// para que no se acumulen. Lo importante queda en la campana y en su
   /// pantalla (chat del viaje, soporte).
-  Future<void> limpiarAlAbrir() async {
-    if (_alAbrir != null) return;
+  Future<void> clearOnOpen() async {
+    if (_onOpen != null) return;
     // `resumed` también llega al cerrar la cortina o un diálogo del sistema:
     // solo cuenta si la app estuvo de verdad en segundo plano.
     var enSegundoPlano = false;
-    _alAbrir = AppLifecycleListener(
+    _onOpen = AppLifecycleListener(
       onPause: () => enSegundoPlano = true,
       onResume: () {
         if (!enSegundoPlano) return;

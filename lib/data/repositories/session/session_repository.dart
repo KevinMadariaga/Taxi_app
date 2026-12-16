@@ -41,13 +41,18 @@ abstract class SessionRepository {
   /// falla, `false`.
   Future<bool> takePickupHint();
 
-  /// Solicitud en búsqueda: si la app se cierra a la fuerza, al volver se
-  /// cancela sola (lo lee `TaskRemovedWatcherService`). Nunca falla.
+  /// Hay un viaje o una búsqueda andando. Si no se pudo saber, `true`: es
+  /// peor sacar a alguien de su viaje que no atenderle un atajo.
+  Future<bool> hasActiveTrip();
+
+  /// Solicitud en búsqueda: si la app se cierra a la fuerza, se cancela sola
+  /// (lo lee `TaskRemovedWatcherService`, en Android). Nunca falla.
   Future<void> rememberActiveTrip(String requestId);
 
   /// Cierra la sesión por completo: token FCM, caché, rastreo y Auth. Navegar
   /// ANTES de llamarlo: con las pantallas montadas, sus escuchas de Firestore
   /// fallan por falta de permiso.
+  /// Nunca falla: si un paso no se puede, sigue con los demás.
   Future<void> logout();
 
   /// Borra lo que dejó en el teléfono una sesión ya cerrada. Nunca falla.

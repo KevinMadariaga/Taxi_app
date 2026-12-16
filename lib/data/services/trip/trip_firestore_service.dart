@@ -1,6 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
-import 'package:taxi_app/core/services/solicitud_firestore_datasource.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/pickup_code.dart';
 import 'package:taxi_app/domain/models/trip.dart';
@@ -13,14 +12,18 @@ import 'package:taxi_app/domain/models/trip_history.dart';
 /// viejas y las Cloud Functions.
 class TripFirestoreService {
   TripFirestoreService({FirebaseFirestore? firestore})
-    : _requests = SolicitudFirestoreDatasource(firestore: firestore);
+    : _db = firestore ?? FirebaseFirestore.instance;
 
-  // ponytail: las escrituras de estado siguen en core porque las comparte
-  // `FirebaseService`; se traen aquí cuando ese se migre.
-  final SolicitudFirestoreDatasource _requests;
+  final FirebaseFirestore _db;
 
-  Stream<Trip> watch(String tripId) => _requests
-      .watch(tripId)
+  CollectionReference<Map<String, dynamic>> get _trips =>
+      _db.collection('solicitudes');
+
+  DocumentReference<Map<String, dynamic>> _trip(String tripId) =>
+      _trips.doc(tripId);
+
+  Stream<Trip> watch(String tripId) => _trip(tripId)
+      .snapshots()
       .map(
         (doc) => parse(
           doc.id,
@@ -37,7 +40,7 @@ class TripFirestoreService {
 
   /// `null` si el documento no existe.
   Future<Trip?> find(String tripId) async {
-    final data = (await _requests.ref(tripId).get()).data();
+    final data = (await _trip(tripId).get()).data();
     return data == null ? null : parse(tripId, data);
   }
 
@@ -47,7 +50,7 @@ class TripFirestoreService {
   /// Solo se filtra por `cliente.id` o `conductor.id`: las reglas rechazan la
   /// consulta con cualquier otro campo.
   Future<Trip?> findActive(String userId, {required bool asDriver}) async {
-    final trips = await _requests.todas
+    final trips = await _trips
         .where(asDriver ? 'conductor.id' : 'cliente.id', isEqualTo: userId)
         .limit(20)
         .get();
@@ -64,7 +67,7 @@ class TripFirestoreService {
   /// Se filtra aquí y no en la consulta: los viajes viejos guardaron el estado
   /// de otras formas.
   Stream<TripHistory> watchCompleted(String userId, {required bool asDriver}) =>
-      _requests.todas
+      _trips
           .where(asDriver ? 'conductor.id' : 'cliente.id', isEqualTo: userId)
           // Para saber cuándo el servidor confirmó lo que salió de la copia.
           .snapshots(includeMetadataChanges: true)
@@ -88,7 +91,7 @@ class TripFirestoreService {
   /// Cuántos viajes completó. Los cuenta el servidor: antes se
   /// descargaban todos solo para saber cuántos eran.
   Future<int> countCompleted(String userId, {required bool asDriver}) async {
-    final result = await _requests.todas
+    final result = await _trips
         .where(asDriver ? 'conductor.id' : 'cliente.id', isEqualTo: userId)
         .where(
           'estado',
@@ -105,7 +108,7 @@ class TripFirestoreService {
   /// Firestore no puede filtrar por un campo ausente: se miran los 20 más
   /// recientes.
   Future<String?> findUnrated(String userId, {required bool asDriver}) async {
-    final completed = _requests.todas
+    final completed = _trips
         .where(asDriver ? 'conductor.id' : 'cliente.id', isEqualTo: userId)
         .where('estado', isEqualTo: SolicitudEstado.completado);
     try {
@@ -150,7 +153,7 @@ class TripFirestoreService {
 
   /// Los promedios los calcula la Cloud Function `onCalificacionRegistrada`.
   Future<void> rateDriver(String tripId, TripRating rating) =>
-      _requests.ref(tripId).update({
+      _trip(tripId).update({
         'calificacion': rating.stars,
         'comentarioCalificacion': rating.comment.trim(),
         'fechaCalificacion': FieldValue.serverTimestamp(),
@@ -158,23 +161,54 @@ class TripFirestoreService {
 
   /// Una sola vez por viaje: las reglas rechazan cambiarla.
   Future<void> rateClient(String tripId, TripRating rating) =>
-      _requests.ref(tripId).update({
+      _trip(tripId).update({
         'calificacionCliente': rating.stars,
         'comentarioCalificacionCliente': rating.comment.trim(),
         'fechaCalificacionCliente': FieldValue.serverTimestamp(),
       });
 
-  Future<void> setStatus(String tripId, String status) =>
-      _requests.actualizarEstado(solicitudId: tripId, estado: status);
+  Future<void> setStatus(String tripId, String status) {
+    final normalized = SolicitudEstado.normalize(status);
+    return _trip(tripId).set({
+      'estado': normalized,
+      'updatedAt': FieldValue.serverTimestamp(),
+      if (normalized == SolicitudEstado.completado) ...{
+        'completedAt': FieldValue.serverTimestamp(),
+        'fecha de terminacion': FieldValue.serverTimestamp(),
+      },
+      // Inicio único de la espera: sin él, cada teléfono la contaba desde que
+      // vio el estado y el cliente que entraba tarde volvía a ver 3:00
+      // completos. Después solo lo mueve [extendWait].
+      if (normalized == SolicitudEstado.enEspera)
+        'esperaIniciadaEn': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
 
   /// [waitingSince]: la espera que se acabó. Si entretanto se amplió, el
   /// servidor tiene otra y no se cancela nada.
+  ///
+  /// En transacción: lo dispara un reloj del teléfono del conductor, y el
+  /// cliente puede confirmar "voy en camino" justo en ese momento. Sin releer
+  /// el estado, ganaba quien escribiera de último.
   Future<void> markNoResponse(String tripId, {DateTime? waitingSince}) =>
-      _requests.actualizarEstado(
-        solicitudId: tripId,
-        estado: SolicitudEstado.sinRespuesta,
-        esperaDesde: waitingSince,
-      );
+      _db.runTransaction((tx) async {
+        final ref = _trip(tripId);
+        final data = (await tx.get(ref)).data() ?? const <String, dynamic>{};
+        final status = SolicitudEstado.normalize(
+          (data['estado'] ?? data['status'] ?? '').toString(),
+        );
+        if (status != SolicitudEstado.enEspera) return;
+        final started = data['esperaIniciadaEn'];
+        if (waitingSince != null &&
+            started is Timestamp &&
+            !started.toDate().isAtSameMomentAs(waitingSince)) {
+          return;
+        }
+        tx.set(ref, {
+          'estado': SolicitudEstado.sinRespuesta,
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      });
 
   /// La espera vuelve a empezar. Se mueve su inicio en vez de guardar un tiempo
   /// extra: así las versiones viejas de la app también cuentan bien.
@@ -182,8 +216,8 @@ class TripFirestoreService {
   /// En transacción: el cliente pudo confirmar, o el viaje cancelarse, justo
   /// antes. El cliente solo puede una vez.
   Future<void> extendWait(String tripId, {required bool asClient}) {
-    final ref = _requests.ref(tripId);
-    return ref.firestore.runTransaction((tx) async {
+    final ref = _trip(tripId);
+    return _db.runTransaction((tx) async {
       final data = (await tx.get(ref)).data() ?? const <String, dynamic>{};
       final status = SolicitudEstado.normalize(
         (data['estado'] ?? data['status'] ?? '').toString(),
@@ -200,7 +234,7 @@ class TripFirestoreService {
 
   /// Las dos claves: cada lector usa una distinta.
   Future<void> setPaymentMethod(String tripId, String method) =>
-      _requests.ref(tripId).set({
+      _trip(tripId).set({
         'paymentMethod': method,
         'metodoPago': method,
         'updatedAt': FieldValue.serverTimestamp(),
@@ -213,26 +247,47 @@ class TripFirestoreService {
     required String by,
     String? reason,
     bool penaltyNotified = false,
-  }) => _requests.marcarCancelada(
-    solicitudId: tripId,
-    canceladoPor: by,
-    razon: reason,
-    extra: {if (penaltyNotified) 'avisoPenalizacion': true},
-  );
+  }) => _trip(tripId).set({
+    'estado': SolicitudEstado.cancelado,
+    'cancelledAt': FieldValue.serverTimestamp(),
+    'updatedAt': FieldValue.serverTimestamp(),
+    if (by.isNotEmpty) 'cancelledBy': by,
+    if (reason != null && reason.isNotEmpty) 'cancelReason': reason,
+    if (penaltyNotified) 'avisoPenalizacion': true,
+  }, SetOptions(merge: true));
 
-  Future<void> updateDriverInfo(String tripId, Map<String, dynamic> changes) =>
-      _requests.actualizarInfoConductor(
-        solicitudId: tripId,
-        datosConductor: changes,
-      );
+  /// Solo `conductor.*`, sin tocar el estado.
+  Future<void> updateDriverInfo(
+    String tripId,
+    Map<String, dynamic> changes,
+  ) async {
+    if (changes.isEmpty) return;
+    await _trip(tripId).update({
+      'updatedAt': FieldValue.serverTimestamp(),
+      for (final entry in changes.entries)
+        'conductor.${entry.key}': entry.value,
+    });
+  }
+
+  /// Por duplicado, en `conductor` y en `conductor.ubicacion`: cada versión de
+  /// la app lee una distinta.
+  Future<void> updateDriverPosition(String tripId, Coordinates position) =>
+      _trip(tripId).update({
+        'conductor.lat': position.latitude,
+        'conductor.lng': position.longitude,
+        'conductor.lastUpdated': FieldValue.serverTimestamp(),
+        'conductor.ubicacion.lat': position.latitude,
+        'conductor.ubicacion.lng': position.longitude,
+        'conductor.ubicacion.lastUpdated': FieldValue.serverTimestamp(),
+      });
 
   // ── Código de recogida ─────────────────────────────────────────────────
 
   Stream<PickupCode?> watchPickupCode(String tripId) =>
-      _requests.watch(tripId).map((doc) => parsePickupCode(doc.data()));
+      _trip(tripId).snapshots().map((doc) => parsePickupCode(doc.data()));
 
   Future<PickupCode?> getPickupCode(String tripId) async =>
-      parsePickupCode((await _requests.ref(tripId).get()).data());
+      parsePickupCode((await _trip(tripId).get()).data());
 
   Future<void> savePickupCode(String tripId, String code) =>
       _mergeCode(tripId, {
@@ -249,9 +304,8 @@ class TripFirestoreService {
   Future<void> countFailedAttempt(String tripId) =>
       _mergeCode(tripId, {'intentosFallidos': FieldValue.increment(1)});
 
-  Future<void> _mergeCode(String tripId, Map<String, dynamic> code) => _requests
-      .ref(tripId)
-      .set({'verificacion': code}, SetOptions(merge: true));
+  Future<void> _mergeCode(String tripId, Map<String, dynamic> code) =>
+      _trip(tripId).set({'verificacion': code}, SetOptions(merge: true));
 
   static PickupCode? parsePickupCode(Map<String, dynamic>? data) {
     final code = _asStringMap(data?['verificacion']);

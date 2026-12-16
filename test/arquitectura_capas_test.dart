@@ -97,7 +97,7 @@ void main() {
     expect(importsProhibidos('lib/caracteristicas', 'screens/'), isEmpty);
   });
 
-  group('rutas con nombre que usa FcmService', () {
+  group('rutas con nombre que usa handlePushTap', () {
     testWidgets('adminHub abre AdminHubScreen en la pestaña pedida', (
       tester,
     ) async {

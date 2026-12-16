@@ -14,6 +14,7 @@ import '../../../../testing/fakes/fake_external_apps_repository.dart';
 import '../../../../testing/fakes/fake_favorite_places_repository.dart';
 import '../../../../testing/fakes/fake_location_repository.dart';
 import '../../../../testing/fakes/fake_session_repository.dart';
+import '../../../../testing/fakes/fake_support_chat_repository.dart';
 import '../../../../testing/fakes/fake_trip_repository.dart';
 import '../../../../testing/fakes/fake_trip_request_repository.dart';
 import '../../../../testing/fakes/fake_user_repository.dart';
@@ -48,6 +49,7 @@ void main() {
   late FakeTripRepository trips;
   late FakeTripRequestRepository requests;
   late FakeSessionRepository session;
+  late FakeSupportChatRepository support;
   late FakeLocationRepository location;
   late FakeFavoritePlacesRepository favorites;
   late FakeExternalAppsRepository externalApps;
@@ -64,6 +66,7 @@ void main() {
     externalApps: externalApps,
     trips: trips,
     requests: requests,
+    support: support,
   );
 
   setUp(() {
@@ -72,6 +75,7 @@ void main() {
     auth = FakeAuthRepository()..currentUserId = 'u1';
     users = FakeUserRepository(user: fakeAppUser(firstName: 'Ana'));
     session = FakeSessionRepository();
+    support = FakeSupportChatRepository();
     location = FakeLocationRepository();
     externalApps = FakeExternalAppsRepository();
     favorites = FakeFavoritePlacesRepository(
@@ -310,5 +314,13 @@ void main() {
     expect(await vm.unratedTripId(), 'v1');
     trips.fail = true;
     expect(await vm.unratedTripId(), isNull);
+  });
+
+  test('avisa las respuestas de soporte mientras el inicio existe', () async {
+    final vm = build();
+    await vm.load.execute();
+    expect(support.watching, 'u1');
+    vm.dispose();
+    expect(support.watching, isNull);
   });
 }

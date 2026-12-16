@@ -9,6 +9,7 @@ import 'package:taxi_app/data/repositories/location/location_repository.dart';
 import 'package:taxi_app/data/repositories/penalty/penalty_repository.dart';
 import 'package:taxi_app/data/repositories/route/route_repository.dart';
 import 'package:taxi_app/data/repositories/session/session_repository.dart';
+import 'package:taxi_app/data/repositories/support_chat/support_chat_repository.dart';
 import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
 import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository.dart';
 import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
@@ -64,6 +65,7 @@ class DriverHomeViewModel extends ChangeNotifier {
     required SessionRepository session,
     required PenaltyRepository penalties,
     required TripRepository finishedTrips,
+    required SupportChatRepository support,
     this.welcomeIfActive = false,
   }) : _auth = auth,
        _users = users,
@@ -74,7 +76,8 @@ class DriverHomeViewModel extends ChangeNotifier {
        _alerts = alerts,
        _session = session,
        _penalties = penalties,
-       _finishedTrips = finishedTrips {
+       _finishedTrips = finishedTrips,
+       _support = support {
     toggleConnection = Command0(_toggleConnection)..addListener(_notify);
     accept = Command0(_accept)..addListener(_notify);
     sendCounteroffer = Command1(_sendCounteroffer)..addListener(_notify);
@@ -91,6 +94,7 @@ class DriverHomeViewModel extends ChangeNotifier {
   final SessionRepository _session;
   final PenaltyRepository _penalties;
   final TripRepository _finishedTrips;
+  final SupportChatRepository _support;
 
   /// Dar la bienvenida si la membresía ya está activa al abrir (llegó desde
   /// la notificación de activación).
@@ -246,6 +250,7 @@ class DriverHomeViewModel extends ChangeNotifier {
   void start() {
     final uid = userId;
     if (uid == null || uid.isEmpty || _profileSub != null) return;
+    _support.watchReplies(uid);
     _entryTimer = Timer(entryTimeout, () {
       _entryExpired = true;
       _notify();
@@ -869,6 +874,8 @@ class DriverHomeViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    // Solo se enciende en [start], junto con el perfil.
+    if (_profileSub != null) _support.stopWatchingReplies();
     _presenceTimer?.cancel();
     _liveTimer?.cancel();
     _membershipTimer?.cancel();

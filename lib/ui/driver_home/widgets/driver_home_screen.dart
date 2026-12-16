@@ -10,10 +10,7 @@ import 'package:taxi_app/caracteristicas/tour_introductorio/presentacion/paso_to
 import 'package:taxi_app/caracteristicas/tour_introductorio/presentacion/tour_introductorio.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
-import 'package:taxi_app/core/services/services.dart';
-import 'package:taxi_app/core/services/soporte_notification_service.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
-import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
 import 'package:taxi_app/ui/driver_comments/widgets/driver_comments_screen.dart';
 import 'package:taxi_app/ui/trip_history/widgets/trip_history_screen.dart';
@@ -57,6 +54,7 @@ class DriverHomeScreen extends StatelessWidget {
       session: c.read(),
       penalties: c.read(),
       finishedTrips: c.read(),
+      support: c.read(),
       welcomeIfActive: showWelcome,
     ),
     child: const _DriverHomeView(),
@@ -110,7 +108,6 @@ class _DriverHomeViewState extends State<_DriverHomeView>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _startLegacyServices();
     _events = _vm.events.listen(_onEvent);
     _vm.addListener(_preloadClientPhotos);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -120,30 +117,11 @@ class _DriverHomeViewState extends State<_DriverHomeView>
     });
   }
 
-  // ponytail: servicios globales todavía en `core/`; se van con las features
-  // de notificaciones, soporte y viaje del conductor.
-  void _startLegacyServices() {
-    void guard(Future<void> Function() action) => unawaited(
-      Future.sync(action).catchError(
-        (Object e, StackTrace st) =>
-            ErrorReporter.report(e, st, reason: 'DriverHomeScreen'),
-      ),
-    );
-    guard(NotificacionesServicio.instance.init);
-    // Por si el viaje anterior no alcanzó a detener el rastreo.
-    guard(stopBackgroundTrackingService);
-    final uid = _vm.userId;
-    if (uid != null && uid.isNotEmpty) {
-      SoporteNotificationService.instance.iniciarEscuchaUsuario(uid);
-    }
-  }
-
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _events?.cancel();
     _vm.removeListener(_preloadClientPhotos);
-    SoporteNotificationService.instance.detenerEscuchaUsuario();
     _promotionsEnabled.dispose();
     super.dispose();
   }

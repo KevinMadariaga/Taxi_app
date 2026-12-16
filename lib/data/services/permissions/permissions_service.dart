@@ -6,10 +6,9 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-/// Helper centralizado para gestión de permisos de:
-/// - Ubicación (primer plano y segundo plano)
-/// - Notificaciones
-class PermissionsHelper {
+/// Permisos de ubicación y de avisos. Las preguntas salen de a una: dos
+/// diálogos del sistema a la vez hacen fallar el segundo.
+class PermissionsService {
   static bool _isPermissionRequestInProgress = false;
   static final List<Future<void> Function()> _permissionQueue = [];
 
@@ -49,11 +48,6 @@ class PermissionsHelper {
   /// Verifica si el servicio de ubicación está activo en el dispositivo.
   static Future<bool> isLocationServiceEnabled() async {
     return await Geolocator.isLocationServiceEnabled();
-  }
-
-  /// Verifica el estado actual del permiso de ubicación (primer plano).
-  static Future<LocationPermission> checkLocationPermission() async {
-    return await Geolocator.checkPermission();
   }
 
   /// Verifica si el permiso de ubicación está concedido (primer plano o siempre).
@@ -174,8 +168,7 @@ class PermissionsHelper {
   /// plano — el tracking se ve "trabado" o directamente no llega al
   /// cliente aunque el código de la app esté corriendo correctamente.
   ///
-  /// Es un permiso especial (no aparece en `requestAllPermissions`
-  /// results de forma bloqueante): si el usuario lo rechaza, el tracking
+  /// Es un permiso especial (no aparece en `requestInitialPermissions`): si el usuario lo rechaza, el tracking
   /// sigue funcionando en la mayoría de dispositivos, solo con más riesgo
   /// de cortes en fabricantes agresivos.
   static Future<bool> requestIgnoreBatteryOptimizations() async {
@@ -303,59 +296,10 @@ class PermissionsHelper {
     });
   }
 
-  // ============================================================================
-  // SOLICITUD COMBINADA
-  // ============================================================================
-
-  /// Solicita todos los permisos necesarios según el tipo de usuario.
-  ///
-  /// [isDriver] - Si es conductor, solicita también ubicación en segundo plano.
-  ///
-  /// Retorna un mapa con el estado de cada permiso solicitado.
-  static Future<Map<String, bool>> requestAllPermissions({
-    bool isDriver = false,
-  }) async {
-    final results = <String, bool>{};
-
-    // Notificaciones
-    results['notifications'] = await requestNotificationPermission();
-
-    // Ubicación en primer plano
-    results['location'] = await requestLocationPermission();
-
-    // Ubicación en segundo plano (solo conductores)
-    if (isDriver) {
-      results['backgroundLocation'] =
-          await requestBackgroundLocationPermission();
-      results['ignoreBatteryOptimizations'] =
-          await requestIgnoreBatteryOptimizations();
-    }
-
-    return results;
-  }
-
-  /// Verifica si todos los permisos necesarios están concedidos.
-  ///
-  /// [isDriver] - Si es conductor, verifica también ubicación en segundo plano.
-  static Future<bool> hasAllPermissions({bool isDriver = false}) async {
-    final hasNotifications = await hasNotificationPermission();
-    final hasLocation = await hasLocationPermission();
-
-    if (!isDriver) {
-      return hasNotifications && hasLocation;
-    }
-
-    final hasBackground = await hasBackgroundLocationPermission();
-    return hasNotifications && hasLocation && hasBackground;
-  }
-
-  // ============================================================================
-  // UTILIDADES
-  // ============================================================================
-
-  /// Abre la configuración de la aplicación para que el usuario
-  /// pueda cambiar los permisos manualmente.
-  static Future<void> openSettings() async {
-    await openAppSettings();
+  /// Al abrir la app, en fila: avisos y ubicación. El conductor da el de
+  /// segundo plano al aceptar su primer viaje.
+  static Future<void> requestInitialPermissions() async {
+    await requestNotificationPermission();
+    await requestLocationPermission();
   }
 }

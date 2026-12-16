@@ -209,7 +209,7 @@ void main() {
     await start();
     expect(alerts.openScreens, ['v1']);
     await emit(_trip(SolicitudEstado.enRuta));
-    expect(cache.remembered, [SolicitudEstado.enRuta]);
+    expect(cache.remembered.toSet(), hasLength(1));
     expect(vm.shouldExit, isFalse);
 
     await emit(_trip(SolicitudEstado.completado));

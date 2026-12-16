@@ -131,7 +131,7 @@ class UserDataService {
   /// de administración. Reemplaza al borrado duro que había antes
   /// (`doc.reference.delete()` en `admin_home_screen.dart`): ese borrado era
   /// solo cosmético — la cuenta de Auth seguía viva y `ensureForGoogle`
-  /// (login) o `FcmService._persistToken` (con la app en background, sin
+  /// (login) o `PushService._persistToken` (con la app en background, sin
   /// login) recreaban el doc solos, así que el usuario "volvía" apenas
   /// entraba de nuevo o simplemente tenía la app abierta.
   ///
