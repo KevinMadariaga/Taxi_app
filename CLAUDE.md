@@ -39,7 +39,6 @@ View → ViewModel/Controller → UseCase/Repository/Service → Firebase → no
 
 - **`core/`** — Infraestructura transversal: constantes, tema, auth adapter, servicios (FCM, tracking, notificaciones, remote config, ubicación), y `core/modelos/` con los modelos compartidos entre `caracteristicas/` y `screens/` (`VehicleType`, `LocationModel`). Los modelos que se comparten nunca van dentro de `screens/`.
 - **`data/`** — Legacy: `solicitud_repository.dart` (clase concreta), `models/solicitud_item.dart` y `models/preview_solicitud.dart`. No existe `lib/domain/`: los contratos y casos de uso viven en `caracteristicas/*/dominio/` (ej. `ClientAuthRepository`).
-- **`presentation/`** — Pantallas nuevas: splash, login, complete profile. ViewModels con Provider.
 - **`caracteristicas/`** — Legacy por feature: `confirmar_solicitud/`, `seleccion_destino/`,
   `autenticacion/`… Las dos pantallas del viaje
   activo ya están en `ui/client_trip/` (`ClientTripScreen`) y `ui/driver_trip/`
@@ -53,12 +52,12 @@ View → ViewModel/Controller → UseCase/Repository/Service → Firebase → no
   (`RutaDestinoView`, `RutaClienteDestinoView`) se eliminaron: las reemplazan
   `ui/driver_trip/` y `ui/client_trip/`.
 - **`widgets/`** — Componentes UI reutilizables globales.
-- **`core/helpers/`** — Firebase init, permisos, sesión, mapas, responsive (no existe `lib/helper/`).
-- **`routes/`** — `AppRoutes.onGenerateRoute` e `InitialScreenResolver` (cold-start). Los nombres de ruta viven en `core/constants/rutas_app.dart` (`RutasApp`) para que `core` navegue sin importar pantallas. `core/` nunca importa capas superiores, y ni `caracteristicas/` ni `widgets/` importan `screens/`: para ir a una pantalla legacy se usa `pushNamed(RutasApp.x)` o `navigateWithIntermediateLoader(nextRouteName: ...)`. Lo verifica `test/arquitectura_capas_test.dart`.
+- **`core/helpers/`** — permisos, sesión, mapas, responsive (no existe `lib/helper/`).
+- **`routing/`** — `AppRoutes.onGenerateRoute`, `startupScreen` (con qué pantalla abre, según `ResolveStartupUseCase`) y los toques en notificaciones. Los nombres de ruta viven en `core/constants/rutas_app.dart` (`RutasApp`) para que `core` navegue sin importar pantallas. `core/` nunca importa capas superiores, y ni `caracteristicas/` ni `widgets/` importan `screens/`: para ir a una pantalla legacy se usa `pushNamed(RutasApp.x)` o `navigateWithIntermediateLoader(nextRouteName: ...)`. Lo verifica `test/arquitectura_capas_test.dart`.
 
 ### Gestión de estado
 
-`Provider` + `ChangeNotifier`. Los ViewModels son `ChangeNotifier`. Los usecases se proveen globalmente en `main.dart` mediante `MultiProvider`.
+`Provider` + `ChangeNotifier`. Los ViewModels son `ChangeNotifier`. Las dependencias se registran en `config/dependencies.dart` (`buildProviders`).
 
 ---
 
@@ -108,7 +107,7 @@ Punto de entrada de auth: `lib/core/auth/app_auth_adapter.dart` implementa `Clie
 Los tres roles se leen del **mismo campo**: `usuarios/{uid}.rol` (o `role`; `tipoUsuario` es fallback legacy solo para conductor/cliente). No hay una colección aparte que determine quién es admin — decisión explícita para que el valor que se ve en Firestore console sea literalmente el que decide la pantalla, sin dos fuentes que puedan desalinearse (ver hallazgo del 2026-09-02 más abajo).
 
 - `firestore.rules` → `isAdminRole()` lee `usuarios/{request.auth.uid}.rol in ['admin','administrador']`.
-- `lib/routes/initial_screen_resolver.dart` (cold-start) y `lib/caracteristicas/autenticacion/presentacion/vistas/home_screen.dart` (login interactivo) enrutan con la misma lectura.
+- `lib/domain/use_cases/resolve_startup_use_case.dart` (cold-start) y `lib/caracteristicas/autenticacion/presentacion/vistas/home_screen.dart` (login interactivo) enrutan con la misma lectura.
 
 **Para dar de alta un admin**: en Firestore console, editar `usuarios/{uid}.rol` a `'admin'` (o `'administrador'`) para esa cuenta. No hace falta crear ningún otro documento — la colección `administradores` es legacy (ver tabla de colecciones) y no se lee para esto.
 
@@ -250,7 +249,7 @@ del `pubspec.yaml`, consultar la documentación actual con el MCP **Context7**
    condición de `allow` en ninguna otra colección (`solicitudes`, `soporte_chats`, etc.).
    Un token de Firebase Auth ya emitido sigue siendo válido tras deshabilitar — nada
    llama `admin.auth().disableUser()` (requeriría una Cloud Function con Admin SDK, no
-   implementada). El flag bloquea la navegación de la app (`initial_screen_resolver.dart`,
+   implementada). El flag bloquea la navegación de la app (`startup_screen.dart`,
    `home_screen.dart`), no el acceso real a Firestore mientras el token no expire.
 
 ## Verificar antes de dar por hecho

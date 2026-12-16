@@ -55,6 +55,7 @@ class Trip {
     this.isMoto = false,
     this.waitingSince,
     this.clientExtendedWait = false,
+    this.notifyWhenFound = false,
     this.serverTime,
     this.finishedAt,
     this.ratingByClient,
@@ -83,6 +84,9 @@ class Trip {
 
   /// El cliente ya usó su única ampliación de la espera.
   final bool clientExtendedWait;
+
+  /// El cliente dejó la búsqueda en segundo plano con "Avísame".
+  final bool notifyWhenFound;
 
   /// Cuándo se escribió este cambio, con la hora del servidor; `null` si salió
   /// de la copia del teléfono.

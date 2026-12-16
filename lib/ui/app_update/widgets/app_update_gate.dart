@@ -1,0 +1,56 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:taxi_app/ui/app_update/view_models/app_update_view_model.dart';
+
+import 'update_available_dialog.dart';
+
+/// Envuelve la app y avisa si salió una versión nueva al volver de segundo
+/// plano. Al arrancar lo revisa el splash.
+class AppUpdateGate extends StatefulWidget {
+  const AppUpdateGate({
+    super.key,
+    required this.navigatorKey,
+    required this.child,
+  });
+
+  final GlobalKey<NavigatorState> navigatorKey;
+  final Widget child;
+
+  @override
+  State<AppUpdateGate> createState() => _AppUpdateGateState();
+}
+
+class _AppUpdateGateState extends State<AppUpdateGate> {
+  late final _vm = AppUpdateViewModel(updates: context.read());
+  late final AppLifecycleListener _lifecycle;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _check);
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  Future<void> _check() async {
+    if (_busy) return;
+    _busy = true;
+    try {
+      final update = await _vm.onResumed();
+      if (update == null || !mounted) return;
+      final ctx = widget.navigatorKey.currentContext;
+      if (ctx == null || !ctx.mounted) return;
+      if (await showUpdateDialog(ctx, update)) await _vm.openStore(update);
+    } finally {
+      _busy = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}

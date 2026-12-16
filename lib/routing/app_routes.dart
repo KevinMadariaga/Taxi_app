@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:taxi_app/ui/trip_search/widgets/trip_search_screen.dart';
-import 'package:provider/provider.dart';
-import 'package:taxi_app/presentation/screens/splash/splash_view.dart';
-import 'package:taxi_app/presentation/viewmodels/splash/splash_viewmodel.dart';
+import 'package:taxi_app/ui/splash/widgets/splash_screen.dart';
 import 'package:taxi_app/ui/auth/login/widgets/login_screen.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/core/utils/transicion_pagina.dart';
@@ -13,6 +11,8 @@ import 'package:taxi_app/features/admin/admin_home_screen.dart';
 import 'package:taxi_app/features/phone_auth/screens/admin_hub_screen.dart';
 import 'package:taxi_app/ui/driver_home/widgets/driver_home_screen.dart';
 import 'package:taxi_app/ui/support/widgets/support_chat_screen.dart';
+
+import 'startup_screen.dart';
 
 /// Construye las rutas; los nombres viven en [RutasApp].
 class AppRoutes {
@@ -24,10 +24,7 @@ class AppRoutes {
     switch (settings.name) {
       case RutasApp.splash:
         return MaterialPageRoute(
-          builder: (_) => ChangeNotifierProvider(
-            create: (_) => SplashViewModel(),
-            child: const SplashView(),
-          ),
+          builder: (_) => const SplashScreen(screenFor: startupScreen),
         );
       case RutasApp.login:
         return MaterialPageRoute(builder: (_) => const LoginScreen());

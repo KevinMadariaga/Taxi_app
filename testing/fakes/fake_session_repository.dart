@@ -63,6 +63,11 @@ class FakeSessionRepository implements SessionRepository {
     return due;
   }
 
+  bool cleared = false;
+
+  @override
+  Future<void> clearLocal() async => cleared = true;
+
   bool loggedOut = false;
 
   @override

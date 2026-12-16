@@ -19,7 +19,10 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
   - ◐ 2. Solicitud de viaje: "Buscando conductor" → `ui/trip_search/` (2026-12-14; falta
     probar en dispositivo). "Editar oferta" ya no es pantalla: reutiliza la modal de
     vehículo (`ui/core/widgets/vehicle_fare_sheet.dart`). Falta: crear solicitud
-    (`CrearSolicitudUseCase` legacy) y la restauración del viaje en el arranque
+    (`CrearSolicitudUseCase` legacy)
+  - ◐ Arranque (2026-12-15; falta probar en dispositivo): `main.dart`, splash, aviso de versión
+    nueva, rutas y restauración del viaje (`ResolveStartupUseCase`, `routing/`, `ui/splash/`).
+    `routes/` y `presentation/` ya no existen
   - ◐ 3. Presencia y despacho del conductor: inicio → `ui/driver_home/` (2026-12-15; rediseño
     "A" aplicado: mapa completo, hoja inferior y barra Inicio/Viajes/Comentarios/Cuenta;
     falta probar en dispositivo). Sigue legacy:
@@ -60,8 +63,7 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
 
 ## Aprendizajes y errores a evitar
 - Auth ya está en `data/` + `domain/` + `ui/auth/`; el arranque decide rol/perfil con
-  `RestoreSessionUseCase`. Queda legacy: la restauración de viaje en
-  `routes/initial_screen_resolver.dart` y `core/services/auth_service.dart`
+  `RestoreSessionUseCase`. Queda legacy: `core/services/auth_service.dart`
   (logout y sesión: `SessionRepositoryLocal` lo reutiliza hasta migrar "sesión/logout").
 - Casos de uso dependen de repositorios (`data/repositories`), nunca de services ni de UI:
   así lo fija `arquitectura_capas_test`.

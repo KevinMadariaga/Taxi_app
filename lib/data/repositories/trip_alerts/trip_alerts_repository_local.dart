@@ -111,7 +111,7 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
             ? '\u{1F4AC} $count mensajes del $from'
             : '\u{1F4AC} Nuevo mensaje del $from',
         message: text,
-        // Formato que lee `_manejarTapNotificacion` (main.dart) para abrir el
+        // Formato que lee `handleNotificationTap` (routing/) para abrir el
         // chat al tocar el aviso.
         payload: 'viaje_chat:$tripId:$userId:$from',
         push: AvisoPush('trip_chat_message', tripId),
@@ -150,6 +150,16 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
       title: 'Tu conductor está cerca',
       body: 'El conductor esta por llegar. ¡Prepárate para abordar!',
       push: AvisoPush('conductor_cerca', tripId),
+    ),
+  );
+
+  @override
+  Future<void> tripOngoing() => _show(
+    () => NotificacionesServicio.instance.showNotification(
+      // Fijo: uno por arranque dejaba una notificación más cada vez.
+      id: idNotificacionDe('solicitud_activa'),
+      title: 'Solicitud activa',
+      body: 'Tienes una solicitud activa en curso.',
     ),
   );
 

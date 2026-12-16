@@ -25,7 +25,7 @@ class AppConstants {
     'STATIC_MAPS_API_KEY',
   );
 
-  // Identificadores de la app en cada tienda, usados por UpdateService para
+  // Identificadores de la app en cada tienda, usados por AppUpdateService para
   // consultar la versión publicada. No son secretos (son públicos en la
   // ficha de cada tienda) ni cambian entre builds de la misma app, así que
   // van fijos en vez de por --dart-define: un flag que se puede olvidar

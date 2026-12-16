@@ -17,7 +17,7 @@ class NotificacionesServicio {
   static NotificacionesServicio get instance =>
       _instance ??= NotificacionesServicio._();
 
-  /// Callback para tap en notificación. Se asigna desde main.dart.
+  /// Callback para tap en notificación. Lo asigna `AppStartupService`.
   static void Function(String? payload)? onNotificationTap;
 
   // Constructor privado

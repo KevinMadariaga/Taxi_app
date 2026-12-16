@@ -107,7 +107,7 @@ Future<void> _recordarAvisoMostrado(Map<String, dynamic> data) async {
   await AvisosSolicitudStore.registrar(clienteId);
 }
 
-/// Payload con el que `_manejarTapNotificacion` (main.dart) sabe adónde ir.
+/// Payload con el que `handleNotificationTap` (routing/) sabe adónde ir.
 ///
 /// Con `nueva_solicitud` en data-only la notificación la dibuja la app, así
 /// que el tap NO pasa por `onMessageOpenedApp` sino por
@@ -774,7 +774,7 @@ class FcmService {
   /// Atajo a la lista de solicitudes del conductor, sin sacarlo de un viaje
   /// en curso. Público porque el tap de "Solicitud entrante" ya no entra por
   /// `onMessageOpenedApp` (es data-only, la dibuja la app) sino por
-  /// `NotificacionesServicio.onNotificationTap`, en `main.dart`.
+  /// `handleNotificationTap` (routing/).
   Future<void> irAInicioConductorSiNoHayViajeActivo(NavigatorState nav) =>
       _irAInicioConductorSiNoHayViajeActivo(nav);
 

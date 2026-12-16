@@ -8,6 +8,13 @@ class FakeTripCacheRepository implements TripCacheRepository {
   final remembered = <String>[];
   final forgotten = <String>[];
 
+  ({String? tripId, bool? asDriver}) lastTrip = (tripId: null, asDriver: null);
+
+  @override
+  Future<({String? tripId, bool? asDriver})> last({
+    required bool asDriver,
+  }) async => lastTrip;
+
   @override
   Future<void> screenOpened({required bool asDriver}) async {}
 

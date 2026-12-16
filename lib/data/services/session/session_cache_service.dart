@@ -12,6 +12,11 @@ class SessionCacheService {
   Future<String?> readRole() async =>
       (await SharedPreferences.getInstance()).getString(_roleKey);
 
+  /// Es por cuenta: el `true` del anterior dejaba a uno nuevo saltarse
+  /// "Completa tu perfil" en el mismo teléfono.
+  Future<void> clearProfileComplete() async =>
+      (await SharedPreferences.getInstance()).remove(_profileCompleteKey);
+
   Future<bool?> readProfileComplete() async =>
       (await SharedPreferences.getInstance()).getBool(_profileCompleteKey);
 
@@ -42,6 +47,20 @@ class SessionCacheService {
         _pickupHintKey,
         at.millisecondsSinceEpoch,
       );
+
+  /// Viaje en curso que dejó guardado una versión vieja de la app.
+  Future<String?> readLegacyTrip({required bool asDriver}) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (asDriver) return prefs.getString('conductor_solicitud_activa');
+    final explicit = prefs.getString('cliente_solicitud_activa') ?? '';
+    if (explicit.isNotEmpty) return explicit;
+    const progress = 'solicitud_progreso_';
+    return prefs
+        .getKeys()
+        .where((key) => key.startsWith(progress))
+        .map((key) => key.substring(progress.length))
+        .firstOrNull;
+  }
 
   /// Escribe solo lo que no es `null`.
   Future<void> write({String? role, bool? profileComplete}) async {

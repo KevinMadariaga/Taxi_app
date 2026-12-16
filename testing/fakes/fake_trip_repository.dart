@@ -38,6 +38,17 @@ class FakeTripRepository implements TripRepository {
       ? const Result.error(AppException('Revisa tu conexión.'))
       : Result.ok(action());
 
+  /// Lo que hay guardado, por id, y el viaje sin terminar del usuario.
+  final stored = <String, Trip>{};
+  Trip? active;
+
+  @override
+  Future<Result<Trip?>> find(String tripId) => _run(() => stored[tripId]);
+
+  @override
+  Future<Result<Trip?>> findActive(String userId, {required bool asDriver}) =>
+      _run(() => active);
+
   int completed = 0;
   String? unrated;
   final ratings = <({double stars, String comment, bool asDriver})>[];

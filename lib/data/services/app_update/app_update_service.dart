@@ -4,33 +4,14 @@ import 'package:new_version_plus/new_version_plus.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
+import 'package:taxi_app/domain/models/app_update.dart';
 
 typedef MinimumRequiredVersionFetcher = Future<String?> Function();
 
-class UpdateCheckResult {
-  const UpdateCheckResult({
-    required this.installedVersion,
-    required this.hasUpdate,
-    required this.isMandatory,
-    this.storeVersion,
-    this.minimumRequiredVersion,
-    this.storeUrl,
-    this.errorMessage,
-  });
-
-  final String installedVersion;
-  final String? storeVersion;
-  final String? minimumRequiredVersion;
-  final String? storeUrl;
-  final bool hasUpdate;
-  final bool isMandatory;
-  final String? errorMessage;
-
-  bool get canSkip => hasUpdate && !isMandatory;
-}
-
-class UpdateService {
-  UpdateService({
+/// ¿Hay una versión más nueva que la instalada? Mira la tienda y Remote
+/// Config.
+class AppUpdateService {
+  AppUpdateService({
     required NewVersionPlus newVersion,
     required Future<PackageInfo> Function() packageInfoProvider,
     MinimumRequiredVersionFetcher? minimumRequiredVersionFetcher,
@@ -44,13 +25,13 @@ class UpdateService {
        _androidId = androidId,
        _iOSAppStoreId = iOSAppStoreId;
 
-  factory UpdateService.production({
+  factory AppUpdateService.production({
     String? androidId,
     String? iOSAppStoreId,
     MinimumRequiredVersionFetcher? minimumRequiredVersionFetcher,
     MinimumRequiredVersionFetcher? latestVersionFetcher,
   }) {
-    return UpdateService(
+    return AppUpdateService(
       newVersion: NewVersionPlus(androidId: androidId, iOSId: iOSAppStoreId),
       packageInfoProvider: PackageInfo.fromPlatform,
       minimumRequiredVersionFetcher: minimumRequiredVersionFetcher,
@@ -67,7 +48,7 @@ class UpdateService {
   final String? _androidId;
   final String? _iOSAppStoreId;
 
-  Future<UpdateCheckResult> checkForUpdate() async {
+  Future<AppUpdate> checkForUpdate() async {
     try {
       final packageInfo = await _packageInfoProvider();
       final installedVersion = packageInfo.version;
@@ -101,7 +82,7 @@ class UpdateService {
           minimumRequiredVersion.trim().isNotEmpty &&
           _isLowerVersion(installedVersion, minimumRequiredVersion);
 
-      return UpdateCheckResult(
+      return AppUpdate(
         installedVersion: installedVersion,
         storeVersion: storeVersion ?? latestVersion,
         minimumRequiredVersion: minimumRequiredVersion,
@@ -111,7 +92,7 @@ class UpdateService {
       );
     } catch (error) {
       final packageInfo = await _packageInfoProvider();
-      return UpdateCheckResult(
+      return AppUpdate(
         installedVersion: packageInfo.version,
         hasUpdate: false,
         isMandatory: false,
@@ -120,7 +101,7 @@ class UpdateService {
     }
   }
 
-  Future<bool> openStore(UpdateCheckResult result) async {
+  Future<bool> openStore(AppUpdate result) async {
     final url = result.storeUrl ?? _fallbackStoreUrl();
     if (url == null || url.isEmpty) return false;
 

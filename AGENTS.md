@@ -53,11 +53,13 @@ lib/
 ├── config/dependencies.dart
 ├── data/
 │   ├── services/
+│   │   ├── startup/app_startup_service.dart            # Firebase, errores, mapas y permisos al arrancar
 │   │   ├── auth/{firebase_auth,google_sign_in,apple_sign_in}_service.dart
 │   │   ├── user/{user_firestore,profile_image_storage}_service.dart
 │   │   ├── session/session_cache_service.dart          # SharedPreferences
 │   │   ├── location/device_location_service.dart       # GPS, geocoding
 │   │   ├── external/external_app_service.dart          # url_launcher
+│   │   ├── app_update/app_update_service.dart          # ¿hay versión nueva? (tienda y Remote Config)
 │   │   ├── app_info/app_info_service.dart              # versión instalada
 │   │   ├── notification_settings/notification_settings_service.dart  # permiso y avisos elegidos
 │   │   ├── support_chat/support_chat_service.dart      # chat con soporte (delega en core, lo comparte el admin)
@@ -80,6 +82,7 @@ lib/
 │       ├── place_search/place_search_repository{,_legacy}.dart    # Places + guardadas
 │       ├── external_apps/external_apps_repository{,_device}.dart
 │       ├── app_info/app_info_repository{,_device}.dart
+│       ├── app_update/app_update_repository{,_device}.dart
 │       ├── notification_settings/notification_settings_repository{,_device}.dart
 │       ├── support_chat/support_chat_repository{,_firebase}.dart
 │       ├── favorite_places/favorite_places_repository{,_legacy}.dart  # delega en seleccion_destino
@@ -98,14 +101,14 @@ lib/
 │       └── trip_alerts/trip_alerts_repository{,_local}.dart  # avisos locales del viaje
 ├── domain/
 │   ├── models/{app_user,auth_identity,auth_flow_result,user_snapshot,
-│   │           startup_session,auth_cancelled_exception,
+│   │           startup_session,resumed_trip,app_update,auth_cancelled_exception,
 │   │           coordinates,favorite_place,recent_place,place_suggestion,
 │   │           route_info,trip_stop,trip_draft,create_trip_outcome,
 │   │           trip_search,connected_driver,driver_profile,
 │   │           open_trip_request,driver_request_exceptions,
 │   │           account_profile,profile_changes,vehicle,notification_topic,
 │   │           trip,pending_trip,driver_pause,client_rating,penalty,pickup_code,waiting_countdown,server_clock,chat_message}.dart
-│   └── use_cases/{sign_in,complete_profile,restore_session,update_profile}_use_case.dart
+│   └── use_cases/{sign_in,complete_profile,restore_session,resolve_startup,update_profile}_use_case.dart
 ├── ui/
 │   ├── core/trip_metrics.dart                # tiempo de llegada y Coordinates ↔ LatLng
 │   ├── core/client_ratings.dart              # promedios de clientes leídos en la sesión
@@ -131,6 +134,13 @@ lib/
 │   ├── core/widgets/sos_button.dart          # llamar al 123
 │   ├── core/widgets/leg_camera.dart          # cámara mirando del vehículo a su destino
 │   ├── core/widgets/vehicle_fare_sheet.dart  # carro/moto + valor (detalle y editar oferta)
+│   ├── splash/                               # marca mientras se decide con qué pantalla abre
+│   │   ├── view_models/splash_view_model.dart
+│   │   └── widgets/splash_screen.dart
+│   ├── app_update/                           # aviso de versión nueva, al arrancar y al volver
+│   │   ├── view_models/app_update_view_model.dart
+│   │   └── widgets/{app_update_gate,update_available_dialog}.dart
+│   ├── startup_error/widgets/startup_error_app.dart  # Firebase no pudo iniciar
 │   ├── auth/
 │   │   ├── login/
 │   │   │   ├── view_models/login_view_model.dart
@@ -204,21 +214,25 @@ lib/
 │                    for_you_section,services_tab,ride_services,
 │                    home_bottom_nav_bar,advertise_business,
 │                    welcome_dialog,pending_trip_banner}.dart
+├── routing/
+│   ├── app_routes.dart                        # rutas con nombre (los nombres: core/constants/rutas_app.dart)
+│   ├── startup_screen.dart                    # con qué pantalla abre la app
+│   └── notification_tap_handler.dart          # a qué pantalla va cada notificación
+├── main.dart                                  # arrancar y armar la app
 └── utils/{command,result,app_exception}.dart
-test/domain/  test/data/  test/ui/{trip_summary,auth,account,vehicles,driver_registration,safety,support,client_home,driver_home,location_search,map_picker,confirm_trip,trip_search,client_trip,driver_trip,trip_chat}/  test/utils/
-testing/fakes/fake_{app_feedback,client_rating,driver_pause,app_info,notification_settings,support_chat,auth,user,session,location,favorite_places,recent_places,place_search,
+test/domain/  test/data/  test/ui/{splash,startup_error,trip_summary,auth,account,vehicles,driver_registration,safety,support,client_home,driver_home,location_search,map_picker,confirm_trip,trip_search,client_trip,driver_trip,trip_chat}/  test/utils/
+testing/fakes/fake_{app_update,app_feedback,client_rating,driver_pause,app_info,notification_settings,support_chat,auth,user,session,location,favorite_places,recent_places,place_search,
                 external_apps,route,driver_tracking,report,trip,trip_cache,trip_chat,trip_request,driver_presence,trip_alerts}_repository.dart
 ```
-Auth migrada (plan: `docs/plans/auth-session-migration.md`). El arranque legacy
-`routes/initial_screen_resolver.dart` ya decide rol y perfil con `RestoreSessionUseCase`;
-solo conserva la restauración del viaje activo, que se migra con "Solicitud de viaje".
+Auth migrada (plan: `docs/plans/auth-session-migration.md`). Con qué abre la app lo
+decide `ResolveStartupUseCase` (sesión, rol, perfil y viaje en curso) y `routing/startup_screen.dart`
+lo pasa a pantalla.
 
 Flujo: Firebase → `data/services` → `data/repositories` → (`domain/use_cases`) →
 `ui/<feature>/view_models` → `ui/<feature>/widgets`. Nunca al revés ni saltando capas.
 
 **Legacy** (sigue en producción, se vacía feature por feature): `caracteristicas/`,
-`features/`, `screens/`, `presentation/`, `core/`, `widgets/`, `data/solicitud_repository.dart`,
-`data/models/`, `routes/`. No se agrega nada nuevo ahí. Este árbol se amplía con cada
+`features/`, `screens/`, `core/`, `widgets/`, `data/solicitud_repository.dart`. No se agrega nada nuevo ahí. Este árbol se amplía con cada
 feature migrada (carpetas y archivos reales).
 
 ## Comandos

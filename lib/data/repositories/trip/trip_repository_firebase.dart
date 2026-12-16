@@ -36,6 +36,14 @@ class TripRepositoryFirebase implements TripRepository {
   Stream<Trip> watch(String tripId) => _service.watch(tripId);
 
   @override
+  Future<Result<Trip?>> find(String tripId) =>
+      _run('leer', () => _service.find(tripId));
+
+  @override
+  Future<Result<Trip?>> findActive(String userId, {required bool asDriver}) =>
+      _run('en curso', () => _service.findActive(userId, asDriver: asDriver));
+
+  @override
   Stream<PickupCode?> watchPickupCode(String tripId) =>
       _service.watchPickupCode(tripId);
 

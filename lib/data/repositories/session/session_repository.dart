@@ -50,6 +50,9 @@ abstract class SessionRepository {
   /// fallan por falta de permiso.
   Future<void> logout();
 
+  /// Borra lo que dejó en el teléfono una sesión ya cerrada. Nunca falla.
+  Future<void> clearLocal();
+
   /// Olvida la solicitud activa y su pantalla. Nunca falla.
   Future<void> forgetActiveTrip();
 }

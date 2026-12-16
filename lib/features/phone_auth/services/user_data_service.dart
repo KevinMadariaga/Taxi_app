@@ -152,7 +152,7 @@ class UserDataService {
   /// entraba de nuevo o simplemente tenía la app abierta.
   ///
   /// El flag `deshabilitado` sí persiste: ninguno de esos dos flujos lo toca
-  /// (son `merge: true` sobre otros campos), y `initial_screen_resolver.dart`
+  /// (son `merge: true` sobre otros campos), y `RestoreSessionUseCase`
   /// lo respeta expulsando al usuario a una pantalla de cuenta deshabilitada
   /// antes de dejarlo entrar a ningún home.
   Future<void> deshabilitarUsuario(String uid, {required String adminUid}) {

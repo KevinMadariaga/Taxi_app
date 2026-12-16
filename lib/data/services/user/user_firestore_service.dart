@@ -240,7 +240,7 @@ class UserFirestoreService {
     } catch (e, st) {
       if (esErrorDeConexion(e)) throw const NoConnectionException();
       // Permisos, Firestore caído: el arranque sigue con la caché, pero
-      // queda registrado (antes lo hacía `initial_screen_resolver`).
+      // queda registrado (antes lo hacía el arranque).
       ErrorReporter.report(e, st, reason: 'user_firestore_service_startup');
       rethrow;
     }

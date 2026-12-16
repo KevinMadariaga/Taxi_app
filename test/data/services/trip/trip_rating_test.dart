@@ -104,4 +104,22 @@ void main() {
     );
     expect(TripFirestoreService.parse('v1', const {}).ratingByClient, isNull);
   });
+
+  test('viaje sin terminar: ni programado ni con "Avísame"', () async {
+    Future<void> add(String id, String status, {bool notify = false}) =>
+        db.collection('solicitudes').doc(id).set({
+          'cliente': {'id': 'u1'},
+          'estado': status,
+          'avisarAlEncontrar': notify,
+        });
+    await add('a', 'completado');
+    await add('b', 'programada');
+    await add('c', 'buscando', notify: true);
+    expect(await service.findActive('u1', asDriver: false), isNull);
+    await add('d', 'en ruta');
+    expect((await service.findActive('u1', asDriver: false))!.id, 'd');
+    expect(await service.findActive('u1', asDriver: true), isNull);
+    expect((await service.find('c'))!.notifyWhenFound, isTrue);
+    expect(await service.find('nada'), isNull);
+  });
 }

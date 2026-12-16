@@ -34,6 +34,32 @@ class TripFirestoreService {
         test: (e) => e is FirebaseException && e.code == 'permission-denied',
       );
 
+  /// `null` si el documento no existe.
+  Future<Trip?> find(String tripId) async {
+    final data = (await _requests.ref(tripId).get()).data();
+    return data == null ? null : parse(tripId, data);
+  }
+
+  /// Su viaje sin terminar. Ni uno programado ni una búsqueda con "Avísame"
+  /// cuentan: esos los muestra el inicio.
+  ///
+  /// Solo se filtra por `cliente.id` o `conductor.id`: las reglas rechazan la
+  /// consulta con cualquier otro campo.
+  Future<Trip?> findActive(String userId, {required bool asDriver}) async {
+    final trips = await _requests.todas
+        .where(asDriver ? 'conductor.id' : 'cliente.id', isEqualTo: userId)
+        .limit(20)
+        .get();
+    for (final doc in trips.docs) {
+      final trip = parse(doc.id, doc.data());
+      if (SolicitudEstado.isSesionActiva(trip.status) ||
+          (trip.status == SolicitudEstado.buscando && !trip.notifyWhenFound)) {
+        return trip;
+      }
+    }
+    return null;
+  }
+
   /// Cuántos viajes completó. Los cuenta el servidor: antes se
   /// descargaban todos solo para saber cuántos eran.
   Future<int> countCompleted(String userId, {required bool asDriver}) async {
@@ -241,6 +267,7 @@ class TripFirestoreService {
       destination: _position(destination),
       waitingSince: waitingTs is Timestamp ? waitingTs.toDate() : null,
       clientExtendedWait: data['esperaAmpliadaPorCliente'] == true,
+      notifyWhenFound: data['avisarAlEncontrar'] == true,
       serverTime: fromServer && updatedTs is Timestamp
           ? updatedTs.toDate()
           : null,

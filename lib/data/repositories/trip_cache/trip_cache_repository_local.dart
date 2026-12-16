@@ -3,19 +3,24 @@ import 'dart:convert';
 import 'package:taxi_app/core/helpers/session_helper.dart';
 import 'package:taxi_app/core/services/route_cache_service.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
+import 'package:taxi_app/data/services/session/session_cache_service.dart';
 import 'package:taxi_app/data/services/trip/trip_route_cache_service.dart';
 import 'package:taxi_app/domain/models/route_info.dart';
 import 'package:taxi_app/domain/models/trip.dart';
 
 import 'trip_cache_repository.dart';
 
-// ponytail: `RouteCacheService` y `SessionHelper` (core) los lee el arranque
-// (`initial_screen_resolver`); se traen aquí al migrar esa restauración.
+// ponytail: `RouteCacheService` y `SessionHelper` (core) los comparte el cierre
+// de sesión; se traen aquí al migrarlo.
 class TripCacheRepositoryLocal implements TripCacheRepository {
-  TripCacheRepositoryLocal({required TripRouteCacheService routes})
-    : _routes = routes;
+  TripCacheRepositoryLocal({
+    required TripRouteCacheService routes,
+    required SessionCacheService session,
+  }) : _routes = routes,
+       _session = session;
 
   final TripRouteCacheService _routes;
+  final SessionCacheService _session;
   String? _lastRemembered;
 
   Future<T?> _quiet<T>(Future<T?> Function() action) async {
@@ -35,6 +40,26 @@ class TripCacheRepositoryLocal implements TripCacheRepository {
       () => SessionHelper.setActiveSolicitudScreen(
         asDriver ? 'viaje_conductor' : 'viaje_cliente',
       ),
+    );
+  }
+
+  @override
+  Future<({String? tripId, bool? asDriver})> last({
+    required bool asDriver,
+  }) async {
+    var tripId = await _quiet(SessionHelper.getActiveSolicitud) ?? '';
+    if (tripId.isEmpty) {
+      tripId =
+          await _quiet(() => _session.readLegacyTrip(asDriver: asDriver)) ?? '';
+    }
+    final screen = await _quiet(SessionHelper.getActiveSolicitudScreen);
+    return (
+      tripId: tripId.isEmpty ? null : tripId,
+      asDriver: switch (screen) {
+        'viaje_conductor' || 'driver_trip' || 'ruta_destino' => true,
+        'viaje_cliente' || 'trip_tracking' || 'ruta_cliente_destino' => false,
+        _ => null,
+      },
     );
   }
 

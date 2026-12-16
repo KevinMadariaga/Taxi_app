@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taxi_app/data/repositories/trip_cache/trip_cache_repository_local.dart';
+import 'package:taxi_app/data/services/session/session_cache_service.dart';
 import 'package:taxi_app/data/services/trip/trip_route_cache_service.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/route_info.dart';
@@ -18,7 +19,10 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
-    repo = TripCacheRepositoryLocal(routes: TripRouteCacheService());
+    repo = TripCacheRepositoryLocal(
+      routes: TripRouteCacheService(),
+      session: SessionCacheService(),
+    );
   });
 
   test('lee la ruta que guardó una versión anterior', () async {
@@ -71,4 +75,37 @@ void main() {
     await repo.forget('v1');
     expect(prefs.getKeys(), isEmpty);
   });
+
+  test(
+    'recuerda el viaje y la pantalla, también de versiones viejas',
+    () async {
+      Future<({String? tripId, bool? asDriver})> last(
+        Map<String, Object> saved, {
+        bool asDriver = false,
+      }) {
+        SharedPreferences.setMockInitialValues(saved);
+        return repo.last(asDriver: asDriver);
+      }
+
+      expect(await last({}), (tripId: null, asDriver: null));
+      expect(
+        await last({
+          'active_solicitud_id': 'v1',
+          'active_solicitud_screen': 'viaje_conductor',
+        }),
+        (tripId: 'v1', asDriver: true),
+      );
+      expect(
+        await last({
+          'solicitud_progreso_v2': true,
+          'active_solicitud_screen': 'trip_tracking',
+        }),
+        (tripId: 'v2', asDriver: false),
+      );
+      expect(await last({'conductor_solicitud_activa': 'v3'}, asDriver: true), (
+        tripId: 'v3',
+        asDriver: null,
+      ));
+    },
+  );
 }

@@ -7,7 +7,7 @@ import 'package:taxi_app/core/theme/app_palette.dart';
 /// `ConectividadGate`), **no** como ruta de `Navigator` — un diálogo normal
 /// (`showGeneralDialog`) es una ruta más en el mismo stack que usa el resto
 /// de la app para navegar: un `Navigator.pushReplacement` en cualquier otro
-/// punto del arranque (p. ej. `InitialScreenResolver` resolviendo la
+/// punto del arranque (p. ej. `ResolveStartupUseCase` resolviendo la
 /// pantalla inicial) reemplaza lo que esté arriba del stack en ese momento
 /// — si era este diálogo, lo hacía desaparecer y revelaba la pantalla de
 /// abajo (`CompleteProfileScreen`) sin que la conexión hubiera vuelto de

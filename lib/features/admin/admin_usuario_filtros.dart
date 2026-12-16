@@ -23,7 +23,7 @@ bool membresiaActiva(Map<String, dynamic> data) {
 
 /// Clasifica un doc de `usuarios` en la pestaña que le corresponde.
 ///
-/// Calcada de la cascada real de rol que usa `initial_screen_resolver.dart`
+/// Calcada de la cascada real de rol que usa `RestoreSessionUseCase`
 /// (que es la que de verdad decide a dónde entra cada usuario en la app):
 /// conductor si `rol=='conductor'` **o** `tipoUsuario=='conductor'` **o**
 /// `solicitudConductor==true`. Todo lo demás cae en `cliente` — nunca hay un

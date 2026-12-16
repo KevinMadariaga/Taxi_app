@@ -13,5 +13,4 @@ export 'package:taxi_app/core/services/solicitud_firestore_datasource.dart';
 // with feature-local service implementations while migration is in progress.
 export 'package:taxi_app/core/services/route_cache_service.dart';
 export 'package:taxi_app/core/services/fcm_service.dart';
-export 'package:taxi_app/core/services/update_service.dart';
 export 'package:taxi_app/core/services/app_remote_config_service.dart';

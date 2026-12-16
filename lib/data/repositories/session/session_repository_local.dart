@@ -130,6 +130,13 @@ class SessionRepositoryLocal implements SessionRepository {
   });
 
   @override
+  Future<void> clearLocal() => _quiet(() async {
+    await _cache.clearProfileComplete();
+    await SessionHelper.clearSession();
+    await SessionHelper.clearActiveSolicitudScreen();
+  });
+
+  @override
   Future<void> logout() => _quiet(_legacySession.logout);
 
   Future<void> _quiet(Future<void> Function() action) async {

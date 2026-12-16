@@ -48,6 +48,9 @@ abstract class TripAlertsRepository {
   /// "Tu conductor está cerca".
   Future<void> driverNearby(String tripId);
 
+  /// Al abrir la app volvió a su viaje en curso.
+  Future<void> tripOngoing();
+
   /// El viaje se completó: se muestra al abrir su resumen.
   Future<void> tripFinished(String tripId, {required bool asDriver});
 

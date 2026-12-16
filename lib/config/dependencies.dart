@@ -1,10 +1,14 @@
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
+import 'package:taxi_app/core/constants/app_constants.dart';
+import 'package:taxi_app/core/services/app_remote_config_service.dart';
 import 'package:taxi_app/core/theme/theme_controller.dart';
 import 'package:taxi_app/data/repositories/app_feedback/app_feedback_repository.dart';
 import 'package:taxi_app/data/repositories/app_feedback/app_feedback_repository_firebase.dart';
 import 'package:taxi_app/data/repositories/app_info/app_info_repository.dart';
 import 'package:taxi_app/data/repositories/app_info/app_info_repository_device.dart';
+import 'package:taxi_app/data/repositories/app_update/app_update_repository.dart';
+import 'package:taxi_app/data/repositories/app_update/app_update_repository_device.dart';
 import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
 import 'package:taxi_app/data/repositories/auth/auth_repository_firebase.dart';
 import 'package:taxi_app/data/repositories/client_rating/client_rating_repository.dart';
@@ -57,6 +61,7 @@ import 'package:taxi_app/data/repositories/user/user_repository.dart';
 import 'package:taxi_app/data/repositories/user/user_repository_firebase.dart';
 import 'package:taxi_app/data/services/app_feedback/app_feedback_service.dart';
 import 'package:taxi_app/data/services/app_info/app_info_service.dart';
+import 'package:taxi_app/data/services/app_update/app_update_service.dart';
 import 'package:taxi_app/data/services/auth/apple_sign_in_service.dart';
 import 'package:taxi_app/data/services/auth/firebase_auth_service.dart';
 import 'package:taxi_app/data/services/auth/google_sign_in_service.dart';
@@ -72,6 +77,7 @@ import 'package:taxi_app/data/services/notification_settings/notification_settin
 import 'package:taxi_app/data/services/support_chat/support_chat_service.dart';
 import 'package:taxi_app/data/services/user/user_firestore_service.dart';
 import 'package:taxi_app/domain/use_cases/complete_profile_use_case.dart';
+import 'package:taxi_app/domain/use_cases/resolve_startup_use_case.dart';
 import 'package:taxi_app/domain/use_cases/restore_session_use_case.dart';
 import 'package:taxi_app/domain/use_cases/sign_in_use_case.dart';
 import 'package:taxi_app/domain/use_cases/update_profile_use_case.dart';
@@ -106,6 +112,16 @@ List<SingleChildWidget> buildProviders({
     Provider(create: (_) => ExternalAppService()),
     Provider(create: (_) => AppFeedbackService()),
     Provider(create: (_) => AppInfoService()),
+    Provider(
+      create: (_) => AppUpdateService.production(
+        androidId: AppConstants.androidPackageId,
+        iOSAppStoreId: AppConstants.iosAppStoreId,
+        minimumRequiredVersionFetcher:
+            AppRemoteConfigService.instance.fetchMinimumRequiredVersion,
+        latestVersionFetcher:
+            AppRemoteConfigService.instance.fetchLatestVersion,
+      ),
+    ),
     Provider(create: (_) => NotificationSettingsService()),
     Provider(create: (_) => SupportChatService()),
 
@@ -157,7 +173,8 @@ List<SingleChildWidget> buildProviders({
       create: (_) => DriverTrackingRepositoryLegacy(),
     ),
     Provider<TripCacheRepository>(
-      create: (c) => TripCacheRepositoryLocal(routes: c.read()),
+      create: (c) =>
+          TripCacheRepositoryLocal(routes: c.read(), session: c.read()),
     ),
     Provider<TripChatRepository>(
       create: (c) => TripChatRepositoryFirebase(service: c.read()),
@@ -183,6 +200,9 @@ List<SingleChildWidget> buildProviders({
       create: (c) => ClientRatingRepositoryFirebase(service: c.read()),
     ),
 
+    Provider<AppUpdateRepository>(
+      create: (c) => AppUpdateRepositoryDevice(service: c.read()),
+    ),
     Provider<AppInfoRepository>(
       create: (c) => AppInfoRepositoryDevice(service: c.read()),
     ),
@@ -212,6 +232,17 @@ List<SingleChildWidget> buildProviders({
         auth: c.read(),
         users: c.read(),
         session: c.read(),
+      ),
+    ),
+    Provider(
+      create: (c) => ResolveStartupUseCase(
+        restoreSession: c.read(),
+        auth: c.read(),
+        session: c.read(),
+        trips: c.read(),
+        requests: c.read(),
+        cache: c.read(),
+        alerts: c.read(),
       ),
     ),
 

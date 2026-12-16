@@ -6,7 +6,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:taxi_app/ui/trip_search/widgets/trip_search_screen.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/features/phone_auth/screens/admin_hub_screen.dart';
-import 'package:taxi_app/routes/app_routes.dart';
+import 'package:taxi_app/routing/app_routes.dart';
 import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
 import 'package:taxi_app/ui/driver_home/widgets/driver_home_screen.dart';
 import 'package:taxi_app/ui/trip_summary/widgets/trip_summary_screen.dart';
@@ -83,7 +83,7 @@ void main() {
     expect(
       importsProhibidos(
         'lib/core',
-        '(caracteristicas|features|screens|presentation|routes|widgets)/',
+        '(caracteristicas|features|screens|routing|widgets)/',
       ),
       isEmpty,
     );

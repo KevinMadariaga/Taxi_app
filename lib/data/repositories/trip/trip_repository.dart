@@ -11,6 +11,12 @@ abstract class TripRepository {
   /// Emite `TripUnavailableException` si la solicitud ya no se puede leer.
   Stream<Trip> watch(String tripId);
 
+  /// Una sola lectura; `null` si ya no existe.
+  Future<Result<Trip?>> find(String tripId);
+
+  /// Su viaje sin terminar, o `null`.
+  Future<Result<Trip?>> findActive(String userId, {required bool asDriver});
+
   /// `null` mientras el conductor no reporte su llegada.
   Stream<PickupCode?> watchPickupCode(String tripId);
 
