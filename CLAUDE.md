@@ -47,7 +47,7 @@ View → ViewModel/Controller → UseCase/Repository/Service → Firebase → no
   - `phone_auth/` — Auth por teléfono OTP, registro de conductor, registro de admin, panel de admin.
   - `admin/` — Panel de administrador.
   - `client/` — Data legacy de cliente.
-- **`screens/`** — Legacy: solo queda activar el servicio del conductor y `MapaPreviewView` (sin uso).
+- **`screens/`** — Legacy: solo queda activar el servicio del conductor.
 - **`widgets/`** — Componentes UI reutilizables globales.
 - **`core/helpers/`** — permisos, sesión, mapas, responsive (no existe `lib/helper/`).
 - **`routing/`** — `AppRoutes.onGenerateRoute`, `startupScreen` (con qué pantalla abre, según `ResolveStartupUseCase`) y los toques en notificaciones. Los nombres de ruta viven en `core/constants/rutas_app.dart` (`RutasApp`) para que `core` navegue sin importar pantallas. `core/` nunca importa capas superiores, y ni `caracteristicas/` ni `widgets/` importan `screens/`: para ir a una pantalla legacy se usa `pushNamed(RutasApp.x)` o `navigateWithIntermediateLoader(nextRouteName: ...)`. Lo verifica `test/arquitectura_capas_test.dart`.
