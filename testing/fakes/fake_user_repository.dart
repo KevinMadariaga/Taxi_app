@@ -168,6 +168,19 @@ class FakeUserRepository implements UserRepository {
     return const Result.ok(null);
   }
 
+  /// Promedios guardados con [saveDriverRating], en orden.
+  final driverRatings = <({double average, int count})>[];
+
+  @override
+  Future<Result<void>> saveDriverRating(
+    String uid, {
+    required double average,
+    required int count,
+  }) async {
+    driverRatings.add((average: average, count: count));
+    return const Result.ok(null);
+  }
+
   final _driver = StreamController<DriverProfile>.broadcast();
 
   void emitDriver(DriverProfile profile) => _driver.add(profile);

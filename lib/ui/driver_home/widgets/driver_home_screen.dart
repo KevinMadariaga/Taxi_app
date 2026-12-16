@@ -15,10 +15,10 @@ import 'package:taxi_app/core/services/soporte_notification_service.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
+import 'package:taxi_app/ui/driver_comments/widgets/driver_comments_screen.dart';
+import 'package:taxi_app/ui/trip_history/widgets/trip_history_screen.dart';
 import 'package:taxi_app/ui/account/widgets/account_screen.dart';
 import 'package:taxi_app/screens/usuario_conductor/presentacion/view/activacion_servicio_view.dart';
-import 'package:taxi_app/screens/usuario_conductor/presentacion/view/comentarios_conductor_view.dart';
-import 'package:taxi_app/screens/usuario_conductor/presentacion/view/historial_viaje_conductor.dart';
 import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
 import 'package:taxi_app/ui/core/widgets/pending_rating_dialog.dart';
 import 'package:taxi_app/ui/driver_home/view_models/driver_home_view_model.dart';
@@ -521,11 +521,11 @@ class _DriverHomeViewState extends State<_DriverHomeView>
                     ),
                     _lazyTab(
                       DriverBottomBar.trips,
-                      () => const HistorialConductor(),
+                      () => const TripHistoryScreen(asDriver: true),
                     ),
                     _lazyTab(
                       DriverBottomBar.comments,
-                      () => const ComentariosConductorView(),
+                      () => const DriverCommentsScreen(),
                     ),
                     _lazyTab(
                       DriverBottomBar.account,

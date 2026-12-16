@@ -38,7 +38,7 @@ View → ViewModel/Controller → UseCase/Repository/Service → Firebase → no
 ### Capas activas
 
 - **`core/`** — Infraestructura transversal: constantes, tema, auth adapter, servicios (FCM, tracking, notificaciones, remote config, ubicación), y `core/modelos/` con los modelos compartidos entre `caracteristicas/` y `screens/` (`VehicleType`, `LocationModel`). Los modelos que se comparten nunca van dentro de `screens/`.
-- **`data/`** — Legacy: `solicitud_repository.dart` (clase concreta), `models/solicitud_item.dart` y `models/preview_solicitud.dart`. No existe `lib/domain/`: los contratos y casos de uso viven en `caracteristicas/*/dominio/` (ej. `ClientAuthRepository`).
+- **`data/`** y **`domain/`** — Ya en la estructura objetivo (ver `AGENTS.md`).
 - **`caracteristicas/`** — Legacy por feature: `confirmar_solicitud/`, `seleccion_destino/`,
   `autenticacion/`… Las dos pantallas del viaje
   activo ya están en `ui/client_trip/` (`ClientTripScreen`) y `ui/driver_trip/`
@@ -47,10 +47,7 @@ View → ViewModel/Controller → UseCase/Repository/Service → Firebase → no
   - `phone_auth/` — Auth por teléfono OTP, registro de conductor, registro de admin, panel de admin.
   - `admin/` — Panel de administrador.
   - `client/` — Data legacy de cliente.
-- **`screens/`** — Flujos legacy aún productivos: `usuario_cliente/` y `usuario_conductor/`
-  (home del cliente, home del conductor, perfil, historial). Las pantallas de ruta
-  (`RutaDestinoView`, `RutaClienteDestinoView`) se eliminaron: las reemplazan
-  `ui/driver_trip/` y `ui/client_trip/`.
+- **`screens/`** — Legacy: solo queda activar el servicio del conductor y `MapaPreviewView` (sin uso).
 - **`widgets/`** — Componentes UI reutilizables globales.
 - **`core/helpers/`** — permisos, sesión, mapas, responsive (no existe `lib/helper/`).
 - **`routing/`** — `AppRoutes.onGenerateRoute`, `startupScreen` (con qué pantalla abre, según `ResolveStartupUseCase`) y los toques en notificaciones. Los nombres de ruta viven en `core/constants/rutas_app.dart` (`RutasApp`) para que `core` navegue sin importar pantallas. `core/` nunca importa capas superiores, y ni `caracteristicas/` ni `widgets/` importan `screens/`: para ir a una pantalla legacy se usa `pushNamed(RutasApp.x)` o `navigateWithIntermediateLoader(nextRouteName: ...)`. Lo verifica `test/arquitectura_capas_test.dart`.

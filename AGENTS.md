@@ -100,7 +100,7 @@ lib/
 │       ├── driver_presence/driver_presence_repository{,_legacy}.dart  # conductores_conectados
 │       └── trip_alerts/trip_alerts_repository{,_local}.dart  # avisos locales del viaje
 ├── domain/
-│   ├── models/{app_user,auth_identity,auth_flow_result,user_snapshot,
+│   ├── models/{trip_history,app_user,auth_identity,auth_flow_result,user_snapshot,
 │   │           startup_session,resumed_trip,app_update,auth_cancelled_exception,
 │   │           coordinates,favorite_place,recent_place,place_suggestion,
 │   │           route_info,trip_stop,trip_draft,create_trip_outcome,
@@ -110,6 +110,7 @@ lib/
 │   │           trip,pending_trip,driver_pause,client_rating,penalty,pickup_code,waiting_countdown,server_clock,chat_message}.dart
 │   └── use_cases/{sign_in,complete_profile,restore_session,resolve_startup,update_profile}_use_case.dart
 ├── ui/
+│   ├── core/completed_trips_view_model.dart  # base de historial, ganancias y comentarios
 │   ├── core/trip_metrics.dart                # tiempo de llegada y Coordinates ↔ LatLng
 │   ├── core/client_ratings.dart              # promedios de clientes leídos en la sesión
 │   ├── core/widgets/client_rating_badge.dart # "★ 4.8 (12)" o "Nuevo"
@@ -117,6 +118,8 @@ lib/
 │   ├── core/vehicle_form.dart                # revisar los datos y elegir la foto de un vehículo
 │   ├── core/widgets/vehicle_form_fields.dart # formulario del vehículo (registro y Mis vehículos)
 │   ├── core/widgets/chat_widgets.dart        # burbuja y cuadro de escribir, viaje y soporte
+│   ├── core/widgets/stars.dart               # estrellas, solo para mostrar
+│   ├── core/widgets/completed_trips_body.dart # carga, error y vacío de esas tres pantallas
 │   ├── core/widgets/load_error.dart          # no se pudo cargar + Reintentar
 │   ├── core/widgets/app_button.dart          # botón de Ride para pantallas nuevas
 │   ├── core/widgets/map_button_colors.dart   # botones sobre un mapa, claro y oscuro
@@ -198,6 +201,15 @@ lib/
 │   ├── trip_summary/                         # fin del viaje y calificación, cliente y conductor
 │   │   ├── view_models/trip_summary_view_model.dart
 │   │   └── widgets/{trip_summary_screen,trip_summary_header,star_rating,app_feedback_sheet}.dart
+│   ├── trip_history/                         # historial de viajes, cliente y conductor
+│   │   ├── view_models/trip_history_view_model.dart
+│   │   └── widgets/{trip_history_screen,trip_history_card}.dart
+│   ├── driver_earnings/                      # "Mis ganancias"
+│   │   ├── view_models/driver_earnings_view_model.dart
+│   │   └── widgets/{driver_earnings_screen,earnings_charts}.dart
+│   ├── driver_comments/                      # comentarios de los pasajeros
+│   │   ├── view_models/driver_comments_view_model.dart
+│   │   └── widgets/driver_comments_screen.dart
 │   ├── client_trip/                          # viaje en curso del cliente
 │   │   ├── view_models/{client_trip_view_model,driver_movement,driver_report_view_model}.dart
 │   │   └── widgets/{client_trip_screen,client_trip_card,driver_vehicle_info,
@@ -219,8 +231,8 @@ lib/
 │   ├── startup_screen.dart                    # con qué pantalla abre la app
 │   └── notification_tap_handler.dart          # a qué pantalla va cada notificación
 ├── main.dart                                  # arrancar y armar la app
-└── utils/{command,result,app_exception}.dart
-test/domain/  test/data/  test/ui/{splash,startup_error,trip_summary,auth,account,vehicles,driver_registration,safety,support,client_home,driver_home,location_search,map_picker,confirm_trip,trip_search,client_trip,driver_trip,trip_chat}/  test/utils/
+└── utils/{command,result,app_exception,colombia_time}.dart
+test/domain/  test/data/  test/ui/{trip_history,driver_earnings,driver_comments,splash,startup_error,trip_summary,auth,account,vehicles,driver_registration,safety,support,client_home,driver_home,location_search,map_picker,confirm_trip,trip_search,client_trip,driver_trip,trip_chat}/  test/utils/
 testing/fakes/fake_{app_update,app_feedback,client_rating,driver_pause,app_info,notification_settings,support_chat,auth,user,session,location,favorite_places,recent_places,place_search,
                 external_apps,route,driver_tracking,report,trip,trip_cache,trip_chat,trip_request,driver_presence,trip_alerts}_repository.dart
 ```
@@ -232,7 +244,7 @@ Flujo: Firebase → `data/services` → `data/repositories` → (`domain/use_cas
 `ui/<feature>/view_models` → `ui/<feature>/widgets`. Nunca al revés ni saltando capas.
 
 **Legacy** (sigue en producción, se vacía feature por feature): `caracteristicas/`,
-`features/`, `screens/`, `core/`, `widgets/`, `data/solicitud_repository.dart`. No se agrega nada nuevo ahí. Este árbol se amplía con cada
+`features/`, `screens/`, `core/`, `widgets/`. No se agrega nada nuevo ahí. Este árbol se amplía con cada
 feature migrada (carpetas y archivos reales).
 
 ## Comandos

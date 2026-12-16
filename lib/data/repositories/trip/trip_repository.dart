@@ -1,6 +1,7 @@
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/pickup_code.dart';
 import 'package:taxi_app/domain/models/trip.dart';
+import 'package:taxi_app/domain/models/trip_history.dart';
 import 'package:taxi_app/utils/result.dart';
 
 /// El viaje en curso, de `asignado` a `completado`, del lado del cliente y del
@@ -32,7 +33,10 @@ abstract class TripRepository {
   /// solo puede una vez por viaje. No hace nada si la espera ya terminó.
   Future<Result<void>> extendWait(String tripId, {required bool asClient});
 
-  /// Viajes que ha completado como cliente o como conductor.
+  /// Los viajes que ha completado, en vivo.
+  Stream<TripHistory> watchCompleted(String userId, {required bool asDriver});
+
+  /// Cuántos viajes ha completado como cliente o como conductor.
   Future<Result<int>> countCompleted(String userId, {required bool asDriver});
 
   /// Califica el viaje ya completado: el cliente al conductor, o al revés. El

@@ -26,7 +26,7 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
   - ◐ 3. Presencia y despacho del conductor: inicio → `ui/driver_home/` (2026-12-15; rediseño
     "A" aplicado: mapa completo, hoja inferior y barra Inicio/Viajes/Comentarios/Cuenta;
     falta probar en dispositivo). Sigue legacy:
-    membresía/activación, historial y ayuda
+    membresía/activación
   - ◐ Viaje en curso → `ui/client_trip/`, `ui/driver_trip/` y `ui/trip_chat/` (2026-12-15,
     diseño "A"; chat, espera y ayuda probados por el usuario 2026-12-15). Confirmar antes
     de publicar: GPS del conductor con la pantalla apagada. Más tiempo de espera = mover
@@ -47,7 +47,10 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
     chat, notificaciones y eliminar cuenta. Sigue legacy: activar el servicio, el panel
     admin y `SoporteChatService` (lo comparten). Eliminar cuenta solo borra el perfil:
     los viajes, reportes y fotos quedan (borrarlos necesita una función en el servidor)
-  - ☐ 4. Historial (cliente, conductor, comentarios)
+  - ◐ 4. Historial → `ui/trip_history/`, `ui/driver_earnings/` y `ui/driver_comments/`
+    (2026-12-15; falta probar en dispositivo). Los tres leen `TripRepository.watchCompleted`.
+    El promedio del conductor se guarda una vez por pantalla: en vivo, el servidor contaría
+    dos veces la calificación recién llegada
 
 ## Decisiones (y por qué)
 - Estructura = guía oficial de Flutter (`data/` por tipo, `ui/` por feature):

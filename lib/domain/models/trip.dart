@@ -34,10 +34,14 @@ class TripParty {
 
 /// Calificación del viaje, de 1 a 5 estrellas.
 class TripRating {
-  const TripRating(this.stars, [this.comment = '']);
+  const TripRating(this.stars, [this.comment = '', this.date]);
 
+  /// 0 en viajes viejos que solo guardaron el comentario.
   final double stars;
   final String comment;
+
+  /// `null` en las más viejas, que no la guardaban.
+  final DateTime? date;
 }
 
 /// Viaje en curso (`solicitudes/{id}`), de `asignado` a `completado`.

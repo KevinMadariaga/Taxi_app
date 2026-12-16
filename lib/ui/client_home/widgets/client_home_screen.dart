@@ -19,10 +19,10 @@ import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/favorite_place.dart';
 import 'package:taxi_app/domain/models/pending_trip.dart';
 import 'package:taxi_app/ui/account/widgets/account_screen.dart';
-import 'package:taxi_app/screens/usuario_cliente/presentacion/view/historial_viaje_cliente.dart';
 import 'package:taxi_app/ui/client_home/view_models/client_home_view_model.dart';
 import 'package:taxi_app/ui/core/widgets/pending_rating_dialog.dart';
 import 'package:taxi_app/ui/client_trip/widgets/client_trip_screen.dart';
+import 'package:taxi_app/ui/trip_history/widgets/trip_history_screen.dart';
 import 'package:taxi_app/utils/result.dart';
 import 'package:taxi_app/widgets/confirmar_dialog.dart';
 
@@ -610,7 +610,7 @@ class _ClientHomeViewState extends State<_ClientHomeView>
                     ),
                     _lazyTab(
                       HomeBottomNavBar.activity,
-                      () => const HistorialCliente(),
+                      () => const TripHistoryScreen(asDriver: false),
                     ),
                     _lazyTab(
                       HomeBottomNavBar.account,

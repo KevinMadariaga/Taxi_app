@@ -122,4 +122,42 @@ void main() {
     expect((await service.find('c'))!.notifyWhenFound, isTrue);
     expect(await service.find('nada'), isNull);
   });
+
+  test('viajes completados: del más reciente al más viejo', () async {
+    await addTrip('a', day: 5);
+    await addTrip('b', day: 9, status: 'finalizado');
+    await addTrip('c', day: 12, status: 'cancelado');
+    await addTrip('d', day: 13, client: 'u2');
+    await db.collection('solicitudes').doc('sin-fecha').set({
+      'cliente': {'id': 'u1'},
+      'status': 'completado',
+    });
+    final history = await service.watchCompleted('u1', asDriver: false).first;
+    expect([for (final t in history.trips) t.id], ['b', 'a', 'sin-fecha']);
+  });
+
+  test('lee la calificación y el destino de los viajes viejos', () {
+    final date = DateTime(2025, 3, 4);
+    final trip = TripFirestoreService.parse('v', {
+      'estado': 'completado',
+      'destino': const GeoPoint(4, -74),
+      'calificacion_cliente': {
+        'puntaje': '4',
+        'comentarioCalificacion': 'bien',
+        'fecha': Timestamp.fromDate(date),
+      },
+    });
+    expect(trip.ratingByClient!.stars, 4);
+    expect(trip.ratingByClient!.comment, 'bien');
+    expect(trip.ratingByClient!.date, date);
+    expect(trip.destination!.longitude, -74);
+    expect(trip.destinationAddress, isEmpty);
+
+    final text = TripFirestoreService.parse('v', {
+      'destino': 'Parque',
+      'comentarioCalificacion': 'null',
+    });
+    expect(text.destinationAddress, 'Parque');
+    expect(text.ratingByClient, isNull);
+  });
 }

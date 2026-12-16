@@ -4,6 +4,7 @@ import 'package:taxi_app/core/services/solicitud_firestore_datasource.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/pickup_code.dart';
 import 'package:taxi_app/domain/models/trip.dart';
+import 'package:taxi_app/domain/models/trip_history.dart';
 
 /// `solicitudes/{id}` con el viaje en curso, y su código de recogida
 /// (`verificacion`, en el mismo documento).
@@ -59,6 +60,30 @@ class TripFirestoreService {
     }
     return null;
   }
+
+  /// Se filtra aquí y no en la consulta: los viajes viejos guardaron el estado
+  /// de otras formas.
+  Stream<TripHistory> watchCompleted(String userId, {required bool asDriver}) =>
+      _requests.todas
+          .where(asDriver ? 'conductor.id' : 'cliente.id', isEqualTo: userId)
+          // Para saber cuándo el servidor confirmó lo que salió de la copia.
+          .snapshots(includeMetadataChanges: true)
+          .map((snapshot) {
+            final trips = [
+              for (final doc in snapshot.docs) parse(doc.id, doc.data()),
+            ]..removeWhere((t) => t.status != SolicitudEstado.completado);
+            trips.sort((a, b) {
+              final first = a.finishedAt, second = b.finishedAt;
+              if (first == null || second == null) {
+                return first == second ? 0 : (first == null ? 1 : -1);
+              }
+              return second.compareTo(first);
+            });
+            return TripHistory(
+              trips,
+              isComplete: !snapshot.metadata.isFromCache,
+            );
+          });
 
   /// Cuántos viajes completó. Los cuenta el servidor: antes se
   /// descargaban todos solo para saber cuántos eran.
@@ -257,14 +282,17 @@ class TripFirestoreService {
       ),
       client: _party(_asStringMap(data['cliente'])),
       driver: _party(_asStringMap(data['conductor'])),
-      destinationAddress:
-          (data['destinoDireccion'] ??
-                  destination?['direccion'] ??
-                  destination?['title'] ??
-                  destination?['address'] ??
-                  '')
-              .toString(),
-      destination: _position(destination),
+      destinationAddress: _firstText([
+        data['destinoDireccion'],
+        destination?['direccion'],
+        destination?['title'],
+        destination?['address'],
+        if (data['destino'] case final String text) text,
+      ]),
+      destination: switch (data['destino']) {
+        final GeoPoint point => Coordinates(point.latitude, point.longitude),
+        _ => _position(destination),
+      },
       waitingSince: waitingTs is Timestamp ? waitingTs.toDate() : null,
       clientExtendedWait: data['esperaAmpliadaPorCliente'] == true,
       notifyWhenFound: data['avisarAlEncontrar'] == true,
@@ -296,12 +324,17 @@ class TripFirestoreService {
           'moto',
       finishedAt: _finishedAt(data),
       ratingByClient: _rating(
-        data['calificacion'],
+        data['calificacion'] ??
+            data['calificacion_cliente'] ??
+            data['rating'] ??
+            data['calificacion cliente'],
         data['comentarioCalificacion'],
+        data['fechaCalificacion'],
       ),
       ratingByDriver: _rating(
         data['calificacionCliente'],
         data['comentarioCalificacionCliente'],
+        data['fechaCalificacionCliente'],
       ),
     );
   }
@@ -311,11 +344,37 @@ class TripFirestoreService {
     return value is Timestamp ? value.toDate() : null;
   }
 
-  static TripRating? _rating(dynamic stars, dynamic comment) {
-    final value = _double(stars) ?? 0;
-    return value > 0
-        ? TripRating(value, (comment ?? '').toString().trim())
-        : null;
+  /// [raw]: las estrellas o, en viajes viejos, un mapa con todo.
+  static TripRating? _rating(dynamic raw, dynamic comment, dynamic date) {
+    final old = _asStringMap(raw);
+    final stars =
+        _double(
+          old == null
+              ? raw
+              : old['score'] ??
+                    old['puntaje'] ??
+                    old['valor'] ??
+                    old['estrellas'] ??
+                    old['rating'] ??
+                    old['value'],
+        ) ??
+        0;
+    final text = _firstText([
+      for (final value in [comment, old?['comentarioCalificacion']])
+        if (value != 'null') value,
+    ]);
+    if (stars <= 0 && text.isEmpty) return null;
+    final when =
+        old?['fecha'] ??
+        old?['fechaCalificacion'] ??
+        old?['createdAt'] ??
+        old?['timestamp'] ??
+        date;
+    return TripRating(
+      stars.clamp(0, 5).toDouble(),
+      text,
+      when is Timestamp ? when.toDate() : null,
+    );
   }
 
   static TripParty _party(Map<String, dynamic>? data) {

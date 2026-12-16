@@ -87,7 +87,7 @@ class TripSummaryViewModel extends ChangeNotifier {
     trip = value;
     loadFailed = false;
     final saved = asDriver ? value.ratingByDriver : value.ratingByClient;
-    if (saved != null && !_edited) {
+    if (saved != null && saved.stars > 0 && !_edited) {
       stars = saved.stars.round().clamp(1, 5);
       comment = saved.comment;
     }

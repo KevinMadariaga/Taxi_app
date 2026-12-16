@@ -33,6 +33,7 @@ class TripDetailsSheet extends StatelessWidget {
     super.key,
     required this.trip,
     this.forDriver = false,
+    this.destination,
     this.footer,
   });
 
@@ -42,7 +43,10 @@ class TripDetailsSheet extends StatelessWidget {
   /// El conductor ve al cliente; el cliente, al conductor y su vehículo.
   final bool forDriver;
 
-  /// Acción al final de la hoja (p. ej. "Cancelar viaje" del conductor).
+  /// Si el viaje no trae la dirección guardada.
+  final String? destination;
+
+  /// Al final de la hoja (p. ej. "Cancelar viaje" del conductor).
   final Widget? footer;
 
   @override
@@ -52,7 +56,7 @@ class TripDetailsSheet extends StatelessWidget {
         (forDriver ? trip?.client : trip?.driver) ?? const TripParty();
     final role = forDriver ? 'Cliente' : 'Conductor';
     final pickup = trip?.client.address ?? '';
-    final destination = trip?.destinationAddress ?? '';
+    final destination = this.destination ?? trip?.destinationAddress ?? '';
     return SafeArea(
       top: false,
       child: ConstrainedBox(
