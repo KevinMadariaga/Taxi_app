@@ -18,6 +18,7 @@ import '../../../../testing/fakes/fake_location_repository.dart';
 import '../../../../testing/fakes/fake_route_repository.dart';
 import '../../../../testing/fakes/fake_session_repository.dart';
 import '../../../../testing/fakes/fake_trip_alerts_repository.dart';
+import '../../../../testing/fakes/fake_trip_repository.dart';
 import '../../../../testing/fakes/fake_trip_request_repository.dart';
 import '../../../../testing/fakes/fake_user_repository.dart';
 import '../../../test_helpers/firebase_test_setup.dart';
@@ -168,6 +169,7 @@ void main() {
       final users = FakeUserRepository();
       vm = DriverHomeViewModel(
         penalties: FakePenaltyRepository(),
+        finishedTrips: FakeTripRepository(),
         auth: FakeAuthRepository(currentUserId: 'c1'),
         users: users,
         trips: trips,

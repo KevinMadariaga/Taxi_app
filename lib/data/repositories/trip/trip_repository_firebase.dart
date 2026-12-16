@@ -143,6 +143,32 @@ class TripRepositoryFirebase implements TripRepository {
         () => _service.countCompleted(userId, asDriver: asDriver),
       );
 
+  @override
+  Future<Result<String?>> findUnrated(
+    String userId, {
+    required bool asDriver,
+  }) => _run(
+    'sin calificar',
+    () => _service.findUnrated(userId, asDriver: asDriver),
+  );
+
+  /// Sin red, Firestore guarda la calificación en el teléfono y la envía
+  /// después, pero no responde hasta entonces: se da por hecha en vez de
+  /// dejar a la persona esperando.
+  @override
+  Future<Result<void>> rate(
+    String tripId,
+    TripRating rating, {
+    required bool asDriver,
+  }) => _run(
+    'calificar',
+    () =>
+        (asDriver
+                ? _service.rateClient(tripId, rating)
+                : _service.rateDriver(tripId, rating))
+            .timeout(const Duration(seconds: 8), onTimeout: () {}),
+  );
+
   /// `conductor` lo lee la Cloud Function para avisar al cliente y contar la
   /// cancelación en la pausa del conductor.
   @override

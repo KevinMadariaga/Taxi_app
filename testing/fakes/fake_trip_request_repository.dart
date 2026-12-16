@@ -6,6 +6,7 @@ import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/create_trip_outcome.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/open_trip_request.dart';
+import 'package:taxi_app/domain/models/pending_trip.dart';
 import 'package:taxi_app/domain/models/trip_draft.dart';
 import 'package:taxi_app/domain/models/trip_search.dart';
 import 'package:taxi_app/utils/result.dart';
@@ -69,6 +70,17 @@ class FakeTripRequestRepository implements TripRequestRepository {
 
   @override
   Future<Result<void>> enableNotify(String requestId) => _write('aviso');
+
+  final _pending = StreamController<List<PendingTrip>>.broadcast();
+
+  void emitPending(List<PendingTrip> trips) => _pending.add(trips);
+
+  @override
+  Stream<List<PendingTrip>> watchPending(String clientId) => _pending.stream;
+
+  @override
+  Future<Result<void>> cancelPending(String requestId) =>
+      _write('cancelarPendiente:$requestId');
 
   // ── Conductor ──
   final _open = StreamController<List<OpenTripRequest>>.broadcast();

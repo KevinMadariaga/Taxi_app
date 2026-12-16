@@ -41,12 +41,11 @@ View → ViewModel/Controller → UseCase/Repository/Service → Firebase → no
 - **`data/`** — Legacy: `solicitud_repository.dart` (clase concreta), `models/solicitud_item.dart` y `models/preview_solicitud.dart`. No existe `lib/domain/`: los contratos y casos de uso viven en `caracteristicas/*/dominio/` (ej. `ClientAuthRepository`).
 - **`presentation/`** — Pantallas nuevas: splash, login, complete profile. ViewModels con Provider.
 - **`caracteristicas/`** — Legacy por feature: `confirmar_solicitud/`, `seleccion_destino/`,
-  `autenticacion/`, `viaje_pendiente/`, `sancion_conductor/`… Las dos pantallas del viaje
+  `autenticacion/`… Las dos pantallas del viaje
   activo ya están en `ui/client_trip/` (`ClientTripScreen`) y `ui/driver_trip/`
   (`DriverTripScreen`).
 - **`features/`** — Módulos autocontenidos:
   - `phone_auth/` — Auth por teléfono OTP, registro de conductor, registro de admin, panel de admin.
-  - `resumen_viaje/` — Pantalla de resumen post-viaje con calificación.
   - `admin/` — Panel de administrador.
   - `client/` — Data legacy de cliente.
 - **`screens/`** — Flujos legacy aún productivos: `usuario_cliente/` y `usuario_conductor/`
@@ -138,7 +137,7 @@ Los tres roles se leen del **mismo campo**: `usuarios/{uid}.rol` (o `role`; `tip
 - `DriverModel` — conductor.
 - `AdminModel` — administrador.
 - `SolicitudModel` — documento de solicitud con `UsuarioModel` para cliente y conductor.
-- `ResumenViajeModel` — datos post-viaje (calificación, tarifa, fechas).
+- `Trip` (`domain/models/trip.dart`) — viaje en curso y terminado (calificaciones, tarifa, fechas).
 
 ---
 

@@ -3,6 +3,7 @@ import 'package:taxi_app/core/constants/estado_contraoferta.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/domain/models/pending_trip.dart';
 import 'package:taxi_app/domain/models/trip_search.dart';
 import 'package:taxi_app/utils/app_exception.dart';
 
@@ -254,6 +255,76 @@ class TripRequestFirestoreService {
         'cancelReason': 'inactividad',
       }, SetOptions(merge: true));
       return null;
+    });
+  }
+
+  /// Viajes de [clientId] que siguen andando sin su pantalla abierta, el más
+  /// próximo primero.
+  Stream<List<PendingTrip>> watchPending(String clientId) => _db
+      .collection('solicitudes')
+      .where('cliente.id', isEqualTo: clientId)
+      .where(
+        'estado',
+        whereIn: const [
+          SolicitudEstado.programada,
+          SolicitudEstado.buscando,
+          SolicitudEstado.asignado,
+        ],
+      )
+      .snapshots()
+      .map(
+        (snap) =>
+            [for (final doc in snap.docs) ?parsePending(doc.id, doc.data())]
+              ..sort(
+                (a, b) => (a.scheduledFor ?? DateTime(0)).compareTo(
+                  b.scheduledFor ?? DateTime(0),
+                ),
+              ),
+      );
+
+  /// `null` si no es de los que muestra el inicio: una búsqueda sin "Avísame"
+  /// tiene su propia pantalla abierta, y desde ahí se llega solo al viaje.
+  static PendingTrip? parsePending(String id, Map<String, dynamic> data) {
+    final notify = data['avisarAlEncontrar'] == true;
+    final kind = switch (_status(data)) {
+      SolicitudEstado.programada => PendingTripKind.scheduled,
+      SolicitudEstado.buscando when notify => PendingTripKind.searching,
+      SolicitudEstado.asignado when notify => PendingTripKind.driverFound,
+      _ => null,
+    };
+    if (kind == null) return null;
+    final destino = data['destino'];
+    final scheduled = data['programadaPara'];
+    return PendingTrip(
+      id: id,
+      kind: kind,
+      destination: destino is Map
+          ? '${destino['title'] ?? destino['address'] ?? destino['direccion'] ?? ''}'
+          : '',
+      scheduledFor: scheduled is Timestamp ? scheduled.toDate() : null,
+    );
+  }
+
+  /// Cancela un viaje del inicio, solo si sigue programado o buscando: un
+  /// conductor pudo aceptarlo un instante antes.
+  Future<void> cancelPending(String id) {
+    final ref = _ref(id);
+    return _db.runTransaction((tx) async {
+      final status = _status((await tx.get(ref)).data() ?? const {});
+      if (status == SolicitudEstado.cancelado) return;
+      if (status != SolicitudEstado.programada &&
+          status != SolicitudEstado.buscando) {
+        throw const AppException(
+          'Un conductor acaba de aceptar este viaje. Puedes cancelarlo desde '
+          'la pantalla del viaje.',
+        );
+      }
+      tx.update(ref, {
+        'estado': SolicitudEstado.cancelado,
+        'cancelledAt': FieldValue.serverTimestamp(),
+        'cancelledBy': 'cliente',
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
     });
   }
 

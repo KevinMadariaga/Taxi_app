@@ -9,6 +9,7 @@ import 'package:taxi_app/data/repositories/location/location_repository.dart';
 import 'package:taxi_app/data/repositories/penalty/penalty_repository.dart';
 import 'package:taxi_app/data/repositories/route/route_repository.dart';
 import 'package:taxi_app/data/repositories/session/session_repository.dart';
+import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
 import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository.dart';
 import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
 import 'package:taxi_app/data/repositories/user/user_repository.dart';
@@ -62,6 +63,7 @@ class DriverHomeViewModel extends ChangeNotifier {
     required TripAlertsRepository alerts,
     required SessionRepository session,
     required PenaltyRepository penalties,
+    required TripRepository finishedTrips,
     this.welcomeIfActive = false,
   }) : _auth = auth,
        _users = users,
@@ -71,7 +73,8 @@ class DriverHomeViewModel extends ChangeNotifier {
        _routes = routes,
        _alerts = alerts,
        _session = session,
-       _penalties = penalties {
+       _penalties = penalties,
+       _finishedTrips = finishedTrips {
     toggleConnection = Command0(_toggleConnection)..addListener(_notify);
     accept = Command0(_accept)..addListener(_notify);
     sendCounteroffer = Command1(_sendCounteroffer)..addListener(_notify);
@@ -87,6 +90,7 @@ class DriverHomeViewModel extends ChangeNotifier {
   final TripAlertsRepository _alerts;
   final SessionRepository _session;
   final PenaltyRepository _penalties;
+  final TripRepository _finishedTrips;
 
   /// Dar la bienvenida si la membresía ya está activa al abrir (llegó desde
   /// la notificación de activación).
@@ -373,6 +377,17 @@ class DriverHomeViewModel extends ChangeNotifier {
   Future<void> openGpsSettings() => _location.openSettings();
   Future<bool> hasLocationPermission() => _location.hasPermission();
   Future<bool> requestLocationPermission() => _location.requestPermission();
+
+  /// Su último viaje, si lo terminó sin calificar al cliente.
+  Future<String?> unratedTripId() async {
+    final uid = userId;
+    if (uid == null) return null;
+    return switch (await _finishedTrips.findUnrated(uid, asDriver: true)) {
+      Ok(:final value) => value,
+      Error() => null,
+    };
+  }
+
   Future<bool> hasBackgroundPermission() => _location.hasBackgroundPermission();
   Future<void> openAppSettings() => _location.openAppSettings();
 

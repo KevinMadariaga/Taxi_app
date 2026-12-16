@@ -7,15 +7,17 @@ import 'package:taxi_app/data/repositories/external_apps/external_apps_repositor
 import 'package:taxi_app/data/repositories/favorite_places/favorite_places_repository.dart';
 import 'package:taxi_app/data/repositories/location/location_repository.dart';
 import 'package:taxi_app/data/repositories/session/session_repository.dart';
+import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
+import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
 import 'package:taxi_app/data/repositories/user/user_repository.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/favorite_place.dart';
+import 'package:taxi_app/domain/models/pending_trip.dart';
 import 'package:taxi_app/utils/command.dart';
 import 'package:taxi_app/utils/result.dart';
 
-/// Datos de un favorito nuevo.
-
-/// Estado del inicio del cliente: nombre, ubicación y favoritos.
+/// Estado del inicio del cliente: nombre, ubicación, favoritos y lo que tiene
+/// pendiente (viajes andando, calificación).
 class ClientHomeViewModel extends ChangeNotifier {
   ClientHomeViewModel({
     required AuthRepository auth,
@@ -24,6 +26,8 @@ class ClientHomeViewModel extends ChangeNotifier {
     required LocationRepository location,
     required FavoritePlacesRepository favorites,
     required ExternalAppsRepository externalApps,
+    required TripRepository trips,
+    required TripRequestRepository requests,
     String? initialUserId,
   }) : _auth = auth,
        _users = users,
@@ -31,6 +35,8 @@ class ClientHomeViewModel extends ChangeNotifier {
        _location = location,
        _favorites = favorites,
        _externalApps = externalApps,
+       _trips = trips,
+       _requests = requests,
        _initialUserId = initialUserId {
     load = Command0<void>(_load)..addListener(notifyListeners);
     refreshLocation = Command0<void>(() => _refreshLocation(force: false))
@@ -41,6 +47,7 @@ class ClientHomeViewModel extends ChangeNotifier {
       ..addListener(notifyListeners);
     removeFavorite = Command1<void, String>(_removeFavorite)
       ..addListener(notifyListeners);
+    cancelPendingTrip = Command1(_requests.cancelPending);
   }
 
   final AuthRepository _auth;
@@ -49,6 +56,8 @@ class ClientHomeViewModel extends ChangeNotifier {
   final LocationRepository _location;
   final FavoritePlacesRepository _favorites;
   final ExternalAppsRepository _externalApps;
+  final TripRepository _trips;
+  final TripRequestRepository _requests;
   final String? _initialUserId;
 
   /// Por debajo de esto la posición del GPS se considera la misma: no se
@@ -68,6 +77,9 @@ class ClientHomeViewModel extends ChangeNotifier {
   late final Command0<void> loadFavorites;
 
   late final Command1<void, String> removeFavorite;
+
+  /// Recibe el id del viaje.
+  late final Command1<void, String> cancelPendingTrip;
 
   String _clientName = 'Cliente';
   String get clientName => _clientName;
@@ -94,6 +106,22 @@ class ClientHomeViewModel extends ChangeNotifier {
   List<FavoritePlace> get favorites => _favoritePlaces;
 
   bool get isLoadingFavorites => loadFavorites.running;
+
+  /// Viaje programado o búsqueda con "Avísame" que siguen andando.
+  List<PendingTrip> get pendingTrips => _pendingTrips;
+  List<PendingTrip> _pendingTrips = const [];
+  StreamSubscription<List<PendingTrip>>? _pendingSub;
+
+  /// Último viaje terminado sin calificar; `null` si no hay o no se pudo
+  /// consultar.
+  Future<String?> unratedTripId() async {
+    final uid = clientId;
+    if (uid == null) return null;
+    return switch (await _trips.findUnrated(uid, asDriver: false)) {
+      Ok(:final value) => value,
+      Error() => null,
+    };
+  }
 
   Future<String> addressFor(Coordinates position) =>
       _location.addressFor(position);
@@ -159,13 +187,20 @@ class ClientHomeViewModel extends ChangeNotifier {
       _notify();
     });
 
+    final uid = clientId;
+    if (uid != null) {
+      _pendingSub ??= _requests.watchPending(uid).listen((trips) {
+        _pendingTrips = trips;
+        _notify();
+      });
+    }
+
     final cached = await _session.cachedName();
     if (cached != null) {
       _clientName = cached;
       _notify();
     }
 
-    final uid = clientId;
     if (uid != null) {
       // El nombre de Firestore es el que editó el usuario: manda sobre la
       // caché. Sin red se queda el guardado.
@@ -260,6 +295,7 @@ class ClientHomeViewModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _nameSub?.cancel();
+    _pendingSub?.cancel();
     // Sin `dispose()` de los Command: si alguno sigue corriendo, su
     // `notifyListeners` final reventaría.
     for (final c in [

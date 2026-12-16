@@ -48,6 +48,9 @@ abstract class TripAlertsRepository {
   /// "Tu conductor está cerca".
   Future<void> driverNearby(String tripId);
 
+  /// El viaje se completó: se muestra al abrir su resumen.
+  Future<void> tripFinished(String tripId, {required bool asDriver});
+
   /// Vacía la bandeja: el viaje terminó y sus avisos ya no sirven.
   Future<void> clearAll();
 

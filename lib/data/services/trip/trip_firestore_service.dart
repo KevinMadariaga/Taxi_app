@@ -48,6 +48,71 @@ class TripFirestoreService {
     return result.count ?? 0;
   }
 
+  /// Id del último viaje completado que [userId] no ha calificado, o `null`.
+  ///
+  /// La calificación no existe en el documento hasta que se califica, y
+  /// Firestore no puede filtrar por un campo ausente: se miran los 20 más
+  /// recientes.
+  Future<String?> findUnrated(String userId, {required bool asDriver}) async {
+    final completed = _requests.todas
+        .where(asDriver ? 'conductor.id' : 'cliente.id', isEqualTo: userId)
+        .where('estado', isEqualTo: SolicitudEstado.completado);
+    try {
+      final latest = await completed
+          .orderBy('completedAt', descending: true)
+          .limit(asDriver ? 1 : 20)
+          .get();
+      return latestUnrated(latest.docs, asDriver: asDriver);
+    } on FirebaseException catch (e) {
+      if (e.code != 'failed-precondition') rethrow;
+    }
+    // El índice de `firestore.indexes.json` aún no está publicado: sin orden,
+    // como antes. Con más de 20 viajes puede no encontrarlo.
+    return latestUnrated(
+      (await completed.limit(20).get()).docs,
+      asDriver: asDriver,
+    );
+  }
+
+  /// Al conductor solo se le pide la última: hasta hace poco era opcional y
+  /// tendría que calificar, una por una, todas las que dejó pasar.
+  static String? latestUnrated(
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> docs, {
+    required bool asDriver,
+  }) {
+    final sorted = [...docs]
+      ..sort((a, b) {
+        final first = _finishedAt(a.data());
+        final second = _finishedAt(b.data());
+        if (first == null || second == null) {
+          return first == second ? 0 : (first == null ? 1 : -1);
+        }
+        return second.compareTo(first);
+      });
+    for (final doc in asDriver ? sorted.take(1) : sorted) {
+      final rating = doc
+          .data()[asDriver ? 'calificacionCliente' : 'calificacion'];
+      if (rating == null) return doc.id;
+    }
+    return null;
+  }
+
+  /// Los promedios los calcula la Cloud Function `onCalificacionRegistrada`.
+  Future<void> rateDriver(String tripId, TripRating rating) =>
+      _requests.ref(tripId).update({
+        'calificacion': rating.stars,
+        'comentarioCalificacion': rating.comment.trim(),
+        'fechaCalificacion': FieldValue.serverTimestamp(),
+      });
+
+  /// Una sola vez por viaje: las reglas rechazan cambiarla.
+  Future<void> rateClient(String tripId, TripRating rating) =>
+      _requests.ref(tripId).update({
+        'calificacionCliente': rating.stars,
+        'comentarioCalificacionCliente': rating.comment.trim(),
+        'fechaCalificacionCliente': FieldValue.serverTimestamp(),
+      });
+
   Future<void> setStatus(String tripId, String status) =>
       _requests.actualizarEstado(solicitudId: tripId, estado: status);
 
@@ -202,7 +267,28 @@ class TripFirestoreService {
               .trim()
               .toLowerCase() ==
           'moto',
+      finishedAt: _finishedAt(data),
+      ratingByClient: _rating(
+        data['calificacion'],
+        data['comentarioCalificacion'],
+      ),
+      ratingByDriver: _rating(
+        data['calificacionCliente'],
+        data['comentarioCalificacionCliente'],
+      ),
     );
+  }
+
+  static DateTime? _finishedAt(Map<String, dynamic> data) {
+    final value = data['completedAt'] ?? data['fecha de terminacion'];
+    return value is Timestamp ? value.toDate() : null;
+  }
+
+  static TripRating? _rating(dynamic stars, dynamic comment) {
+    final value = _double(stars) ?? 0;
+    return value > 0
+        ? TripRating(value, (comment ?? '').toString().trim())
+        : null;
   }
 
   static TripParty _party(Map<String, dynamic>? data) {

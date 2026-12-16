@@ -53,6 +53,25 @@ class TrackingService {
 
   static const _loggerName = 'TrackingService';
 
+  /// Un vehículo no supera esto (180 km/h): más rápido es un salto del GPS.
+  static const double _maxMetrosPorSegundo = 50;
+
+  /// Más de 200 m y más rápido de lo posible. Se mide con el tiempo: solo con
+  /// la distancia, perder la señal un momento dejaba todos los puntos
+  /// siguientes descartados y el cliente veía el vehículo quieto.
+  @visibleForTesting
+  static bool esSaltoGps(Position anterior, Position nueva) {
+    final metros = Geolocator.distanceBetween(
+      anterior.latitude,
+      anterior.longitude,
+      nueva.latitude,
+      nueva.longitude,
+    );
+    final segundos =
+        nueva.timestamp.difference(anterior.timestamp).inMilliseconds / 1000;
+    return metros > 200 && metros > segundos * _maxMetrosPorSegundo;
+  }
+
   StreamSubscription<Position>? _positionSubscription;
   Position? _lastPosition;
   Position? _lastSentPosition;
@@ -96,8 +115,9 @@ class TrackingService {
     int timeInterval = 10,
     // When true, skip interactive permission requests (useful for background isolates).
     bool skipPermissionRequest = false,
-    // Cuando es `true`, en iOS se piden `LocationSettings` que permiten
-    // actualizaciones en segundo plano (ver `AppleSettings` más abajo). Debe
+    // Cuando es `true` se piden actualizaciones en segundo plano: en iOS con
+    // `AppleSettings` y en Android con la notificación fija "Tracking activo"
+    // (ver más abajo). Debe
     // ser opt-in: solo el conductor en viaje lo necesita — pedirlo también
     // para el cliente o para el conductor fuera de viaje sería innecesario
     // y drena batería sin ningún consumidor esperando esos puntos.
@@ -138,12 +158,13 @@ class TrackingService {
         accuracy: LocationAccuracy.high,
         distanceFilter: distanceFilter.toInt(),
         intervalDuration: Duration(seconds: timeInterval),
-        foregroundNotificationConfig: const ForegroundNotificationConfig(
-          notificationTitle: 'Ride - Tracking activo',
-          notificationText: 'Compartiendo tu ubicación en tiempo real.',
-          enableWakeLock: true,
-          // notificationIcon eliminado para usar el predeterminado del sistema
-        ),
+        foregroundNotificationConfig: allowBackground
+            ? const ForegroundNotificationConfig(
+                notificationTitle: 'Ride - Tracking activo',
+                notificationText: 'Compartiendo tu ubicación en tiempo real.',
+                enableWakeLock: true,
+              )
+            : null,
       );
     } else if (!kIsWeb &&
         defaultTargetPlatform == TargetPlatform.iOS &&
@@ -186,21 +207,10 @@ class TrackingService {
               }
 
               // NUEVO: FILTRO DE SALTO GPS
-              if (_lastPosition != null) {
-                final distancia = Geolocator.distanceBetween(
-                  _lastPosition!.latitude,
-                  _lastPosition!.longitude,
-                  position.latitude,
-                  position.longitude,
-                );
-
-                if (distancia > 200) {
-                  developer.log(
-                    "⚠️ Salto GPS descartado: $distancia metros",
-                    name: _loggerName,
-                  );
-                  return;
-                }
+              final anterior = _lastPosition;
+              if (anterior != null && esSaltoGps(anterior, position)) {
+                developer.log('⚠️ Salto GPS descartado', name: _loggerName);
+                return;
               }
 
               _lastPosition = position;
@@ -277,6 +287,8 @@ class TrackingService {
       final position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
+          // Sin señal no respondía nunca, y el envío no llegaba a arrancar.
+          timeLimit: Duration(seconds: 15),
         ),
       );
 

@@ -5,10 +5,16 @@ import 'package:taxi_app/widgets/visor_foto_pantalla_completa.dart';
 /// Foto del cliente o del conductor, que se amplía al tocarla; sin foto, sus
 /// iniciales.
 class PartyAvatar extends StatelessWidget {
-  const PartyAvatar({super.key, required this.name, required this.photoUrl});
+  const PartyAvatar({
+    super.key,
+    required this.name,
+    required this.photoUrl,
+    this.radius = 28,
+  });
 
   final String name;
   final String photoUrl;
+  final double radius;
 
   static String _initials(String name) {
     final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty);
@@ -25,17 +31,17 @@ class PartyAvatar extends StatelessWidget {
           ? () => mostrarFotoPantallaCompleta(context, photoUrl)
           : null,
       child: CircleAvatar(
-        radius: 28,
+        radius: radius,
         backgroundColor: AppColores.brand200,
         backgroundImage: hasPhoto ? NetworkImage(photoUrl) : null,
         child: hasPhoto
             ? null
             : Text(
                 _initials(name),
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColores.brand900,
                   fontWeight: FontWeight.w800,
-                  fontSize: 18,
+                  fontSize: radius * 0.64,
                 ),
               ),
       ),

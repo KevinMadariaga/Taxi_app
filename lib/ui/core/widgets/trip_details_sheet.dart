@@ -153,6 +153,15 @@ class TripDetailsSheet extends StatelessWidget {
                 label: 'Destino',
                 value: destination.isEmpty ? '—' : destination,
               ),
+              if (trip?.finishedAt case final finished?) ...[
+                const SizedBox(height: 12),
+                _AddressRow(
+                  icon: Icons.event_rounded,
+                  color: context.palette.textSecondary,
+                  label: 'Fecha del viaje',
+                  value: DateFormat('d/MM/yyyy, h:mm a').format(finished),
+                ),
+              ],
               const SizedBox(height: 16),
               // Valor + método de pago.
               Container(

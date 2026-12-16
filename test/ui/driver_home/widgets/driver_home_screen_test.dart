@@ -3,6 +3,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
+import 'package:taxi_app/data/repositories/driver_pause/driver_pause_repository.dart';
 import 'package:taxi_app/data/repositories/driver_presence/driver_presence_repository.dart';
 import 'package:taxi_app/data/repositories/location/location_repository.dart';
 import 'package:taxi_app/data/repositories/penalty/penalty_repository.dart';
@@ -27,6 +28,7 @@ import 'package:taxi_app/utils/result.dart';
 import '../../../../testing/fakes/fake_app_info_repository.dart';
 import '../../../../testing/fakes/fake_auth_repository.dart';
 import '../../../../testing/fakes/fake_trip_repository.dart';
+import '../../../../testing/fakes/fake_driver_pause_repository.dart';
 import '../../../../testing/fakes/fake_driver_presence_repository.dart';
 import '../../../../testing/fakes/fake_location_repository.dart';
 import '../../../../testing/fakes/fake_route_repository.dart';
@@ -46,6 +48,7 @@ void main() {
     FakeTripRequestRepository? trips,
     FakeLocationRepository? location,
     FakeDriverPresenceRepository? presence,
+    String? unratedTripId,
   }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -63,6 +66,9 @@ void main() {
           Provider<DriverPresenceRepository>.value(
             value: presence ?? FakeDriverPresenceRepository(),
           ),
+          Provider<DriverPauseRepository>.value(
+            value: FakeDriverPauseRepository(),
+          ),
           Provider<LocationRepository>.value(
             value: location ?? FakeLocationRepository(),
           ),
@@ -74,16 +80,54 @@ void main() {
             value: FakePenaltyRepository(pending: true),
           ),
           Provider<SessionRepository>.value(value: FakeSessionRepository()),
-          Provider<TripRepository>.value(value: FakeTripRepository()),
+          Provider<TripRepository>.value(
+            value: FakeTripRepository()..unrated = unratedTripId,
+          ),
           Provider<AppInfoRepository>.value(value: FakeAppInfoRepository()),
         ],
         child: ScreenUtilInit(
           designSize: const Size(390, 844),
-          builder: (_, _) => const MaterialApp(home: DriverHomeScreen()),
+          builder: (_, _) => MaterialApp(
+            home: const DriverHomeScreen(),
+            onGenerateRoute: (settings) => MaterialPageRoute<void>(
+              builder: (_) => Text('${settings.name} ${settings.arguments}'),
+            ),
+          ),
         ),
       ),
     );
   }
+
+  testWidgets('sin calificar el último viaje, lo pide al abrir', (
+    tester,
+  ) async {
+    final users = FakeUserRepository();
+    await pumpHome(tester, users: users, unratedTripId: 'v9');
+    await tester.pump();
+    users.emitDriver(
+      const DriverProfile(
+        id: 'c1',
+        name: 'Ana',
+        isConnected: false,
+        membershipActive: true,
+        rating: 5,
+        ratingCount: 1,
+      ),
+    );
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 750));
+    }
+    expect(find.text('No olvides calificar tu última carrera'), findsOneWidget);
+    await tester.tap(find.text('Calificar ahora'));
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    expect(find.textContaining('/conductor/resumen'), findsOneWidget);
+    expect(find.textContaining('v9, pendiente: true'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
 
   testWidgets('conectar: espera el perfil y avisa si no se pudo', (
     tester,

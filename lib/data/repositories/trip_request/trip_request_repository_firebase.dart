@@ -15,6 +15,7 @@ import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/create_trip_outcome.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/open_trip_request.dart';
+import 'package:taxi_app/domain/models/pending_trip.dart';
 import 'package:taxi_app/domain/models/trip_draft.dart';
 import 'package:taxi_app/domain/models/trip_search.dart';
 import 'package:taxi_app/domain/models/trip_stop.dart';
@@ -129,6 +130,16 @@ class TripRequestRepositoryFirebase implements TripRequestRepository {
   @override
   Future<Result<void>> enableNotify(String requestId) =>
       _run('aviso', () => _service.enableNotify(requestId));
+
+  @override
+  Stream<List<PendingTrip>> watchPending(String clientId) =>
+      _service.watchPending(clientId).handleError((Object e, StackTrace st) {
+        ErrorReporter.report(e, st, reason: 'trip_request: pendientes');
+      });
+
+  @override
+  Future<Result<void>> cancelPending(String requestId) =>
+      _run('cancelar pendiente', () => _service.cancelPending(requestId));
 
   @override
   Stream<List<OpenTripRequest>> watchOpen(String driverId) =>

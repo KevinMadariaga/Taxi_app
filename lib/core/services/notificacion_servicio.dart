@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:taxi_app/core/constants/canales_notificacion.dart';
 import 'package:taxi_app/core/services/registro_avisos.dart';
+import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/core/utils/notificacion_clave.dart';
 
 /// Servicio centralizado para notificaciones locales.
@@ -38,6 +39,7 @@ class NotificacionesServicio {
   static const int progresoViajeNotificationId = 4;
   static const int sonidoEstadoViajeNotificationId = 5;
   static const int busquedaCanceladaNotificationId = 6;
+  static const int viajeTerminadoNotificationId = 7;
 
   // Canales de notificación
   static const String _chatChannelId = 'taxi_chat_channel';
@@ -522,6 +524,32 @@ class NotificacionesServicio {
         ),
       ),
     );
+  }
+
+  AppLifecycleListener? _alAbrir;
+
+  /// Vacía la bandeja ahora y cada vez que la app vuelve de segundo plano,
+  /// para que no se acumulen. Lo importante queda en la campana y en su
+  /// pantalla (chat del viaje, soporte).
+  Future<void> limpiarAlAbrir() async {
+    if (_alAbrir != null) return;
+    // `resumed` también llega al cerrar la cortina o un diálogo del sistema:
+    // solo cuenta si la app estuvo de verdad en segundo plano.
+    var enSegundoPlano = false;
+    _alAbrir = AppLifecycleListener(
+      onPause: () => enSegundoPlano = true,
+      onResume: () {
+        if (!enSegundoPlano) return;
+        enSegundoPlano = false;
+        unawaited(
+          cancelAll().catchError(
+            (Object e, StackTrace st) =>
+                ErrorReporter.report(e, st, reason: 'limpiar notificaciones'),
+          ),
+        );
+      },
+    );
+    await cancelAll();
   }
 
   /// Cancela todas las notificaciones activas

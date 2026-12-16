@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:taxi_app/data/repositories/user/user_repository.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/favorite_place.dart';
+import 'package:taxi_app/domain/models/pending_trip.dart';
 import 'package:taxi_app/ui/client_home/view_models/client_home_view_model.dart';
 import 'package:taxi_app/utils/app_exception.dart';
 import 'package:taxi_app/utils/result.dart';
@@ -13,6 +14,8 @@ import '../../../../testing/fakes/fake_external_apps_repository.dart';
 import '../../../../testing/fakes/fake_favorite_places_repository.dart';
 import '../../../../testing/fakes/fake_location_repository.dart';
 import '../../../../testing/fakes/fake_session_repository.dart';
+import '../../../../testing/fakes/fake_trip_repository.dart';
+import '../../../../testing/fakes/fake_trip_request_repository.dart';
 import '../../../../testing/fakes/fake_user_repository.dart';
 
 const _home = Coordinates(4.6097, -74.0817);
@@ -42,6 +45,8 @@ class _OfflineUsers extends FakeUserRepository {
 void main() {
   late FakeAuthRepository auth;
   late FakeUserRepository users;
+  late FakeTripRepository trips;
+  late FakeTripRequestRepository requests;
   late FakeSessionRepository session;
   late FakeLocationRepository location;
   late FakeFavoritePlacesRepository favorites;
@@ -57,9 +62,13 @@ void main() {
     location: locationRepo ?? location,
     favorites: favorites,
     externalApps: externalApps,
+    trips: trips,
+    requests: requests,
   );
 
   setUp(() {
+    trips = FakeTripRepository();
+    requests = FakeTripRequestRepository();
     auth = FakeAuthRepository()..currentUserId = 'u1';
     users = FakeUserRepository(user: fakeAppUser(firstName: 'Ana'));
     session = FakeSessionRepository();
@@ -276,5 +285,30 @@ void main() {
     expect(await vm.contactAdvertising('Hola'), isTrue);
     expect(externalApps.opened.single.phone, '573151770319');
     expect(externalApps.opened.single.message, 'Hola');
+  });
+
+  test('viajes andando, y cancelar uno que un conductor ya aceptó', () async {
+    final vm = build();
+    addTearDown(vm.dispose);
+    await vm.load.execute();
+    const trip = PendingTrip(id: 'p1', kind: PendingTripKind.scheduled);
+    requests.emitPending(const [trip]);
+    await pumpEventQueue();
+    expect(vm.pendingTrips, [trip]);
+
+    requests.writeResult = const Result.error(AppException('Ya lo aceptaron'));
+    await vm.cancelPendingTrip.execute('p1');
+    expect(requests.calls, ['cancelarPendiente:p1']);
+    expect(vm.cancelPendingTrip.error, isTrue);
+  });
+
+  test('calificación pendiente: null si no hay o si falla', () async {
+    final vm = build();
+    addTearDown(vm.dispose);
+    expect(await vm.unratedTripId(), isNull);
+    trips.unrated = 'v1';
+    expect(await vm.unratedTripId(), 'v1');
+    trips.fail = true;
+    expect(await vm.unratedTripId(), isNull);
   });
 }

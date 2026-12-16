@@ -14,6 +14,7 @@ Future<bool> mostrarConfirmacion(
   required String titulo,
   required String mensaje,
   String accion = 'Aceptar',
+  String cancelar = 'Cancelar',
   bool peligro = false,
   IconData? icono,
 }) async {
@@ -77,9 +78,9 @@ Future<bool> mostrarConfirmacion(
                         height: 48,
                         child: OutlinedButton(
                           onPressed: () => Navigator.pop(ctx, false),
-                          child: const Text(
-                            'Cancelar',
-                            style: TextStyle(fontWeight: FontWeight.w700),
+                          child: Text(
+                            cancelar,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                         ),
                       ),

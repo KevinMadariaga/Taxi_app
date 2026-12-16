@@ -1,12 +1,16 @@
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
-import 'package:taxi_app/caracteristicas/calificacion_cliente/datos/repositorios/calificacion_cliente_repository_impl.dart';
-import 'package:taxi_app/caracteristicas/calificacion_cliente/presentacion/viewmodels/calificaciones_clientes_viewmodel.dart';
 import 'package:taxi_app/core/theme/theme_controller.dart';
+import 'package:taxi_app/data/repositories/app_feedback/app_feedback_repository.dart';
+import 'package:taxi_app/data/repositories/app_feedback/app_feedback_repository_firebase.dart';
 import 'package:taxi_app/data/repositories/app_info/app_info_repository.dart';
 import 'package:taxi_app/data/repositories/app_info/app_info_repository_device.dart';
 import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
 import 'package:taxi_app/data/repositories/auth/auth_repository_firebase.dart';
+import 'package:taxi_app/data/repositories/client_rating/client_rating_repository.dart';
+import 'package:taxi_app/data/repositories/client_rating/client_rating_repository_firebase.dart';
+import 'package:taxi_app/data/repositories/driver_pause/driver_pause_repository.dart';
+import 'package:taxi_app/data/repositories/driver_pause/driver_pause_repository_firebase.dart';
 import 'package:taxi_app/data/repositories/external_apps/external_apps_repository.dart';
 import 'package:taxi_app/data/repositories/external_apps/external_apps_repository_device.dart';
 import 'package:taxi_app/data/repositories/favorite_places/favorite_places_repository.dart';
@@ -35,6 +39,8 @@ import 'package:taxi_app/data/repositories/driver_tracking/driver_tracking_repos
 import 'package:taxi_app/data/repositories/driver_tracking/driver_tracking_repository_legacy.dart';
 import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository.dart';
 import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository_local.dart';
+import 'package:taxi_app/data/services/client_rating/client_rating_firestore_service.dart';
+import 'package:taxi_app/data/services/driver_pause/driver_pause_firestore_service.dart';
 import 'package:taxi_app/data/services/driver_presence/driver_presence_firestore_service.dart';
 import 'package:taxi_app/data/services/penalty/penalty_firestore_service.dart';
 import 'package:taxi_app/data/services/report/report_firestore_service.dart';
@@ -49,6 +55,7 @@ import 'package:taxi_app/data/repositories/session/session_repository.dart';
 import 'package:taxi_app/data/repositories/session/session_repository_local.dart';
 import 'package:taxi_app/data/repositories/user/user_repository.dart';
 import 'package:taxi_app/data/repositories/user/user_repository_firebase.dart';
+import 'package:taxi_app/data/services/app_feedback/app_feedback_service.dart';
 import 'package:taxi_app/data/services/app_info/app_info_service.dart';
 import 'package:taxi_app/data/services/auth/apple_sign_in_service.dart';
 import 'package:taxi_app/data/services/auth/firebase_auth_service.dart';
@@ -68,6 +75,7 @@ import 'package:taxi_app/domain/use_cases/complete_profile_use_case.dart';
 import 'package:taxi_app/domain/use_cases/restore_session_use_case.dart';
 import 'package:taxi_app/domain/use_cases/sign_in_use_case.dart';
 import 'package:taxi_app/domain/use_cases/update_profile_use_case.dart';
+import 'package:taxi_app/ui/core/client_ratings.dart';
 
 /// Todas las dependencias globales de la app, en orden: services →
 /// repositorios → casos de uso → estado global.
@@ -92,8 +100,11 @@ List<SingleChildWidget> buildProviders({
     Provider(create: (_) => TripChatFirestoreService()),
     Provider(create: (_) => ReportFirestoreService()),
     Provider(create: (_) => PenaltyFirestoreService()),
+    Provider(create: (_) => DriverPauseFirestoreService()),
+    Provider(create: (_) => ClientRatingFirestoreService()),
     Provider(create: (_) => DriverPresenceFirestoreService()),
     Provider(create: (_) => ExternalAppService()),
+    Provider(create: (_) => AppFeedbackService()),
     Provider(create: (_) => AppInfoService()),
     Provider(create: (_) => NotificationSettingsService()),
     Provider(create: (_) => SupportChatService()),
@@ -160,6 +171,18 @@ List<SingleChildWidget> buildProviders({
       create: (c) => PenaltyRepositoryFirebase(service: c.read()),
     ),
 
+    Provider<AppFeedbackRepository>(
+      create: (c) => AppFeedbackRepositoryFirebase(service: c.read()),
+    ),
+
+    Provider<DriverPauseRepository>(
+      create: (c) => DriverPauseRepositoryFirebase(service: c.read()),
+    ),
+
+    Provider<ClientRatingRepository>(
+      create: (c) => ClientRatingRepositoryFirebase(service: c.read()),
+    ),
+
     Provider<AppInfoRepository>(
       create: (c) => AppInfoRepositoryDevice(service: c.read()),
     ),
@@ -200,13 +223,8 @@ List<SingleChildWidget> buildProviders({
       ),
     ),
 
-    // Estado global (legacy, se migra con su feature).
-    // Promedios de calificación de clientes: caché que comparten las
-    // tarjetas del conductor y el perfil del cliente.
-    ChangeNotifierProvider(
-      create: (_) =>
-          CalificacionesClientesViewModel(CalificacionClienteRepositoryImpl()),
-    ),
+    // Estado global.
+    ChangeNotifierProvider(create: (c) => ClientRatings(c.read())),
     ChangeNotifierProvider<ThemeController>.value(value: themeController),
   ];
 }

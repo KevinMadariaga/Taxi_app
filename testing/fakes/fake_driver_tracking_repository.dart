@@ -17,10 +17,15 @@ class FakeDriverTrackingRepository
   @override
   TripTracking open({required String driverId, required String tripId}) => this;
 
+  /// Con qué modo se encendió la última vez.
+  bool? background;
+
   @override
-  Future<Result<void>> start() async {
+  Future<Result<void>> start({bool background = true}) async {
     if (fail) return const Result.error(AppException('Revisa el GPS.'));
+    if (active) return const Result.ok(null);
     active = true;
+    this.background = background;
     return const Result.ok(null);
   }
 

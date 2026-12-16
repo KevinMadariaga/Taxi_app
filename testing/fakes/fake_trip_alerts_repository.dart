@@ -60,6 +60,10 @@ class FakeTripAlertsRepository implements TripAlertsRepository {
   Future<void> driverNearby(String tripId) async => alerts.add('cerca');
 
   @override
+  Future<void> tripFinished(String tripId, {required bool asDriver}) async =>
+      alerts.add('terminado');
+
+  @override
   Future<void> clearAll() async => alerts.add('limpiar');
 
   @override

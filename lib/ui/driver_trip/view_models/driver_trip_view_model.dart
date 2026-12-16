@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
-import 'package:taxi_app/caracteristicas/sancion_conductor/dominio/repositorios/sancion_conductor_repository.dart';
+import 'package:taxi_app/data/repositories/driver_pause/driver_pause_repository.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/core/helpers/map_helper.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
@@ -41,7 +41,7 @@ class DriverTripViewModel extends ChangeNotifier {
     required TripCacheRepository cache,
     required TripAlertsRepository alerts,
     required ExternalAppsRepository externalApps,
-    required SancionConductorRepository penalties,
+    required DriverPauseRepository pauses,
     required this.chat,
     DateTime Function()? now,
   }) : _trips = trips,
@@ -51,7 +51,7 @@ class DriverTripViewModel extends ChangeNotifier {
        _cache = cache,
        _alerts = alerts,
        _externalApps = externalApps,
-       _penalties = penalties,
+       _pauses = pauses,
        _now = now ?? DateTime.now {
     reportArrival = Command0(_reportArrival)..addListener(_notify);
     finish = Command0(_finish)..addListener(_notify);
@@ -74,7 +74,7 @@ class DriverTripViewModel extends ChangeNotifier {
   final TripCacheRepository _cache;
   final TripAlertsRepository _alerts;
   final ExternalAppsRepository _externalApps;
-  final SancionConductorRepository _penalties;
+  final DriverPauseRepository _pauses;
   final DateTime Function() _now;
   late final _clock = ServerClock(_now);
 
@@ -198,6 +198,14 @@ class DriverTripViewModel extends ChangeNotifier {
     }
   }
 
+  /// Hacia el destino el cliente va a bordo: nadie espera verlo llegar, así
+  /// que solo se envía con la app a la vista.
+  Future<void> _stopBackgroundTracking() async {
+    await _tracking.stop();
+    if (_inBackground || _disposed) return;
+    await _tracking.start(background: false);
+  }
+
   /// El cliente solo puede leer la copia de la solicitud: si el conductor
   /// corrige su nombre o su placa a mitad del viaje, hay que actualizarla.
   void _onProfile(DriverProfile profile) {
@@ -294,6 +302,7 @@ class DriverTripViewModel extends ChangeNotifier {
       case SolicitudEstado.enRuta:
         wait.close();
         leg.reset();
+        unawaited(_stopBackgroundTracking());
       case SolicitudEstado.enEspera:
         wait.start(trip?.waitingSince);
       case SolicitudEstado.enCamino:
@@ -381,13 +390,7 @@ class DriverTripViewModel extends ChangeNotifier {
 
   /// Aviso si está cerca de la pausa por cancelar mucho; `null` si no, o si no
   /// se pudo leer (el servidor cuenta igual).
-  Future<String?> cancelWarning() async {
-    try {
-      return (await _penalties.obtener(driverId)).avisoAntesDeCancelar(_now());
-    } catch (_) {
-      return null;
-    }
-  }
+  Future<String?> cancelWarning() => _pauses.cancelWarning(driverId, _now());
 
   Future<void> _markNoResponse() async {
     if (status != SolicitudEstado.enEspera) return;
@@ -423,16 +426,19 @@ class DriverTripViewModel extends ChangeNotifier {
 
   // ── Segundo plano ──────────────────────────────────────────────────────
 
-  /// El GPS sigue: el cliente está mirando el mapa.
-  void onPaused() => _inBackground = true;
+  /// Hacia la recogida el GPS sigue: el cliente está mirando el mapa.
+  void onPaused() {
+    _inBackground = true;
+    if (onBoard) unawaited(_tracking.stop());
+  }
 
   Future<void> onResumed() async {
     _inBackground = false;
     // Con la app dormida la cuenta atrás se detiene.
     if (status == SolicitudEstado.enEspera) wait.sync(trip?.waitingSince);
     _notify();
-    // El sistema pudo haber cerrado el envío para ahorrar memoria.
-    if (!_tracking.active) await _tracking.start();
+    // Hacia la recogida, el sistema pudo haberlo cerrado para ahorrar memoria.
+    await _tracking.start(background: !onBoard);
     if (_disposed) return;
     await _tracking.sendCurrent();
     await _traceRoute();

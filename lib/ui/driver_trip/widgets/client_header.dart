@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:taxi_app/caracteristicas/calificacion_cliente/presentacion/widgets/calificacion_cliente_badge.dart';
+import 'package:taxi_app/ui/core/widgets/client_rating_badge.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/ui/core/widgets/party_avatar.dart';
 
@@ -51,7 +51,7 @@ class ClientHeader extends StatelessWidget {
                   ),
                   if (clientId != null) ...[
                     const SizedBox(width: 8),
-                    CalificacionClienteBadge(clienteId: clientId!),
+                    ClientRatingBadge(clientId: clientId!),
                   ],
                 ],
               ),

@@ -8,8 +8,7 @@ import 'package:taxi_app/ui/auth/login/widgets/login_screen.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/core/utils/transicion_pagina.dart';
 import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
-import 'package:taxi_app/screens/usuario_cliente/presentacion/view/ResumenClienteView.dart';
-import 'package:taxi_app/screens/usuario_conductor/presentacion/view/resumen_conductor_view.dart';
+import 'package:taxi_app/ui/trip_summary/widgets/trip_summary_screen.dart';
 import 'package:taxi_app/features/admin/admin_home_screen.dart';
 import 'package:taxi_app/features/phone_auth/screens/admin_hub_screen.dart';
 import 'package:taxi_app/ui/driver_home/widgets/driver_home_screen.dart';
@@ -80,15 +79,19 @@ class AppRoutes {
       case RutasApp.resumenCliente:
         return MaterialPageRoute(
           settings: settings,
-          builder: (_) => ResumenClienteView(
-            solicitudId: (args['solicitudId'] ?? '').toString(),
+          builder: (_) => TripSummaryScreen(
+            tripId: (args['solicitudId'] ?? '').toString(),
+            asDriver: false,
+            pending: args['pendiente'] == true,
           ),
         );
       case RutasApp.resumenConductor:
         return MaterialPageRoute(
           settings: settings,
-          builder: (_) => ResumenConductorView(
-            solicitudId: (args['solicitudId'] ?? '').toString(),
+          builder: (_) => TripSummaryScreen(
+            tripId: (args['solicitudId'] ?? '').toString(),
+            asDriver: true,
+            pending: args['pendiente'] == true,
           ),
         );
 

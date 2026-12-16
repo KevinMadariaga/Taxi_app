@@ -7,10 +7,9 @@ import 'package:taxi_app/ui/trip_search/widgets/trip_search_screen.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/features/phone_auth/screens/admin_hub_screen.dart';
 import 'package:taxi_app/routes/app_routes.dart';
-import 'package:taxi_app/screens/usuario_cliente/presentacion/view/ResumenClienteView.dart';
 import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
 import 'package:taxi_app/ui/driver_home/widgets/driver_home_screen.dart';
-import 'package:taxi_app/screens/usuario_conductor/presentacion/view/resumen_conductor_view.dart';
+import 'package:taxi_app/ui/trip_summary/widgets/trip_summary_screen.dart';
 
 /// Imports de [carpeta] que cumplen [patron] (relativo a `package:[paquete]`).
 ///
@@ -155,18 +154,15 @@ void main() {
             .authUid,
         'u1',
       );
-      expect(
-        (construir(RutasApp.resumenCliente, {'solicitudId': 's1'})
-                as ResumenClienteView)
-            .solicitudId,
-        's1',
-      );
-      expect(
-        (construir(RutasApp.resumenConductor, {'solicitudId': 's2'})
-                as ResumenConductorView)
-            .solicitudId,
-        's2',
-      );
+      for (final (ruta, asDriver) in [
+        (RutasApp.resumenCliente, false),
+        (RutasApp.resumenConductor, true),
+      ]) {
+        final resumen =
+            construir(ruta, {'solicitudId': 's1'}) as TripSummaryScreen;
+        expect(resumen.tripId, 's1');
+        expect(resumen.asDriver, asDriver);
+      }
       final buscando =
           construir(RutasApp.buscandoTaxi, {
                 'solicitudId': 's3',

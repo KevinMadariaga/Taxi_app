@@ -32,6 +32,14 @@ class TripParty {
   final Coordinates? position;
 }
 
+/// Calificación del viaje, de 1 a 5 estrellas.
+class TripRating {
+  const TripRating(this.stars, [this.comment = '']);
+
+  final double stars;
+  final String comment;
+}
+
 /// Viaje en curso (`solicitudes/{id}`), de `asignado` a `completado`.
 class Trip {
   const Trip({
@@ -48,6 +56,9 @@ class Trip {
     this.waitingSince,
     this.clientExtendedWait = false,
     this.serverTime,
+    this.finishedAt,
+    this.ratingByClient,
+    this.ratingByDriver,
   });
 
   final String id;
@@ -76,6 +87,14 @@ class Trip {
   /// Cuándo se escribió este cambio, con la hora del servidor; `null` si salió
   /// de la copia del teléfono.
   final DateTime? serverTime;
+
+  final DateTime? finishedAt;
+
+  /// La que el cliente le dio al conductor; `null` si no ha calificado.
+  final TripRating? ratingByClient;
+
+  /// La que el conductor le dio al cliente.
+  final TripRating? ratingByDriver;
 }
 
 /// La solicitud ya no se puede leer: la borraron o pasó a otro conductor.

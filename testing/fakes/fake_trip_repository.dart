@@ -39,6 +39,27 @@ class FakeTripRepository implements TripRepository {
       : Result.ok(action());
 
   int completed = 0;
+  String? unrated;
+  final ratings = <({double stars, String comment, bool asDriver})>[];
+
+  @override
+  Future<Result<String?>> findUnrated(
+    String userId, {
+    required bool asDriver,
+  }) => _run(() => unrated);
+
+  @override
+  Future<Result<void>> rate(
+    String tripId,
+    TripRating rating, {
+    required bool asDriver,
+  }) => _run(
+    () => ratings.add((
+      stars: rating.stars,
+      comment: rating.comment,
+      asDriver: asDriver,
+    )),
+  );
 
   @override
   Future<Result<int>> countCompleted(String userId, {required bool asDriver}) =>

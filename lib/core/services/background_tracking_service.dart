@@ -26,7 +26,7 @@ import 'package:taxi_app/core/utils/error_reporter.dart';
 // actualiza la app con un viaje en curso desde una versión anterior que sí
 // dejó este servicio corriendo, algo tiene que poder apagarlo. Ver los
 // callers de `stopBackgroundTrackingService` (`dispose()` de este
-// ViewModel, `resumen_viaje_view.dart`, `auth_service.dart`,
+// ViewModel, `DriverTrackingRepositoryLegacy`, `auth_service.dart`,
 // `InicioConductorViewModel.dart`).
 
 Future<void> initializeBackgroundService() async {

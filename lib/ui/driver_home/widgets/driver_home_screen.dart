@@ -6,10 +6,10 @@ import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:provider/provider.dart';
 import 'package:taxi_app/caracteristicas/anuncios/dominio/entidades/promocion.dart';
 import 'package:taxi_app/caracteristicas/anuncios/presentacion/widgets/oyente_promociones.dart';
-import 'package:taxi_app/caracteristicas/sancion_conductor/presentacion/widgets/pausa_cancelaciones_overlay.dart';
 import 'package:taxi_app/caracteristicas/tour_introductorio/presentacion/paso_tour.dart';
 import 'package:taxi_app/caracteristicas/tour_introductorio/presentacion/tour_introductorio.dart';
 import 'package:taxi_app/core/app_colores.dart';
+import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/core/services/services.dart';
 import 'package:taxi_app/core/services/soporte_notification_service.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
@@ -20,6 +20,7 @@ import 'package:taxi_app/screens/usuario_conductor/presentacion/view/activacion_
 import 'package:taxi_app/screens/usuario_conductor/presentacion/view/comentarios_conductor_view.dart';
 import 'package:taxi_app/screens/usuario_conductor/presentacion/view/historial_viaje_conductor.dart';
 import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
+import 'package:taxi_app/ui/core/widgets/pending_rating_dialog.dart';
 import 'package:taxi_app/ui/driver_home/view_models/driver_home_view_model.dart';
 import 'package:taxi_app/utils/result.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
@@ -30,6 +31,7 @@ import 'driver_header.dart';
 import 'driver_home_dialogs.dart';
 import 'driver_home_navigation.dart';
 import 'driver_idle_map.dart';
+import 'driver_pause_overlay.dart';
 import 'driver_sheet.dart';
 import 'home_entry_cover.dart';
 import 'request_preview_card.dart';
@@ -54,6 +56,7 @@ class DriverHomeScreen extends StatelessWidget {
       alerts: c.read(),
       session: c.read(),
       penalties: c.read(),
+      finishedTrips: c.read(),
       welcomeIfActive: showWelcome,
     ),
     child: const _DriverHomeView(),
@@ -163,10 +166,25 @@ class _DriverHomeViewState extends State<_DriverHomeView>
       if (!mounted) return;
       located ? await _vm.prepareLocation() : _vm.skipLocation();
       await _vm.ready;
+      await _maybeShowPendingRating();
       if (located) await _maybeShowTour();
     } finally {
       if (mounted) _promotionsEnabled.value = true;
     }
+  }
+
+  Future<void> _maybeShowPendingRating() async {
+    final tripId = await _vm.unratedTripId();
+    // Pudo entrar un viaje mientras se consultaba.
+    if (tripId == null || !mounted || _enteringTrip) return;
+    await showPendingRatingDialog(
+      context,
+      asDriver: true,
+      onRate: () => Navigator.of(context).pushNamed(
+        RutasApp.resumenConductor,
+        arguments: {'solicitudId': tripId, 'pendiente': true},
+      ),
+    );
   }
 
   Future<void> _maybeShowTour() async {
@@ -547,7 +565,7 @@ class _DriverHomeViewState extends State<_DriverHomeView>
               Positioned.fill(
                 child: Offstage(
                   offstage: _tab != DriverBottomBar.home,
-                  child: const PausaCancelacionesOverlay(),
+                  child: const DriverPauseOverlay(),
                 ),
               ),
             ],

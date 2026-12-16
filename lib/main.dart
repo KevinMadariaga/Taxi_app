@@ -254,14 +254,6 @@ Future<void> main() async {
     }
   }
 
-  // Antes acá se registraba un observer que llamaba `cancelAll()` en cada
-  // vuelta a primer plano. Barría la bandeja entera —incluidos mensajes de
-  // chat que el usuario no había leído— y solo servía si abría la app.
-  // Ahora cada notificación tiene un id derivado de su clave
-  // (`core/utils/notificacion_clave.dart`), así que se reemplaza sola y se
-  // cancela por evento: el backend manda un push de retirada cuando la
-  // solicitud muere, y el conductor limpia lo que ya no está en su lista.
-
   // Se carga ANTES de `runApp` para que el primer frame ya pinte con el tema
   // guardado — si se cargara dentro de un `FutureBuilder`/`initState`, la app
   // arrancaría siempre en claro y "saltaría" a oscuro un frame después.
@@ -286,6 +278,7 @@ Future<void> _inicializarServiciosDiferidos() async {
   try {
     await NotificacionesServicio.instance.init();
     NotificacionesServicio.onNotificationTap = _manejarTapNotificacion;
+    await NotificacionesServicio.instance.limpiarAlAbrir();
   } catch (e, st) {
     ErrorReporter.report(e, st, reason: 'main');
   }

@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:taxi_app/core/constants/canales_notificacion.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/core/services/avisos_solicitud_store.dart';
 import 'package:taxi_app/core/services/services.dart';
@@ -149,6 +150,27 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
       title: 'Tu conductor está cerca',
       body: 'El conductor esta por llegar. ¡Prepárate para abordar!',
       push: AvisoPush('conductor_cerca', tripId),
+    ),
+  );
+
+  @override
+  Future<void> tripFinished(String tripId, {required bool asDriver}) => _show(
+    () => NotificacionesServicio.instance.showNotification(
+      id: NotificacionesServicio.viajeTerminadoNotificationId,
+      title: asDriver ? '🏁 Llegaste al destino' : '✅ El servicio ha terminado',
+      body: asDriver
+          ? 'Fin del servicio. ¡Buen trabajo!'
+          : '¡Gracias por elegirnos! Esperamos verte pronto.',
+      channelId: CanalesNotificacion.estadoViaje.id,
+      // El resumen ya está en pantalla: solo avisa y se borra sola.
+      desapareceEn: const Duration(seconds: 8),
+      push: asDriver
+          ? null
+          : AvisoPush(
+              'trip_status_change',
+              tripId,
+              estado: SolicitudEstado.completado,
+            ),
     ),
   );
 

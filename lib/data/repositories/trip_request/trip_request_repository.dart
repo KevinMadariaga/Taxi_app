@@ -3,6 +3,7 @@ import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/create_trip_outcome.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/open_trip_request.dart';
+import 'package:taxi_app/domain/models/pending_trip.dart';
 import 'package:taxi_app/domain/models/trip_draft.dart';
 import 'package:taxi_app/domain/models/trip_search.dart';
 import 'package:taxi_app/utils/result.dart';
@@ -34,6 +35,13 @@ abstract class TripRequestRepository {
 
   /// "Avísame cuando haya un conductor".
   Future<Result<void>> enableNotify(String requestId);
+
+  /// Viajes del cliente que siguen andando mientras él está en el inicio, el
+  /// más próximo primero.
+  Stream<List<PendingTrip>> watchPending(String clientId);
+
+  /// Cancela uno de [watchPending]. Falla si un conductor acaba de aceptarlo.
+  Future<Result<void>> cancelPending(String requestId);
 
   // ── Conductor ──────────────────────────────────────────────────────────
 

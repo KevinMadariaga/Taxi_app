@@ -10,19 +10,19 @@ import 'package:taxi_app/caracteristicas/anuncios/presentacion/widgets/oyente_pr
 import 'package:taxi_app/caracteristicas/tour_introductorio/presentacion/paso_tour.dart';
 import 'package:taxi_app/caracteristicas/tour_introductorio/presentacion/tour_introductorio.dart'
     show mostrarTourIntroductorio;
-import 'package:taxi_app/caracteristicas/viaje_pendiente/presentacion/banner_viaje_pendiente.dart';
+import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/core/modelos/location_model.dart';
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
 import 'package:taxi_app/core/services/soporte_notification_service.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
-import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/favorite_place.dart';
-import 'package:taxi_app/features/resumen_viaje/services/resumen_viaje_firestore_service.dart';
+import 'package:taxi_app/domain/models/pending_trip.dart';
 import 'package:taxi_app/ui/account/widgets/account_screen.dart';
-import 'package:taxi_app/screens/usuario_cliente/presentacion/view/ResumenClienteView.dart';
 import 'package:taxi_app/screens/usuario_cliente/presentacion/view/historial_viaje_cliente.dart';
 import 'package:taxi_app/ui/client_home/view_models/client_home_view_model.dart';
+import 'package:taxi_app/ui/core/widgets/pending_rating_dialog.dart';
+import 'package:taxi_app/ui/client_trip/widgets/client_trip_screen.dart';
 import 'package:taxi_app/utils/result.dart';
 import 'package:taxi_app/widgets/confirmar_dialog.dart';
 
@@ -34,7 +34,7 @@ import 'for_you_section.dart';
 import 'home_bottom_nav_bar.dart';
 import 'home_header.dart';
 import 'pickup_hint_balloon.dart';
-import 'pending_rating_dialog.dart';
+import 'pending_trip_banner.dart';
 import 'services_tab.dart';
 import 'welcome_dialog.dart';
 
@@ -57,6 +57,8 @@ class ClientHomeScreen extends StatelessWidget {
         location: c.read(),
         favorites: c.read(),
         externalApps: c.read(),
+        trips: c.read(),
+        requests: c.read(),
         initialUserId: authUid,
       )..load.execute(),
       child: const _ClientHomeView(),
@@ -254,25 +256,48 @@ class _ClientHomeViewState extends State<_ClientHomeView>
     ]);
   }
 
-  // ponytail: consulta legacy de "viaje sin calificar"; pasa a un repositorio
-  // de viajes con la feature "Historial".
   Future<void> _maybeShowPendingRating() async {
-    final uid = _vm.clientId;
-    if (uid == null) return;
-    try {
-      final tripId = await ResumenViajeFirebaseService()
-          .buscarViajeCompletadoSinCalificar(uid);
-      if (tripId == null || !mounted) return;
-      await showPendingRatingDialog(
-        context,
-        onRate: () => Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => ResumenClienteView(solicitudId: tripId),
-          ),
-        ),
-      );
-    } catch (e, st) {
-      ErrorReporter.report(e, st, reason: 'ClientHomeScreen');
+    final tripId = await _vm.unratedTripId();
+    if (tripId == null || !mounted) return;
+    await showPendingRatingDialog(
+      context,
+      asDriver: false,
+      onRate: () => Navigator.of(context).pushNamed(
+        RutasApp.resumenCliente,
+        arguments: {'solicitudId': tripId, 'pendiente': true},
+      ),
+    );
+  }
+
+  // ── Viajes andando ───────────────────────────────────────────────────────
+
+  void _openTrip(String tripId) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) =>
+          ClientTripScreen(tripId: tripId, currentUserId: _vm.clientId ?? ''),
+    ),
+  );
+
+  void _openTripSearch(String tripId) => Navigator.of(
+    context,
+  ).pushNamed(RutasApp.buscandoTaxi, arguments: {'solicitudId': tripId});
+
+  Future<void> _cancelPendingTrip(PendingTrip trip) async {
+    final scheduled = trip.kind == PendingTripKind.scheduled;
+    final confirmed = await mostrarConfirmacion(
+      context,
+      titulo: scheduled ? 'Cancelar viaje programado' : 'Cancelar búsqueda',
+      mensaje: scheduled
+          ? 'Ya no buscaremos conductor para este viaje.'
+          : 'Dejaremos de buscar conductor para este viaje.',
+      accion: 'Cancelar viaje',
+      cancelar: 'Volver',
+      peligro: true,
+    );
+    if (!confirmed) return;
+    await _vm.cancelPendingTrip.execute(trip.id);
+    if (_vm.cancelPendingTrip.result case Error(:final error)) {
+      _snack('$error');
     }
   }
 
@@ -672,7 +697,15 @@ class _ClientHomeViewState extends State<_ClientHomeView>
                     ),
                   ),
                   // Viaje programado o búsqueda con "Avísame".
-                  const BannerViajePendiente(),
+                  Selector<ClientHomeViewModel, List<PendingTrip>>(
+                    selector: (_, vm) => vm.pendingTrips,
+                    builder: (_, trips, _) => PendingTripBanner(
+                      trips: trips,
+                      onDriverFound: _openTrip,
+                      onView: _openTripSearch,
+                      onCancel: _cancelPendingTrip,
+                    ),
+                  ),
                   KeyedSubtree(
                     key: _tourFavorites,
                     child:

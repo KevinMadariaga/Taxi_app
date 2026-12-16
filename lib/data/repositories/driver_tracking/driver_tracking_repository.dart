@@ -12,9 +12,10 @@ abstract class TripTracking {
   /// El GPS está enviando puntos.
   bool get active;
 
-  /// Envía un punto ya y sigue con cada movimiento, también con la pantalla
-  /// apagada o con otra app delante.
-  Future<Result<void>> start();
+  /// Envía un punto ya y sigue con cada movimiento. Con [background], también
+  /// con la pantalla apagada o con otra app delante. Si ya está enviando no
+  /// cambia nada: para pasar de un modo a otro, antes [stop].
+  Future<Result<void>> start({bool background = true});
 
   /// Un solo punto, sin esperar al próximo movimiento. Nunca falla.
   Future<void> sendCurrent();

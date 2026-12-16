@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:taxi_app/caracteristicas/calificacion_cliente/presentacion/viewmodels/calificaciones_clientes_viewmodel.dart';
+import 'package:taxi_app/ui/core/client_ratings.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/validators/vehiculo_validator.dart';
@@ -86,11 +86,7 @@ class _AccountScreenState extends State<AccountScreen> {
   double? _clientRating(BuildContext context) {
     final uid = _vm.userId;
     if (uid == null) return null;
-    final ratings = context.watch<CalificacionesClientesViewModel?>();
-    final rating = ratings?.de(uid);
-    return rating != null && rating.tieneCalificaciones
-        ? rating.promedio
-        : null;
+    return context.watch<ClientRatings?>()?.of(uid)?.average;
   }
 
   @override

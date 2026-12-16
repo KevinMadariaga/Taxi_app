@@ -29,6 +29,14 @@ abstract class TripRepository {
   /// Viajes que ha completado como cliente o como conductor.
   Future<Result<int>> countCompleted(String userId, {required bool asDriver});
 
+  /// Califica el viaje ya completado: el cliente al conductor, o al revés. El
+  /// conductor solo puede una vez.
+  Future<Result<void>> rate(
+    String tripId,
+    TripRating rating, {
+    required bool asDriver,
+  });
+
   // ── Cliente ────────────────────────────────────────────────────────────
 
   /// "Voy en camino" al vehículo.
@@ -42,6 +50,10 @@ abstract class TripRepository {
   });
 
   Future<Result<void>> setPaymentMethod(String tripId, String method);
+
+  /// Id de su último viaje completado sin calificar, o `null`.
+  /// Al conductor solo se le mira el último.
+  Future<Result<String?>> findUnrated(String userId, {required bool asDriver});
 
   // ── Conductor ──────────────────────────────────────────────────────────
 

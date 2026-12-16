@@ -28,16 +28,25 @@ class TripTrackingLegacy implements TripTracking {
   final String tripId;
   final TrackingService _tracking;
 
-  /// Arrancar tarda lo que tarde el primer punto del GPS: si en medio piden
-  /// parar, hay que apagarlo al terminar de arrancar.
-  bool _wanted = false;
+  /// Arrancar y parar van en fila: arrancar tarda lo que tarde el primer punto
+  /// del GPS, y lo que pidan en medio se aplica al terminar.
+  Future<void> _queue = Future.value();
+
+  Future<T> _inOrder<T>(Future<T> Function() action) {
+    final result = _queue.then((_) => action());
+    _queue = result.then((_) {}, onError: (_) {});
+    return result;
+  }
 
   @override
   bool get active => _tracking.isTracking;
 
   @override
-  Future<Result<void>> start() async {
-    _wanted = true;
+  Future<Result<void>> start({bool background = true}) =>
+      _inOrder(() => _start(background));
+
+  Future<Result<void>> _start(bool background) async {
+    if (_tracking.isTracking) return const Result.ok(null);
     try {
       await _tracking.iniciarTrackingConEnvio(
         userId: driverId,
@@ -45,11 +54,8 @@ class TripTrackingLegacy implements TripTracking {
         solicitudId: tripId,
         distanceFilter: 15.0,
         timeInterval: 10,
-        // Es el único envío del viaje: si se cortara en segundo plano, el
-        // cliente vería el vehículo quieto.
-        allowBackground: true,
+        allowBackground: background,
       );
-      if (!_wanted) await _tracking.detenerTracking();
       return const Result.ok(null);
     } catch (e, st) {
       ErrorReporter.report(e, st, reason: 'driver_tracking: iniciar');
@@ -76,8 +82,9 @@ class TripTrackingLegacy implements TripTracking {
   }
 
   @override
-  Future<void> stop() async {
-    _wanted = false;
+  Future<void> stop() => _inOrder(_stop);
+
+  Future<void> _stop() async {
     try {
       await _tracking.detenerTracking();
     } catch (e, st) {

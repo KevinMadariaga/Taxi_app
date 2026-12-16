@@ -1,6 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:taxi_app/caracteristicas/sancion_conductor/dominio/entidades/sancion_conductor.dart';
-import 'package:taxi_app/caracteristicas/sancion_conductor/dominio/repositorios/sancion_conductor_repository.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
@@ -11,6 +9,7 @@ import 'package:taxi_app/ui/driver_trip/view_models/driver_trip_view_model.dart'
 import 'package:taxi_app/ui/trip_chat/view_models/trip_chat_view_model.dart';
 import 'package:taxi_app/utils/result.dart';
 
+import '../../../../testing/fakes/fake_driver_pause_repository.dart';
 import '../../../../testing/fakes/fake_driver_tracking_repository.dart';
 import '../../../../testing/fakes/fake_external_apps_repository.dart';
 import '../../../../testing/fakes/fake_route_repository.dart';
@@ -40,15 +39,6 @@ Trip _trip(
   waitingSince: waitingSince,
   paymentMethod: payment,
 );
-
-class _Penalties implements SancionConductorRepository {
-  @override
-  Stream<SancionConductor> watch(String conductorId) => const Stream.empty();
-
-  @override
-  Future<SancionConductor> obtener(String conductorId) async =>
-      throw Exception('sin red');
-}
 
 void main() {
   setUpAll(setupFirebaseForTests);
@@ -84,7 +74,7 @@ void main() {
       cache: cache,
       alerts: alerts,
       externalApps: apps,
-      penalties: _Penalties(),
+      pauses: FakeDriverPauseRepository(),
       now: () => now,
       chat: TripChatViewModel(
         tripId: 'v1',
@@ -114,6 +104,23 @@ void main() {
       disposed = true;
       expect(tracking.active, isFalse);
       expect(alerts.openScreens, isEmpty);
+    });
+
+    test('hacia el destino deja de enviar en segundo plano', () async {
+      await emit(_trip(SolicitudEstado.enCamino));
+      expect(tracking.background, isTrue);
+
+      await emit(_trip(SolicitudEstado.enRuta));
+      expect(tracking.active, isTrue);
+      expect(tracking.background, isFalse);
+
+      vm.onPaused();
+      await pumpEventQueue();
+      expect(tracking.active, isFalse);
+
+      await vm.onResumed();
+      expect(tracking.active, isTrue);
+      expect(tracking.background, isFalse);
     });
 
     test('si el sistema lo apagó, al volver se enciende', () async {
@@ -395,10 +402,6 @@ void main() {
       expect(vm.canCancel, isFalse);
       await vm.cancel.execute('Otro motivo');
       expect(trips.cancellations, isEmpty);
-    });
-
-    test('sin red no hay aviso de pausa, pero tampoco error', () async {
-      expect(await vm.cancelWarning(), isNull);
     });
   });
 }

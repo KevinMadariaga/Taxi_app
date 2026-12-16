@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:taxi_app/caracteristicas/sancion_conductor/datos/repositorios/sancion_conductor_repository_impl.dart';
 import 'package:taxi_app/ui/driver_trip/view_models/driver_trip_view_model.dart';
 import 'package:taxi_app/ui/driver_trip/widgets/driver_trip_card.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
@@ -11,6 +10,7 @@ import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/trip.dart';
 import 'package:taxi_app/ui/trip_chat/view_models/trip_chat_view_model.dart';
 
+import '../../../../testing/fakes/fake_driver_pause_repository.dart';
 import '../../../../testing/fakes/fake_driver_tracking_repository.dart';
 import '../../../../testing/fakes/fake_route_repository.dart';
 import '../../../../testing/fakes/fake_trip_cache_repository.dart';
@@ -53,7 +53,7 @@ DriverTripViewModel _buildVm([String estado = SolicitudEstado.enRuta]) {
     tracking: FakeDriverTrackingRepository(),
     cache: FakeTripCacheRepository(),
     alerts: FakeTripAlertsRepository(),
-    penalties: SancionConductorRepositoryImpl(),
+    pauses: FakeDriverPauseRepository(),
     chat: TripChatViewModel(
       tripId: 'v1',
       currentUserId: 'c1',

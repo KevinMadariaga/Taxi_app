@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:taxi_app/caracteristicas/calificacion_cliente/presentacion/widgets/calificacion_cliente_badge.dart';
+import 'package:taxi_app/ui/core/widgets/client_rating_badge.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/utils/moneda_format.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
@@ -255,10 +255,7 @@ class _ClientAndFare extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 2),
-              CalificacionClienteBadge(
-                clienteId: request.clientId,
-                fontSize: 14,
-              ),
+              ClientRatingBadge(clientId: request.clientId, fontSize: 14),
             ],
           ),
         ),

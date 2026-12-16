@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:taxi_app/caracteristicas/sancion_conductor/datos/repositorios/sancion_conductor_repository_impl.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
@@ -53,7 +52,7 @@ class _DriverTripScreenState extends State<DriverTripScreen>
       cache: context.read(),
       alerts: context.read(),
       externalApps: context.read(),
-      penalties: SancionConductorRepositoryImpl(),
+      pauses: context.read(),
       chat: TripChatViewModel(
         tripId: widget.tripId,
         currentUserId: driverId,

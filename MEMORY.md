@@ -28,7 +28,15 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
     diseño "A"; chat, espera y ayuda probados por el usuario 2026-12-15). Confirmar antes
     de publicar: GPS del conductor con la pantalla apagada. Más tiempo de espera = mover
     `esperaIniciadaEn` (el cliente una vez: `esperaAmpliadaPorCliente`). Sigue legacy:
-    `sancion_conductor/` y `TrackingService` (core)
+    `TrackingService` (core)
+  - ◐ Fin del viaje → `ui/trip_summary/` (2026-12-15, diseño "B"; falta probar en
+    dispositivo), con viaje pendiente, pausa por cancelaciones y promedio del cliente.
+    Calificar es obligatorio para los dos; al conductor solo se le pide la última carrera.
+    Falta publicar los índices `cliente.id`/`conductor.id + estado + completedAt`
+    (`firestore:indexes`): sin ellos, con más de 20 viajes puede pedir uno viejo
+  - GPS del viaje: en segundo plano solo hasta recoger al cliente; hacia el destino, solo
+    con la app abierta (decisión del usuario, 2026-12-15)
+  - La bandeja de notificaciones se vacía al abrir la app (decisión del usuario, 2026-12-15)
   - ◐ Penalización del 10 % por cancelar en ruta (2026-12-15): la cobra
     `functions/penalizaciones.js`. Publicar primero funciones y reglas, después la app
   - ◐ Cuenta → `ui/account/` (2026-12-15, cliente y conductor; falta probar en
@@ -67,7 +75,8 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
 - Fotos de perfil (ImagePicker, cropper, ML Kit) siguen en `core/services/`: migrarlas
   a `data/services/` con la feature "fotos".
 - Un `set()` de Firestore con `await` sin red no termina hasta que vuelve la conexión:
-  no esperarlo si la UI queda en carga (pasaba en el inicio del cliente y del conductor).
+  no esperarlo si la UI queda en carga (pasaba en el inicio del cliente y del conductor),
+  o ponerle `timeout` y darlo por hecho: queda guardado y sale después (calificación).
 - Desconectado, el conductor no publica posición: el cliente lo vería disponible en el mapa.
 - Inicio del cliente rediseñado (2026-12-14): sin mapa; pestañas Inicio, Servicios,
   Actividad (historial) y Cuenta (perfil + ayuda/seguridad/bandeja). Bienvenida solo la

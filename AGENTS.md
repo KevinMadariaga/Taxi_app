@@ -65,6 +65,9 @@ lib/
 │   │   ├── trip/trip_firestore_service.dart            # viaje en curso y código de recogida
 │   │   ├── trip/trip_route_cache_service.dart          # última ruta del viaje en el teléfono
 │   │   ├── penalty/penalty_firestore_service.dart      # 10 % por cancelar en ruta
+│   │   ├── driver_pause/driver_pause_firestore_service.dart    # pausa por cancelaciones
+│   │   ├── client_rating/client_rating_firestore_service.dart  # promedio del cliente
+│   │   ├── app_feedback/app_feedback_service.dart      # "¿Qué opinas de Ride?" (delega en core, lo comparte el admin)
 │   │   ├── report/report_firestore_service.dart        # reportes
 │   │   ├── trip_chat/trip_chat_firestore_service.dart  # solicitudes/{id}/mensajes
 │   │   └── trip_request/{trip_request,driver_request}_firestore_service.dart  # lado cliente / lado conductor
@@ -86,6 +89,9 @@ lib/
 │       ├── trip_cache/trip_cache_repository{,_local}.dart  # reabrir el viaje si se cierra la app
 │       ├── trip_chat/trip_chat_repository{,_firebase}.dart
 │       ├── penalty/penalty_repository{,_firebase}.dart    # penalización pendiente
+│       ├── driver_pause/driver_pause_repository{,_firebase}.dart
+│       ├── client_rating/client_rating_repository{,_firebase}.dart
+│       ├── app_feedback/app_feedback_repository{,_firebase}.dart
 │       ├── report/report_repository{,_firebase}.dart      # problemas con el conductor
 │       ├── driver_tracking/driver_tracking_repository{,_legacy}.dart  # GPS del conductor en el viaje
 │       ├── driver_presence/driver_presence_repository{,_legacy}.dart  # conductores_conectados
@@ -98,10 +104,12 @@ lib/
 │   │           trip_search,connected_driver,driver_profile,
 │   │           open_trip_request,driver_request_exceptions,
 │   │           account_profile,profile_changes,vehicle,notification_topic,
-│   │           trip,penalty,pickup_code,waiting_countdown,server_clock,chat_message}.dart
+│   │           trip,pending_trip,driver_pause,client_rating,penalty,pickup_code,waiting_countdown,server_clock,chat_message}.dart
 │   └── use_cases/{sign_in,complete_profile,restore_session,update_profile}_use_case.dart
 ├── ui/
 │   ├── core/trip_metrics.dart                # tiempo de llegada y Coordinates ↔ LatLng
+│   ├── core/client_ratings.dart              # promedios de clientes leídos en la sesión
+│   ├── core/widgets/client_rating_badge.dart # "★ 4.8 (12)" o "Nuevo"
 │   ├── core/trip_route_math.dart             # distancias y avance sobre la ruta
 │   ├── core/vehicle_form.dart                # revisar los datos y elegir la foto de un vehículo
 │   ├── core/widgets/vehicle_form_fields.dart # formulario del vehículo (registro y Mis vehículos)
@@ -118,6 +126,7 @@ lib/
 │   ├── core/widgets/payment_method_sheet.dart # con qué se paga, al pedir y durante el viaje
 │   ├── core/widgets/party_avatar.dart        # foto o iniciales del cliente o conductor
 │   ├── core/widgets/cancel_trip_sheet.dart   # motivo y confirmación de cancelar el viaje
+│   ├── core/widgets/pending_rating_dialog.dart # no olvides calificar tu última carrera
 │   ├── core/widgets/penalty_notice.dart      # aviso y nota de la penalización
 │   ├── core/widgets/sos_button.dart          # llamar al 123
 │   ├── core/widgets/leg_camera.dart          # cámara mirando del vehículo a su destino
@@ -149,10 +158,10 @@ lib/
 │   │   ├── view_models/location_search_view_model.dart
 │   │   └── widgets/{location_search_screen,destination_panel,favorite_name_dialog}.dart
 │   ├── driver_home/                          # inicio del conductor
-│   │   ├── view_models/driver_home_view_model.dart
+│   │   ├── view_models/{driver_home,driver_pause}_view_model.dart
 │   │   └── widgets/{driver_home_screen,driver_home_navigation,driver_home_dialogs,
 │   │                driver_header,driver_idle_map,driver_sheet,sonar_wave,price_tag_icon,price_tag_layout,
-│   │                home_entry_cover,
+│   │                home_entry_cover,driver_pause_overlay,
 │   │                incoming_requests_list,driver_bottom_bar,request_preview_card,
 │   │                request_preview_map,counteroffer_sheet}.dart
 │   ├── account/                              # pestaña Cuenta y Ajustes, cliente y conductor
@@ -176,6 +185,9 @@ lib/
 │   ├── trip_chat/                            # chat del viaje, cliente y conductor
 │   │   ├── view_models/trip_chat_view_model.dart
 │   │   └── widgets/{trip_chat_screen,chat_shortcut}.dart
+│   ├── trip_summary/                         # fin del viaje y calificación, cliente y conductor
+│   │   ├── view_models/trip_summary_view_model.dart
+│   │   └── widgets/{trip_summary_screen,trip_summary_header,star_rating,app_feedback_sheet}.dart
 │   ├── client_trip/                          # viaje en curso del cliente
 │   │   ├── view_models/{client_trip_view_model,driver_movement,driver_report_view_model}.dart
 │   │   └── widgets/{client_trip_screen,client_trip_card,driver_vehicle_info,
@@ -191,10 +203,10 @@ lib/
 │                    destination_search_box,favorites_section,pickup_hint_balloon,
 │                    for_you_section,services_tab,ride_services,
 │                    home_bottom_nav_bar,advertise_business,
-│                    welcome_dialog,pending_rating_dialog}.dart
+│                    welcome_dialog,pending_trip_banner}.dart
 └── utils/{command,result,app_exception}.dart
-test/domain/  test/data/  test/ui/{auth,account,vehicles,driver_registration,safety,support,client_home,driver_home,location_search,map_picker,confirm_trip,trip_search,client_trip,driver_trip,trip_chat}/  test/utils/
-testing/fakes/fake_{app_info,notification_settings,support_chat,auth,user,session,location,favorite_places,recent_places,place_search,
+test/domain/  test/data/  test/ui/{trip_summary,auth,account,vehicles,driver_registration,safety,support,client_home,driver_home,location_search,map_picker,confirm_trip,trip_search,client_trip,driver_trip,trip_chat}/  test/utils/
+testing/fakes/fake_{app_feedback,client_rating,driver_pause,app_info,notification_settings,support_chat,auth,user,session,location,favorite_places,recent_places,place_search,
                 external_apps,route,driver_tracking,report,trip,trip_cache,trip_chat,trip_request,driver_presence,trip_alerts}_repository.dart
 ```
 Auth migrada (plan: `docs/plans/auth-session-migration.md`). El arranque legacy
