@@ -1,24 +1,16 @@
 import 'dart:async';
 
-import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
-import 'package:taxi_app/caracteristicas/confirmar_solicitud/datos/repositorios/cliente_repository_impl.dart';
-import 'package:taxi_app/caracteristicas/confirmar_solicitud/datos/repositorios/solicitud_repository_impl.dart';
-import 'package:taxi_app/caracteristicas/confirmar_solicitud/dominio/casos_uso/crear_solicitud_usecase.dart';
-import 'package:taxi_app/caracteristicas/confirmar_solicitud/dominio/entidades/solicitud_borrador.dart';
-import 'package:taxi_app/caracteristicas/confirmar_solicitud/dominio/modelos/crear_solicitud_resultado.dart';
-import 'package:taxi_app/core/modelos/location_model.dart';
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/data/services/trip_request/driver_request_firestore_service.dart';
 import 'package:taxi_app/data/services/trip_request/trip_request_firestore_service.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
-import 'package:taxi_app/domain/models/create_trip_outcome.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/open_trip_request.dart';
 import 'package:taxi_app/domain/models/pending_trip.dart';
+import 'package:taxi_app/domain/models/trip_client.dart';
 import 'package:taxi_app/domain/models/trip_draft.dart';
 import 'package:taxi_app/domain/models/trip_search.dart';
-import 'package:taxi_app/domain/models/trip_stop.dart';
 import 'package:taxi_app/utils/app_exception.dart';
 import 'package:taxi_app/utils/result.dart';
 
@@ -28,15 +20,8 @@ class TripRequestRepositoryFirebase implements TripRequestRepository {
   TripRequestRepositoryFirebase({
     TripRequestFirestoreService? service,
     DriverRequestFirestoreService? driverService,
-    CrearSolicitudUseCase? legacyCreate,
   }) : _service = service ?? TripRequestFirestoreService(),
-       _driverService = driverService,
-       _legacyCreate =
-           legacyCreate ??
-           CrearSolicitudUseCase(
-             solicitudRepository: SolicitudRepositoryImpl(),
-             clienteRepository: ClienteRepositoryImpl(),
-           );
+       _driverService = driverService;
 
   final TripRequestFirestoreService _service;
   DriverRequestFirestoreService? _driverService;
@@ -44,10 +29,6 @@ class TripRequestRepositoryFirebase implements TripRequestRepository {
   // Perezoso: los tests del cliente no necesitan armarlo.
   DriverRequestFirestoreService get _driver =>
       _driverService ??= DriverRequestFirestoreService();
-
-  // ponytail: crear sigue en `CrearSolicitudUseCase` (legacy) para escribir el
-  // documento exactamente igual; pasa al service al migrar su lógica.
-  final CrearSolicitudUseCase _legacyCreate;
 
   static const _genericError = AppException(
     'No se pudo completar. Revisa tu conexión e intenta de nuevo.',
@@ -64,41 +45,18 @@ class TripRequestRepositoryFirebase implements TripRequestRepository {
     }
   }
 
-  static LocationModel _toLegacy(TripStop stop) => LocationModel(
-    position: LatLng(stop.position.latitude, stop.position.longitude),
-    title: stop.name,
-    subtitle: stop.address,
-  );
+  @override
+  Future<Result<String>> create(
+    TripDraft draft, {
+    required TripClient client,
+  }) => _run('crear', () => _service.create(draft, client: client));
 
   @override
-  Future<Result<CreateTripOutcome>> create(TripDraft draft) async {
-    final result = await _run(
-      'crear',
-      () => _legacyCreate(
-        SolicitudBorrador(
-          origen: _toLegacy(draft.origin),
-          destino: _toLegacy(draft.destination),
-          tipoVehiculo: draft.vehicle,
-          metodoPago: draft.paymentMethod,
-          comentario: draft.comment,
-          valorServicio: draft.fare,
-          programadaPara: draft.scheduledFor,
-        ),
-      ),
-    );
-    return switch (result) {
-      Ok(value: SolicitudCreada(:final solicitudId)) => Result.ok(
-        TripCreated(solicitudId),
-      ),
-      Ok(value: SolicitudActivaExistente(:final solicitudId)) => Result.ok(
-        TripAlreadyActive(solicitudId),
-      ),
-      Ok(value: CrearSolicitudFallo(:final motivo)) => Result.error(
-        AppException(motivo),
-      ),
-      Error(:final error) => Result.error(error),
-    };
-  }
+  Future<Result<String?>> findActive(
+    String clientId, {
+    bool scheduled = false,
+  }) =>
+      _run('activa', () => _service.findActive(clientId, scheduled: scheduled));
 
   @override
   Stream<TripSearch?> watch(String requestId) => _service.watch(requestId);

@@ -1,6 +1,6 @@
 // Contrato del documento `solicitudes`.
 //
-// Hay UN solo sitio que crea el documento (`SolicitudRepositoryImpl.crear`) y
+// Hay UN solo sitio que crea el documento (`TripRequestFirestoreService.create`) y
 // dos lectores independientes que lo interpretan: la lista del conductor
 // (`OpenTripRequest`) y las pantallas de viaje (`TripFirestoreService`). Cada uno resuelve los mismos datos por su
 // cuenta, probando varias claves alternativas.
@@ -19,10 +19,6 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-import 'package:taxi_app/caracteristicas/confirmar_solicitud/datos/repositorios/solicitud_repository_impl.dart';
-import 'package:taxi_app/caracteristicas/confirmar_solicitud/dominio/casos_uso/crear_solicitud_usecase.dart';
-import 'package:taxi_app/caracteristicas/confirmar_solicitud/dominio/entidades/cliente_actual.dart';
-import 'package:taxi_app/caracteristicas/confirmar_solicitud/dominio/repositorios/cliente_repository.dart';
 import 'package:taxi_app/data/repositories/trip_request/trip_request_repository_firebase.dart';
 import 'package:taxi_app/data/services/trip_request/driver_request_firestore_service.dart';
 import 'package:taxi_app/data/services/trip_request/trip_request_firestore_service.dart';
@@ -30,11 +26,17 @@ import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/create_trip_outcome.dart';
 import 'package:taxi_app/domain/models/open_trip_request.dart';
 import 'package:taxi_app/domain/models/trip.dart';
+import 'package:taxi_app/domain/models/trip_client.dart';
+import 'package:taxi_app/domain/models/trip_draft.dart';
+import 'package:taxi_app/domain/models/trip_stop.dart';
+import 'package:taxi_app/domain/use_cases/create_trip_use_case.dart';
 import 'package:taxi_app/ui/confirm_trip/view_models/confirm_trip_view_model.dart';
 import 'package:taxi_app/ui/map_picker/view_models/map_picker_view_model.dart';
 import 'package:taxi_app/utils/result.dart';
 
+import '../testing/fakes/fake_auth_repository.dart';
 import '../testing/fakes/fake_location_repository.dart';
+import '../testing/fakes/fake_user_repository.dart';
 import '../testing/fakes/fake_route_repository.dart';
 import 'package:taxi_app/data/services/trip/trip_firestore_service.dart';
 import 'package:taxi_app/core/constants/estado_contraoferta.dart';
@@ -49,41 +51,106 @@ Trip readTrip(DocumentSnapshot<Map<String, dynamic>> doc) =>
 
 void main() {
   late FakeFirebaseFirestore firestore;
-  late SolicitudRepositoryImpl repo;
+  late TripRequestFirestoreService service;
 
   const origen = LocationModel(position: LatLng(8.2400, -73.3500));
   const destino = LocationModel(position: LatLng(8.2500, -73.3600));
-  const cliente = ClienteActual(
+  const cliente = TripClient(
     id: 'cli-1',
-    nombre: 'Kevin',
-    fotoUrl: 'https://example.com/foto.jpg',
+    name: 'Kevin',
+    photoUrl: 'https://example.com/foto.jpg',
   );
 
   setUp(() {
     firestore = FakeFirebaseFirestore();
-    repo = SolicitudRepositoryImpl(firestore: firestore);
+    service = TripRequestFirestoreService(firestore: firestore);
   });
 
   Future<DocumentSnapshot<Map<String, dynamic>>> crearYLeer({
     String comentario = 'Portón blanco',
     VehicleType tipo = VehicleType.carro,
     double valor = 12000,
+    DateTime? programado,
   }) async {
-    final id = await repo.crear(
-      cliente: cliente,
-      origen: origen,
-      origenDireccion: 'Carrera 7 #21-100',
-      destino: destino,
-      destinoDireccion: 'Terminal de transportes',
-      tipoVehiculo: tipo,
-      metodoPago: 'Efectivo',
-      comentario: comentario,
-      valorServicio: valor,
+    TripStop stop(LocationModel place, String address) => TripStop(
+      position: Coordinates(place.position.latitude, place.position.longitude),
+      name: '',
+      address: address,
+    );
+    final id = await service.create(
+      TripDraft(
+        origin: stop(origen, 'Carrera 7 #21-100'),
+        destination: stop(destino, 'Terminal de transportes'),
+        vehicle: tipo,
+        paymentMethod: 'Efectivo',
+        comment: comentario,
+        fare: '${valor.round()}',
+        scheduledFor: programado,
+      ),
+      client: cliente,
     );
     return firestore.collection('solicitudes').doc(id).get();
   }
 
   group('escritura', () {
+    test('el documento completo, campo por campo', () async {
+      final d = data(await crearYLeer());
+      expect(d.remove('createdAt'), isA<Timestamp>());
+      expect(d.remove('updatedAt'), isA<Timestamp>());
+      expect(d, {
+        'cliente': {
+          'id': 'cli-1',
+          'nombre': 'Kevin',
+          'foto': 'https://example.com/foto.jpg',
+          'ubicacion': {
+            'lat': 8.24,
+            'lng': -73.35,
+            'direccion': 'Carrera 7 #21-100',
+          },
+        },
+        'origen': {
+          'lat': 8.24,
+          'lng': -73.35,
+          'address': 'Carrera 7 #21-100',
+          'title': 'Carrera 7 #21-100',
+        },
+        'ubicacion_inicial': const GeoPoint(8.24, -73.35),
+        'destino': {
+          'direccion': 'Terminal de transportes',
+          'lat': 8.25,
+          'lng': -73.36,
+        },
+        'estado': 'buscando',
+        'tipoVehiculo': 'carro',
+        'metodoPago': 'Efectivo',
+        'comentario': 'Portón blanco',
+        'valorServicioPropuesto': 12000.0,
+        'estadoContraoferta': EstadoContraoferta.sinContraoferta,
+        'tarifa': {'total': 12000.0, 'propuestaCliente': 12000.0},
+        'contraoferta': {
+          'estado': EstadoContraoferta.sinContraoferta,
+          'valor': null,
+        },
+      });
+    });
+
+    test('programado: no sale a buscar hasta su hora', () async {
+      final d = data(await crearYLeer(programado: DateTime(2027)));
+      expect(d['estado'], SolicitudEstado.programada);
+      expect(d['programadaPara'], Timestamp.fromDate(DateTime(2027)));
+      expect(d['avisarAlEncontrar'], isTrue);
+    });
+
+    test('encuentra el viaje en curso, y aparte el programado', () async {
+      expect(await service.findActive('cli-1'), isNull);
+      final planned = await crearYLeer(programado: DateTime(2027));
+      expect(await service.findActive('cli-1'), isNull);
+      expect(await service.findActive('cli-1', scheduled: true), planned.id);
+      final active = await crearYLeer();
+      expect(await service.findActive('cli-1'), active.id);
+      expect(await service.findActive('otro'), isNull);
+    });
+
     test('nace en buscando y sin contraoferta', () async {
       final doc = await crearYLeer();
       final data = doc.data()!;
@@ -232,7 +299,7 @@ void main() {
   // Validación integral del flujo de destino (ítem 8 del lote): la cadena
   // completa que hoy no tenía cobertura, `MapPick` (lo que
   // devuelve el mapa con pin) → `LocationModel` →
-  // `ConfirmTripViewModel` → `CrearSolicitudUseCase` → documento en
+  // `ConfirmTripViewModel` → `CreateTripUseCase` → documento en
   // Firestore → `TripFirestoreService`, verificando que la dirección y las
   // coordenadas del destino SELECCIONADO por el usuario (no solo el
   // `destino` fijo con el que ya prueba `crearYLeer`) llegan intactas.
@@ -247,12 +314,11 @@ void main() {
       destination: destinoInicial,
       location: FakeLocationRepository(),
       routes: FakeRouteRepository(),
-      trips: TripRequestRepositoryFirebase(
-        service: TripRequestFirestoreService(firestore: firestore),
-        legacyCreate: CrearSolicitudUseCase(
-          solicitudRepository: SolicitudRepositoryImpl(firestore: firestore),
-          clienteRepository: _FakeClienteRepository(cliente),
-        ),
+      createTrip: CreateTripUseCase(
+        auth: FakeAuthRepository(currentUserId: 'cli-1'),
+        users: FakeUserRepository(),
+        location: FakeLocationRepository(),
+        trips: TripRequestRepositoryFirebase(service: service),
       ),
     );
 
@@ -391,11 +457,3 @@ OpenTripRequest openRequest(DocumentSnapshot<Map<String, dynamic>> doc) =>
 
 Map<String, dynamic> data(DocumentSnapshot<Map<String, dynamic>> doc) =>
     doc.data()!;
-
-class _FakeClienteRepository implements ClienteRepository {
-  _FakeClienteRepository(this._cliente);
-  final ClienteActual _cliente;
-
-  @override
-  Future<ClienteActual?> obtenerActual() async => _cliente;
-}

@@ -4,6 +4,8 @@ import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/pending_trip.dart';
+import 'package:taxi_app/domain/models/trip_client.dart';
+import 'package:taxi_app/domain/models/trip_draft.dart';
 import 'package:taxi_app/domain/models/trip_search.dart';
 import 'package:taxi_app/utils/app_exception.dart';
 
@@ -30,6 +32,86 @@ class TripRequestFirestoreService {
   static double? _double(dynamic value) {
     if (value is num) return value.toDouble();
     return double.tryParse(value?.toString() ?? '');
+  }
+
+  // 'pending'/'pendiente': sinónimos viejos de `buscando`.
+  static const _activeStatuses = [
+    SolicitudEstado.buscando,
+    'pending',
+    'pendiente',
+    SolicitudEstado.asignado,
+    SolicitudEstado.enEspera,
+    SolicitudEstado.enCamino,
+    SolicitudEstado.enRuta,
+  ];
+
+  /// Le pregunta al servidor, no a la copia del teléfono: sin red, la copia
+  /// vacía diría "no hay ninguno" y se crearía otro viaje.
+  Future<String?> findActive(String clientId, {bool scheduled = false}) async {
+    final found = await _db
+        .collection('solicitudes')
+        .where('cliente.id', isEqualTo: clientId)
+        .where(
+          'estado',
+          whereIn: scheduled
+              ? const [SolicitudEstado.programada]
+              : _activeStatuses,
+        )
+        .limit(1)
+        .get(const GetOptions(source: Source.server));
+    return found.docs.firstOrNull?.id;
+  }
+
+  /// Crea la solicitud y devuelve su id. Es el único sitio que crea el
+  /// documento: el origen y el precio van repetidos porque cada lector usa
+  /// una clave distinta (`esquema_solicitud_contrato_test`).
+  Future<String> create(TripDraft draft, {required TripClient client}) async {
+    final TripDraft(:origin, :destination, :scheduledFor) = draft;
+    final fare =
+        double.tryParse(draft.fare.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+    final lat = origin.position.latitude;
+    final lng = origin.position.longitude;
+    final ref = await _db.collection('solicitudes').add({
+      'cliente': {
+        'id': client.id,
+        'nombre': client.name,
+        'foto': client.photoUrl,
+        'ubicacion': {'lat': lat, 'lng': lng, 'direccion': origin.address},
+      },
+      'origen': {
+        'lat': lat,
+        'lng': lng,
+        'address': origin.address,
+        'title': origin.address,
+      },
+      'ubicacion_inicial': GeoPoint(lat, lng),
+      'destino': {
+        'direccion': destination.address,
+        'lat': destination.position.latitude,
+        'lng': destination.position.longitude,
+      },
+      'estado': scheduledFor == null
+          ? SolicitudEstado.buscando
+          : SolicitudEstado.programada,
+      if (scheduledFor != null) ...{
+        'programadaPara': Timestamp.fromDate(scheduledFor),
+        // Cuando salga a buscar, el pasajero no va a estar mirando la pantalla.
+        'avisarAlEncontrar': true,
+      },
+      'tipoVehiculo': draft.vehicle.firestoreKey,
+      'metodoPago': draft.paymentMethod,
+      'comentario': draft.comment,
+      'valorServicioPropuesto': fare,
+      'estadoContraoferta': EstadoContraoferta.sinContraoferta,
+      'createdAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+      'tarifa': {'total': fare, 'propuestaCliente': fare},
+      'contraoferta': {
+        'estado': EstadoContraoferta.sinContraoferta,
+        'valor': null,
+      },
+    });
+    return ref.id;
   }
 
   /// `null` cuando el documento ya no existe.

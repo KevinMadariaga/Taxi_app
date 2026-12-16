@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
+import 'package:taxi_app/domain/models/fare_rules.dart';
 
 import 'ride_services.dart';
 

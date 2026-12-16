@@ -39,10 +39,8 @@ View → ViewModel/Controller → UseCase/Repository/Service → Firebase → no
 
 - **`core/`** — Infraestructura transversal: constantes, tema, auth adapter, servicios (FCM, tracking, notificaciones, remote config, ubicación), y `core/modelos/` con los modelos compartidos (`VehicleType`, `LocationModel`).
 - **`data/`** y **`domain/`** — Ya en la estructura objetivo (ver `AGENTS.md`).
-- **`caracteristicas/`** — Legacy por feature: `confirmar_solicitud/`, `seleccion_destino/`,
-  `autenticacion/`… Las dos pantallas del viaje
-  activo ya están en `ui/client_trip/` (`ClientTripScreen`) y `ui/driver_trip/`
-  (`DriverTripScreen`).
+- **`caracteristicas/`** — Legacy por feature: `anuncios/`, `estadisticas/`,
+  `disponibilidad_conductores/` y `tour_introductorio/`.
 - **`features/`** — Módulos autocontenidos:
   - `phone_auth/` — Auth por teléfono OTP, registro de conductor, registro de admin, panel de admin.
   - `admin/` — Panel de administrador.
@@ -121,7 +119,7 @@ Los tres roles se leen del **mismo campo**: `usuarios/{uid}.rol` (o `role`; `tip
 | `TrackingService` | `core/services/tracking_service.dart` | Actualización GPS del conductor en Firestore. |
 | `BackgroundTrackingService` | `core/services/background_tracking_service.dart` | Tracking GPS en segundo plano (flutter_background_service). |
 | `NotificacionesServicio` | `core/services/notificacion_servicio.dart` | Notificaciones locales. |
-| `MapServiceAdapter` | `core/services/map_service_adapter.dart` | Cálculo de rutas y polilíneas (Google Maps). |
+| `RouteService` | `data/services/route/route_service.dart` | Ruta por calles (Google Directions y OSRM). |
 | `RouteCacheService` | `core/services/route_cache_service.dart` | Caché local de rutas calculadas. |
 
 ---

@@ -11,15 +11,14 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
     (fases 0-3 ☑; falta verificación manual completa: Apple, modo avión, admin/conductor)
   - ☑ Inicio del cliente → `ui/client_home/` (probado en dispositivo 2026-12-14)
   - ☑ Búsqueda de lugar → `ui/location_search/` (una pantalla para "¿A dónde vamos?",
-    "¿Dónde te recogemos?" y editar recogida/destino; probado 2026-12-14.
-    Sigue legacy: datos de `seleccion_destino/`)
+    "¿Dónde te recogemos?" y editar recogida/destino; probado 2026-12-14)
   - ◐ Mapa con pin → `ui/map_picker/` y "Detalle de la solicitud" → `ui/confirm_trip/`
-    (2026-12-14; falta probar en dispositivo). Repos `route`/`trip_request` delegan en
-    `confirmar_solicitud/` (dominio y datos siguen legacy hasta "Solicitud de viaje")
+    (2026-12-14; falta probar en dispositivo)
   - ◐ 2. Solicitud de viaje: "Buscando conductor" → `ui/trip_search/` (2026-12-14; falta
     probar en dispositivo). "Editar oferta" ya no es pantalla: reutiliza la modal de
-    vehículo (`ui/core/widgets/vehicle_fare_sheet.dart`). Falta: crear solicitud
-    (`CrearSolicitudUseCase` legacy)
+    vehículo (`ui/core/widgets/vehicle_fare_sheet.dart`). Crear la
+    solicitud → `CreateTripUseCase` (2026-12-16; falta probar). `confirmar_solicitud/` y
+    `seleccion_destino/` ya no existen
   - ◐ Arranque (2026-12-15; falta probar en dispositivo): `main.dart`, splash, aviso de versión
     nueva, rutas y restauración del viaje (`ResolveStartupUseCase`, `routing/`, `ui/splash/`).
     `routes/` y `presentation/` ya no existen
@@ -90,4 +89,5 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
 
 ## Próximos pasos
 - Cerrar auth: verificación manual del plan (Apple en iPhone, modo avión, admin, conductor).
-- Siguiente feature: 2. Solicitud de viaje.
+- Siguiente: notificaciones, GPS y cierre de sesión (`core/services/`); después panel de
+  administrador y componentes compartidos (`widgets/`, tema).

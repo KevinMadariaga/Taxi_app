@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taxi_app/core/services/services.dart';
-import 'package:taxi_app/core/services/map_service_adapter.dart';
 import 'package:taxi_app/core/services/ubicacion_servicio.dart';
 
 void main() {
@@ -17,10 +16,6 @@ void main() {
       final service = FirebaseService();
       expect(service, isNotNull);
     });*/
-    test('MapService puede instanciarse', () {
-      final service = MapService();
-      expect(service, isNotNull);
-    });
     test('NotificacionesServicio puede instanciarse', () {
       final service = NotificacionesServicio.instance;
       expect(service, isNotNull);

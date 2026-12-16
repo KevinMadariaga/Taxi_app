@@ -58,6 +58,10 @@ lib/
 │   │   ├── user/{user_firestore,profile_image_storage}_service.dart
 │   │   ├── session/session_cache_service.dart          # SharedPreferences
 │   │   ├── location/device_location_service.dart       # GPS, geocoding
+│   │   ├── place_search/{place_search,map_link}_service.dart   # Google Places y enlaces de mapas pegados
+│   │   ├── favorite_places/favorite_places_firestore_service.dart  # usuarios/{uid}/favoritos
+│   │   ├── recent_places/recent_places_service.dart    # últimos destinos en el teléfono
+│   │   ├── route/route_service.dart                    # ruta por calles (Directions y OSRM)
 │   │   ├── external/external_app_service.dart          # url_launcher
 │   │   ├── app_update/app_update_service.dart          # ¿hay versión nueva? (tienda y Remote Config)
 │   │   ├── app_info/app_info_service.dart              # versión instalada
@@ -78,16 +82,16 @@ lib/
 │       ├── user/user_repository{,_firebase}.dart
 │       ├── session/session_repository{,_local}.dart     # _local: no usa Firebase
 │       ├── location/location_repository{,_device}.dart
-│       ├── recent_places/recent_places_repository{,_legacy}.dart  # historial local (pantalla de recogida)
-│       ├── place_search/place_search_repository{,_legacy}.dart    # Places + guardadas
+│       ├── recent_places/recent_places_repository{,_local}.dart  # historial local (pantalla de recogida)
+│       ├── place_search/place_search_repository{,_firebase}.dart    # Places + guardadas
 │       ├── external_apps/external_apps_repository{,_device}.dart
 │       ├── app_info/app_info_repository{,_device}.dart
 │       ├── app_update/app_update_repository{,_device}.dart
 │       ├── notification_settings/notification_settings_repository{,_device}.dart
 │       ├── support_chat/support_chat_repository{,_firebase}.dart
-│       ├── favorite_places/favorite_places_repository{,_legacy}.dart  # delega en seleccion_destino
-│       ├── route/route_repository{,_legacy}.dart          # ruta por calles (delega en confirmar_solicitud)
-│       ├── trip_request/trip_request_repository{,_firebase}.dart  # crear (aún delega en CrearSolicitudUseCase), seguir, ofertas, cancelar; conductor: abiertas, aceptar, contraofertar
+│       ├── favorite_places/favorite_places_repository{,_firebase}.dart
+│       ├── route/route_repository{,_firebase}.dart         # ruta por calles
+│       ├── trip_request/trip_request_repository{,_firebase}.dart  # crear, seguir, ofertas, cancelar; conductor: abiertas, aceptar, contraofertar
 │       ├── trip/trip_repository{,_firebase}.dart         # viaje en curso: seguir, llegada, código, terminar, cancelar
 │       ├── trip_cache/trip_cache_repository{,_local}.dart  # reabrir el viaje si se cierra la app
 │       ├── trip_chat/trip_chat_repository{,_firebase}.dart
@@ -103,12 +107,12 @@ lib/
 │   ├── models/{trip_history,app_user,auth_identity,auth_flow_result,user_snapshot,
 │   │           startup_session,resumed_trip,app_update,auth_cancelled_exception,
 │   │           coordinates,favorite_place,recent_place,place_suggestion,
-│   │           route_info,trip_stop,trip_draft,create_trip_outcome,
+│   │           route_info,trip_stop,trip_draft,trip_client,fare_rules,create_trip_outcome,
 │   │           trip_search,connected_driver,driver_profile,
 │   │           open_trip_request,driver_request_exceptions,
 │   │           account_profile,profile_changes,vehicle,notification_topic,
 │   │           trip,pending_trip,driver_pause,client_rating,penalty,pickup_code,waiting_countdown,server_clock,chat_message}.dart
-│   └── use_cases/{sign_in,complete_profile,restore_session,resolve_startup,update_profile}_use_case.dart
+│   └── use_cases/{sign_in,complete_profile,restore_session,resolve_startup,update_profile,create_trip}_use_case.dart
 ├── ui/
 │   ├── core/completed_trips_view_model.dart  # base de historial, ganancias y comentarios
 │   ├── core/trip_metrics.dart                # tiempo de llegada y Coordinates ↔ LatLng
@@ -236,6 +240,7 @@ lib/
 ├── main.dart                                  # arrancar y armar la app
 └── utils/{command,result,app_exception,colombia_time}.dart
 test/domain/  test/data/  test/ui/{driver_activation,trip_history,driver_earnings,driver_comments,splash,startup_error,trip_summary,auth,account,vehicles,driver_registration,safety,support,client_home,driver_home,location_search,map_picker,confirm_trip,trip_search,client_trip,driver_trip,trip_chat}/  test/utils/
+testing/fakes/fake_create_trip_use_case.dart
 testing/fakes/fake_{app_update,app_feedback,client_rating,driver_pause,app_info,notification_settings,support_chat,auth,user,session,location,favorite_places,recent_places,place_search,
                 external_apps,route,driver_tracking,report,trip,trip_cache,trip_chat,trip_request,driver_presence,trip_alerts}_repository.dart
 ```

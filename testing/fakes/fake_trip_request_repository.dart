@@ -3,25 +3,24 @@ import 'dart:async';
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
 import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
-import 'package:taxi_app/domain/models/create_trip_outcome.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/open_trip_request.dart';
 import 'package:taxi_app/domain/models/pending_trip.dart';
+import 'package:taxi_app/domain/models/trip_client.dart';
 import 'package:taxi_app/domain/models/trip_draft.dart';
 import 'package:taxi_app/domain/models/trip_search.dart';
 import 'package:taxi_app/utils/result.dart';
 
 /// [TripRequestRepository] en memoria: anota cada llamada en [calls],
-/// responde [outcome] al crear y [writeResult] al escribir. [emit] manda un
+/// responde [createResult] al crear y [writeResult] al escribir. [emit] manda un
 /// estado nuevo de la solicitud a quien la esté siguiendo.
 class FakeTripRequestRepository implements TripRequestRepository {
-  FakeTripRequestRepository({Result<CreateTripOutcome>? outcome})
-    : outcome = outcome ?? const Result.ok(TripCreated('s1'));
-
-  Result<CreateTripOutcome> outcome;
+  Result<String> createResult = const Result.ok('s1');
+  Result<String?> activeResult = const Result.ok(null);
   Result<void> writeResult = const Result.ok(null);
   Result<String?> inactivityResult = const Result.ok(null);
   final drafts = <TripDraft>[];
+  final clients = <TripClient>[];
   final calls = <String>[];
   final _search = StreamController<TripSearch?>.broadcast();
 
@@ -35,9 +34,22 @@ class FakeTripRequestRepository implements TripRequestRepository {
   }
 
   @override
-  Future<Result<CreateTripOutcome>> create(TripDraft draft) async {
+  Future<Result<String>> create(
+    TripDraft draft, {
+    required TripClient client,
+  }) async {
     drafts.add(draft);
-    return outcome;
+    clients.add(client);
+    return createResult;
+  }
+
+  @override
+  Future<Result<String?>> findActive(
+    String clientId, {
+    bool scheduled = false,
+  }) async {
+    calls.add(scheduled ? 'programado' : 'activo');
+    return activeResult;
   }
 
   @override

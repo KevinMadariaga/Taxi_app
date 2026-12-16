@@ -1,6 +1,6 @@
-import 'package:taxi_app/caracteristicas/confirmar_solicitud/dominio/validar_valor_servicio.dart';
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
 import 'package:taxi_app/core/utils/moneda_format.dart';
+import 'package:taxi_app/domain/models/fare_rules.dart';
 
 /// Cómo se presenta cada vehículo en el inicio ("Elige tu vehículo", "Servicios" y la
 /// tarjeta de precio).
@@ -24,11 +24,5 @@ extension RideServiceInfo on VehicleType {
   /// Tarifa base de ahora (diurna o nocturna): la mínima que se puede
   /// ofrecer. [now] es inyectable para los tests.
   String startingPrice({DateTime? now}) =>
-      formatCurrency(valorMinimoPermitido(this, ahora: now));
-}
-
-/// 18:00–06:00 cobra tarifa nocturna (mismo corte que `valorMinimoPermitido`).
-bool isNightRate({DateTime? now}) {
-  final hour = (now ?? DateTime.now()).hour;
-  return hour >= 18 || hour < 6;
+      formatCurrency(minFare(this, now: now));
 }

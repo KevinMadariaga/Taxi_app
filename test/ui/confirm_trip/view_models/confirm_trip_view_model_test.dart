@@ -9,7 +9,7 @@ import 'package:taxi_app/utils/result.dart';
 
 import '../../../../testing/fakes/fake_location_repository.dart';
 import '../../../../testing/fakes/fake_route_repository.dart';
-import '../../../../testing/fakes/fake_trip_request_repository.dart';
+import '../../../../testing/fakes/fake_create_trip_use_case.dart';
 import '../../../../testing/fakes/fake_penalty_repository.dart';
 
 void main() {
@@ -21,7 +21,7 @@ void main() {
   );
 
   late FakeRouteRepository routes;
-  late FakeTripRequestRepository trips;
+  late FakeCreateTripUseCase trips;
 
   ConfirmTripViewModel build() => ConfirmTripViewModel(
     penalties: FakePenaltyRepository(),
@@ -31,12 +31,12 @@ void main() {
     vehicle: VehicleType.moto,
     location: FakeLocationRepository(address: 'Calle 10'),
     routes: routes,
-    trips: trips,
+    createTrip: trips,
   );
 
   setUp(() {
     routes = FakeRouteRepository(distanceKm: 4);
-    trips = FakeTripRequestRepository();
+    trips = FakeCreateTripUseCase();
   });
 
   test('load traza la ruta, busca la recogida y ajusta la tarifa', () async {
@@ -58,7 +58,7 @@ void main() {
       destination: destination,
       location: FakeLocationRepository(),
       routes: routes,
-      trips: trips,
+      createTrip: trips,
     );
     addTearDown(vm.dispose);
     await Future<void>.delayed(Duration.zero);

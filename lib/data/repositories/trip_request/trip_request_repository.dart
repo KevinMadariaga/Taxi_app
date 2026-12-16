@@ -1,9 +1,9 @@
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
-import 'package:taxi_app/domain/models/create_trip_outcome.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/open_trip_request.dart';
 import 'package:taxi_app/domain/models/pending_trip.dart';
+import 'package:taxi_app/domain/models/trip_client.dart';
 import 'package:taxi_app/domain/models/trip_draft.dart';
 import 'package:taxi_app/domain/models/trip_search.dart';
 import 'package:taxi_app/utils/result.dart';
@@ -11,7 +11,11 @@ import 'package:taxi_app/utils/result.dart';
 /// Solicitudes de viaje, del lado del cliente y del conductor. Los errores traen
 /// un mensaje para mostrar (`AppException`).
 abstract class TripRequestRepository {
-  Future<Result<CreateTripOutcome>> create(TripDraft draft);
+  Future<Result<String>> create(TripDraft draft, {required TripClient client});
+
+  /// Id del viaje en curso de [clientId], o del que tiene programado;
+  /// `null` si no hay. Sin conexión es `Error`, nunca `null`.
+  Future<Result<String?>> findActive(String clientId, {bool scheduled = false});
 
   /// La solicitud en vivo; `null` si el documento ya no existe.
   Stream<TripSearch?> watch(String requestId);

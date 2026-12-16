@@ -51,7 +51,7 @@ class _ConfirmTripScreenState extends State<ConfirmTripScreen>
     vehicleChosen: widget.vehicle != null,
     location: context.read(),
     routes: context.read(),
-    trips: context.read(),
+    createTrip: context.read(),
     penalties: context.read(),
     clientId: context.read<AuthRepository>().currentUserId,
   );

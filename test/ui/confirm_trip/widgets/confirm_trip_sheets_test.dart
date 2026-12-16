@@ -28,7 +28,7 @@ import 'package:taxi_app/core/modelos/location_model.dart';
 
 import '../../../../testing/fakes/fake_location_repository.dart';
 import '../../../../testing/fakes/fake_route_repository.dart';
-import '../../../../testing/fakes/fake_trip_request_repository.dart';
+import '../../../../testing/fakes/fake_create_trip_use_case.dart';
 import '../../../test_helpers/firebase_test_setup.dart';
 import '../../../../testing/fakes/fake_penalty_repository.dart';
 
@@ -47,7 +47,7 @@ void main() {
     destination: punto,
     location: FakeLocationRepository(),
     routes: FakeRouteRepository(),
-    trips: FakeTripRequestRepository(),
+    createTrip: FakeCreateTripUseCase(),
   );
 
   /// Monta una pantalla con un botón que abre el sheet, igual que la vista real.

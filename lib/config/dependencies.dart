@@ -18,17 +18,17 @@ import 'package:taxi_app/data/repositories/driver_pause/driver_pause_repository_
 import 'package:taxi_app/data/repositories/external_apps/external_apps_repository.dart';
 import 'package:taxi_app/data/repositories/external_apps/external_apps_repository_device.dart';
 import 'package:taxi_app/data/repositories/favorite_places/favorite_places_repository.dart';
-import 'package:taxi_app/data/repositories/favorite_places/favorite_places_repository_legacy.dart';
+import 'package:taxi_app/data/repositories/favorite_places/favorite_places_repository_firebase.dart';
 import 'package:taxi_app/data/repositories/penalty/penalty_repository.dart';
 import 'package:taxi_app/data/repositories/penalty/penalty_repository_firebase.dart';
 import 'package:taxi_app/data/repositories/place_search/place_search_repository.dart';
-import 'package:taxi_app/data/repositories/place_search/place_search_repository_legacy.dart';
+import 'package:taxi_app/data/repositories/place_search/place_search_repository_firebase.dart';
 import 'package:taxi_app/data/repositories/recent_places/recent_places_repository.dart';
-import 'package:taxi_app/data/repositories/recent_places/recent_places_repository_legacy.dart';
+import 'package:taxi_app/data/repositories/recent_places/recent_places_repository_local.dart';
 import 'package:taxi_app/data/repositories/report/report_repository.dart';
 import 'package:taxi_app/data/repositories/report/report_repository_firebase.dart';
 import 'package:taxi_app/data/repositories/route/route_repository.dart';
-import 'package:taxi_app/data/repositories/route/route_repository_legacy.dart';
+import 'package:taxi_app/data/repositories/route/route_repository_firebase.dart';
 import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
 import 'package:taxi_app/data/repositories/trip/trip_repository_firebase.dart';
 import 'package:taxi_app/data/repositories/trip_cache/trip_cache_repository.dart';
@@ -66,6 +66,10 @@ import 'package:taxi_app/data/services/auth/apple_sign_in_service.dart';
 import 'package:taxi_app/data/services/auth/firebase_auth_service.dart';
 import 'package:taxi_app/data/services/auth/google_sign_in_service.dart';
 import 'package:taxi_app/data/services/external/external_app_service.dart';
+import 'package:taxi_app/data/services/favorite_places/favorite_places_firestore_service.dart';
+import 'package:taxi_app/data/services/place_search/place_search_service.dart';
+import 'package:taxi_app/data/services/recent_places/recent_places_service.dart';
+import 'package:taxi_app/data/services/route/route_service.dart';
 import 'package:taxi_app/data/services/location/device_location_service.dart';
 import 'package:taxi_app/data/services/session/session_cache_service.dart';
 import 'package:taxi_app/data/services/user/profile_image_storage_service.dart';
@@ -77,6 +81,7 @@ import 'package:taxi_app/data/services/notification_settings/notification_settin
 import 'package:taxi_app/data/services/support_chat/support_chat_service.dart';
 import 'package:taxi_app/data/services/user/user_firestore_service.dart';
 import 'package:taxi_app/domain/use_cases/complete_profile_use_case.dart';
+import 'package:taxi_app/domain/use_cases/create_trip_use_case.dart';
 import 'package:taxi_app/domain/use_cases/resolve_startup_use_case.dart';
 import 'package:taxi_app/domain/use_cases/restore_session_use_case.dart';
 import 'package:taxi_app/domain/use_cases/sign_in_use_case.dart';
@@ -99,6 +104,10 @@ List<SingleChildWidget> buildProviders({
     Provider(create: (_) => ProfileImageStorageService()),
     Provider(create: (_) => SessionCacheService()),
     Provider(create: (_) => DeviceLocationService()),
+    Provider(create: (_) => FavoritePlacesFirestoreService()),
+    Provider(create: (_) => RecentPlacesService()),
+    Provider(create: (_) => PlaceSearchService()),
+    Provider(create: (_) => RouteService()),
     Provider(create: (_) => TripRequestFirestoreService()),
     Provider(create: (_) => DriverRequestFirestoreService()),
     Provider(create: (_) => TripFirestoreService()),
@@ -146,15 +155,23 @@ List<SingleChildWidget> buildProviders({
       create: (c) => ExternalAppsRepositoryDevice(service: c.read()),
     ),
     Provider<FavoritePlacesRepository>(
-      create: (_) => FavoritePlacesRepositoryLegacy(),
+      create: (c) =>
+          FavoritePlacesRepositoryFirebase(auth: c.read(), service: c.read()),
     ),
     Provider<RecentPlacesRepository>(
-      create: (_) => RecentPlacesRepositoryLegacy(),
+      create: (c) =>
+          RecentPlacesRepositoryLocal(auth: c.read(), service: c.read()),
     ),
     Provider<PlaceSearchRepository>(
-      create: (_) => PlaceSearchRepositoryLegacy(),
+      create: (c) => PlaceSearchRepositoryFirebase(
+        auth: c.read(),
+        saved: c.read(),
+        places: c.read(),
+      ),
     ),
-    Provider<RouteRepository>(create: (_) => RouteRepositoryLegacy()),
+    Provider<RouteRepository>(
+      create: (c) => RouteRepositoryFirebase(service: c.read()),
+    ),
     Provider<DriverPresenceRepository>(
       create: (c) => DriverPresenceRepositoryLegacy(service: c.read()),
     ),
@@ -216,6 +233,14 @@ List<SingleChildWidget> buildProviders({
     ),
 
     // Casos de uso: solo los que combinan más de un repositorio.
+    Provider(
+      create: (c) => CreateTripUseCase(
+        auth: c.read(),
+        users: c.read(),
+        location: c.read(),
+        trips: c.read(),
+      ),
+    ),
     Provider(
       create: (c) =>
           SignInUseCase(auth: c.read(), users: c.read(), session: c.read()),

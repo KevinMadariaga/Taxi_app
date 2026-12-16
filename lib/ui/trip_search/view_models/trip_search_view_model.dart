@@ -2,9 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState;
-import 'package:taxi_app/caracteristicas/confirmar_solicitud/dominio/casos_uso/calcular_tarifa_base_usecase.dart';
-import 'package:taxi_app/caracteristicas/confirmar_solicitud/dominio/validar_valor_servicio.dart'
-    as fare_rules;
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
@@ -15,6 +12,7 @@ import 'package:taxi_app/data/repositories/route/route_repository.dart';
 import 'package:taxi_app/data/repositories/session/session_repository.dart';
 import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository.dart';
 import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
+import 'package:taxi_app/domain/models/fare_rules.dart' as fare_rules;
 import 'package:taxi_app/domain/models/connected_driver.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/trip_search.dart';
@@ -70,7 +68,6 @@ class TripSearchViewModel extends ChangeNotifier {
   final RouteRepository _routes;
   final LocationRepository _location;
   final AuthRepository _auth;
-  static const _baseFare = CalcularTarifaBaseUseCase();
 
   /// A los 3 min se pregunta qué hacer: cambiar la oferta, seguir buscando
   /// o que le avisen.
@@ -283,19 +280,19 @@ class TripSearchViewModel extends ChangeNotifier {
 
   /// `null` si [digits] es un valor aceptable; si no, el motivo.
   String? validateFare(String digits, {VehicleType? type}) =>
-      fare_rules.validarValorServicio(
+      fare_rules.validateFare(
         digits,
-        tipo: type ?? vehicle,
-        distanciaKm: _routeKm,
+        type: type ?? vehicle,
+        distanceKm: _routeKm,
         // Sin ruta, el techo no puede rechazar lo que ya se aceptó al crear.
-        techoMinimo: fare.round(),
+        floor: fare.round(),
       );
 
   /// El valor actual para el vehículo de la solicitud; para el otro, su
   /// precio sugerido según la distancia.
   String fareFor(VehicleType type) => type == vehicle && fare > 0
       ? fare.round().toString()
-      : _baseFare(type, distanciaKm: _routeKm);
+      : fare_rules.suggestedFare(type, distanceKm: _routeKm).toString();
 
   // ── Escrituras ───────────────────────────────────────────────────────────
 

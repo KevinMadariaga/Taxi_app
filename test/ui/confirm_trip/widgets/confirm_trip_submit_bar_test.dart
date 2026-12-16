@@ -9,17 +9,17 @@ import 'package:taxi_app/ui/confirm_trip/widgets/confirm_trip_submit_bar.dart';
 
 import '../../../../testing/fakes/fake_location_repository.dart';
 import '../../../../testing/fakes/fake_route_repository.dart';
-import '../../../../testing/fakes/fake_trip_request_repository.dart';
+import '../../../../testing/fakes/fake_create_trip_use_case.dart';
 import '../../../../testing/fakes/fake_penalty_repository.dart';
 
 void main() {
   const punto = LocationModel(position: LatLng(8.24, -73.35));
 
-  Future<(FakeTripRequestRepository, List<String>)> montar(
+  Future<(FakeCreateTripUseCase, List<String>)> montar(
     WidgetTester tester, {
     required bool vehicleChosen,
   }) async {
-    final trips = FakeTripRequestRepository();
+    final trips = FakeCreateTripUseCase();
     final created = <String>[];
     final vm = ConfirmTripViewModel(
       penalties: FakePenaltyRepository(),
@@ -30,7 +30,7 @@ void main() {
       vehicleChosen: vehicleChosen,
       location: FakeLocationRepository(),
       routes: FakeRouteRepository(),
-      trips: trips,
+      createTrip: trips,
     );
     addTearDown(vm.dispose);
     await tester.pumpWidget(

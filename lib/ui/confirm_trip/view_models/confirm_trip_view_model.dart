@@ -3,20 +3,18 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:taxi_app/caracteristicas/confirmar_solicitud/dominio/casos_uso/calcular_tarifa_base_usecase.dart';
-import 'package:taxi_app/caracteristicas/confirmar_solicitud/dominio/validar_valor_servicio.dart'
-    as fare_rules;
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/modelos/location_model.dart';
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
 import 'package:taxi_app/data/repositories/location/location_repository.dart';
 import 'package:taxi_app/data/repositories/penalty/penalty_repository.dart';
 import 'package:taxi_app/data/repositories/route/route_repository.dart';
-import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
+import 'package:taxi_app/domain/models/fare_rules.dart' as fare_rules;
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/create_trip_outcome.dart';
 import 'package:taxi_app/domain/models/trip_draft.dart';
 import 'package:taxi_app/domain/models/trip_stop.dart';
+import 'package:taxi_app/domain/use_cases/create_trip_use_case.dart';
 import 'package:taxi_app/utils/command.dart';
 import 'package:taxi_app/utils/result.dart';
 
@@ -28,20 +26,18 @@ class ConfirmTripViewModel extends ChangeNotifier {
     required LocationModel destination,
     required LocationRepository location,
     required RouteRepository routes,
-    required TripRequestRepository trips,
+    required CreateTripUseCase createTrip,
     required PenaltyRepository penalties,
     required String? clientId,
     VehicleType vehicle = VehicleType.carro,
     this.vehicleChosen = false,
-    CalcularTarifaBaseUseCase baseFare = const CalcularTarifaBaseUseCase(),
   }) : _origin = origin,
        _destination = destination,
        _location = location,
        _routes = routes,
-       _trips = trips,
-       _vehicle = vehicle,
-       _baseFare = baseFare {
-    _fare = _baseFare(vehicle);
+       _createTrip = createTrip,
+       _vehicle = vehicle {
+    _fare = fareFor(vehicle);
     create = Command0(_create)..addListener(_notify);
     if (clientId != null) {
       _penaltySub = penalties.watchPending(clientId, asDriver: false).listen((
@@ -55,8 +51,7 @@ class ConfirmTripViewModel extends ChangeNotifier {
 
   final LocationRepository _location;
   final RouteRepository _routes;
-  final TripRequestRepository _trips;
-  final CalcularTarifaBaseUseCase _baseFare;
+  final CreateTripUseCase _createTrip;
 
   /// Tras este tiempo en segundo plano la ruta y la tarifa (día/noche)
   /// pueden haber cambiado: se recargan al volver.
@@ -111,7 +106,7 @@ class ConfirmTripViewModel extends ChangeNotifier {
 
   /// Precio sugerido para [type] con la distancia de la ruta actual.
   String fareFor(VehicleType type) =>
-      _baseFare(type, distanciaKm: _routeDistanceKm);
+      fare_rules.suggestedFare(type, distanceKm: _routeDistanceKm).toString();
 
   /// Recuadro con recogida y destino, para encuadrar el mapa.
   LatLngBounds get bounds {
@@ -233,21 +228,18 @@ class ConfirmTripViewModel extends ChangeNotifier {
 
   /// Mínimo aceptable según la hora. [type] permite validar en el selector
   /// antes de confirmar el cambio de vehículo.
-  int minFare({VehicleType? type}) =>
-      fare_rules.valorMinimoPermitido(type ?? _vehicle);
+  int minFare({VehicleType? type}) => fare_rules.minFare(type ?? _vehicle);
 
   /// Techo contra errores de digitación: 20× el sugerido para la ruta.
-  int maxFare({VehicleType? type}) => fare_rules.valorMaximoPermitido(
-    type ?? _vehicle,
-    distanciaKm: _routeDistanceKm,
-  );
+  int maxFare({VehicleType? type}) =>
+      fare_rules.maxFare(type ?? _vehicle, distanceKm: _routeDistanceKm);
 
   /// `null` si [digits] es aceptable; si no, el motivo para mostrar.
   String? validateFare(String digits, {VehicleType? type}) =>
-      fare_rules.validarValorServicio(
+      fare_rules.validateFare(
         digits,
-        tipo: type ?? _vehicle,
-        distanciaKm: _routeDistanceKm,
+        type: type ?? _vehicle,
+        distanceKm: _routeDistanceKm,
       );
 
   void setFare(String value) {
@@ -264,7 +256,7 @@ class ConfirmTripViewModel extends ChangeNotifier {
     address: l.subtitle ?? '',
   );
 
-  Future<Result<CreateTripOutcome>> _create() => _trips.create(
+  Future<Result<CreateTripOutcome>> _create() => _createTrip(
     TripDraft(
       origin: _stop(_origin),
       destination: _stop(_destination),
