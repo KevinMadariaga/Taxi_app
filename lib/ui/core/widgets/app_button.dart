@@ -63,6 +63,8 @@ class AppButton extends StatelessWidget {
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(16),
     );
+    // El del tema ocupa todo el ancho: con `expand: false` no se notaba.
+    const minimumSize = Size(64, 44);
     const textStyle = TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800);
 
     final child = AnimatedSwitcher(
@@ -118,6 +120,7 @@ class AppButton extends StatelessWidget {
           ? OutlinedButton(
               onPressed: enabled ? onPressed : null,
               style: OutlinedButton.styleFrom(
+                minimumSize: minimumSize,
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 foregroundColor: foreground,
                 backgroundColor: dark
@@ -136,6 +139,7 @@ class AppButton extends StatelessWidget {
           : ElevatedButton(
               onPressed: enabled ? onPressed : null,
               style: ElevatedButton.styleFrom(
+                minimumSize: minimumSize,
                 backgroundColor: primaryFill,
                 foregroundColor: foreground,
                 disabledBackgroundColor: dimmed ? colors.disabled : primaryFill,

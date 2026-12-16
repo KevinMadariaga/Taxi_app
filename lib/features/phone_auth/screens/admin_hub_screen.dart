@@ -408,14 +408,18 @@ class _TabReportes extends StatelessWidget {
                 SizedBox(height: ResponsiveHelper.hp(context, 1)),
             itemBuilder: (context, index) {
               final data = docs[index].data();
-              final conductor = (data['conductor'] ?? 'Conductor desconocido')
-                  .toString();
+              // Los que enviaban los conductores traen otros campos.
+              final deConductor = data['rol'] == 'conductor';
+              final conductor = deConductor
+                  ? 'reportó un problema'
+                  : (data['conductor'] ?? 'Conductor desconocido').toString();
               final motivos =
                   (data['motivos'] as List?)
                       ?.map((e) => e.toString())
                       .toList() ??
-                  [];
-              final comentario = (data['comentario'] ?? '').toString();
+                  [if (deConductor) '${data['tipo'] ?? ''}'];
+              final comentario =
+                  (data['comentario'] ?? data['descripcion'] ?? '').toString();
               final ts = data['createdAt'] as Timestamp?;
               final fecha = ts != null
                   ? '${ts.toDate().day}/${ts.toDate().month}/${ts.toDate().year}'
@@ -467,8 +471,13 @@ class _TabReportes extends StatelessWidget {
                         ],
                       ),
                 onTap: () async {
+                  // Sin esperarlo: sin red no termina y el detalle no abría.
                   if (!visto) {
-                    await ReportesService.instance.marcarVisto(docs[index].id);
+                    unawaited(
+                      ReportesService.instance
+                          .marcarVisto(docs[index].id)
+                          .catchError((_) {}),
+                    );
                   }
                   if (context.mounted) {
                     _mostrarDetalleReporte(
@@ -786,8 +795,10 @@ class _TabSugerencias extends StatelessWidget {
                       ),
                 onTap: () async {
                   if (!visto) {
-                    await SugerenciasService.instance.marcarVisto(
-                      docs[index].id,
+                    unawaited(
+                      SugerenciasService.instance
+                          .marcarVisto(docs[index].id)
+                          .catchError((_) {}),
                     );
                   }
                   if (context.mounted && mensaje.isNotEmpty) {

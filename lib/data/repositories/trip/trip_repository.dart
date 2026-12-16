@@ -1,4 +1,5 @@
 import 'package:taxi_app/domain/models/driver_profile.dart';
+import 'package:taxi_app/domain/models/live_trip.dart';
 import 'package:taxi_app/domain/models/pickup_code.dart';
 import 'package:taxi_app/domain/models/trip.dart';
 import 'package:taxi_app/domain/models/trip_history.dart';
@@ -38,6 +39,10 @@ abstract class TripRepository {
 
   /// Cuántos viajes ha completado como cliente o como conductor.
   Future<Result<int>> countCompleted(String userId, {required bool asDriver});
+
+  /// Todos los que buscan conductor o están en curso. Solo para el
+  /// administrador: las reglas rechazan a los demás.
+  Future<Result<List<LiveTrip>>> findLive();
 
   /// Califica el viaje ya completado: el cliente al conductor, o al revés. El
   /// conductor solo puede una vez.

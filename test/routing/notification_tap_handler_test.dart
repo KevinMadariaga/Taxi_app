@@ -95,8 +95,10 @@ void main() {
       await tap({'type': type});
       expect(find.text('viaje'), findsOne, reason: '$type');
     }
-    await tap({'type': 'nueva_solicitud'});
-    expect(find.text('viaje'), findsOne);
+    for (final type in ['nueva_solicitud', 'membresia_por_vencer']) {
+      await tap({'type': type});
+      expect(find.text('viaje'), findsOne, reason: type);
+    }
     session.activeTrip = null;
     await tap({'type': 'nueva_solicitud'});
     expect(find.text('inicio'), findsOne);

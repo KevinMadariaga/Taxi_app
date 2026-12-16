@@ -10,4 +10,7 @@ abstract class ReportRepository {
     required List<String> reasons,
     required String comment,
   });
+
+  /// Cuántos hay de un conductor, por su nombre. Para el administrador.
+  Future<Result<int>> countAbout(String driverName);
 }

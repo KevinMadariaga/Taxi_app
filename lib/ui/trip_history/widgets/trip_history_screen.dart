@@ -18,9 +18,12 @@ import 'trip_history_card.dart';
 /// Viajes completados: la pestaña "Actividad" del cliente y "Viajes" del
 /// conductor.
 class TripHistoryScreen extends StatefulWidget {
-  const TripHistoryScreen({super.key, required this.asDriver});
+  const TripHistoryScreen({super.key, required this.asDriver, this.driverId});
 
   final bool asDriver;
+
+  /// Los viajes de este conductor, vistos por el administrador.
+  final String? driverId;
 
   @override
   State<TripHistoryScreen> createState() => _TripHistoryScreenState();
@@ -33,6 +36,7 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
     users: context.read(),
     location: context.read(),
     asDriver: widget.asDriver,
+    userId: widget.driverId,
   );
 
   @override
@@ -70,7 +74,7 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
       return Scaffold(
         backgroundColor: context.palette.background,
         appBar: appBarNeutra(context, titulo: 'Historial de viajes'),
-        floatingActionButton: widget.asDriver
+        floatingActionButton: widget.asDriver && widget.driverId == null
             ? AppButton(
                 label: 'Ver ganancias',
                 leading: Icons.analytics_rounded,
@@ -82,10 +86,12 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
           vm: _vm,
           loading: const TripHistorySkeleton(),
           empty: none
-              ? const EmptyTrips(
+              ? EmptyTrips(
                   icon: Icons.history_rounded,
                   title: 'Sin viajes registrados',
-                  message: 'Tus viajes completados aparecerán aquí.',
+                  message: widget.driverId == null
+                      ? 'Tus viajes completados aparecerán aquí.'
+                      : 'Este conductor aún no ha completado viajes.',
                 )
               : null,
           child: _list(context),

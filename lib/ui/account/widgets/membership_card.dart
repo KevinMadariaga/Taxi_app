@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
+import 'package:taxi_app/ui/core/membership_text.dart';
 
 /// Estado de la membresía del conductor.
 class MembershipCard extends StatelessWidget {
@@ -12,16 +13,8 @@ class MembershipCard extends StatelessWidget {
 
   String get _detail {
     if (!driver.membershipActive) return 'Actívala para recibir viajes';
-    final days = driver.membershipExpiresAt
-        ?.difference(DateTime.now())
-        .inDays
-        .clamp(0, 9999);
-    return switch (days) {
-      null => 'Puedes recibir viajes',
-      0 => 'Vence en menos de un día',
-      1 => 'Te queda 1 día',
-      final days => 'Te quedan $days días',
-    };
+    final days = driver.membershipDaysLeft(DateTime.now());
+    return days == null ? 'Puedes recibir viajes' : expiryText(days);
   }
 
   @override

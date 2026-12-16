@@ -181,6 +181,7 @@ class _CounterofferSheetState extends State<_CounterofferSheet> {
                     Wrap(
                       alignment: WrapAlignment.center,
                       spacing: 8,
+                      runSpacing: 8,
                       children: [
                         for (final option in _options)
                           _FareOption(

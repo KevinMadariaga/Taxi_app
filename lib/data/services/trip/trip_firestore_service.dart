@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/domain/models/live_trip.dart';
 import 'package:taxi_app/domain/models/pickup_code.dart';
 import 'package:taxi_app/domain/models/trip.dart';
 import 'package:taxi_app/domain/models/trip_history.dart';
@@ -62,6 +63,33 @@ class TripFirestoreService {
       }
     }
     return null;
+  }
+
+  /// Se leen cada tanto y no en vivo: cada viaje cambia con cada posición del
+  /// conductor, y cada cambio se cobra como una lectura.
+  Future<List<LiveTrip>> findLive() async {
+    final found = await _trips
+        .where(
+          'estado',
+          whereIn: const [
+            SolicitudEstado.buscando,
+            'pending',
+            'pendiente',
+            SolicitudEstado.asignado,
+            SolicitudEstado.enEspera,
+            SolicitudEstado.enCamino,
+            SolicitudEstado.enRuta,
+          ],
+        )
+        .get(const GetOptions(source: Source.server));
+    return [
+      for (final doc in found.docs)
+        LiveTrip(
+          parse(doc.id, doc.data()),
+          // El servidor la renueva al activar uno programado.
+          requestedAt: (doc.data()['createdAt'] as Timestamp?)?.toDate(),
+        ),
+    ];
   }
 
   /// Se filtra aquí y no en la consulta: los viajes viejos guardaron el estado

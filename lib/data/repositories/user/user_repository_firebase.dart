@@ -191,6 +191,15 @@ class UserRepositoryFirebase implements UserRepository {
       _guard(() => _users.requestActivation(uid));
 
   @override
+  Future<Result<void>> sendReceipt(String uid, File receipt) =>
+      _guard(() async {
+        final url = await _images
+            .uploadReceipt(uid: uid, file: receipt)
+            .timeout(_uploadTimeout);
+        await _users.saveReceipt(uid, url).timeout(_writeTimeout);
+      });
+
+  @override
   Stream<DriverProfile> watchDriver(String uid) => _users.watchDriver(uid);
 
   @override

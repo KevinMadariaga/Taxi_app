@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:provider/single_child_widget.dart';
 import 'package:taxi_app/core/theme/app_theme.dart';
 import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
 import 'package:taxi_app/data/repositories/location/location_repository.dart';
@@ -44,6 +45,7 @@ class ScreenFakes {
       dark: false,
     ),
     bool settle = true,
+    List<SingleChildWidget> providers = const [],
   }) async {
     tester.view.physicalSize = variant.size;
     tester.view.devicePixelRatio = 1;
@@ -57,6 +59,8 @@ class ScreenFakes {
           Provider<LocationRepository>.value(value: location),
           Provider<NotificationSettingsRepository>.value(value: notifications),
           Provider<SupportChatRepository>.value(value: support),
+          // También los ven las pantallas que se abren encima.
+          ...providers,
         ],
         child: ScreenUtilInit(
           designSize: const Size(390, 844),

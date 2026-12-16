@@ -156,6 +156,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       onTap: () => _toggle(topic),
       trailing: Switch.adaptive(
         value: _vm.isEnabled(topic),
+        // El del tema es ámbar: sobre el fondo ámbar no se veía.
+        activeThumbColor: AppColores.ink900,
         activeTrackColor: AppColores.primary,
         onChanged: (_) => _toggle(topic),
       ),

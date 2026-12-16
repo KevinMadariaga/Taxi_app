@@ -114,6 +114,7 @@ String? payloadFor(Map<String, dynamic> data) {
   final solicitudId = '${data['solicitudId'] ?? ''}';
   if (tipo == 'nueva_solicitud') return 'nueva_solicitud:$solicitudId';
   if (tipo == 'promo') return 'promo:${data['promocionId'] ?? ''}';
+  if (tipo == 'membresia_por_vencer') return tipo;
   return solicitudId.isEmpty ? null : solicitudId;
 }
 

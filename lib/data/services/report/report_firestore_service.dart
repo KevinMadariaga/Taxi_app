@@ -24,4 +24,16 @@ class ReportFirestoreService {
     // Sin el campo, el contador del administrador no lo ve.
     'visto': false,
   });
+
+  // ponytail: el reporte no guarda el id del conductor, solo el nombre que
+  // tenía en el viaje: cambia si se lo cambia y se suma con un tocayo. Pasa a
+  // id con el seguimiento de reportes.
+  Future<int> countAbout(String driverName) async {
+    final result = await _db
+        .collection('reportes')
+        .where('conductor', isEqualTo: driverName)
+        .count()
+        .get();
+    return result.count ?? 0;
+  }
 }

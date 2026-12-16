@@ -5,8 +5,7 @@ import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/theme/control_colors.dart';
 
 /// Diálogo de confirmación estándar de la app. Un solo estilo para toda
-/// acción destructiva o que necesite doble check antes de ejecutarse
-/// (extraído del que vivía duplicado en `admin_home_screen.dart`).
+/// acción destructiva o que necesite doble check antes de ejecutarse.
 ///
 /// [peligro] pinta ícono y botón en rojo; [icono] permite uno propio.
 Future<bool> mostrarConfirmacion(

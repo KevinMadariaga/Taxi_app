@@ -4,8 +4,8 @@ import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/domain/models/driver_pause.dart';
 import 'package:taxi_app/ui/driver_home/view_models/driver_pause_view_model.dart';
 
-/// Aviso que no se puede cerrar mientras el conductor está en pausa por
-/// cancelaciones: tapa el inicio y bloquea los toques. Sin pausa no pinta nada
+/// Aviso que no se puede cerrar mientras el conductor está en pausa, por
+/// cancelaciones o de un administrador: tapa el inicio y bloquea los toques. Sin pausa no pinta nada
 /// ni los intercepta. Se quita solo al llegar a 0.
 class DriverPauseOverlay extends StatefulWidget {
   const DriverPauseOverlay({super.key});
@@ -69,7 +69,9 @@ class _DriverPauseOverlayState extends State<DriverPauseOverlay> {
                         ),
                         const SizedBox(height: 14),
                         Text(
-                          'Pausa por cancelaciones',
+                          _vm.isByAdmin
+                              ? 'Estás en pausa'
+                              : 'Pausa por cancelaciones',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 20,
@@ -91,8 +93,9 @@ class _DriverPauseOverlayState extends State<DriverPauseOverlay> {
                           fit: BoxFit.scaleDown,
                           child: Text(
                             _vm.remainingText,
-                            semanticsLabel:
-                                '${_vm.remaining.inMinutes} minutos restantes',
+                            semanticsLabel: _vm.remaining.inHours > 0
+                                ? _vm.remainingText
+                                : '${_vm.remaining.inMinutes} minutos restantes',
                             style: TextStyle(
                               fontSize: 44,
                               fontWeight: FontWeight.w800,
@@ -105,10 +108,10 @@ class _DriverPauseOverlayState extends State<DriverPauseOverlay> {
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          'Cancelaste más de ${DriverPause.maxCancellations} '
-                          'viajes en 24 horas. Mientras dure la pausa no te '
-                          'llegarán solicitudes nuevas; al terminar vuelves a '
-                          'recibirlas automáticamente.',
+                          '${_vm.isByAdmin ? 'Un administrador pausó tu servicio.' : 'Cancelaste más de ${DriverPause.maxCancellations} viajes en 24 horas.'} '
+                          'Mientras dure la pausa no te llegarán solicitudes '
+                          'nuevas; al terminar vuelves a recibirlas '
+                          'automáticamente.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 14,

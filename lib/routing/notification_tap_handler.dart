@@ -8,11 +8,12 @@ import 'package:taxi_app/data/repositories/session/session_repository.dart';
 import 'package:taxi_app/data/services/notifications/push_service.dart';
 import 'package:taxi_app/data/services/notifications/support_alerts_service.dart';
 import 'package:taxi_app/features/phone_auth/screens/admin_hub_screen.dart';
+import 'package:taxi_app/ui/driver_activation/widgets/driver_activation_screen.dart';
 import 'package:taxi_app/ui/trip_chat/widgets/trip_chat_screen.dart';
 
 /// Al tocar una notificación local abre su pantalla. Payload:
 ///   'admin_hub:N'       → AdminHubScreen con pestaña N
-///   'admin_conductores' → pop al root (AdminHomeScreen lista de conductores)
+///   'admin_conductores' → pop al root (AdminHomeScreen, con los pendientes)
 ///   'soporte_chat'      → SupportChatScreen (usuario)
 ///   'viaje_chat:`viajeId`:`currentUserId`:`otherPartyLabel`' → TripChatScreen
 ///     del viaje (ver `TripAlertsRepositoryLocal.chatMessage`)
@@ -27,13 +28,15 @@ void handleNotificationTap(String? payload) {
       MaterialPageRoute(builder: (_) => AdminHubScreen(initialTab: tab)),
     );
   } else if (payload == 'admin_conductores') {
-    // Lleva al admin a su pantalla principal (lista de conductores).
+    // Lleva al admin a su inicio, donde están los pendientes.
     nav.popUntil((route) => route.isFirst);
   } else if (payload.startsWith('nueva_solicitud:')) {
     // "Solicitud entrante" la dibuja la app (el push es data-only en Android
     // para poder retirarla), así que el tap NO pasa por `onMessageOpenedApp`
     // y llega acá. Sin esta rama, tocarla no hacía nada.
     unawaited(_driverHomeUnlessOnTrip(nav));
+  } else if (payload == 'membresia_por_vencer') {
+    unawaited(_activationUnlessOnTrip(nav));
   } else if (payload.startsWith('promo:')) {
     PushService.instance.openPromotion(payload.substring('promo:'.length));
   } else if (payload == 'soporte_chat') {
@@ -73,7 +76,7 @@ void handlePushTap(Map<String, dynamic> data) {
   // restaura el arranque.
   switch (data['type']) {
     case 'solicitud_conductor' || 'nuevo_cliente' || 'solicitud_activacion':
-      // La raíz del admin, donde está la lista de conductores.
+      // La raíz del admin, donde están los pendientes.
       nav.popUntil((route) => route.isFirst);
     case 'nueva_solicitud':
       unawaited(_driverHomeUnlessOnTrip(nav));
@@ -87,6 +90,8 @@ void handlePushTap(Map<String, dynamic> data) {
         (route) => false,
         arguments: {'mostrarBienvenida': true},
       );
+    case 'membresia_por_vencer':
+      unawaited(_activationUnlessOnTrip(nav));
     case 'reporte' || 'emergencia':
       openHub(0);
     case 'soporte_chat':
@@ -107,4 +112,13 @@ void _openSupportChat(NavigatorState nav) {
 Future<void> _driverHomeUnlessOnTrip(NavigatorState nav) async {
   if (await nav.context.read<SessionRepository>().hasActiveTrip()) return;
   if (nav.mounted) nav.popUntil((route) => route.isFirst);
+}
+
+/// A pagar la renovación, si no va en un viaje.
+Future<void> _activationUnlessOnTrip(NavigatorState nav) async {
+  if (await nav.context.read<SessionRepository>().hasActiveTrip()) return;
+  if (!nav.mounted) return;
+  nav.push(
+    MaterialPageRoute<void>(builder: (_) => const DriverActivationScreen()),
+  );
 }

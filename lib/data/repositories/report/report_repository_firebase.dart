@@ -38,4 +38,14 @@ class ReportRepositoryFirebase implements ReportRepository {
       );
     }
   }
+
+  @override
+  Future<Result<int>> countAbout(String driverName) async {
+    try {
+      return Result.ok(await _service.countAbout(driverName));
+    } catch (e, st) {
+      ErrorReporter.report(e, st, reason: 'reportes de un conductor');
+      return const Result.error(AppException('Revisa tu conexión.'));
+    }
+  }
 }

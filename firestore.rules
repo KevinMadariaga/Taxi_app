@@ -261,8 +261,10 @@ service cloud.firestore {
             request.resource.data.contraoferta.conductor.id == request.auth.uid);
       }
 
+      // El admin solo lee: viajes en curso y ficha del conductor en el panel.
       allow read: if isOwner() || isAssignedConductor() ||
-        (isConductorRole() && isOpenForConductores());
+        (isConductorRole() && isOpenForConductores()) ||
+        isAdminRole();
 
       // 'programada': "Pedir para más tarde". No es visible para los conductores
       // (`isOpenForConductores`) hasta que `cancelarSolicitudesBuscandoInactivas`
@@ -364,7 +366,35 @@ service cloud.firestore {
     // ---------------------------------------------------------------
     match /sanciones_conductores/{uid} {
       allow read: if isSignedIn() && (request.auth.uid == uid || isAdminRole());
-      allow write: if false;
+
+      // El admin pausa a un conductor (o le quita la pausa) desde su ficha: solo
+      // la fecha de fin y su firma. El conteo de cancelaciones sigue siendo del
+      // servidor.
+      function soloLaPausa(campos) {
+        return campos.hasOnly(['bloqueadoHasta', 'pausadoPor', 'actualizadoEn']) &&
+          request.resource.data.bloqueadoHasta is timestamp &&
+          request.resource.data.pausadoPor == request.auth.uid;
+      }
+      allow create: if isAdminRole() && soloLaPausa(request.resource.data.keys());
+      allow update: if isAdminRole() &&
+        soloLaPausa(request.resource.data.diff(resource.data).affectedKeys());
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------------
+    // pagos_membresia: cuánto pagó cada conductor y por cuántos días. Lo crea
+    // el admin al aprobar o renovar y queda como registro: no se edita ni se
+    // borra.
+    // ---------------------------------------------------------------
+    match /pagos_membresia/{pagoId} {
+      allow read: if isAdminRole();
+      allow create: if isAdminRole() &&
+        request.resource.data.creadoPor == request.auth.uid &&
+        request.resource.data.creadoEn == request.time &&
+        request.resource.data.conductorId is string &&
+        request.resource.data.dias is int && request.resource.data.dias > 0 &&
+        request.resource.data.valor is int && request.resource.data.valor >= 0;
+      allow update, delete: if false;
     }
 
     // ---------------------------------------------------------------

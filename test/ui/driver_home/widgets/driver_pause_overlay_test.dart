@@ -67,6 +67,17 @@ void main() {
       pauses.emit(DriverPause(until: now.add(const Duration(minutes: 15))));
       async.flushMicrotasks();
       expect(vm.remainingText, '15:00');
+      expect(vm.isByAdmin, isFalse);
+
+      pauses.emit(
+        DriverPause(until: now.add(const Duration(hours: 52)), byAdmin: true),
+      );
+      async.flushMicrotasks();
+      expect(vm.remainingText, '2 d 4 h');
+      expect(vm.isByAdmin, isTrue);
+
+      pauses.emit(DriverPause(until: now.add(const Duration(minutes: 15))));
+      async.flushMicrotasks();
       now = now.add(const Duration(minutes: 20));
       vm.refresh();
       expect(vm.isPaused, isFalse);

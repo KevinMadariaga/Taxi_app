@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:taxi_app/domain/models/auth_flow_result.dart';
 import 'package:taxi_app/domain/models/startup_session.dart';
-import 'package:taxi_app/features/admin/admin_home_screen.dart';
+import 'package:taxi_app/ui/admin_home/widgets/admin_home_screen.dart';
 import 'package:taxi_app/ui/auth/account_disabled/widgets/account_disabled_screen.dart';
 import 'package:taxi_app/ui/auth/complete_profile/widgets/complete_profile_screen.dart';
 import 'package:taxi_app/ui/auth/login/widgets/login_screen.dart';
@@ -26,7 +26,7 @@ Widget startupScreen(StartupSession session) {
       initialLastName: session.user?.lastName,
       initialPhone: session.user?.phone,
     ),
-    AuthDestination.adminHome => AdminHomeScreen(adminId: session.userId),
+    AuthDestination.adminHome => const AdminHomeScreen(),
     AuthDestination.driverHome => const DriverHomeScreen(),
     AuthDestination.clientHome => const ClientHomeScreen(),
   };

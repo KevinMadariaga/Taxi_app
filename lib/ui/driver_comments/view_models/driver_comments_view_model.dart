@@ -3,8 +3,11 @@ import 'package:taxi_app/ui/core/completed_trips_view_model.dart';
 
 /// Comentarios que dejaron los pasajeros al calificar al conductor.
 class DriverCommentsViewModel extends CompletedTripsViewModel {
-  DriverCommentsViewModel({required super.auth, required super.trips})
-    : super(asDriver: true);
+  DriverCommentsViewModel({
+    required super.auth,
+    required super.trips,
+    super.userId,
+  }) : super(asDriver: true);
 
   /// Viajes con comentario, del más reciente al más viejo.
   List<Trip> get comments => [

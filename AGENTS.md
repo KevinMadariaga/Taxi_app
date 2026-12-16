@@ -56,6 +56,9 @@ lib/
 │   │   ├── startup/app_startup_service.dart            # Firebase, errores, mapas y permisos al arrancar
 │   │   ├── auth/{firebase_auth,google_sign_in,apple_sign_in}_service.dart
 │   │   ├── user/{user_firestore,profile_image_storage}_service.dart
+│   │   ├── managed_user/managed_user_firestore_service.dart  # usuarios, del lado del administrador
+│   │   ├── membership/membership_firestore_service.dart  # activar, renovar y pagos_membresia
+│   │   ├── admin_inbox/admin_inbox_service.dart        # cuántos reportes, mensajes y sugerencias (delega en core)
 │   │   ├── session/session_cache_service.dart          # SharedPreferences: rol, nombre y viaje en curso
 │   │   ├── notifications/push_service.dart             # FCM: token, promociones y qué se muestra
 │   │   ├── notifications/local_notifications_service.dart  # avisos que dibuja la app
@@ -88,6 +91,9 @@ lib/
 │   └── repositories/
 │       ├── auth/auth_repository{,_firebase}.dart
 │       ├── user/user_repository{,_firebase}.dart
+│       ├── managed_user/managed_user_repository{,_firebase}.dart  # usuarios, para el administrador
+│       ├── membership/membership_repository{,_firebase}.dart
+│       ├── admin_inbox/admin_inbox_repository{,_firebase}.dart
 │       ├── session/session_repository{,_local}.dart     # _local: no usa Firebase
 │       ├── location/location_repository{,_device}.dart
 │       ├── recent_places/recent_places_repository{,_local}.dart  # historial local (pantalla de recogida)
@@ -119,11 +125,13 @@ lib/
 │   │           trip_search,connected_driver,driver_profile,
 │   │           open_trip_request,driver_request_exceptions,
 │   │           account_profile,inbox_notification,profile_changes,vehicle,notification_topic,
+│   │           managed_user,membership_payment,live_trip,admin_profile,
 │   │           trip,pending_trip,driver_pause,client_rating,penalty,pickup_code,waiting_countdown,server_clock,chat_message}.dart
 │   └── use_cases/{sign_in,complete_profile,restore_session,resolve_startup,update_profile,create_trip}_use_case.dart
 ├── ui/
 │   ├── core/completed_trips_view_model.dart  # base de historial, ganancias y comentarios
 │   ├── core/trip_metrics.dart                # tiempo de llegada y Coordinates ↔ LatLng
+│   ├── core/membership_text.dart             # "Vence en 5 días", "30 días", "hace 2 h"
 │   ├── core/client_ratings.dart              # promedios de clientes leídos en la sesión
 │   ├── core/widgets/client_rating_badge.dart # "★ 4.8 (12)" o "Nuevo"
 │   ├── core/trip_route_math.dart             # distancias y avance sobre la ruta
@@ -195,6 +203,23 @@ lib/
 │   │                membership_card,membership_screen,profile_info_screen,edit_profile_screen,
 │   │                settings_screen,notifications_screen,delete_account_screen,
 │   │                legal_documents_screen}.dart
+│   ├── admin_home/                           # panel del administrador: mapa en vivo y pendientes
+│   │   ├── view_models/admin_home_view_model.dart
+│   │   └── widgets/{admin_home_screen,admin_live_view,admin_map,pending_list,
+│   │                admin_more_view,admin_navigation}.dart
+│   ├── admin_users/                          # conductores y clientes
+│   │   ├── view_models/admin_users_view_model.dart
+│   │   └── widgets/{admin_users_view,managed_user_tile,client_sheet}.dart
+│   ├── admin_driver/                         # ficha del conductor
+│   │   ├── view_models/admin_driver_view_model.dart
+│   │   └── widgets/admin_driver_screen.dart
+│   ├── admin_activation/                     # aprobar o renovar con el comprobante
+│   │   ├── view_models/admin_activation_view_model.dart
+│   │   └── widgets/admin_activation_screen.dart
+│   ├── admin_memberships/                    # por vencer, vencidas, activas y pagos del mes
+│   │   ├── view_models/admin_memberships_view_model.dart
+│   │   └── widgets/{admin_memberships_view,payment_tile}.dart
+│   ├── admin_settings/widgets/admin_settings_screen.dart  # cuenta y cerrar sesión
 │   ├── vehicles/                             # Mis vehículos del conductor
 │   │   ├── view_models/vehicles_view_model.dart
 │   │   └── widgets/vehicles_screen.dart
@@ -246,10 +271,10 @@ lib/
 │   ├── startup_screen.dart                    # con qué pantalla abre la app
 │   └── notification_tap_handler.dart          # a qué pantalla va cada notificación
 ├── main.dart                                  # arrancar y armar la app
-└── utils/{command,result,app_exception,colombia_time}.dart
-test/domain/  test/data/  test/ui/{driver_activation,trip_history,driver_earnings,driver_comments,splash,startup_error,trip_summary,auth,account,vehicles,driver_registration,safety,support,client_home,driver_home,location_search,map_picker,confirm_trip,trip_search,client_trip,driver_trip,trip_chat}/  test/utils/
+└── utils/{command,result,app_exception,colombia_time,phone}.dart
+test/domain/  test/data/  test/ui/{admin,driver_activation,trip_history,driver_earnings,driver_comments,splash,startup_error,trip_summary,auth,account,vehicles,driver_registration,safety,support,client_home,driver_home,location_search,map_picker,confirm_trip,trip_search,client_trip,driver_trip,trip_chat}/  test/utils/
 testing/fakes/fake_create_trip_use_case.dart
-testing/fakes/fake_{app_update,app_feedback,client_rating,driver_pause,app_info,notification_settings,support_chat,auth,user,session,location,favorite_places,recent_places,place_search,
+testing/fakes/fake_{admin_inbox,managed_user,membership,app_update,app_feedback,client_rating,driver_pause,app_info,notification_settings,support_chat,auth,user,session,location,favorite_places,recent_places,place_search,
                 external_apps,route,driver_tracking,report,trip,trip_cache,trip_chat,trip_request,driver_presence,trip_alerts}_repository.dart
 ```
 Auth migrada (plan: `docs/plans/auth-session-migration.md`). Con qué abre la app lo

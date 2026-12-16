@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
+import 'package:taxi_app/domain/models/live_trip.dart';
 import 'package:taxi_app/domain/models/pickup_code.dart';
 import 'package:taxi_app/domain/models/trip.dart';
 import 'package:taxi_app/domain/models/trip_history.dart';
@@ -56,6 +57,11 @@ class FakeTripRepository implements TripRepository {
   @override
   Stream<TripHistory> watchCompleted(String userId, {required bool asDriver}) =>
       fail ? Stream.error(Exception('sin red')) : Stream.value(history);
+
+  List<LiveTrip> live = [];
+
+  @override
+  Future<Result<List<LiveTrip>>> findLive() => _run(() => live);
 
   int completed = 0;
   String? unrated;

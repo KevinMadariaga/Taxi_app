@@ -4,6 +4,7 @@ import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/data/services/trip/trip_firestore_service.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
+import 'package:taxi_app/domain/models/live_trip.dart';
 import 'package:taxi_app/domain/models/pickup_code.dart';
 import 'package:taxi_app/domain/models/trip.dart';
 import 'package:taxi_app/domain/models/trip_history.dart';
@@ -43,6 +44,10 @@ class TripRepositoryFirebase implements TripRepository {
   @override
   Future<Result<Trip?>> findActive(String userId, {required bool asDriver}) =>
       _run('en curso', () => _service.findActive(userId, asDriver: asDriver));
+
+  @override
+  Future<Result<List<LiveTrip>>> findLive() =>
+      _run('en vivo', _service.findLive);
 
   @override
   Stream<TripHistory> watchCompleted(String userId, {required bool asDriver}) =>

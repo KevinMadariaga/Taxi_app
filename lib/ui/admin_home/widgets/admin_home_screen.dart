@@ -1,0 +1,206 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:taxi_app/core/app_colores.dart';
+import 'package:taxi_app/core/theme/app_palette.dart';
+import 'package:taxi_app/features/phone_auth/screens/admin_hub_screen.dart';
+import 'package:taxi_app/ui/admin_home/view_models/admin_home_view_model.dart';
+import 'package:taxi_app/ui/admin_memberships/widgets/admin_memberships_view.dart';
+import 'package:taxi_app/ui/admin_users/widgets/admin_users_view.dart';
+
+import 'admin_live_view.dart';
+import 'admin_more_view.dart';
+import 'admin_navigation.dart';
+import 'pending_list.dart';
+
+/// Panel del administrador: barra inferior en teléfono y riel al lado en
+/// pantallas anchas.
+class AdminHomeScreen extends StatefulWidget {
+  const AdminHomeScreen({super.key});
+
+  @override
+  State<AdminHomeScreen> createState() => _AdminHomeScreenState();
+}
+
+class _AdminHomeScreenState extends State<AdminHomeScreen> {
+  static const _home = 0;
+  static const _users = 1;
+  static const _memberships = 2;
+  static const _messages = 3;
+
+  static const _sections = [
+    (Icons.map_outlined, Icons.map_rounded, 'Inicio'),
+    (Icons.people_outline_rounded, Icons.people_rounded, 'Usuarios'),
+    (
+      Icons.workspace_premium_outlined,
+      Icons.workspace_premium_rounded,
+      'Membresías',
+    ),
+    (Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded, 'Mensajes'),
+    (Icons.more_horiz_rounded, Icons.more_horiz_rounded, 'Más'),
+  ];
+
+  late final _vm = AdminHomeViewModel(
+    users: context.read(),
+    presence: context.read(),
+    trips: context.read(),
+    inbox: context.read(),
+  );
+  late final AppLifecycleListener _lifecycle;
+
+  int _section = _home;
+
+  /// Cada sección se crea al abrirla y después conserva su lugar.
+  final _opened = {_home};
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onPause: () => _vm.isActive = false,
+      onResume: () => _vm.isActive = true,
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    _vm.dispose();
+    super.dispose();
+  }
+
+  void _select(int section) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _section = section;
+      _opened.add(section);
+    });
+  }
+
+  void _open(PendingKind kind) {
+    switch (kind) {
+      case PendingKind.waitingTrips:
+        showWaitingTrips(context, _vm);
+      case PendingKind.activations:
+        // Con varias, la lista: las pendientes salen arriba.
+        _vm.activations.length == 1
+            ? AdminNavigation.toActivation(context, _vm.activations.single)
+            : _select(_users);
+      case PendingKind.reports:
+        AdminNavigation.toInbox(context, 0);
+      case PendingKind.messages:
+        _select(_messages);
+      case PendingKind.expiring:
+        _select(_memberships);
+      case PendingKind.suggestions:
+        AdminNavigation.toInbox(context, 2);
+    }
+  }
+
+  Widget _page(int section) => switch (section) {
+    _home => ListenableBuilder(
+      listenable: _vm,
+      builder: (context, _) => AdminLiveView(
+        vm: _vm,
+        onOpen: _open,
+        onOpenInbox: () => _select(_messages),
+      ),
+    ),
+    _users => const AdminUsersView(),
+    _memberships => const AdminMembershipsView(),
+    _messages => const AdminHubScreen(initialTab: 1),
+    _ => const AdminMoreView(),
+  };
+
+  Widget _icon(int section, {required bool selected}) {
+    final (icon, selectedIcon, _) = _sections[section];
+    final child = Icon(
+      selected ? selectedIcon : icon,
+      color: selected ? AppColores.ink900 : context.palette.textSecondary,
+    );
+    if (section != _messages) return child;
+    return ListenableBuilder(
+      listenable: _vm,
+      builder: (_, child) => Badge.count(
+        count: _vm.messages,
+        isLabelVisible: _vm.messages > 0,
+        child: child,
+      ),
+      child: child,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final pages = IndexedStack(
+      index: _section,
+      children: [
+        for (var i = 0; i < _sections.length; i++)
+          _opened.contains(i) ? _page(i) : const SizedBox.shrink(),
+      ],
+    );
+
+    // Por el espacio disponible, no por el tipo de dispositivo.
+    if (MediaQuery.sizeOf(context).width < 600) {
+      return Scaffold(
+        backgroundColor: palette.background,
+        body: pages,
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _section,
+          onDestinationSelected: _select,
+          backgroundColor: palette.surface,
+          indicatorColor: AppColores.primary,
+          labelTextStyle: WidgetStateProperty.resolveWith((states) {
+            final selected = states.contains(WidgetState.selected);
+            return TextStyle(
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+              color: selected ? palette.textPrimary : palette.textSecondary,
+              overflow: TextOverflow.ellipsis,
+            );
+          }),
+          destinations: [
+            for (final (i, (_, _, label)) in _sections.indexed)
+              NavigationDestination(
+                icon: _icon(i, selected: false),
+                selectedIcon: _icon(i, selected: true),
+                label: label,
+              ),
+          ],
+        ),
+      );
+    }
+    return Scaffold(
+      backgroundColor: palette.background,
+      body: Row(
+        children: [
+          SafeArea(
+            right: false,
+            child: NavigationRail(
+              selectedIndex: _section,
+              onDestinationSelected: _select,
+              labelType: NavigationRailLabelType.all,
+              backgroundColor: palette.surface,
+              indicatorColor: AppColores.primary,
+              selectedLabelTextStyle: TextStyle(
+                fontWeight: FontWeight.w800,
+                color: palette.textPrimary,
+              ),
+              unselectedLabelTextStyle: TextStyle(color: palette.textSecondary),
+              destinations: [
+                for (final (i, (_, _, label)) in _sections.indexed)
+                  NavigationRailDestination(
+                    icon: _icon(i, selected: false),
+                    selectedIcon: _icon(i, selected: true),
+                    label: Text(label),
+                  ),
+              ],
+            ),
+          ),
+          VerticalDivider(width: 1, color: palette.borderSubtle),
+          Expanded(child: pages),
+        ],
+      ),
+    );
+  }
+}

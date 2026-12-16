@@ -111,7 +111,8 @@ class DeviceLocationService {
         clean(p.street),
         p.subLocality?.trim() ?? '',
         p.locality?.trim() ?? '',
-      ].where((s) => s.isNotEmpty).toList();
+        // Android repite la calle como nombre: "Calle 7, Calle 7".
+      ].where((s) => s.isNotEmpty).toSet();
       if (parts.isNotEmpty) return parts.take(2).join(', ');
     }
     return textoSinDireccion;

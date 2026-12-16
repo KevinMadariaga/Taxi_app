@@ -25,7 +25,8 @@ void main() {
       );
       expect(find.text('Activa tu servicio'), findsOneWidget);
       expect(tester.takeException(), isNull);
-      await tester.tap(find.text('Enviar comprobante por WhatsApp'));
+      expect(find.text('Enviar comprobante'), findsOneWidget);
+      await tester.tap(find.text('Escribir por WhatsApp'));
       await tester.pumpAndSettle();
       expect(find.text('No se pudo abrir WhatsApp.'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('Bancolombia'), 200);

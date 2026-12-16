@@ -72,6 +72,7 @@ class UserFirestoreService {
       email: email.isEmpty ? text('email') : email,
       photoUrl: driver.photoUrl ?? '',
       vehicles: _vehicles(data, driver),
+      isReceiptInReview: text('comprobanteUrl').isNotEmpty,
     );
   }
 
@@ -165,6 +166,16 @@ class UserFirestoreService {
   /// Avisa a los administradores si no lo había pedido ya.
   Future<void> requestActivation(String uid) => _doc(uid).set({
     'solicitudConductor': true,
+    'updatedAt': FieldValue.serverTimestamp(),
+  }, SetOptions(merge: true));
+
+  /// Pagó la activación o la renovación. Avisa a los administradores
+  /// (`onSolicitudActivacionConductor`).
+  Future<void> saveReceipt(String uid, String url) => _doc(uid).set({
+    'comprobanteUrl': url,
+    'comprobanteAt': FieldValue.serverTimestamp(),
+    'solicitudConductor': true,
+    'solicitudConductorAt': FieldValue.serverTimestamp(),
     'updatedAt': FieldValue.serverTimestamp(),
   }, SetOptions(merge: true));
 

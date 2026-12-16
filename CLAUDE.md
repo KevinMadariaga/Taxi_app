@@ -42,8 +42,7 @@ View → ViewModel/Controller → UseCase/Repository/Service → Firebase → no
 - **`caracteristicas/`** — Legacy por feature: `anuncios/`, `estadisticas/`,
   `disponibilidad_conductores/` y `tour_introductorio/`.
 - **`features/`** — Módulos autocontenidos:
-  - `phone_auth/` — Auth por teléfono OTP, registro de conductor, registro de admin, panel de admin.
-  - `admin/` — Panel de administrador.
+  - `phone_auth/` — Reportes, mensajes y sugerencias del administrador.
   - `client/` — Data legacy de cliente.
 - **`widgets/`** — Componentes UI reutilizables globales.
 - **`core/helpers/`** — mapas y responsive (no existe `lib/helper/`).
@@ -82,6 +81,7 @@ Implementado en `lib/core/constants/solicitud_estado.dart`. La clase `SolicitudE
 | `solicitudes` | Documentos de viaje. Campos clave: `estado`, `cliente{}`, `conductor{}`, `tarifa{}`, `destino{}`, `updatedAt`. |
 | `usuarios` | Perfil de **cliente, conductor Y admin** (comparten colección, doc id = uid, campo `rol`/`tipoUsuario` los distingue: `'cliente'`, `'conductor'`, `'admin'`/`'administrador'`): `nombre`, `apellido`, `placa`, `foto`/`fotoUrl`, `fotoVehiculo`, `telefono`, `rol`, `isProfileComplete`, `membresia`/`membresiaVence` (conductor), `deshabilitado` (cuenta deshabilitada por un admin). |
 | `conductores_conectados` | Presencia en vivo del conductor conectado (doc id = uid): `ubicacion{lat,lng}`, `updatedAt`. Es lo que usa el reparto de solicitudes y el mapa "sonar" del cliente — **no** `conductores`. |
+| `pagos_membresia` | Cada membresía aprobada o renovada: `conductorId`, `conductorNombre`, `dias`, `valor`, `comprobanteUrl`, `vence`, `creadoPor`, `creadoEn`. Solo la lee y crea un admin; no se edita ni se borra. El comprobante por revisar está en `usuarios/{uid}.comprobanteUrl`/`comprobanteAt`. |
 | `administradores` | **Ya NO determina quién es admin** (ver más abajo) — colección legacy que solo guarda datos de perfil opcionales (`nombre`, `telefono`, `foto`, `gremio`) y el token FCM para el broadcast de `AdminFcmService.sendToAllAdmins`. Un doc puede no existir para un admin real. |
 
 `conductores` (sin guion bajo) **existe pero NO es el perfil del conductor**: son reglas de solo lectura (`firestore.rules`, `allow write: if false`) y aparece una sola vez en todo el código como fallback legacy de lectura. Antes esta tabla decía lo contrario — verificado y corregido en la auditoría de tracking/nombre de conductor (ver más abajo).

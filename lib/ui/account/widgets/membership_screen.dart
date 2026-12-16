@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
+import 'package:taxi_app/ui/core/membership_text.dart';
+import 'package:taxi_app/ui/core/widgets/app_button.dart';
+import 'package:taxi_app/ui/driver_activation/widgets/driver_activation_screen.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
-import 'package:taxi_app/widgets/dialogo_dias_membresia.dart';
 
 import '../view_models/account_view_model.dart';
 import 'account_navigation.dart';
@@ -30,10 +32,7 @@ class MembershipScreen extends StatelessWidget {
     final driver = viewModel.profile!.driver;
     final active = driver.membershipActive;
     final days = driver.membershipDays;
-    final daysLeft = driver.membershipExpiresAt
-        ?.difference(DateTime.now())
-        .inDays
-        .clamp(0, 9999);
+    final daysLeft = driver.membershipDaysLeft(DateTime.now())?.clamp(0, 9999);
     final progress = active && days != null && days > 0 && daysLeft != null
         ? (daysLeft / days).clamp(0.0, 1.0)
         : null;
@@ -146,7 +145,7 @@ class MembershipScreen extends StatelessWidget {
                       FilaDato(
                         icono: Icons.timelapse_rounded,
                         etiqueta: 'Plan contratado',
-                        valor: days != null ? textoDias(days) : '—',
+                        valor: days != null ? daysText(days) : '—',
                       ),
                       FilaDato(
                         icono: Icons.event_available_outlined,
@@ -160,6 +159,15 @@ class MembershipScreen extends StatelessWidget {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 18),
+                  AppButton(
+                    label: active ? 'Renovar membresía' : 'Activar membresía',
+                    leading: Icons.receipt_long_rounded,
+                    onPressed: () => AccountNavigation.push<void>(
+                      context,
+                      const DriverActivationScreen(),
+                    ),
+                  ),
                   if (!active) ...[
                     const SizedBox(height: 18),
                     SeccionAgrupada(
@@ -168,9 +176,9 @@ class MembershipScreen extends StatelessWidget {
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
                           child: Text(
-                            'Un administrador revisa tu registro y activa tu '
-                            'membresía por los días acordados. Escríbenos si '
-                            'ya pagaste o tienes dudas.',
+                            'Paga, envía el comprobante y un administrador '
+                            'activa tu membresía por los días pagados. '
+                            'Escríbenos si tienes dudas.',
                             style: TextStyle(
                               fontSize: 13.5,
                               height: 1.4,

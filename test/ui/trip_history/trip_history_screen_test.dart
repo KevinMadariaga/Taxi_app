@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
 import 'package:taxi_app/domain/models/trip.dart';
 import 'package:taxi_app/domain/models/trip_history.dart';
+import 'package:taxi_app/ui/core/widgets/app_button.dart';
 import 'package:taxi_app/ui/driver_comments/widgets/driver_comments_screen.dart';
 import 'package:taxi_app/ui/trip_history/widgets/trip_history_screen.dart';
 
@@ -52,6 +53,31 @@ void main() {
     ),
     variant: variant,
   );
+
+  testWidgets('avisa que pueden faltar viajes hasta que responde el servidor', (
+    tester,
+  ) async {
+    const notice = 'Actualizando: pueden faltar viajes';
+    trips.history = TripHistory(trips.history.trips, isComplete: false);
+    await pump(tester, const DriverCommentsScreen());
+    expect(find.text(notice), findsOneWidget);
+    expect(find.text('Muy amable y puntual'), findsOneWidget);
+  });
+
+  testWidgets('sin el aviso cuando ya llegaron todos', (tester) async {
+    await pump(tester, const DriverCommentsScreen());
+    expect(find.text('Actualizando: pueden faltar viajes'), findsNothing);
+  });
+
+  testWidgets('"Ver ganancias" mide lo de su texto, no toda la pantalla', (
+    tester,
+  ) async {
+    await pump(tester, const TripHistoryScreen(asDriver: true));
+    final button = tester.getSize(
+      find.widgetWithText(AppButton, 'Ver ganancias'),
+    );
+    expect(button.width, lessThan(320));
+  });
 
   for (final v in screenVariants) {
     final name =

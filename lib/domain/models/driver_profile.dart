@@ -1,3 +1,5 @@
+import 'package:taxi_app/utils/colombia_time.dart';
+
 /// Conductor con sesión iniciada, leído de `usuarios/{uid}`.
 class DriverProfile {
   const DriverProfile({
@@ -53,6 +55,13 @@ class DriverProfile {
   bool hasMembershipAt(DateTime now) =>
       membershipActive && (membershipExpiresAt?.isAfter(now) ?? true);
 
+  /// Días de calendario en Colombia: 0 = vence hoy, negativo = ya venció.
+  /// `null` si no tiene fecha de fin.
+  int? membershipDaysLeft(DateTime now) {
+    final expires = membershipExpiresAt;
+    return expires == null ? null : _calendarDays(now, expires);
+  }
+
   DriverProfile copyWith({String? name, double? rating, int? ratingCount}) =>
       DriverProfile(
         id: id,
@@ -71,4 +80,15 @@ class DriverProfile {
         rating: rating ?? this.rating,
         ratingCount: ratingCount ?? this.ratingCount,
       );
+}
+
+int _calendarDays(DateTime from, DateTime to) {
+  final a = colombiaTime(from);
+  final b = colombiaTime(to);
+  // En UTC: un cambio de hora del teléfono no come un día.
+  return DateTime.utc(
+    b.year,
+    b.month,
+    b.day,
+  ).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
 }

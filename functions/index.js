@@ -32,7 +32,8 @@ const {
   motivoDeVencimiento,
 } = require("./busqueda");
 const { calificacionNueva, acumular } = require("./calificaciones");
-const { esRegistroDeClienteCompletado } = require("./usuarios");
+const { rolDe, esRegistroDeClienteCompletado } = require("./usuarios");
+const { MAX_RECORDATORIOS, esConductor, enviaComprobante, textoRecordatorio } = require("./membresias");
 const { canceladoPorConductor, registrarCancelacion } = require("./sanciones");
 const { procesarPenalizacion } = require("./penalizaciones");
 
@@ -321,8 +322,11 @@ async function sumarCancelacionConductor(event, conductorId) {
         cancelaciones: r.cancelaciones,
         actualizadoEn: FieldValue.serverTimestamp(),
       };
-      if (r.bloqueadoHasta) {
+      // Un admin pudo pausarlo por más tiempo (`pausadoPor`): no se acorta.
+      const vigente = snap.exists ? snap.data().bloqueadoHasta?.toMillis?.() ?? 0 : 0;
+      if (r.bloqueadoHasta && r.bloqueadoHasta > vigente) {
         cambios.bloqueadoHasta = Timestamp.fromMillis(r.bloqueadoHasta);
+        cambios.pausadoPor = FieldValue.delete();
       }
       tx.set(ref, cambios, { merge: true });
       return r.bloqueadoHasta;
@@ -1529,8 +1533,12 @@ exports.onSolicitudActivacionConductor = onDocumentWritten(
     const after = event.data.after.exists ? event.data.after.data() : null;
     if (!after) return null;
 
+    // Al registrarse ya queda `solicitudConductor: true`: sin mirar el
+    // comprobante, al admin no le llegaba nada cuando por fin paga.
+    const conComprobante = enviaComprobante(before, after);
     const eraSolicitud = before ? before.solicitudConductor === true : false;
-    if (eraSolicitud || after.solicitudConductor !== true) return null;
+    const pideActivar = !eraSolicitud && after.solicitudConductor === true;
+    if (!conComprobante && !pideActivar) return null;
 
     const db = getFirestore();
     const tokens = await getAdminTokens(db);
@@ -1539,8 +1547,10 @@ exports.onSolicitudActivacionConductor = onDocumentWritten(
     const nombre = (after.nombre || "Conductor").toString();
     const message = buildFcmMessage({
       tokens,
-      title: "Nuevo conductor registrado",
-      body: `${nombre} quiere activar el servicio, revisa.`,
+      title: conComprobante ? "Comprobante recibido" : "Nuevo conductor registrado",
+      body: conComprobante
+        ? `${nombre} envió el comprobante de su membresía, revisa.`
+        : `${nombre} quiere activar el servicio, revisa.`,
       type: "solicitud_conductor",
       entidad: event.params.uid,
       extraData: { uid: event.params.uid },
@@ -2315,6 +2325,17 @@ const TEMAS_PROMO = {
   todos: "'promos_clientes' in topics || 'promos_conductores' in topics",
 };
 
+/**
+ * Corta la llamada si [uid] no es administrador. Solo `rol`, igual que
+ * `isAdminRole()` en las reglas: `role` lo puede escribir el propio usuario.
+ */
+async function exigirAdmin(db, uid) {
+  const perfil = await db.collection("usuarios").doc(uid).get();
+  if (!["admin", "administrador"].includes(rolDe({ rol: perfil.get("rol") }))) {
+    throw new HttpsError("permission-denied", "Solo un administrador.");
+  }
+}
+
 exports.enviarPromocion = onCall(
   { region: "us-central1", timeoutSeconds: 15 },
   async (request) => {
@@ -2323,13 +2344,7 @@ exports.enviarPromocion = onCall(
       throw new HttpsError("unauthenticated", "Se requiere sesión iniciada.");
     }
     const db = getFirestore();
-    const perfil = await db.collection("usuarios").doc(uid).get();
-    const rol = String(perfil.get("rol") ?? perfil.get("role") ?? "")
-      .trim()
-      .toLowerCase();
-    if (!["admin", "administrador"].includes(rol)) {
-      throw new HttpsError("permission-denied", "Solo un administrador.");
-    }
+    await exigirAdmin(db, uid);
 
     // Tope por admin: llega a todos los usuarios, así que una cuenta
     // comprometida (o un doble toque repetido) no puede mandar decenas.
@@ -2391,6 +2406,67 @@ exports.enviarPromocion = onCall(
       `📣 Promoción ${ref.id} (${audiencia}) enviada por ${uid}: "${titulo}" (${messageId})`
     );
     return { ok: true, id: ref.id };
+  }
+);
+
+/**
+ * Recordatorio de vencimiento a los conductores que el admin elige en
+ * "Membresías" (`uids`). Las fechas se leen aquí: la app solo dice a quiénes.
+ */
+exports.recordarMembresias = onCall(
+  { region: "us-central1", timeoutSeconds: 30 },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) {
+      throw new HttpsError("unauthenticated", "Se requiere sesión iniciada.");
+    }
+    const db = getFirestore();
+    await exigirAdmin(db, uid);
+
+    const uids = request.data?.uids;
+    const validos =
+      Array.isArray(uids) &&
+      uids.length > 0 &&
+      uids.length <= MAX_RECORDATORIOS &&
+      uids.every((id) => typeof id === "string" && id && !id.includes("/"));
+    if (!validos) {
+      throw new HttpsError("invalid-argument", "Lista de conductores inválida.");
+    }
+
+    const cupo = await consumirCupo(`recordarMembresias:${uid}`, {
+      max: 10,
+      ventanaMs: 60 * 60 * 1000,
+    });
+    if (!cupo.permitido) {
+      const minutos = Math.max(1, Math.ceil(cupo.reintentarEnMs / 60000));
+      throw new HttpsError(
+        "resource-exhausted",
+        `Ya enviaste varios recordatorios. Podrás enviar otro en ${minutos} min.`
+      );
+    }
+
+    const docs = await db.getAll(
+      ...[...new Set(uids)].map((id) => db.collection("usuarios").doc(id))
+    );
+    const ahora = Date.now();
+    const mensajes = [];
+    for (const doc of docs) {
+      const data = doc.data();
+      const texto = esConductor(data) ? textoRecordatorio(data, ahora) : null;
+      if (!texto || !data.fcmToken) continue;
+      mensajes.push(
+        buildFcmMessage({
+          token: data.fcmToken,
+          ...texto,
+          type: "membresia_por_vencer",
+          entidad: doc.id,
+        })
+      );
+    }
+    if (mensajes.length === 0) return { enviados: 0 };
+    const resp = await getMessaging().sendEach(mensajes);
+    console.log(`⏰ Recordatorio de membresía: ${resp.successCount}/${docs.length}, por ${uid}.`);
+    return { enviados: resp.successCount };
   }
 );
 

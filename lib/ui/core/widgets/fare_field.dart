@@ -15,6 +15,7 @@ class FareField extends StatefulWidget {
     required this.error,
     required this.onChanged,
     required this.onSubmitted,
+    this.hint = '11.000',
     this.enabled = true,
     this.onTap,
   });
@@ -23,6 +24,7 @@ class FareField extends StatefulWidget {
   final String? error;
   final VoidCallback onChanged;
   final VoidCallback onSubmitted;
+  final String hint;
   final bool enabled;
   final VoidCallback? onTap;
 
@@ -84,7 +86,7 @@ class _FareFieldState extends State<FareField> {
           ),
         ),
         prefixIconConstraints: const BoxConstraints(),
-        hintText: '11.000',
+        hintText: widget.hint,
         hintStyle: big.copyWith(
           fontWeight: FontWeight.w700,
           color: palette.textSecondary.withValues(alpha: 0.5),

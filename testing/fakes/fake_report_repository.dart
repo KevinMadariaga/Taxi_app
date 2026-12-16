@@ -18,4 +18,9 @@ class FakeReportRepository implements ReportRepository {
     reports.add((reasons: reasons, comment: comment));
     return const Result.ok(null);
   }
+
+  int about = 0;
+
+  @override
+  Future<Result<int>> countAbout(String driverName) async => Result.ok(about);
 }

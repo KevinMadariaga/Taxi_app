@@ -10,7 +10,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { test, describe, before, after } from 'node:test';
+import { test, describe, before, after, beforeEach } from 'node:test';
 import {
   initializeTestEnvironment,
   assertFails,
@@ -32,6 +32,12 @@ let env;
 before(async () => {
   env = await initializeTestEnvironment({
     projectId: 'demo-taxi-rules',
+    // La regla de los comprobantes lee el rol en Firestore.
+    firestore: {
+      rules: readFileSync(join(aqui, '..', 'firestore.rules'), 'utf8'),
+      host: '127.0.0.1',
+      port: 8080,
+    },
     storage: {
       rules: readFileSync(REGLAS, 'utf8'),
       host: '127.0.0.1',
@@ -107,6 +113,44 @@ describe('usuarios/{uid}/... — foto de perfil y de vehículo', () => {
     });
     await assertFails(como(OTRO).ref(`usuarios/${DUENO}/profile_1.webp`).delete());
     await assertSucceeds(como(DUENO).ref(`usuarios/${DUENO}/profile_1.webp`).delete());
+  });
+});
+
+describe('comprobantes/{uid}/... — pago de la membresía', () => {
+  // Un archivo por prueba: ya subido no se puede reemplazar.
+  let ruta;
+  let n = 0;
+  const ADMIN = 'admin-comprobantes';
+  const subir = (uid, opciones = { contentType: 'image/webp' }) =>
+    como(uid).ref(ruta).put(IMG, opciones);
+  before(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.doc(`usuarios/${ADMIN}`).set({ rol: 'Admin' });
+      // `role` lo puede escribir cualquiera: no cuenta.
+      await db.doc(`usuarios/${OTRO}`).set({ rol: 'cliente', role: 'admin' });
+    });
+  });
+  beforeEach(() => { ruta = `comprobantes/${DUENO}/pago_${++n}.webp`; });
+
+  test('el dueño sube el suyo; otro no, ni algo que no sea imagen', async () => {
+    await assertFails(subir(OTRO));
+    await assertFails(subir(DUENO, { contentType: 'application/pdf' }));
+    await assertSucceeds(subir(DUENO));
+  });
+
+  test('lo ven el dueño y un admin; nadie más', async () => {
+    await assertSucceeds(subir(DUENO));
+    await assertSucceeds(como(DUENO).ref(ruta).getDownloadURL());
+    await assertSucceeds(como(ADMIN).ref(ruta).getDownloadURL());
+    await assertFails(como(OTRO).ref(ruta).getDownloadURL());
+    await assertFails(comoAnonimo().ref(ruta).getDownloadURL());
+  });
+
+  test('no se reemplaza ni se borra', async () => {
+    await assertSucceeds(subir(DUENO));
+    await assertFails(subir(DUENO));
+    await assertFails(como(DUENO).ref(ruta).delete());
   });
 });
 

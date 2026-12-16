@@ -3,10 +3,12 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
-import 'package:taxi_app/core/theme/control_colors.dart';
 import 'package:taxi_app/core/utils/moneda_format.dart';
+import 'package:taxi_app/ui/core/widgets/app_button.dart';
 import 'package:taxi_app/ui/driver_activation/view_models/driver_activation_view_model.dart';
+import 'package:taxi_app/utils/result.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
+import 'package:taxi_app/widgets/elegir_origen_imagen_sheet.dart';
 
 /// Cómo activa el conductor su servicio: requisitos (los del registro se
 /// marcan según lo que ya tiene guardado), los pasos y los datos de pago.
@@ -31,7 +33,29 @@ class _DriverActivationScreenState extends State<DriverActivationScreen> {
   }
 
   Future<void> _sendReceipt() async {
-    if (await _vm.sendReceipt() || !mounted) return;
+    final source = await mostrarElegirOrigenImagen(context);
+    if (source == null) return;
+    await _vm.sendReceipt.execute(source);
+    if (!mounted) return;
+    switch (_vm.sendReceipt.result) {
+      case Ok(value: true):
+        mostrarAvisoExito(
+          context,
+          titulo: 'Comprobante enviado',
+          mensaje: 'Te avisamos cuando un administrador lo apruebe.',
+        );
+      case Error(:final error):
+        mostrarAvisoAdvertencia(
+          context,
+          titulo: 'No se envió',
+          mensaje: '$error',
+        );
+      case _:
+    }
+  }
+
+  Future<void> _writeOnWhatsApp() async {
+    if (await _vm.writeOnWhatsApp() || !mounted) return;
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(const SnackBar(content: Text('No se pudo abrir WhatsApp.')));
@@ -68,18 +92,35 @@ class _DriverActivationScreenState extends State<DriverActivationScreen> {
             heightFactor: 1,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 600),
-              child: SizedBox(
-                height: 54,
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: _sendReceipt,
-                  style: whatsAppButtonStyle,
-                  icon: const Icon(Icons.chat_rounded),
-                  label: const FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text('Enviar comprobante por WhatsApp'),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 4,
+                children: [
+                  if (_vm.isInReview)
+                    Text(
+                      'Comprobante enviado. Un administrador lo está '
+                      'revisando.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: palette.successText,
+                      ),
+                    ),
+                  AppButton(
+                    label: _vm.isInReview
+                        ? 'Enviar otro comprobante'
+                        : 'Enviar comprobante',
+                    leading: Icons.receipt_long_rounded,
+                    secondary: _vm.isInReview,
+                    loading: _vm.sendReceipt.running,
+                    onPressed: _sendReceipt,
                   ),
-                ),
+                  TextButton(
+                    onPressed: _writeOnWhatsApp,
+                    child: const Text('Escribir por WhatsApp'),
+                  ),
+                ],
               ),
             ),
           ),
@@ -142,8 +183,8 @@ class _DriverActivationScreenState extends State<DriverActivationScreen> {
                         numero: 2,
                         titulo: 'Envía el comprobante',
                         detalle:
-                            'Por WhatsApp con el botón de abajo. El mensaje ya '
-                            'lleva tu nombre y tu vehículo para identificarte.',
+                            'Tómale una foto o elige la captura con el botón '
+                            'de abajo.',
                       ),
                       _Step(
                         numero: 3,

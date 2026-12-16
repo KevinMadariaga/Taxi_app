@@ -232,6 +232,10 @@ class FakeUserRepository implements UserRepository {
       _driverWrite('activacion');
 
   @override
+  Future<Result<void>> sendReceipt(String uid, File receipt) =>
+      _driverWrite('comprobante');
+
+  @override
   Future<Result<void>> switchToDriver(String uid) => _driverWrite('conductor');
 
   @override

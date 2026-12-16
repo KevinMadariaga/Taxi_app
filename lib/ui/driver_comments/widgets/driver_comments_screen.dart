@@ -13,7 +13,10 @@ import 'package:taxi_app/widgets/ajustes_ui.dart';
 
 /// Comentarios de los pasajeros, con el promedio de estrellas arriba.
 class DriverCommentsScreen extends StatefulWidget {
-  const DriverCommentsScreen({super.key});
+  const DriverCommentsScreen({super.key, this.driverId});
+
+  /// Los de este conductor, vistos por el administrador.
+  final String? driverId;
 
   @override
   State<DriverCommentsScreen> createState() => _DriverCommentsScreenState();
@@ -23,6 +26,7 @@ class _DriverCommentsScreenState extends State<DriverCommentsScreen> {
   late final _vm = DriverCommentsViewModel(
     auth: context.read(),
     trips: context.read(),
+    userId: widget.driverId,
   );
 
   @override
@@ -42,12 +46,14 @@ class _DriverCommentsScreenState extends State<DriverCommentsScreen> {
         return CompletedTripsBody(
           vm: _vm,
           empty: comments.isEmpty
-              ? const EmptyTrips(
+              ? EmptyTrips(
                   icon: Icons.rate_review_outlined,
-                  title: 'Aún no tienes comentarios',
+                  title: widget.driverId == null
+                      ? 'Aún no tienes comentarios'
+                      : 'Aún no tiene comentarios',
                   message:
-                      'Cuando un pasajero califique tu viaje y deje un '
-                      'comentario, lo verás aquí.',
+                      'Cuando un pasajero califique un viaje y deje un '
+                      'comentario, aparecerá aquí.',
                 )
               : null,
           child: ListView.builder(

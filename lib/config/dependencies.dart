@@ -3,6 +3,8 @@ import 'package:provider/single_child_widget.dart';
 import 'package:taxi_app/core/constants/app_constants.dart';
 import 'package:taxi_app/core/services/app_remote_config_service.dart';
 import 'package:taxi_app/core/theme/theme_controller.dart';
+import 'package:taxi_app/data/repositories/admin_inbox/admin_inbox_repository.dart';
+import 'package:taxi_app/data/repositories/admin_inbox/admin_inbox_repository_firebase.dart';
 import 'package:taxi_app/data/repositories/app_feedback/app_feedback_repository.dart';
 import 'package:taxi_app/data/repositories/app_feedback/app_feedback_repository_firebase.dart';
 import 'package:taxi_app/data/repositories/app_info/app_info_repository.dart';
@@ -19,6 +21,10 @@ import 'package:taxi_app/data/repositories/external_apps/external_apps_repositor
 import 'package:taxi_app/data/repositories/external_apps/external_apps_repository_device.dart';
 import 'package:taxi_app/data/repositories/favorite_places/favorite_places_repository.dart';
 import 'package:taxi_app/data/repositories/favorite_places/favorite_places_repository_firebase.dart';
+import 'package:taxi_app/data/repositories/managed_user/managed_user_repository.dart';
+import 'package:taxi_app/data/repositories/managed_user/managed_user_repository_firebase.dart';
+import 'package:taxi_app/data/repositories/membership/membership_repository.dart';
+import 'package:taxi_app/data/repositories/membership/membership_repository_firebase.dart';
 import 'package:taxi_app/data/repositories/penalty/penalty_repository.dart';
 import 'package:taxi_app/data/repositories/penalty/penalty_repository_firebase.dart';
 import 'package:taxi_app/data/repositories/place_search/place_search_repository.dart';
@@ -43,6 +49,9 @@ import 'package:taxi_app/data/repositories/driver_tracking/driver_tracking_repos
 import 'package:taxi_app/data/repositories/driver_tracking/driver_tracking_repository_device.dart';
 import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository.dart';
 import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository_local.dart';
+import 'package:taxi_app/data/services/admin_inbox/admin_inbox_service.dart';
+import 'package:taxi_app/data/services/managed_user/managed_user_firestore_service.dart';
+import 'package:taxi_app/data/services/membership/membership_firestore_service.dart';
 import 'package:taxi_app/data/services/client_rating/client_rating_firestore_service.dart';
 import 'package:taxi_app/data/services/driver_pause/driver_pause_firestore_service.dart';
 import 'package:taxi_app/data/services/driver_presence/driver_presence_firestore_service.dart';
@@ -140,6 +149,9 @@ List<SingleChildWidget> buildProviders({
     ),
     Provider(create: (_) => NotificationSettingsService()),
     Provider(create: (_) => SupportChatService()),
+    Provider(create: (_) => ManagedUserFirestoreService()),
+    Provider(create: (_) => MembershipFirestoreService()),
+    Provider(create: (_) => AdminInboxService()),
 
     // Repositorios: la UI y los casos de uso solo ven el contrato abstracto.
     Provider<AuthRepository>(
@@ -248,6 +260,17 @@ List<SingleChildWidget> buildProviders({
 
     Provider<NotificationSettingsRepository>(
       create: (c) => NotificationSettingsRepositoryDevice(service: c.read()),
+    ),
+
+    // Del administrador.
+    Provider<ManagedUserRepository>(
+      create: (c) => ManagedUserRepositoryFirebase(service: c.read()),
+    ),
+    Provider<MembershipRepository>(
+      create: (c) => MembershipRepositoryFirebase(service: c.read()),
+    ),
+    Provider<AdminInboxRepository>(
+      create: (c) => AdminInboxRepositoryFirebase(service: c.read()),
     ),
 
     // Casos de uso: solo los que combinan más de un repositorio.

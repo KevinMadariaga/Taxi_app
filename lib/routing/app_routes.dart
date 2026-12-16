@@ -7,7 +7,7 @@ import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/core/utils/transicion_pagina.dart';
 import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
 import 'package:taxi_app/ui/trip_summary/widgets/trip_summary_screen.dart';
-import 'package:taxi_app/features/admin/admin_home_screen.dart';
+import 'package:taxi_app/ui/admin_home/widgets/admin_home_screen.dart';
 import 'package:taxi_app/features/phone_auth/screens/admin_hub_screen.dart';
 import 'package:taxi_app/ui/driver_home/widgets/driver_home_screen.dart';
 import 'package:taxi_app/ui/support/widgets/support_chat_screen.dart';
@@ -41,8 +41,7 @@ class AppRoutes {
       case RutasApp.adminHome:
         return MaterialPageRoute(
           settings: settings,
-          builder: (_) =>
-              AdminHomeScreen(adminId: (args['adminId'] ?? '').toString()),
+          builder: (_) => const AdminHomeScreen(),
         );
       case RutasApp.adminHub:
         final tab = args['initialTab'];

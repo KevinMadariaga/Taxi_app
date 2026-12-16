@@ -6,16 +6,9 @@ rules_version = '2';
 // Firebase (plantilla por defecto: cualquier autenticado lee y escribe
 // cualquier ruta), sin versionar ni testear.
 //
-// Todo lo que sube la app va a `usuarios/{uid}/...` (foto de perfil y foto
-// de vehículo — ver `ImageUploadService.uploadFile`,
-// `ClientProfileImageDataSource.uploadProfileImage` y los dos `ref.putFile`
-// directos en `editar_perfil.dart`). No hay ninguna otra ruta de Storage en
-// uso en el código.
-//
-// Antes de desplegar: `firebase emulators:start --only storage` y probar a
-// mano subir/cambiar foto de perfil y de vehículo desde la app (no hay una
-// suite automatizada de storage.rules en este repo, a diferencia de
-// `rules-tests/` para Firestore).
+// Lo que sube la app va a `usuarios/{uid}/...` (fotos de perfil y de vehículo)
+// y a `comprobantes/{uid}/...` (pago de la membresía). Se prueban en
+// `rules-tests/storage.test.js`.
 service firebase.storage {
   match /b/{bucket}/o {
     match /usuarios/{uid}/{fileName} {
@@ -40,6 +33,30 @@ service firebase.storage {
         request.resource.contentType.matches('image/.*');
 
       allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Comprobantes de pago de la membresía. En carpeta aparte porque la de
+    // arriba la lee cualquier usuario: estos, solo quien lo subió y un admin
+    // (solo `rol`, como `isAdminRole()` en firestore.rules: `role` lo puede
+    // escribir el propio usuario). Son la prueba del pago: no se reemplazan ni
+    // se borran.
+    match /comprobantes/{uid}/{fileName} {
+      function esAdmin() {
+        return firestore.get(
+          /databases/(default)/documents/usuarios/$(request.auth.uid)
+        ).data.get('rol', '').lower() in ['admin', 'administrador'];
+      }
+
+      allow read: if request.auth != null &&
+        (request.auth.uid == uid || esAdmin());
+      // `resource == null`: subir encima de un archivo también cuenta como
+      // `create`.
+      allow create: if request.auth != null &&
+        request.auth.uid == uid &&
+        resource == null &&
+        request.resource.size < 5 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/.*');
+      allow update, delete: if false;
     }
 
     // Todo lo demás, denegado por defecto.

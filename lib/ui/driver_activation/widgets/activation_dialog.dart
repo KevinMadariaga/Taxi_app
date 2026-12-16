@@ -72,7 +72,7 @@ class _ActivationDialog extends StatelessWidget {
                       const _Step(
                         icono: Icons.receipt_long_outlined,
                         titulo: 'Envía el comprobante',
-                        detalle: 'Por WhatsApp, directo desde la app.',
+                        detalle: 'Una foto o la captura, desde la app.',
                       ),
                       Divider(height: 1, indent: 58, color: palette.divider),
                       const _Step(

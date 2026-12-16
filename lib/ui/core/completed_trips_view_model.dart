@@ -14,12 +14,16 @@ abstract class CompletedTripsViewModel extends ChangeNotifier {
     required AuthRepository auth,
     required TripRepository trips,
     required this.asDriver,
-  }) : userId = auth.currentUserId ?? '',
+    String? userId,
+  }) : userId = userId ?? auth.currentUserId ?? '',
        _repository = trips {
     _listen();
   }
 
   final TripRepository _repository;
+
+  /// De quién son los viajes: quien tiene la sesión, o el conductor que mira el
+  /// administrador.
   final String userId;
   final bool asDriver;
 
@@ -29,6 +33,12 @@ abstract class CompletedTripsViewModel extends ChangeNotifier {
 
   /// `null` hasta que carga.
   List<Trip>? get trips => _trips;
+
+  bool _isPartial = false;
+
+  /// El servidor no los ha confirmado: los que hay en el teléfono pueden ser
+  /// solo unos cuantos, y los totales saldrían de menos.
+  bool get isPartial => _isPartial;
 
   bool _failed = false;
   bool get failed => _failed;
@@ -54,6 +64,7 @@ abstract class CompletedTripsViewModel extends ChangeNotifier {
     // falso.
     if (history.trips.isEmpty && !history.isComplete) return _onFailed();
     _trips = history.trips;
+    _isPartial = !history.isComplete;
     _failed = false;
     onHistory(history);
     notifyListeners();

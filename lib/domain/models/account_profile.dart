@@ -11,6 +11,7 @@ class AccountProfile {
     this.email = '',
     this.photoUrl = '',
     this.vehicles = const [],
+    this.isReceiptInReview = false,
   });
 
   final String firstName;
@@ -22,6 +23,9 @@ class AccountProfile {
   /// Vehículo en uso, membresía y calificación como conductor.
   final DriverProfile driver;
   final List<Vehicle> vehicles;
+
+  /// Mandó el comprobante de pago y ningún administrador lo ha aprobado.
+  final bool isReceiptInReview;
 
   String get displayName {
     final name = '$firstName $lastName'.trim();
@@ -46,5 +50,6 @@ class AccountProfile {
     email: email ?? this.email,
     photoUrl: photoUrl ?? this.photoUrl,
     vehicles: vehicles,
+    isReceiptInReview: isReceiptInReview,
   );
 }

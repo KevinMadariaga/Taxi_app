@@ -52,6 +52,12 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
   - ◐ 5. Notificaciones, GPS y cierre de sesión → `data/services/{notifications,location,permissions,session}`
     (2026-12-16; falta probar en dispositivo: push con la app abierta, en segundo plano y cerrada;
     GPS con la pantalla apagada; cerrar sesión). Sigue legacy: `disponibilidad_conductores/`
+  - ◐ 6. Panel de administrador → `ui/admin_*` (2026-12-16, diseño "B": mapa en vivo; falta
+    probar en dispositivo): aprobar con comprobante, membresías y pagos, ficha del conductor.
+    Publicar primero reglas (Firestore y Storage) y funciones, después la app. Sigue legacy:
+    reportes/mensajes/sugerencias (`AdminHubScreen`), anuncios, promociones y estadísticas.
+    Pendiente del usuario: precio de la membresía (`activationPrice` = 1.000). Ideas sin
+    hacer: 4 reportes con seguimiento, 5 viajes en vivo e historial, 6 SOS
 
 ## Decisiones (y por qué)
 - Estructura = guía oficial de Flutter (`data/` por tipo, `ui/` por feature):
@@ -90,5 +96,5 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
 
 ## Próximos pasos
 - Cerrar auth: verificación manual del plan (Apple en iPhone, modo avión, admin, conductor).
-- Siguiente: panel de administrador (con anuncios y estadísticas); después
+- Siguiente: lo que falta del panel (bandeja, anuncios, promociones, estadísticas); después
   `disponibilidad_conductores/` y componentes compartidos (`widgets/`, tema).

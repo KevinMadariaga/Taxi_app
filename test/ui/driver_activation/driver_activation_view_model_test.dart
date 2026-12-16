@@ -56,7 +56,7 @@ void main() {
       expect(vm.hasPlate, isTrue);
       expect(vm.hasVehiclePhoto, isFalse);
 
-      expect(await vm.sendReceipt(), isTrue);
+      expect(await vm.writeOnWhatsApp(), isTrue);
       expect(apps.opened.single.phone, AppConstants.whatsappContacto);
       expect(apps.opened.single.message, contains('Laura'));
     },

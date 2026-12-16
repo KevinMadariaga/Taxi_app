@@ -25,19 +25,26 @@ class TripHistoryViewModel extends CompletedTripsViewModel {
     required super.auth,
     required super.trips,
     required super.asDriver,
+    super.userId,
     required UserRepository users,
     required LocationRepository location,
     DateTime Function()? now,
   }) : _users = users,
        _location = location,
+       _isOwn = userId == null,
        _now = now ?? DateTime.now;
 
   final UserRepository _users;
   final LocationRepository _location;
   final DateTime Function() _now;
 
+  /// `false` cuando lo mira el administrador.
+  final bool _isOwn;
+
   /// Solo hoy por defecto: verlos todos se confundía con las ganancias.
-  late HistoryRange _range = asDriver ? HistoryRange.today : HistoryRange.all;
+  late HistoryRange _range = asDriver && _isOwn
+      ? HistoryRange.today
+      : HistoryRange.all;
   HistoryRange get range => _range;
 
   void setRange(HistoryRange value) {
@@ -85,7 +92,7 @@ class TripHistoryViewModel extends CompletedTripsViewModel {
   void onHistory(TripHistory history) {
     // Una vez por pantalla, y solo con todos los viajes: con los que tenga el
     // teléfono sin red quedaría un promedio falso en su perfil.
-    if (!asDriver || _ratingSaved || !history.isComplete) return;
+    if (!asDriver || !_isOwn || _ratingSaved || !history.isComplete) return;
     _ratingSaved = true;
     final rating = averageStars(history.trips);
     if (rating.count == 0) return;

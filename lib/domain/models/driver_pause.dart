@@ -1,8 +1,11 @@
-/// Pausa del conductor por cancelar demasiado. La decide y la escribe solo el
-/// servidor (`functions/sanciones.js`); aquí se usa para avisar antes de
-/// cancelar y para la cuenta regresiva.
+/// Pausa del conductor: por cancelar demasiado (la decide y la escribe el
+/// servidor, `functions/sanciones.js`) o puesta por un administrador.
 class DriverPause {
-  const DriverPause({this.cancellations = const [], this.until});
+  const DriverPause({
+    this.cancellations = const [],
+    this.until,
+    this.byAdmin = false,
+  });
 
   static const none = DriverPause();
 
@@ -13,6 +16,11 @@ class DriverPause {
 
   final List<DateTime> cancellations;
   final DateTime? until;
+  final bool byAdmin;
+
+  /// En las últimas 24 horas.
+  int recentCancellations(DateTime now) =>
+      cancellations.where((t) => now.difference(t) < window).length;
 
   /// Lo que falta de pausa; [Duration.zero] si no hay o ya venció.
   Duration remaining(DateTime now) {
@@ -24,7 +32,7 @@ class DriverPause {
   /// Aviso para la confirmación de cancelar cuando está cerca del límite;
   /// `null` si todavía le sobran.
   String? cancelWarning(DateTime now) {
-    final count = cancellations.where((t) => now.difference(t) < window).length;
+    final count = recentCancellations(now);
     if (count >= maxCancellations) {
       return 'Llevas $count cancelaciones hoy: si cancelas este viaje tendrás '
           'una pausa de ${duration.inMinutes} min sin recibir solicitudes.';

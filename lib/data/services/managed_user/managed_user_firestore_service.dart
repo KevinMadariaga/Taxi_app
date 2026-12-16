@@ -1,0 +1,104 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:taxi_app/data/services/user/user_firestore_service.dart';
+import 'package:taxi_app/domain/models/admin_profile.dart';
+import 'package:taxi_app/domain/models/managed_user.dart';
+
+/// `usuarios` visto y modificado por el administrador.
+///
+/// Las escrituras van en transacción: sin red fallan y se puede avisar. Un
+/// `set` suelto quedaba en cola y se aplicaba más tarde, después de ver el error.
+class ManagedUserFirestoreService {
+  ManagedUserFirestoreService({FirebaseFirestore? firestore})
+    : _db = firestore ?? FirebaseFirestore.instance;
+
+  final FirebaseFirestore _db;
+
+  DocumentReference<Map<String, dynamic>> _doc(String uid) =>
+      _db.collection('usuarios').doc(uid);
+
+  Stream<List<ManagedUser>> watchAll() => _db
+      .collection('usuarios')
+      .snapshots()
+      .map((snap) => [for (final doc in snap.docs) parse(doc.id, doc.data())]);
+
+  /// `null` si ya no existe.
+  Stream<ManagedUser?> watch(String uid) => _doc(uid).snapshots().map(
+    (doc) => switch (doc.data()) {
+      final data? => parse(uid, data),
+      null => null,
+    },
+  );
+
+  static ManagedUser parse(String uid, Map<String, dynamic> data) {
+    String text(String key) => '${data[key] ?? ''}'.trim();
+    DateTime? date(List<String> keys) {
+      for (final key in keys) {
+        if (data[key] case final Timestamp value) return value.toDate();
+      }
+      return null;
+    }
+
+    final profile = UserFirestoreService.accountFromMap(uid, data);
+    final requested = data['solicitudConductor'] == true;
+    return ManagedUser(
+      profile: profile,
+      // Las dos marcas que reconoce el arranque, y quien pidió activarse.
+      isDriver:
+          text('rol').toLowerCase() == 'conductor' ||
+          text('tipoUsuario').toLowerCase() == 'conductor' ||
+          requested,
+      isRegistrationComplete:
+          data['isProfileComplete'] == true && profile.photoUrl.isNotEmpty,
+      registeredAt: date(['perfilCompletadoAt', 'createdAt', 'fechaRegistro']),
+      activationRequested: requested,
+      activationRequestedAt: date(['solicitudConductorAt', 'updatedAt']),
+      receiptUrl: text('comprobanteUrl'),
+      isDisabled: data['deshabilitado'] == true,
+    );
+  }
+
+  Future<void> _update(String uid, Map<String, dynamic> changes) =>
+      _db.runTransaction((tx) async => tx.update(_doc(uid), changes));
+
+  /// Vuelve a ser cliente, sin membresía ni solicitud pendiente.
+  Future<void> removeDriver(String uid) => _update(uid, {
+    'rol': 'cliente',
+    // También la marca vieja: con ella seguía saliendo entre los conductores.
+    'tipoUsuario': 'cliente',
+    'solicitudConductor': false,
+    'membresia': '',
+    'servicioActivo': false,
+    'updatedAt': FieldValue.serverTimestamp(),
+  });
+
+  /// No borra nada: la cuenta queda sin poder entrar.
+  Future<void> disable(String uid, {required String adminId}) => _update(uid, {
+    'deshabilitado': true,
+    'deshabilitadoAt': FieldValue.serverTimestamp(),
+    'deshabilitadoPor': adminId,
+  });
+
+  Future<void> enable(String uid) => _update(uid, {'deshabilitado': false});
+
+  /// `administradores/{uid}` (viejo, puede no existir) con respaldo en
+  /// `usuarios/{uid}`.
+  Future<AdminProfile> adminProfile(String uid) async {
+    final docs = await Future.wait([
+      _db.collection('administradores').doc(uid).get(),
+      _doc(uid).get(),
+    ]);
+    final [admin, user] = [for (final doc in docs) doc.data() ?? const {}];
+    String first(List<Object?> values) => values
+        .map((value) => '${value ?? ''}'.trim())
+        .firstWhere((value) => value.isNotEmpty, orElse: () => '');
+    return AdminProfile(
+      name: first([
+        admin['nombre'],
+        '${user['nombre'] ?? ''} ${user['apellido'] ?? ''}',
+      ]),
+      photoUrl: first([admin['foto'], user['foto'], user['fotoUrl']]),
+      email: first([admin['email'], user['correo'], user['email']]),
+      guild: first([admin['gremio']]),
+    );
+  }
+}
