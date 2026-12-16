@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -24,6 +25,7 @@ class TripMap extends StatefulWidget {
     required this.route,
     this.heading,
     this.isMoto = false,
+    this.vehicle3d = false,
     this.targetIsDestination = false,
     this.covered = EdgeInsets.zero,
   });
@@ -42,8 +44,25 @@ class TripMap extends StatefulWidget {
   final double? heading;
   final bool isMoto;
 
+  /// Carro o moto en 3D, más grande. El dibujo muestra un costado: se voltea
+  /// para que las ruedas queden siempre abajo.
+  final bool vehicle3d;
+
   /// Lo que tapan del mapa las tarjetas que van encima.
   final EdgeInsets covered;
+
+  /// Si el dibujo 3D va volteado: al ir hacia la derecha de la pantalla.
+  /// Subiendo o bajando casi recto conserva el lado ([current]) para no
+  /// voltearse a cada rato.
+  @visibleForTesting
+  static bool facesRight(
+    double heading,
+    double cameraBearing, {
+    required bool current,
+  }) {
+    final side = math.sin((heading - cameraBearing) * math.pi / 180);
+    return side.abs() < 0.2 ? current : side > 0;
+  }
 
   @override
   State<TripMap> createState() => _TripMapState();
@@ -71,6 +90,12 @@ class _TripMapState extends State<TripMap> {
   GoogleMapController? _controller;
   BitmapDescriptor? _carIcon;
   BitmapDescriptor? _motoIcon;
+
+  /// Los mismos, volteados. Solo con [TripMap.vehicle3d].
+  BitmapDescriptor? _carIconRight;
+  BitmapDescriptor? _motoIconRight;
+  bool _facesRight = false;
+  double _cameraBearing = 0;
   BitmapDescriptor? _pickupIcon;
   BitmapDescriptor? _destinationIcon;
   bool _loadingIcons = false;
@@ -100,6 +125,28 @@ class _TripMapState extends State<TripMap> {
     super.initState();
     _shown = widget.vehicle;
     _shownHeading = _heading;
+    _cameraBearing = _initialBearing;
+    _updateSide();
+  }
+
+  double get _initialBearing {
+    final vehicle = widget.vehicle;
+    return vehicle == null
+        ? 0
+        : ProyeccionMercator.bearingDegrees(vehicle, widget.target);
+  }
+
+  void _updateSide() => _facesRight = TripMap.facesRight(
+    _shownHeading,
+    _cameraBearing,
+    current: _facesRight,
+  );
+
+  void _onCameraMove(CameraPosition position) {
+    _cameraBearing = position.bearing;
+    final before = _facesRight;
+    _updateSide();
+    if (before != _facesRight) setState(() {});
   }
 
   @override
@@ -145,6 +192,7 @@ class _TripMapState extends State<TripMap> {
         MapHelper.distanceMeters(shown, vehicle) > _maxGlideMeters) {
       _shown = vehicle;
       _shownHeading = _heading;
+      _updateSide();
       return;
     }
     if (_arrived(shown, vehicle)) return;
@@ -165,6 +213,7 @@ class _TripMapState extends State<TripMap> {
           );
           _shownHeading = MapHelper.lerpAngle(_shownHeading, _heading, _ease);
         }
+        _updateSide();
       });
     });
   }
@@ -176,19 +225,30 @@ class _TripMapState extends State<TripMap> {
   }
 
   Future<void> _loadIcons(double dpr) async {
-    Future<BitmapDescriptor?> asset(String name, Size size) =>
-        MarkerIconHelper.fromAsset(
-          'assets/img/$name.png',
-          size: size,
-          devicePixelRatio: dpr,
-        );
-    const vehicle = Size(42, 42);
+    Future<BitmapDescriptor?> asset(
+      String name,
+      Size size, {
+      bool mirrored = false,
+    }) => MarkerIconHelper.fromAsset(
+      'assets/img/$name.png',
+      size: size,
+      devicePixelRatio: dpr,
+      mirrored: mirrored,
+    );
+    final in3d = widget.vehicle3d;
+    final vehicle = Size.square(in3d ? 56 : 42);
+    final car = in3d ? 'icon_carro' : 'icon_mapa';
+    final moto = in3d ? 'icon_moto' : 'icon_mapa_moto';
     const pin = Size(32, 42);
     final icons = await Future.wait([
-      asset('icon_mapa', vehicle),
-      asset('icon_mapa_moto', vehicle),
+      asset(car, vehicle),
+      asset(moto, vehicle),
       asset('pin_user', pin),
       asset('pin_meta', pin),
+      if (in3d) ...[
+        asset(car, vehicle, mirrored: true),
+        asset(moto, vehicle, mirrored: true),
+      ],
     ]);
     if (!mounted) return;
     setState(() {
@@ -196,6 +256,10 @@ class _TripMapState extends State<TripMap> {
       _motoIcon = icons[1];
       _pickupIcon = icons[2];
       _destinationIcon = icons[3];
+      if (in3d) {
+        _carIconRight = icons[4];
+        _motoIconRight = icons[5];
+      }
     });
   }
 
@@ -263,6 +327,13 @@ class _TripMapState extends State<TripMap> {
     ];
   }
 
+  BitmapDescriptor? get _vehicleIcon {
+    if (widget.vehicle3d && _facesRight) {
+      return widget.isMoto ? _motoIconRight : _carIconRight;
+    }
+    return widget.isMoto ? _motoIcon : _carIcon;
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -285,10 +356,9 @@ class _TripMapState extends State<TripMap> {
             initialCameraPosition: CameraPosition(
               target: shown ?? widget.target,
               zoom: 15,
-              bearing: shown == null
-                  ? 0
-                  : ProyeccionMercator.bearingDegrees(shown, widget.target),
+              bearing: _initialBearing,
             ),
+            onCameraMove: widget.vehicle3d ? _onCameraMove : null,
             myLocationButtonEnabled: false,
             zoomControlsEnabled: false,
             mapToolbarEnabled: false,
@@ -307,7 +377,7 @@ class _TripMapState extends State<TripMap> {
                   rotation: _shownHeading,
                   zIndexInt: 1,
                   icon:
-                      (widget.isMoto ? _motoIcon : _carIcon) ??
+                      _vehicleIcon ??
                       BitmapDescriptor.defaultMarkerWithHue(
                         BitmapDescriptor.hueAzure,
                       ),

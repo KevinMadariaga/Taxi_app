@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:taxi_app/ui/core/widgets/trip_map.dart';
@@ -15,6 +18,7 @@ void main() {
     List<LatLng> path = route,
     double heading = 0,
     bool still = false,
+    bool in3d = false,
   }) => tester.pumpWidget(
     MaterialApp(
       home: MediaQuery(
@@ -24,6 +28,7 @@ void main() {
           target: to,
           route: path,
           heading: heading,
+          vehicle3d: in3d,
         ),
       ),
     ),
@@ -51,6 +56,59 @@ void main() {
     expect(vehicleOf(tester).position, next);
     expect(vehicleOf(tester).rotation, 90);
     // Si el reloj siguiera corriendo, la prueba fallaría al cerrar.
+  });
+
+  testWidgets('en 3D se voltea según vaya a la izquierda o a la derecha', (
+    tester,
+  ) async {
+    // El mapa nativo no existe en las pruebas: que se quede creándose.
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      SystemChannels.platform_views,
+      (_) => Completer<Object?>().future,
+    );
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(
+        SystemChannels.platform_views,
+        null,
+      ),
+    );
+
+    Future<void> settle() async {
+      // Los íconos se dibujan fuera del reloj de la prueba.
+      for (var i = 0; i < 10; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await tester.pump();
+      }
+    }
+
+    await show(tester, heading: 270, still: true, in3d: true);
+    await settle();
+    final left = vehicleOf(tester).icon;
+    expect(vehicleOf(tester).rotation, 270);
+
+    await show(tester, heading: 90, still: true, in3d: true);
+    final right = vehicleOf(tester).icon;
+    expect(right, isNot(same(left)));
+
+    // Con el mapa al revés, el este queda a la izquierda de la pantalla.
+    map(tester).onCameraMove!(
+      const CameraPosition(target: start, bearing: 180),
+    );
+    await tester.pump();
+    expect(vehicleOf(tester).icon, same(left));
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  test('el lado se conserva al subir o bajar casi recto', () {
+    for (final side in [true, false]) {
+      expect(TripMap.facesRight(5, 0, current: side), side);
+      expect(TripMap.facesRight(175, 0, current: side), side);
+      expect(TripMap.facesRight(90, 0, current: side), isTrue);
+      expect(TripMap.facesRight(270, 0, current: side), isFalse);
+    }
   });
 
   testWidgets('un salto grande o sin animaciones aparece en su sitio', (

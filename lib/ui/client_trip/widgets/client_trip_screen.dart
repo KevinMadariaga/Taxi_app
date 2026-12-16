@@ -290,6 +290,7 @@ class _ClientTripScreenState extends State<ClientTripScreen>
                       targetIsDestination: _vm.onBoard,
                       route: _vm.remainingRoute.value,
                       isMoto: _vm.trip?.isMoto ?? false,
+                      vehicle3d: true,
                       covered: covered,
                     ),
                   if (_vm.loading) const TripMapLoading(),

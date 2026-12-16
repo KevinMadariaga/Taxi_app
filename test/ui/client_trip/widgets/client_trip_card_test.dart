@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:taxi_app/ui/client_trip/view_models/client_trip_view_model.dart';
 import 'package:taxi_app/ui/client_trip/widgets/client_trip_card.dart';
+import 'package:taxi_app/ui/client_trip/widgets/driver_vehicle_info.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/ui/core/widgets/trip_layout.dart';
 
@@ -38,7 +39,10 @@ const _cliente = TripParty(
   position: Coordinates(4.61, -74.07),
 );
 
-ClientTripViewModel _buildVm([String estado = SolicitudEstado.asignado]) {
+ClientTripViewModel _buildVm([
+  String estado = SolicitudEstado.asignado,
+  bool moto = false,
+]) {
   final vm = ClientTripViewModel(
     tripId: 'v1',
     trips: FakeTripRepository(),
@@ -57,6 +61,7 @@ ClientTripViewModel _buildVm([String estado = SolicitudEstado.asignado]) {
   vm.trip = Trip(
     id: 'v1',
     status: estado,
+    isMoto: moto,
     client: _cliente,
     driver: _conductor,
     destinationAddress: 'Cl. 7 # 29-14',
@@ -74,12 +79,13 @@ Future<EdgeInsets> _mostrar(
   String estado = SolicitudEstado.asignado,
   String? codigo,
   double letra = 1,
+  bool moto = false,
 }) async {
   tester.view.physicalSize = pantalla;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
 
-  final vm = _buildVm(estado)..pickupCode = codigo;
+  final vm = _buildVm(estado, moto)..pickupCode = codigo;
   addTearDown(vm.dispose);
   var tapado = EdgeInsets.zero;
   await tester.pumpWidget(
@@ -151,6 +157,50 @@ void main() {
     expect(find.text('ABC123'), findsOneWidget);
     expect(find.text('Chat'), findsOneWidget);
     expect(find.text('Ayuda'), findsOneWidget);
+  });
+
+  testWidgets('dibuja el carro o la moto que viene, y en ruta ya no', (
+    tester,
+  ) async {
+    await _mostrar(tester);
+    expect(find.bySemanticsLabel('Carro'), findsOneWidget);
+    await _mostrar(tester, moto: true);
+    expect(find.bySemanticsLabel('Moto'), findsOneWidget);
+    expect(find.bySemanticsLabel('Carro'), findsNothing);
+    await _mostrar(tester, estado: SolicitudEstado.enRuta);
+    expect(find.bySemanticsLabel('Carro'), findsNothing);
+  });
+
+  testWidgets('con foto del vehículo la pide; si no carga, deja el dibujo', (
+    tester,
+  ) async {
+    const url = 'https://ejemplo.com/carro.webp';
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: DriverVehicleInfo(
+            name: 'Juan',
+            photoUrl: '',
+            plate: 'ABC123',
+            rating: 5,
+            vehiclePhotoUrl: url,
+            isMoto: false,
+          ),
+        ),
+      ),
+    );
+    final photo = tester
+        .widgetList<Image>(find.byType(Image))
+        .map((i) => i.image)
+        .whereType<ResizeImage>()
+        .map((r) => r.imageProvider)
+        .whereType<NetworkImage>()
+        .single;
+    expect(photo.url, url);
+    // En las pruebas la red responde 400.
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel(RegExp('Carro')), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('llegó: avisa con el nombre y muestra el código', (tester) async {
