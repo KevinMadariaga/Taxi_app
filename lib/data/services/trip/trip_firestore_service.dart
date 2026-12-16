@@ -34,6 +34,20 @@ class TripFirestoreService {
         test: (e) => e is FirebaseException && e.code == 'permission-denied',
       );
 
+  /// Cuántos viajes completó. Los cuenta el servidor: antes se
+  /// descargaban todos solo para saber cuántos eran.
+  Future<int> countCompleted(String userId, {required bool asDriver}) async {
+    final result = await _requests.todas
+        .where(asDriver ? 'conductor.id' : 'cliente.id', isEqualTo: userId)
+        .where(
+          'estado',
+          whereIn: const ['completado', 'completada', 'finalizado'],
+        )
+        .count()
+        .get();
+    return result.count ?? 0;
+  }
+
   Future<void> setStatus(String tripId, String status) =>
       _requests.actualizarEstado(solicitudId: tripId, estado: status);
 

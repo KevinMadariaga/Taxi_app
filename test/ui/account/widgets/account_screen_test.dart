@@ -1,0 +1,293 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:taxi_app/core/constants/rutas_app.dart';
+import 'package:taxi_app/core/theme/app_theme.dart';
+import 'package:taxi_app/core/theme/theme_controller.dart';
+import 'package:taxi_app/data/repositories/app_info/app_info_repository.dart';
+import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
+import 'package:taxi_app/data/repositories/session/session_repository.dart';
+import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
+import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
+import 'package:taxi_app/data/repositories/user/user_repository.dart';
+import 'package:taxi_app/domain/models/account_profile.dart';
+import 'package:taxi_app/domain/models/app_user.dart';
+import 'package:taxi_app/domain/models/driver_profile.dart';
+import 'package:taxi_app/domain/models/vehicle.dart';
+import 'package:taxi_app/domain/use_cases/update_profile_use_case.dart';
+import 'package:taxi_app/ui/account/widgets/account_screen.dart';
+import 'package:taxi_app/utils/result.dart';
+
+import '../../../../testing/fakes/fake_app_info_repository.dart';
+import '../../../../testing/fakes/fake_auth_repository.dart';
+import '../../../../testing/fakes/fake_session_repository.dart';
+import '../../../../testing/fakes/fake_trip_repository.dart';
+import '../../../../testing/fakes/fake_trip_request_repository.dart';
+import '../../../../testing/fakes/fake_user_repository.dart';
+import '../../../test_helpers/firebase_test_setup.dart';
+
+const _driver = AccountProfile(
+  firstName: 'Ana',
+  lastName: 'Pérez',
+  phone: '3001234567',
+  driver: DriverProfile(
+    id: 'u1',
+    plate: 'ABC123',
+    vehicleType: 'carro',
+    vehicleModel: 'Chevrolet Spark',
+    vehicleColor: 'Blanco',
+    membershipActive: true,
+    rating: 4.9,
+    ratingCount: 85,
+  ),
+  vehicles: [Vehicle(type: 'carro', plate: 'ABC123')],
+);
+
+void main() {
+  setUpAll(setupFirebaseForTests);
+
+  late FakeUserRepository users;
+  late FakeSessionRepository session;
+  setUp(() {
+    users = FakeUserRepository();
+    session = FakeSessionRepository();
+  });
+
+  Future<void> pump(
+    WidgetTester tester, {
+    bool isDriver = false,
+    Size size = const Size(360, 640),
+    double textScale = 1,
+    ThemeData Function()? theme,
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final auth = FakeAuthRepository(currentUserId: 'u1');
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => ThemeController()),
+          Provider<AuthRepository>.value(value: auth),
+          Provider<UserRepository>.value(value: users),
+          Provider<SessionRepository>.value(value: session),
+          Provider<TripRepository>.value(
+            value: FakeTripRepository()..completed = 12,
+          ),
+          Provider<TripRequestRepository>.value(
+            value: FakeTripRequestRepository(),
+          ),
+          Provider<AppInfoRepository>.value(value: FakeAppInfoRepository()),
+          Provider(
+            create: (_) => UpdateProfileUseCase(
+              auth: auth,
+              users: users,
+              session: session,
+            ),
+          ),
+        ],
+        child: ScreenUtilInit(
+          designSize: const Size(390, 844),
+          builder: (_, _) => MaterialApp(
+            theme: (theme ?? () => AppThemeConfig.lightTheme)(),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(textScale)),
+              child: child!,
+            ),
+            home: AccountScreen(isDriver: isDriver),
+            onGenerateRoute: (settings) => MaterialPageRoute(
+              builder: (_) => Scaffold(body: Text('ruta ${settings.name}')),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> open(WidgetTester tester, String option) async {
+    await tester.ensureVisible(find.text(option));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(option));
+    await tester.pumpAndSettle();
+  }
+
+  for (final (mode, theme) in [
+    ('claro', () => AppThemeConfig.lightTheme),
+    ('oscuro', () => AppThemeConfig.darkTheme),
+  ]) {
+    for (final (size, scale) in const [
+      (Size(320, 568), 1.6),
+      (Size(390, 844), 1.0),
+      (Size(800, 1280), 1.0),
+    ]) {
+      for (final isDriver in [false, true]) {
+        testWidgets(
+          '${isDriver ? 'conductor' : 'cliente'} $mode ${size.width.toInt()}px: '
+          'sus pantallas no se desbordan',
+          (tester) async {
+            if (isDriver) users.account = _driver;
+            await pump(
+              tester,
+              isDriver: isDriver,
+              size: size,
+              textScale: scale,
+              theme: theme,
+            );
+            expect(find.text('Mi perfil'), findsNothing);
+            expect(find.text('Ana Pérez'), findsOneWidget);
+            expect(find.text('Ride · Versión 1.0.13'), findsOneWidget);
+            expect(
+              find.text(isDriver ? 'Volver a ser cliente' : 'Ser conductor'),
+              findsOneWidget,
+            );
+            expect(tester.takeException(), isNull);
+
+            await open(tester, 'Ajustes');
+            for (final option in [
+              'Notificaciones',
+              'Apariencia',
+              'Documentos legales',
+              'Cerrar sesión',
+              'Eliminar cuenta',
+            ]) {
+              expect(find.text(option), findsOneWidget);
+            }
+            await open(tester, 'Documentos legales');
+            expect(find.text('Términos y condiciones'), findsOneWidget);
+            expect(tester.takeException(), isNull);
+            await tester.pageBack();
+            await tester.pumpAndSettle();
+            await tester.pageBack();
+            await tester.pumpAndSettle();
+
+            await open(tester, 'Información del perfil');
+            // Solo datos de la persona; los vehículos tienen su pantalla.
+            expect(find.text('Datos personales'.toUpperCase()), findsOneWidget);
+            expect(find.text('VEHÍCULOS'), findsNothing);
+            expect(find.text('ABC123'), findsNothing);
+            expect(find.text('3001234567'), findsOneWidget);
+            await open(tester, 'Editar datos');
+            expect(find.text('Guardar cambios'), findsOneWidget);
+            expect(find.text('VEHÍCULO'), findsNothing);
+            expect(find.text('ABC123'), findsNothing);
+            expect(tester.takeException(), isNull);
+          },
+        );
+      }
+    }
+  }
+
+  testWidgets('cliente: viajes completados y sin membresía', (tester) async {
+    await pump(tester);
+    expect(find.text('12'), findsOneWidget);
+    expect(find.textContaining('Membresía'), findsNothing);
+  });
+
+  testWidgets('conductor: viajes, calificación, membresía y vehículo', (
+    tester,
+  ) async {
+    users.account = _driver;
+    await pump(tester, isDriver: true);
+    expect(find.text('Conductor'), findsOneWidget);
+    expect(find.text('12'), findsOneWidget);
+    expect(find.text('4.9'), findsOneWidget);
+    expect(find.text('Membresía activa'), findsOneWidget);
+    expect(
+      find.text('Carro · Chevrolet Spark · Blanco · ABC123'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('mi membresía usa el perfil ya cargado', (tester) async {
+    users.account = _driver.copyWith(
+      driver: DriverProfile(
+        id: 'u1',
+        membershipActive: true,
+        membershipDays: 30,
+        membershipStartedAt: DateTime(2026, 12),
+        membershipExpiresAt: DateTime.now().add(
+          const Duration(days: 12, hours: 1),
+        ),
+      ),
+    );
+    await pump(
+      tester,
+      isDriver: true,
+      size: const Size(320, 568),
+      textScale: 1.6,
+    );
+    users.account = null;
+    await open(tester, 'Membresía activa');
+    expect(find.textContaining('12 días restantes'), findsOneWidget);
+    expect(find.text('30 días'), findsOneWidget);
+    expect(find.text('01/12/2026'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('sin conexión avisa, deja reintentar y llegar a Ajustes', (
+    tester,
+  ) async {
+    final saved = users.account;
+    users.account = null;
+    await pump(tester);
+    expect(find.text('No pudimos cargar tu perfil'), findsOneWidget);
+    expect(find.text('Información del perfil'), findsNothing);
+    expect(find.text('Ajustes'), findsOneWidget);
+
+    users.account = saved;
+    await open(tester, 'Reintentar');
+    expect(find.text('Ana Pérez'), findsOneWidget);
+  });
+
+  testWidgets('cambiar de modo: si falla avisa y se puede reintentar', (
+    tester,
+  ) async {
+    users
+      ..account = _driver
+      ..driverWriteResult = Result.error(Exception('unavailable'));
+    await pump(tester, isDriver: true, size: const Size(390, 844));
+    await open(tester, 'Volver a ser cliente');
+    expect(find.text('No se pudo cambiar de modo'), findsOneWidget);
+    expect(session.cached.role, isNull);
+
+    users.driverWriteResult = const Result.ok(null);
+    await open(tester, 'Volver a ser cliente');
+    expect(session.cached.role, UserRole.client);
+    expect(find.text('ruta ${RutasApp.clienteInicio}'), findsOneWidget);
+  });
+
+  testWidgets('editar: si falla sigue ahí; al guardar se ve el dato nuevo', (
+    tester,
+  ) async {
+    users.updateProfileResult = Result.error(Exception('unavailable'));
+    await pump(tester, size: const Size(390, 844));
+    await open(tester, 'Información del perfil');
+    await open(tester, 'Editar datos');
+    await tester.enterText(find.byType(TextField).first, 'Laura');
+    await open(tester, 'Guardar cambios');
+    expect(find.text('No se pudo guardar'), findsOneWidget);
+    expect(find.text('Editar perfil'), findsOneWidget);
+
+    users
+      ..updateProfileResult = const Result.ok(null)
+      ..account = users.account!.copyWith(firstName: 'Laura');
+    await open(tester, 'Guardar cambios');
+    expect(find.text('Información del perfil'), findsOneWidget);
+    expect(find.text('Laura Pérez'), findsOneWidget);
+    expect(session.name, 'Laura');
+  });
+
+  testWidgets('cerrar sesión va al inicio de sesión', (tester) async {
+    await pump(tester, size: const Size(390, 844));
+    await open(tester, 'Ajustes');
+    await open(tester, 'Cerrar sesión');
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Cerrar sesión'));
+    await tester.pumpAndSettle();
+    expect(find.text('ruta ${RutasApp.login}'), findsOneWidget);
+    expect(session.loggedOut, isTrue);
+  });
+}

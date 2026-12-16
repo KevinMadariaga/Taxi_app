@@ -63,7 +63,7 @@ bool _esErrorBenignoMapas(Object error) {
 /// Maneja el tap en notificaciones locales. Payload:
 ///   'admin_hub:N'       → AdminHubScreen con pestaña N
 ///   'admin_conductores' → pop al root (AdminHomeScreen lista de conductores)
-///   'soporte_chat'      → SoporteChatScreen (usuario)
+///   'soporte_chat'      → SupportChatScreen (usuario)
 ///   'viaje_chat:`viajeId`:`currentUserId`:`otherPartyLabel`' → TripChatScreen
 ///     del viaje (ver `TripAlertsRepositoryLocal.chatMessage`)
 void _manejarTapNotificacion(String? payload) {

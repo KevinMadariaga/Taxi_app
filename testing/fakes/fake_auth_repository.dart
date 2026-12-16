@@ -18,6 +18,9 @@ class FakeAuthRepository implements AuthRepository {
   @override
   String? currentUserId;
 
+  @override
+  AuthIdentity? currentIdentity;
+
   Result<AuthIdentity> signInResult;
 
   /// Nombres que se copiaron al `displayName` de Auth, en orden.
@@ -34,6 +37,19 @@ class FakeAuthRepository implements AuthRepository {
     signedOut = true;
     currentUserId = null;
     return const Result.ok(null);
+  }
+
+  Result<void> confirmResult = const Result.ok(null);
+  Result<void> deleteResult = const Result.ok(null);
+  bool deleted = false;
+
+  @override
+  Future<Result<void>> confirmIdentity() async => confirmResult;
+
+  @override
+  Future<Result<void>> deleteAccount() async {
+    deleted = deleteResult is Ok;
+    return deleteResult;
   }
 
   @override

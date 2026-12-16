@@ -7,28 +7,9 @@ import 'package:taxi_app/core/utils/transicion_pagina.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/ui/location_search/view_models/location_search_view_model.dart';
 import 'package:taxi_app/ui/location_search/widgets/location_search_screen.dart';
-import 'package:taxi_app/screens/usuario_cliente/presentacion/view/ayuda_view.dart';
-import 'package:taxi_app/screens/usuario_cliente/presentacion/view/notificaciones_view.dart';
-import 'package:taxi_app/screens/usuario_cliente/presentacion/view/seguridad_view.dart';
-import 'package:taxi_app/screens/usuario_cliente/presentacion/view/soporte_view.dart';
 
 /// Pantallas a las que se va desde el inicio del cliente (todavía legacy).
 abstract final class ClientHomeNavigation {
-  static Future<void> _push(BuildContext context, Widget page) =>
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
-
-  static Future<void> toSafety(BuildContext context) =>
-      _push(context, const SeguridadView());
-
-  static Future<void> toHelp(BuildContext context) =>
-      _push(context, const AyudaView());
-
-  static Future<void> toSupport(BuildContext context) =>
-      _push(context, const SoporteView());
-
-  static Future<void> toNotifications(BuildContext context) =>
-      _push(context, const NotificacionesView());
-
   static Future<PlacePick?> toPickupLocation(
     BuildContext context,
     Coordinates? currentLocation,

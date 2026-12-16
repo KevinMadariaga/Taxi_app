@@ -23,8 +23,11 @@ class SolicitudFirestoreDatasource {
   }
 
   DocumentReference<Map<String, dynamic>> ref(String solicitudId) {
-    return _firestore.collection('solicitudes').doc(solicitudId);
+    return todas.doc(solicitudId);
   }
+
+  CollectionReference<Map<String, dynamic>> get todas =>
+      _firestore.collection('solicitudes');
 
   Stream<DocumentSnapshot<Map<String, dynamic>>> watch(String solicitudId) {
     return ref(solicitudId).snapshots();

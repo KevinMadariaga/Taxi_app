@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:taxi_app/core/modelos/contacto_emergencia.dart';
 import 'package:taxi_app/data/repositories/user/user_repository.dart';
+import 'package:taxi_app/domain/models/account_profile.dart';
 import 'package:taxi_app/domain/models/app_user.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
+import 'package:taxi_app/domain/models/profile_changes.dart';
 import 'package:taxi_app/domain/models/user_snapshot.dart';
 import 'package:taxi_app/utils/result.dart';
 
@@ -45,6 +48,62 @@ class FakeUserRepository implements UserRepository {
   Result<UserSnapshot>? startupResult;
 
   bool completeCalled = false;
+
+  /// Perfil de la pantalla Cuenta; `null` = falla la lectura.
+  AccountProfile? account = const AccountProfile(
+    driver: DriverProfile(id: 'u1'),
+    firstName: 'Ana',
+    lastName: 'Pérez',
+    phone: '3001234567',
+    email: 'ana@example.com',
+  );
+
+  @override
+  Future<Result<AccountProfile>> getAccount(String uid) async =>
+      switch (account) {
+        final value? => Result.ok(value),
+        null => Result.error(Exception('unavailable')),
+      };
+
+  /// Cambios guardados con [updateProfile], en orden.
+  final profileChanges = <ProfileChanges>[];
+  Result<void> updateProfileResult = const Result.ok(null);
+
+  @override
+  Future<Result<void>> updateProfile(String uid, ProfileChanges changes) async {
+    profileChanges.add(changes);
+    return updateProfileResult;
+  }
+
+  /// Contactos de emergencia; `null` = falla la lectura.
+  List<ContactoEmergencia>? contacts = [];
+  Result<void> saveContactsResult = const Result.ok(null);
+
+  @override
+  Future<Result<List<ContactoEmergencia>>> getEmergencyContacts(
+    String uid,
+  ) async => switch (contacts) {
+    final value? => Result.ok(value),
+    null => Result.error(Exception('unavailable')),
+  };
+
+  @override
+  Future<Result<void>> saveEmergencyContacts(
+    String uid,
+    List<ContactoEmergencia> value,
+  ) async {
+    if (saveContactsResult is Ok) contacts = value;
+    return saveContactsResult;
+  }
+
+  bool profileDeleted = false;
+  Result<void> deleteResult = const Result.ok(null);
+
+  @override
+  Future<Result<void>> deleteProfile(String uid) async {
+    profileDeleted = deleteResult is Ok;
+    return deleteResult;
+  }
 
   @override
   Future<Result<AppUser?>> getUser(String uid) async => Result.ok(user);
@@ -131,6 +190,32 @@ class FakeUserRepository implements UserRepository {
 
   @override
   Future<Result<void>> expireMembership(String uid) => _driverWrite('vencer');
+
+  /// Vehículos guardados con [saveVehicle] y [registerDriver], en orden.
+  final savedVehicles = <({VehicleChanges vehicle, bool inUse})>[];
+
+  @override
+  Future<Result<String>> saveVehicle(
+    String uid,
+    VehicleChanges vehicle, {
+    required bool inUse,
+  }) async {
+    if (driverWriteResult case Error(:final error)) return Result.error(error);
+    savedVehicles.add((vehicle: vehicle, inUse: inUse));
+    return Result.ok(vehicle.photoUrl);
+  }
+
+  @override
+  Future<Result<void>> registerDriver(
+    String uid,
+    VehicleChanges vehicle,
+  ) async {
+    savedVehicles.add((vehicle: vehicle, inUse: true));
+    return _driverWrite('registro');
+  }
+
+  @override
+  Future<Result<void>> switchToDriver(String uid) => _driverWrite('conductor');
 
   @override
   Future<Result<void>> switchToClient(String uid) => _driverWrite('cliente');

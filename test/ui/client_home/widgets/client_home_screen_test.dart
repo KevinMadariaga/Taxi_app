@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_theme.dart';
 import 'package:taxi_app/core/utils/direccion_format.dart';
+import 'package:taxi_app/data/repositories/app_info/app_info_repository.dart';
 import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
 import 'package:taxi_app/data/repositories/external_apps/external_apps_repository.dart';
 import 'package:taxi_app/data/repositories/favorite_places/favorite_places_repository.dart';
@@ -14,6 +15,8 @@ import 'package:taxi_app/data/repositories/location/location_repository.dart';
 import 'package:taxi_app/data/repositories/place_search/place_search_repository.dart';
 import 'package:taxi_app/data/repositories/recent_places/recent_places_repository.dart';
 import 'package:taxi_app/data/repositories/session/session_repository.dart';
+import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
+import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
 import 'package:taxi_app/data/repositories/user/user_repository.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/favorite_place.dart';
@@ -21,6 +24,7 @@ import 'package:taxi_app/domain/models/recent_place.dart';
 import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
 import 'package:taxi_app/ui/client_home/widgets/home_header.dart';
 
+import '../../../../testing/fakes/fake_app_info_repository.dart';
 import '../../../../testing/fakes/fake_auth_repository.dart';
 import '../../../../testing/fakes/fake_external_apps_repository.dart';
 import '../../../../testing/fakes/fake_favorite_places_repository.dart';
@@ -28,6 +32,8 @@ import '../../../../testing/fakes/fake_location_repository.dart';
 import '../../../../testing/fakes/fake_place_search_repository.dart';
 import '../../../../testing/fakes/fake_recent_places_repository.dart';
 import '../../../../testing/fakes/fake_session_repository.dart';
+import '../../../../testing/fakes/fake_trip_repository.dart';
+import '../../../../testing/fakes/fake_trip_request_repository.dart';
 import '../../../../testing/fakes/fake_user_repository.dart';
 import '../../../test_helpers/firebase_test_setup.dart';
 
@@ -48,6 +54,9 @@ Widget _app(
         value: FakeUserRepository(user: fakeAppUser(firstName: 'ANA maría')),
       ),
       Provider<SessionRepository>.value(value: session),
+      Provider<TripRepository>.value(value: FakeTripRepository()),
+      Provider<TripRequestRepository>.value(value: FakeTripRequestRepository()),
+      Provider<AppInfoRepository>.value(value: FakeAppInfoRepository()),
       Provider<LocationRepository>.value(
         value:
             location ??

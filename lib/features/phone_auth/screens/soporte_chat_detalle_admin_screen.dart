@@ -34,7 +34,7 @@ class _SoporteChatDetalleAdminScreenState
   DateTime? _ultimoMensajeUsuario;
   Timer? _expiryTimer;
 
-  // Igual que la espera del lado del usuario (soporte_chat_screen.dart).
+  // Igual que la espera del lado del usuario (support_chat_view_model.dart).
   static const _tiempoExpiracion = Duration(minutes: 10);
 
   bool get _usuarioInactivo {

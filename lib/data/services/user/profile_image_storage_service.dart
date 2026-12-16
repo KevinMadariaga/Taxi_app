@@ -33,6 +33,26 @@ class ProfileImageStorageService {
     return task.ref.getDownloadURL();
   }
 
+  /// Sube una foto ya recortada y comprimida. [kind]: `profile` o `vehicle`.
+  ///
+  /// El tipo va explícito: las reglas de Storage exigen `image/*`.
+  Future<String> uploadReady({
+    required String uid,
+    required File file,
+    required String kind,
+  }) async {
+    final ref = _storage.ref().child(
+      'usuarios/$uid/${kind}_${DateTime.now().millisecondsSinceEpoch}.webp',
+    );
+    final task = await ref.putFile(
+      file,
+      SettableMetadata(contentType: 'image/webp'),
+    );
+    return task.ref.getDownloadURL();
+  }
+
+  Future<void> deleteByUrl(String url) => _storage.refFromURL(url).delete();
+
   /// Prueba calidades y tamaños de mayor a menor hasta quedar bajo el límite.
   Future<Uint8List> _compressToWebP(File file) async {
     final source = await file.readAsBytes();

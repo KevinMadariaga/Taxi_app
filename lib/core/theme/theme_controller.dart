@@ -7,7 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// conoce esta clave y no debe agregársela) y no viaja entre dispositivos.
 ///
 /// Mismo patrón directo de `SharedPreferences.getInstance()` que ya usan
-/// `NotificacionesView`/`NotificacionesConductorView` para sus toggles.
+/// `NotificationSettingsService` para sus toggles.
 class ThemeController extends ChangeNotifier {
   static const _prefsKey = 'app_theme_mode';
 

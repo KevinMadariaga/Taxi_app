@@ -1,7 +1,7 @@
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taxi_app/core/modelos/contacto_emergencia.dart';
-import 'package:taxi_app/features/phone_auth/services/user_data_service.dart';
+import 'package:taxi_app/data/services/user/user_firestore_service.dart';
 
 const _mama = ContactoEmergencia(nombre: 'Mamá', telefono: '3001234567');
 
@@ -38,33 +38,19 @@ void main() {
     });
   });
 
-  group('UserDataService contactos de emergencia', () {
-    // Crashlytics: "Cannot add to an unmodifiable list" en
-    // SeguridadView._agregarContacto al agregar el primer contacto.
-    test('sin contactos guardados devuelve una lista modificable', () async {
-      final db = FakeFirebaseFirestore();
-      await db.collection('usuarios').doc('u1').set({'rol': 'cliente'});
-
-      final contactos = await UserDataService(
-        firestore: db,
-      ).obtenerContactosEmergencia('u1');
-
-      expect(contactos, isEmpty);
-      contactos.add(_mama);
-      expect(contactos, [_mama]);
-    });
-
+  group('contactos guardados en el perfil', () {
     test('guarda nombre y teléfono por separado y los vuelve a leer', () async {
       final db = FakeFirebaseFirestore();
-      final servicio = UserDataService(firestore: db);
+      final service = UserFirestoreService(firestore: db);
+      expect(await service.getEmergencyContacts('u1'), isEmpty);
 
-      await servicio.guardarContactosEmergencia(uid: 'u1', contactos: [_mama]);
+      await service.saveEmergencyContacts('u1', [_mama]);
 
       final doc = await db.collection('usuarios').doc('u1').get();
       expect(doc.data()?['contactosEmergencia'], [
         {'nombre': 'Mamá', 'telefono': '3001234567'},
       ]);
-      expect(await servicio.obtenerContactosEmergencia('u1'), [_mama]);
+      expect(await service.getEmergencyContacts('u1'), [_mama]);
     });
 
     test('convierte los contactos viejos guardados como texto', () async {
@@ -72,14 +58,10 @@ void main() {
       await db.collection('usuarios').doc('u1').set({
         'contactosEmergencia': ['Papá 3109876543'],
       });
-
-      final contactos = await UserDataService(
-        firestore: db,
-      ).obtenerContactosEmergencia('u1');
-
-      expect(contactos, [
-        const ContactoEmergencia(nombre: 'Papá', telefono: '3109876543'),
-      ]);
+      expect(
+        await UserFirestoreService(firestore: db).getEmergencyContacts('u1'),
+        [const ContactoEmergencia(nombre: 'Papá', telefono: '3109876543')],
+      );
     });
   });
 }

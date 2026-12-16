@@ -1,0 +1,148 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:taxi_app/core/modelos/vehicle_type.dart';
+import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
+import 'package:taxi_app/data/repositories/location/location_repository.dart';
+import 'package:taxi_app/data/repositories/notification_settings/notification_settings_repository.dart';
+import 'package:taxi_app/data/repositories/session/session_repository.dart';
+import 'package:taxi_app/data/repositories/user/user_repository.dart';
+import 'package:taxi_app/domain/models/app_user.dart';
+import 'package:taxi_app/domain/models/profile_changes.dart';
+import 'package:taxi_app/ui/core/vehicle_form.dart';
+import 'package:taxi_app/utils/app_exception.dart';
+import 'package:taxi_app/utils/command.dart';
+import 'package:taxi_app/utils/result.dart';
+
+/// Un cliente registra su vehículo para ser conductor.
+class DriverRegistrationViewModel extends ChangeNotifier {
+  DriverRegistrationViewModel({
+    required AuthRepository auth,
+    required UserRepository users,
+    required SessionRepository session,
+    required LocationRepository location,
+    required NotificationSettingsRepository notifications,
+  }) : _auth = auth,
+       _users = users,
+       _session = session,
+       _location = location,
+       _notifications = notifications {
+    load = Command0(_load)..addListener(_notify);
+    submit = Command1(_submit)..addListener(_notify);
+    load.execute();
+  }
+
+  final AuthRepository _auth;
+  final UserRepository _users;
+  final SessionRepository _session;
+  final LocationRepository _location;
+  final NotificationSettingsRepository _notifications;
+
+  /// Lo que ya hubiera registrado. Si falla, el formulario sigue vacío y se
+  /// puede llenar igual.
+  late final Command0<VehicleForm> load;
+  late final Command1<void, VehicleForm> submit;
+
+  VehicleType _type = VehicleType.carro;
+  VehicleType get type => _type;
+
+  VehicleType? _registeredType;
+  String _registeredPhoto = '';
+
+  /// La foto ya guardada, solo si es de este tipo de vehículo.
+  String get photoUrl => _type == _registeredType ? _registeredPhoto : '';
+
+  File? _photo;
+  File? get photo => _photo;
+
+  VehicleErrors _errors = noVehicleErrors;
+  VehicleErrors get errors => _errors;
+
+  void select(VehicleType type) {
+    _type = type;
+    clearErrors();
+  }
+
+  void clearErrors() {
+    _errors = noVehicleErrors;
+    _notify();
+  }
+
+  bool validate(VehicleForm form) {
+    _errors = validateVehicle(
+      form,
+      type: _type,
+      hasPhoto: _photo != null || photoUrl.isNotEmpty,
+    );
+    _notify();
+    return _errors == noVehicleErrors;
+  }
+
+  /// Devuelve el mensaje para mostrar si la foto no sirvió.
+  Future<String?> pickPhoto(ImageSource source) async {
+    final (:photo, :problem) = await pickVehiclePhoto(source);
+    if (photo != null) {
+      _photo = photo;
+      clearErrors();
+    }
+    return problem;
+  }
+
+  Future<Result<VehicleForm>> _load() async {
+    final uid = _auth.currentUserId;
+    if (uid == null) return const Result.error(AppException('Sin sesión.'));
+    switch (await _users.getAccount(uid)) {
+      case Error(:final error):
+        return Result.error(error);
+      case Ok(:final value):
+        final driver = value.driver;
+        _registeredPhoto = driver.vehiclePhotoUrl ?? '';
+        _registeredType = driver.isMoto ? VehicleType.moto : VehicleType.carro;
+        if (_photo == null) _type = _registeredType!;
+        return Result.ok((
+          plate: driver.plate ?? '',
+          model: driver.vehicleModel,
+          color: driver.vehicleColor,
+        ));
+    }
+  }
+
+  Future<Result<void>> _submit(VehicleForm form) async {
+    final uid = _auth.currentUserId;
+    if (uid == null) return const Result.error(AppException('Sin sesión.'));
+    final result = await _users.registerDriver(
+      uid,
+      VehicleChanges(
+        type: _type.firestoreKey,
+        plate: form.plate,
+        model: form.model,
+        color: form.color,
+        photo: _photo,
+        photoUrl: photoUrl,
+      ),
+    );
+    if (result is Ok) {
+      // Para que al reabrir la app entre como conductor.
+      await _session.remember(role: UserRole.driver);
+      // Ubicación en segundo plano no: se pide al aceptar el primer viaje.
+      await _notifications.requestPermission();
+      await _location.requestPermission();
+    }
+    return result;
+  }
+
+  bool _disposed = false;
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    load.removeListener(_notify);
+    submit.removeListener(_notify);
+    super.dispose();
+  }
+}

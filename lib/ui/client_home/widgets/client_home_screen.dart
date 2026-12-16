@@ -19,12 +19,11 @@ import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/favorite_place.dart';
 import 'package:taxi_app/features/resumen_viaje/services/resumen_viaje_firestore_service.dart';
-import 'package:taxi_app/screens/perfil/perfil.dart';
+import 'package:taxi_app/ui/account/widgets/account_screen.dart';
 import 'package:taxi_app/screens/usuario_cliente/presentacion/view/ResumenClienteView.dart';
 import 'package:taxi_app/screens/usuario_cliente/presentacion/view/historial_viaje_cliente.dart';
 import 'package:taxi_app/ui/client_home/view_models/client_home_view_model.dart';
 import 'package:taxi_app/utils/result.dart';
-import 'package:taxi_app/widgets/ajustes_ui.dart';
 import 'package:taxi_app/widgets/confirmar_dialog.dart';
 
 import 'advertise_business.dart';
@@ -588,7 +587,10 @@ class _ClientHomeViewState extends State<_ClientHomeView>
                       HomeBottomNavBar.activity,
                       () => const HistorialCliente(),
                     ),
-                    _lazyTab(HomeBottomNavBar.account, _buildAccountTab),
+                    _lazyTab(
+                      HomeBottomNavBar.account,
+                      () => const AccountScreen(isDriver: false),
+                    ),
                   ],
                 ),
                 OyentePromociones(
@@ -604,45 +606,6 @@ class _ClientHomeViewState extends State<_ClientHomeView>
           ),
         ),
       ),
-    );
-  }
-
-  /// Perfil de siempre con las opciones que antes estaban en "Más opciones".
-  /// El historial ahora es la pestaña "Actividad".
-  Widget _buildAccountTab() {
-    return PaginaPerfilUsuario(
-      tipoUsuario: 'cliente',
-      seccionesExtra: [
-        SeccionAgrupada(
-          titulo: 'Ayuda y seguridad',
-          children: [
-            FilaOpcion(
-              icono: Icons.notifications_none_rounded,
-              titulo: 'Bandeja de entrada',
-              subtitulo: 'Notificaciones y avisos de Ride',
-              onTap: () => ClientHomeNavigation.toNotifications(context),
-            ),
-            FilaOpcion(
-              icono: Icons.help_outline_rounded,
-              titulo: 'Ayuda',
-              subtitulo: 'Preguntas frecuentes',
-              onTap: () => ClientHomeNavigation.toHelp(context),
-            ),
-            FilaOpcion(
-              icono: Icons.shield_outlined,
-              titulo: 'Seguridad',
-              subtitulo: 'Contactos de emergencia y consejos',
-              onTap: () => ClientHomeNavigation.toSafety(context),
-            ),
-            FilaOpcion(
-              icono: Icons.support_agent_rounded,
-              titulo: 'Soporte',
-              subtitulo: 'Escríbenos si tienes un problema',
-              onTap: () => ClientHomeNavigation.toSupport(context),
-            ),
-          ],
-        ),
-      ],
     );
   }
 

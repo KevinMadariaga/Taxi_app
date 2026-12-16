@@ -136,6 +136,13 @@ class TripRepositoryFirebase implements TripRepository {
   Future<Result<void>> setPaymentMethod(String tripId, String method) =>
       _run('método de pago', () => _service.setPaymentMethod(tripId, method));
 
+  @override
+  Future<Result<int>> countCompleted(String userId, {required bool asDriver}) =>
+      _run(
+        'contar viajes',
+        () => _service.countCompleted(userId, asDriver: asDriver),
+      );
+
   /// `conductor` lo lee la Cloud Function para avisar al cliente y contar la
   /// cancelación en la pausa del conductor.
   @override

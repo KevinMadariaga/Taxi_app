@@ -14,7 +14,9 @@ import 'package:taxi_app/data/repositories/user/user_repository.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/open_trip_request.dart';
-import 'package:taxi_app/screens/perfil/perfil.dart';
+import 'package:taxi_app/data/repositories/app_info/app_info_repository.dart';
+import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
+import 'package:taxi_app/ui/account/widgets/account_screen.dart';
 import 'package:taxi_app/ui/driver_home/widgets/driver_sheet.dart';
 import 'package:taxi_app/ui/driver_home/widgets/driver_header.dart';
 import 'package:taxi_app/ui/driver_home/widgets/driver_home_screen.dart';
@@ -22,7 +24,9 @@ import 'package:taxi_app/ui/driver_home/widgets/driver_idle_map.dart';
 import 'package:taxi_app/ui/driver_home/widgets/request_preview_map.dart';
 import 'package:taxi_app/utils/result.dart';
 
+import '../../../../testing/fakes/fake_app_info_repository.dart';
 import '../../../../testing/fakes/fake_auth_repository.dart';
+import '../../../../testing/fakes/fake_trip_repository.dart';
 import '../../../../testing/fakes/fake_driver_presence_repository.dart';
 import '../../../../testing/fakes/fake_location_repository.dart';
 import '../../../../testing/fakes/fake_route_repository.dart';
@@ -70,6 +74,8 @@ void main() {
             value: FakePenaltyRepository(pending: true),
           ),
           Provider<SessionRepository>.value(value: FakeSessionRepository()),
+          Provider<TripRepository>.value(value: FakeTripRepository()),
+          Provider<AppInfoRepository>.value(value: FakeAppInfoRepository()),
         ],
         child: ScreenUtilInit(
           designSize: const Size(390, 844),
@@ -120,10 +126,10 @@ void main() {
     expect(find.textContaining('Revisa tu conexión'), findsOneWidget);
 
     // Las pestañas sin abrir no se montan: cada una lee Firestore.
-    expect(find.byType(PaginaPerfilUsuario, skipOffstage: false), findsNothing);
+    expect(find.byType(AccountScreen, skipOffstage: false), findsNothing);
     await tester.tap(find.text('Cuenta'));
     await tester.pump();
-    expect(find.byType(PaginaPerfilUsuario), findsOneWidget);
+    expect(find.byType(AccountScreen), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pump();
     expect(find.byType(DriverSheet), findsOneWidget);

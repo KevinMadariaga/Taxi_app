@@ -1,0 +1,148 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:taxi_app/data/repositories/app_info/app_info_repository.dart';
+import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
+import 'package:taxi_app/data/repositories/session/session_repository.dart';
+import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
+import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
+import 'package:taxi_app/data/repositories/user/user_repository.dart';
+import 'package:taxi_app/domain/models/account_profile.dart';
+import 'package:taxi_app/domain/models/app_user.dart';
+import 'package:taxi_app/utils/app_exception.dart';
+import 'package:taxi_app/utils/command.dart';
+import 'package:taxi_app/utils/result.dart';
+
+/// Pestaña "Cuenta" del cliente y del conductor. La comparte "Información del
+/// perfil", que así muestra lo recién editado.
+class AccountViewModel extends ChangeNotifier {
+  AccountViewModel({
+    required this.isDriver,
+    required AuthRepository auth,
+    required UserRepository users,
+    required SessionRepository session,
+    required TripRepository trips,
+    required TripRequestRepository requests,
+    required AppInfoRepository appInfo,
+  }) : _auth = auth,
+       _users = users,
+       _session = session,
+       _trips = trips,
+       _requests = requests,
+       userId = auth.currentUserId {
+    load = Command0(_load)..addListener(_notify);
+    switchRole = Command0(_switchRole)..addListener(_notify);
+    load.execute();
+    unawaited(_loadVersion(appInfo));
+  }
+
+  final bool isDriver;
+  final String? userId;
+  final AuthRepository _auth;
+  final UserRepository _users;
+  final SessionRepository _session;
+  final TripRepository _trips;
+  final TripRequestRepository _requests;
+
+  /// También sirve para refrescar: si falla, queda lo que ya se mostraba.
+  late final Command0<void> load;
+
+  /// De cliente a conductor o al revés. Navegar solo si terminó bien: con el
+  /// rol viejo en el servidor, el otro inicio saldría vacío.
+  late final Command0<void> switchRole;
+
+  AccountProfile? _profile;
+  AccountProfile? get profile => _profile;
+
+  /// Viajes completados en este modo; `null` mientras carga o si falla.
+  int? _completedTrips;
+  int? get completedTrips => _completedTrips;
+
+  String? _version;
+  String? get version => _version;
+
+  Future<Result<void>> _load() async {
+    final uid = userId;
+    if (uid == null) return const Result.error(AppException('Sin sesión.'));
+    final result = await _users.getAccount(uid);
+    switch (result) {
+      case Error(:final error):
+        return Result.error(error);
+      case Ok(:final value):
+        _profile = _withAuthFallback(value);
+        _notify();
+        unawaited(_countTrips(uid));
+        if (isDriver) unawaited(_loadRating(uid));
+        return const Result.ok(null);
+    }
+  }
+
+  AccountProfile _withAuthFallback(AccountProfile p) {
+    final identity = _auth.currentIdentity;
+    return p.copyWith(
+      firstName: '${p.firstName}${p.lastName}'.isEmpty
+          ? identity?.displayName
+          : null,
+      email: p.email.isEmpty ? identity?.email : null,
+      photoUrl: p.photoUrl.isEmpty ? identity?.photoUrl : null,
+    );
+  }
+
+  Future<void> _countTrips(String uid) async {
+    if (await _trips.countCompleted(uid, asDriver: isDriver) case Ok(
+      :final value,
+    )) {
+      _completedTrips = value;
+      _notify();
+    }
+  }
+
+  /// Conductores calificados antes de que el servidor guardara su promedio.
+  Future<void> _loadRating(String uid) async {
+    if ((_profile?.driver.ratingCount ?? 0) > 0) return;
+    if (await _requests.driverRatingFromTrips(uid) case Ok(:final value)) {
+      final p = _profile;
+      if (p == null || value.count == 0) return;
+      _profile = p.copyWith(
+        driver: p.driver.copyWith(
+          rating: value.average,
+          ratingCount: value.count,
+        ),
+      );
+      _notify();
+    }
+  }
+
+  Future<void> _loadVersion(AppInfoRepository appInfo) async {
+    _version = await appInfo.version();
+    _notify();
+  }
+
+  Future<Result<void>> _switchRole() async {
+    final uid = userId;
+    if (uid == null) return const Result.error(AppException('Sin sesión.'));
+    final result = isDriver
+        ? await _users.switchToClient(uid)
+        : await _users.switchToDriver(uid);
+    if (result is Ok) {
+      await _session.remember(
+        role: isDriver ? UserRole.client : UserRole.driver,
+      );
+    }
+    return result;
+  }
+
+  bool _disposed = false;
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    load.removeListener(_notify);
+    switchRole.removeListener(_notify);
+    super.dispose();
+  }
+}

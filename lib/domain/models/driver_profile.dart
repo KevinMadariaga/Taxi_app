@@ -12,6 +12,8 @@ class DriverProfile {
     this.isConnected = false,
     this.membershipActive = false,
     this.membershipExpiresAt,
+    this.membershipStartedAt,
+    this.membershipDays,
     this.rating = 0,
     this.ratingCount = 0,
   });
@@ -38,6 +40,10 @@ class DriverProfile {
   /// seguir activa aunque el plazo ya haya vencido.
   final bool membershipActive;
   final DateTime? membershipExpiresAt;
+  final DateTime? membershipStartedAt;
+
+  /// Días que contrató.
+  final int? membershipDays;
 
   final double rating;
   final int ratingCount;
@@ -60,6 +66,8 @@ class DriverProfile {
         isConnected: isConnected,
         membershipActive: membershipActive,
         membershipExpiresAt: membershipExpiresAt,
+        membershipStartedAt: membershipStartedAt,
+        membershipDays: membershipDays,
         rating: rating ?? this.rating,
         ratingCount: ratingCount ?? this.ratingCount,
       );

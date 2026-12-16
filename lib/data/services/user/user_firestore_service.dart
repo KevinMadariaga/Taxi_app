@@ -1,12 +1,16 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:taxi_app/core/modelos/contacto_emergencia.dart';
 import 'package:taxi_app/core/services/conectividad_service.dart';
 import 'package:taxi_app/core/utils/calificacion_conductor.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/core/utils/network_error_helper.dart';
+import 'package:taxi_app/domain/models/account_profile.dart';
 import 'package:taxi_app/domain/models/app_user.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
+import 'package:taxi_app/domain/models/profile_changes.dart';
 import 'package:taxi_app/domain/models/user_snapshot.dart';
+import 'package:taxi_app/domain/models/vehicle.dart';
 import 'package:taxi_app/utils/app_exception.dart';
 
 /// Lectura y escritura de `usuarios/{uid}`.
@@ -27,6 +31,196 @@ class UserFirestoreService {
     final doc = await _doc(uid).get();
     if (!doc.exists) return null;
     return fromMap(uid, doc.data() ?? const {});
+  }
+
+  /// Perfil completo para la pantalla Cuenta. Si no se puede leer, lanza.
+  Future<AccountProfile> getAccount(String uid) async {
+    final data = {...?(await _doc(uid).get()).data()};
+    if ('${data['nombre'] ?? ''}'.trim().isEmpty) {
+      await _fillFromLegacy(uid, data);
+    }
+    return accountFromMap(uid, data);
+  }
+
+  /// Los conductores que dio de alta un admin guardaban su perfil en otras
+  /// colecciones. Solo rellena lo que falta en `usuarios`.
+  Future<void> _fillFromLegacy(String uid, Map<String, dynamic> data) async {
+    for (final collection in const ['conductores', 'conductor', 'cliente']) {
+      try {
+        final old = (await _firestore.collection(collection).doc(uid).get())
+            .data();
+        if (old == null) continue;
+        for (final MapEntry(:key, :value) in old.entries) {
+          data.putIfAbsent(key, () => value);
+        }
+        return;
+      } catch (e, st) {
+        ErrorReporter.report(e, st, reason: 'user_firestore_service_legacy');
+      }
+    }
+  }
+
+  static AccountProfile accountFromMap(String uid, Map<String, dynamic> data) {
+    String text(String key) => '${data[key] ?? ''}'.trim();
+    final driver = driverFromMap(uid, data);
+    final email = text('correo');
+    return AccountProfile(
+      driver: driver,
+      firstName: text('nombre'),
+      lastName: text('apellido'),
+      phone: text('telefono'),
+      email: email.isEmpty ? text('email') : email,
+      photoUrl: driver.photoUrl ?? '',
+      vehicles: _vehicles(data, driver),
+    );
+  }
+
+  static List<Vehicle> _vehicles(
+    Map<String, dynamic> data,
+    DriverProfile driver,
+  ) {
+    final result = <Vehicle>[];
+    if (data['vehiculos'] case final Map<dynamic, dynamic> all) {
+      for (final MapEntry(:key, :value) in all.entries) {
+        if (value is! Map) continue;
+        String text(String field) => '${value[field] ?? ''}'.trim();
+        final type = '$key';
+        if (text('foto').isEmpty && text('placa').isEmpty) continue;
+        // El vehículo en uso puede tener modelo y color solo en la raíz (lo
+        // escribía así el registro de conductor).
+        final inUse = type == driver.vehicleType;
+        String orRoot(String field, String root) =>
+            text(field).isEmpty && inUse ? root : text(field);
+        result.add(
+          Vehicle(
+            type: type,
+            photoUrl: text('foto'),
+            plate: text('placa'),
+            model: orRoot('modelo', driver.vehicleModel),
+            color: orRoot('color', driver.vehicleColor),
+          ),
+        );
+      }
+    }
+    final plate = driver.plate ?? '';
+    final photo = driver.vehiclePhotoUrl ?? '';
+    if (result.isEmpty && (plate.isNotEmpty || photo.isNotEmpty)) {
+      result.add(
+        Vehicle(
+          type: driver.vehicleType ?? '',
+          photoUrl: photo,
+          plate: plate,
+          model: driver.vehicleModel,
+          color: driver.vehicleColor,
+        ),
+      );
+    }
+    return result;
+  }
+
+  /// Foto guardada hoy, para borrarla cuando la nueva ya esté puesta.
+  Future<String> getPhotoUrl(String uid) async =>
+      '${(await _doc(uid).get()).data()?['foto'] ?? ''}';
+
+  Future<void> updateProfile(
+    String uid,
+    ProfileChanges changes, {
+    String? photoUrl,
+  }) => _doc(uid).set({
+    'nombre': changes.firstName.trim(),
+    'apellido': changes.lastName.trim(),
+    'telefono': changes.phone.trim(),
+    'foto': ?photoUrl,
+  }, SetOptions(merge: true));
+
+  /// Guarda un vehículo. El que está [inUse] va también en la raíz: es lo que
+  /// se copia al aceptar un viaje y lo que ve el pasajero.
+  Future<void> saveVehicle(
+    String uid,
+    VehicleChanges vehicle, {
+    required String photoUrl,
+    required bool inUse,
+  }) => _doc(uid).set({
+    ..._vehicleFields(vehicle, photoUrl, inUse: inUse),
+    'updatedAt': FieldValue.serverTimestamp(),
+  }, SetOptions(merge: true));
+
+  /// Un cliente se registra como conductor. No toca su foto de perfil.
+  ///
+  /// `solicitudConductor` avisa a los administradores
+  /// (`onSolicitudActivacionConductor`); la fecha ordena su lista.
+  Future<void> registerDriver(
+    String uid,
+    VehicleChanges vehicle, {
+    required String photoUrl,
+  }) => _doc(uid).set({
+    ..._vehicleFields(vehicle, photoUrl, inUse: true),
+    'rol': UserRole.driver.value,
+    'solicitudConductor': true,
+    'solicitudConductorAt': FieldValue.serverTimestamp(),
+    'servicioActivo': false,
+    'updatedAt': FieldValue.serverTimestamp(),
+  }, SetOptions(merge: true));
+
+  static Map<String, dynamic> _vehicleFields(
+    VehicleChanges vehicle,
+    String photoUrl, {
+    required bool inUse,
+  }) {
+    final plate = vehicle.plate.trim().toUpperCase();
+    final model = vehicle.model.trim();
+    final color = vehicle.color.trim();
+    return {
+      'vehiculos': {
+        vehicle.type: {
+          'foto': photoUrl,
+          'placa': plate,
+          'modelo': model,
+          'color': color,
+        },
+      },
+      if (inUse) ...{
+        'tipoVehiculo': vehicle.type,
+        'fotoVehiculo': photoUrl,
+        'placa': plate,
+        'modeloVehiculo': model,
+        'colorVehiculo': color,
+      },
+    };
+  }
+
+  /// Acepta también el formato viejo (textos libres).
+  Future<List<ContactoEmergencia>> getEmergencyContacts(String uid) async {
+    final raw = (await _doc(uid).get()).data()?['contactosEmergencia'];
+    return [
+      if (raw is List)
+        for (final contact in raw.map(ContactoEmergencia.desdeFirestore))
+          if (contact.nombre.isNotEmpty || contact.telefono.isNotEmpty) contact,
+    ];
+  }
+
+  Future<void> saveEmergencyContacts(
+    String uid,
+    List<ContactoEmergencia> contacts,
+  ) => _doc(uid).set({
+    'contactosEmergencia': [for (final c in contacts) c.aFirestore()],
+    'updatedAt': FieldValue.serverTimestamp(),
+  }, SetOptions(merge: true));
+
+  /// Borra el perfil. En transacción: sin red falla en vez de quedar en cola y
+  /// borrarlo más tarde, cuando la persona ya vio un error.
+  Future<void> delete(String uid) async {
+    try {
+      await _firestore.runTransaction((tx) async => tx.delete(_doc(uid)));
+    } on FirebaseException catch (e) {
+      // Las reglas no dejan borrar una cuenta deshabilitada: borrarla y
+      // crearla de nuevo quitaba el bloqueo.
+      if (e.code != 'permission-denied') rethrow;
+      throw const AppException(
+        'Tu cuenta está suspendida y no puede eliminarse desde la app. '
+        'Escríbenos por Ayuda para resolverlo.',
+      );
+    }
   }
 
   /// Lectura al abrir la app.
@@ -209,6 +403,7 @@ class UserFirestoreService {
     }
 
     final expires = data['membresiaVence'];
+    final started = data['membresiaInicio'];
     final rating = resolverCalificacionConductor(data, const []);
     final firstName = text(['nombre']);
     return DriverProfile(
@@ -228,6 +423,8 @@ class UserFirestoreService {
       isConnected: data['disponible'] == true || data['conectado'] == true,
       membershipActive: text(['membresia'])?.toLowerCase() == 'activa',
       membershipExpiresAt: expires is Timestamp ? expires.toDate() : null,
+      membershipStartedAt: started is Timestamp ? started.toDate() : null,
+      membershipDays: int.tryParse('${data['membresiaDias'] ?? ''}'),
       rating: rating.promedio,
       ratingCount: rating.total,
     );
@@ -259,6 +456,11 @@ class UserFirestoreService {
   /// tiene que seguir viendo.
   Future<void> switchToClient(String uid) => _doc(uid).set({
     'rol': UserRole.client.value,
+    'updatedAt': FieldValue.serverTimestamp(),
+  }, SetOptions(merge: true));
+
+  Future<void> switchToDriver(String uid) => _doc(uid).set({
+    'rol': UserRole.driver.value,
     'updatedAt': FieldValue.serverTimestamp(),
   }, SetOptions(merge: true));
 

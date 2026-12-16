@@ -3,6 +3,8 @@ import 'package:provider/single_child_widget.dart';
 import 'package:taxi_app/caracteristicas/calificacion_cliente/datos/repositorios/calificacion_cliente_repository_impl.dart';
 import 'package:taxi_app/caracteristicas/calificacion_cliente/presentacion/viewmodels/calificaciones_clientes_viewmodel.dart';
 import 'package:taxi_app/core/theme/theme_controller.dart';
+import 'package:taxi_app/data/repositories/app_info/app_info_repository.dart';
+import 'package:taxi_app/data/repositories/app_info/app_info_repository_device.dart';
 import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
 import 'package:taxi_app/data/repositories/auth/auth_repository_firebase.dart';
 import 'package:taxi_app/data/repositories/external_apps/external_apps_repository.dart';
@@ -47,6 +49,7 @@ import 'package:taxi_app/data/repositories/session/session_repository.dart';
 import 'package:taxi_app/data/repositories/session/session_repository_local.dart';
 import 'package:taxi_app/data/repositories/user/user_repository.dart';
 import 'package:taxi_app/data/repositories/user/user_repository_firebase.dart';
+import 'package:taxi_app/data/services/app_info/app_info_service.dart';
 import 'package:taxi_app/data/services/auth/apple_sign_in_service.dart';
 import 'package:taxi_app/data/services/auth/firebase_auth_service.dart';
 import 'package:taxi_app/data/services/auth/google_sign_in_service.dart';
@@ -54,10 +57,17 @@ import 'package:taxi_app/data/services/external/external_app_service.dart';
 import 'package:taxi_app/data/services/location/device_location_service.dart';
 import 'package:taxi_app/data/services/session/session_cache_service.dart';
 import 'package:taxi_app/data/services/user/profile_image_storage_service.dart';
+import 'package:taxi_app/data/repositories/notification_settings/notification_settings_repository.dart';
+import 'package:taxi_app/data/repositories/notification_settings/notification_settings_repository_device.dart';
+import 'package:taxi_app/data/repositories/support_chat/support_chat_repository.dart';
+import 'package:taxi_app/data/repositories/support_chat/support_chat_repository_firebase.dart';
+import 'package:taxi_app/data/services/notification_settings/notification_settings_service.dart';
+import 'package:taxi_app/data/services/support_chat/support_chat_service.dart';
 import 'package:taxi_app/data/services/user/user_firestore_service.dart';
 import 'package:taxi_app/domain/use_cases/complete_profile_use_case.dart';
 import 'package:taxi_app/domain/use_cases/restore_session_use_case.dart';
 import 'package:taxi_app/domain/use_cases/sign_in_use_case.dart';
+import 'package:taxi_app/domain/use_cases/update_profile_use_case.dart';
 
 /// Todas las dependencias globales de la app, en orden: services →
 /// repositorios → casos de uso → estado global.
@@ -84,6 +94,9 @@ List<SingleChildWidget> buildProviders({
     Provider(create: (_) => PenaltyFirestoreService()),
     Provider(create: (_) => DriverPresenceFirestoreService()),
     Provider(create: (_) => ExternalAppService()),
+    Provider(create: (_) => AppInfoService()),
+    Provider(create: (_) => NotificationSettingsService()),
+    Provider(create: (_) => SupportChatService()),
 
     // Repositorios: la UI y los casos de uso solo ven el contrato abstracto.
     Provider<AuthRepository>(
@@ -147,6 +160,18 @@ List<SingleChildWidget> buildProviders({
       create: (c) => PenaltyRepositoryFirebase(service: c.read()),
     ),
 
+    Provider<AppInfoRepository>(
+      create: (c) => AppInfoRepositoryDevice(service: c.read()),
+    ),
+
+    Provider<SupportChatRepository>(
+      create: (c) => SupportChatRepositoryFirebase(service: c.read()),
+    ),
+
+    Provider<NotificationSettingsRepository>(
+      create: (c) => NotificationSettingsRepositoryDevice(service: c.read()),
+    ),
+
     // Casos de uso: solo los que combinan más de un repositorio.
     Provider(
       create: (c) =>
@@ -161,6 +186,14 @@ List<SingleChildWidget> buildProviders({
     ),
     Provider(
       create: (c) => RestoreSessionUseCase(
+        auth: c.read(),
+        users: c.read(),
+        session: c.read(),
+      ),
+    ),
+
+    Provider(
+      create: (c) => UpdateProfileUseCase(
         auth: c.read(),
         users: c.read(),
         session: c.read(),

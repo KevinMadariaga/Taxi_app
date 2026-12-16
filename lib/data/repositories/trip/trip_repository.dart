@@ -26,6 +26,9 @@ abstract class TripRepository {
   /// solo puede una vez por viaje. No hace nada si la espera ya terminó.
   Future<Result<void>> extendWait(String tripId, {required bool asClient});
 
+  /// Viajes que ha completado como cliente o como conductor.
+  Future<Result<int>> countCompleted(String userId, {required bool asDriver});
+
   // ── Cliente ────────────────────────────────────────────────────────────
 
   /// "Voy en camino" al vehículo.

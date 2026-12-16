@@ -18,6 +18,19 @@ class FirebaseAuthService {
   /// al cerrar y reabrir la app: no hace falta guardarla aparte.
   String? get currentUserId => _auth.currentUser?.uid;
 
+  AuthIdentity? get currentIdentity {
+    final user = _auth.currentUser;
+    return user == null ? null : _identity(user);
+  }
+
+  static AuthIdentity _identity(User user) => AuthIdentity(
+    uid: user.uid,
+    displayName: user.displayName,
+    email: user.email,
+    phoneNumber: user.phoneNumber,
+    photoUrl: user.photoURL,
+  );
+
   Future<AuthIdentity> signInWithCredential(
     AuthCredential credential, {
     required String providerName,
@@ -29,13 +42,7 @@ class FirebaseAuthService {
           'No fue posible autenticar el usuario con $providerName.',
         );
       }
-      return AuthIdentity(
-        uid: user.uid,
-        displayName: user.displayName,
-        email: user.email,
-        phoneNumber: user.phoneNumber,
-        photoUrl: user.photoURL,
-      );
+      return _identity(user);
     } on AppException {
       rethrow;
     } catch (e, st) {
@@ -43,6 +50,37 @@ class FirebaseAuthService {
       throw AppException(authErrorMessage(e, providerName));
     }
   }
+
+  /// Firebase solo deja borrar la cuenta si entró hace menos de 5 minutos.
+  bool get signedInRecently {
+    final last = _auth.currentUser?.metadata.lastSignInTime;
+    if (last == null) return false;
+    final age = DateTime.now().difference(last);
+    return !age.isNegative && age < const Duration(minutes: 4);
+  }
+
+  /// `google.com`, `apple.com`…
+  Set<String> get providers => {
+    for (final info in _auth.currentUser?.providerData ?? const <UserInfo>[])
+      info.providerId,
+  };
+
+  Future<void> reauthenticate(
+    AuthCredential credential, {
+    required String providerName,
+  }) async {
+    try {
+      await _auth.currentUser!.reauthenticateWithCredential(credential);
+    } on FirebaseAuthException catch (e) {
+      throw AppException(
+        e.code == 'user-mismatch'
+            ? 'Elige la misma cuenta de $providerName con la que entraste.'
+            : authErrorMessage(e, providerName),
+      );
+    }
+  }
+
+  Future<void> deleteUser() => _auth.currentUser!.delete();
 
   /// Sincroniza `currentUser.displayName` con el nombre de `usuarios/{uid}`.
   ///

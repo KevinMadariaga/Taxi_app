@@ -505,7 +505,7 @@ class FcmService {
       } catch (e, st) {
         // `not-found` es esperado si el doc ya no existe — pasa siempre que
         // el logout corre justo después de eliminar la cuenta
-        // (`EliminarCuentaScreen._eliminarCuenta` borra el doc antes de
+        // (`DeleteAccountScreen` borra el doc antes de
         // llamar a `logout()`). El resto sí importa.
         final esNotFound = e is FirebaseException && e.code == 'not-found';
         if (!esNotFound) {

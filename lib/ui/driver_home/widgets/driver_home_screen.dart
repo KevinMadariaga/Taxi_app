@@ -15,7 +15,7 @@ import 'package:taxi_app/core/services/soporte_notification_service.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
-import 'package:taxi_app/screens/perfil/perfil.dart';
+import 'package:taxi_app/ui/account/widgets/account_screen.dart';
 import 'package:taxi_app/screens/usuario_conductor/presentacion/view/activacion_servicio_view.dart';
 import 'package:taxi_app/screens/usuario_conductor/presentacion/view/comentarios_conductor_view.dart';
 import 'package:taxi_app/screens/usuario_conductor/presentacion/view/historial_viaje_conductor.dart';
@@ -511,7 +511,7 @@ class _DriverHomeViewState extends State<_DriverHomeView>
                     ),
                     _lazyTab(
                       DriverBottomBar.account,
-                      () => const PaginaPerfilUsuario(tipoUsuario: 'conductor'),
+                      () => const AccountScreen(isDriver: true),
                     ),
                   ],
                 ),

@@ -31,7 +31,12 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
     `sancion_conductor/` y `TrackingService` (core)
   - ◐ Penalización del 10 % por cancelar en ruta (2026-12-15): la cobra
     `functions/penalizaciones.js`. Publicar primero funciones y reglas, después la app
-  - ☐ 4. Historial (cliente, conductor, perfil, comentarios)
+  - ◐ Cuenta → `ui/account/` (2026-12-15, cliente y conductor; falta probar en
+    dispositivo), con vehículos, registro de conductor, membresía, seguridad, ayuda y
+    chat, notificaciones y eliminar cuenta. Sigue legacy: activar el servicio, el panel
+    admin y `SoporteChatService` (lo comparten). Eliminar cuenta solo borra el perfil:
+    los viajes, reportes y fotos quedan (borrarlos necesita una función en el servidor)
+  - ☐ 4. Historial (cliente, conductor, comentarios)
 
 ## Decisiones (y por qué)
 - Estructura = guía oficial de Flutter (`data/` por tipo, `ui/` por feature):

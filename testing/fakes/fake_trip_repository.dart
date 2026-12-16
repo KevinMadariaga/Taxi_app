@@ -38,6 +38,12 @@ class FakeTripRepository implements TripRepository {
       ? const Result.error(AppException('Revisa tu conexión.'))
       : Result.ok(action());
 
+  int completed = 0;
+
+  @override
+  Future<Result<int>> countCompleted(String userId, {required bool asDriver}) =>
+      _run(() => completed);
+
   @override
   Stream<Trip> watch(String tripId) => _trips.stream;
 

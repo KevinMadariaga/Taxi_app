@@ -13,7 +13,7 @@ import 'package:taxi_app/screens/usuario_conductor/presentacion/view/resumen_con
 import 'package:taxi_app/features/admin/admin_home_screen.dart';
 import 'package:taxi_app/features/phone_auth/screens/admin_hub_screen.dart';
 import 'package:taxi_app/ui/driver_home/widgets/driver_home_screen.dart';
-import 'package:taxi_app/screens/usuario_cliente/presentacion/view/soporte_chat_screen.dart';
+import 'package:taxi_app/ui/support/widgets/support_chat_screen.dart';
 
 /// Construye las rutas; los nombres viven en [RutasApp].
 class AppRoutes {
@@ -35,8 +35,12 @@ class AppRoutes {
       case RutasApp.soporteChat:
         return MaterialPageRoute(
           settings: settings,
-          builder: (_) =>
-              SoporteChatScreen(userType: args['userType'] as String?),
+          builder: (_) => SupportChatScreen(
+            isDriver: switch (args['userType']) {
+              final String type => type == 'conductor',
+              _ => null,
+            },
+          ),
         );
       case RutasApp.adminHome:
         return MaterialPageRoute(
