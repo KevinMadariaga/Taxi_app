@@ -357,6 +357,11 @@ class DriverHomeViewModel extends ChangeNotifier {
     _ => result,
   };
 
+  /// No se espera: sin red sale después, y los datos de pago se abren ya.
+  void requestActivation() {
+    if (userId case final uid?) unawaited(_users.requestActivation(uid));
+  }
+
   Future<Result<void>> _switchToClient() async {
     final uid = userId;
     // Sin esto, el cambio de perfil reabriría la bienvenida al salir.

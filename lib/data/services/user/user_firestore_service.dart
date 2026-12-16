@@ -162,6 +162,12 @@ class UserFirestoreService {
     'updatedAt': FieldValue.serverTimestamp(),
   }, SetOptions(merge: true));
 
+  /// Avisa a los administradores si no lo había pedido ya.
+  Future<void> requestActivation(String uid) => _doc(uid).set({
+    'solicitudConductor': true,
+    'updatedAt': FieldValue.serverTimestamp(),
+  }, SetOptions(merge: true));
+
   static Map<String, dynamic> _vehicleFields(
     VehicleChanges vehicle,
     String photoUrl, {

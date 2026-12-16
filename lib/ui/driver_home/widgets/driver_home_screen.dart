@@ -18,7 +18,7 @@ import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
 import 'package:taxi_app/ui/driver_comments/widgets/driver_comments_screen.dart';
 import 'package:taxi_app/ui/trip_history/widgets/trip_history_screen.dart';
 import 'package:taxi_app/ui/account/widgets/account_screen.dart';
-import 'package:taxi_app/screens/usuario_conductor/presentacion/view/activacion_servicio_view.dart';
+import 'package:taxi_app/ui/driver_activation/widgets/activation_dialog.dart';
 import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
 import 'package:taxi_app/ui/core/widgets/pending_rating_dialog.dart';
 import 'package:taxi_app/ui/driver_home/view_models/driver_home_view_model.dart';
@@ -382,9 +382,13 @@ class _DriverHomeViewState extends State<_DriverHomeView>
     if (!_vm.hasMembership) {
       if (_membershipDialogOpen) return;
       _membershipDialogOpen = true;
-      await mostrarBienvenidaConductorDialog(
+      await showActivationDialog(
         context,
-        onVolverCliente: _switchToClient,
+        onActivate: () {
+          _vm.requestActivation();
+          DriverHomeNavigation.toActivation(context);
+        },
+        onSwitchToClient: _switchToClient,
       );
       _membershipDialogOpen = false;
       return;

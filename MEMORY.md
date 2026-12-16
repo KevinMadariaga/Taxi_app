@@ -25,8 +25,8 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
     `routes/` y `presentation/` ya no existen
   - ◐ 3. Presencia y despacho del conductor: inicio → `ui/driver_home/` (2026-12-15; rediseño
     "A" aplicado: mapa completo, hoja inferior y barra Inicio/Viajes/Comentarios/Cuenta;
-    falta probar en dispositivo). Sigue legacy:
-    membresía/activación
+    falta probar en dispositivo). Activar el
+    servicio → `ui/driver_activation/` (2026-12-16; falta probar). `screens/` ya no existe
   - ◐ Viaje en curso → `ui/client_trip/`, `ui/driver_trip/` y `ui/trip_chat/` (2026-12-15,
     diseño "A"; chat, espera y ayuda probados por el usuario 2026-12-15). Confirmar antes
     de publicar: GPS del conductor con la pantalla apagada. Más tiempo de espera = mover
@@ -44,7 +44,7 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
     `functions/penalizaciones.js`. Publicar primero funciones y reglas, después la app
   - ◐ Cuenta → `ui/account/` (2026-12-15, cliente y conductor; falta probar en
     dispositivo), con vehículos, registro de conductor, membresía, seguridad, ayuda y
-    chat, notificaciones y eliminar cuenta. Sigue legacy: activar el servicio, el panel
+    chat, notificaciones y eliminar cuenta. Sigue legacy: el panel
     admin y `SoporteChatService` (lo comparten). Eliminar cuenta solo borra el perfil:
     los viajes, reportes y fotos quedan (borrarlos necesita una función en el servidor)
   - ◐ 4. Historial → `ui/trip_history/`, `ui/driver_earnings/` y `ui/driver_comments/`

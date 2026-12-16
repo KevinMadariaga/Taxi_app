@@ -68,22 +68,6 @@ class UserDataService {
     }, SetOptions(merge: true));
   }
 
-  /// Lectura puntual (no-stream) del documento `usuarios/{uid}`, para
-  /// `activacion_servicio_view`.
-  Future<Map<String, dynamic>?> getUsuario(String uid) async {
-    final doc = await _firestore.collection('usuarios').doc(uid).get();
-    return doc.data();
-  }
-
-  /// Marca que el conductor pidió activar el servicio (paga membresía), desde
-  /// `activacion_servicio_view`.
-  Future<void> marcarSolicitudActivacion(String uid) async {
-    await _firestore.collection('usuarios').doc(uid).set({
-      'solicitudConductor': true,
-      'updatedAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
-  }
-
   /// Desactiva la membresía al vencer el plazo (idempotente): usado por
   /// InicioConductorView cuando expira el timer de vencimiento.
   Future<void> expirarMembresia(String uid) async {

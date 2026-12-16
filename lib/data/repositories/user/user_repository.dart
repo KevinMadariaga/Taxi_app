@@ -89,6 +89,9 @@ abstract class UserRepository {
   /// devuelve `Error`.
   Future<Result<void>> registerDriver(String uid, VehicleChanges vehicle);
 
+  /// El conductor quiere activar el servicio: avisa a los administradores.
+  Future<Result<void>> requestActivation(String uid);
+
   /// El cliente que ya registró su vehículo entra como conductor. Sin red
   /// devuelve `Error`.
   Future<Result<void>> switchToDriver(String uid);

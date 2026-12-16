@@ -186,6 +186,9 @@ lib/
 │   ├── vehicles/                             # Mis vehículos del conductor
 │   │   ├── view_models/vehicles_view_model.dart
 │   │   └── widgets/vehicles_screen.dart
+│   ├── driver_activation/                    # activar el servicio: requisitos y pago
+│   │   ├── view_models/driver_activation_view_model.dart
+│   │   └── widgets/{driver_activation_screen,activation_dialog}.dart
 │   ├── driver_registration/                  # "Ser conductor"
 │   │   ├── view_models/driver_registration_view_model.dart
 │   │   └── widgets/driver_registration_screen.dart
@@ -232,7 +235,7 @@ lib/
 │   └── notification_tap_handler.dart          # a qué pantalla va cada notificación
 ├── main.dart                                  # arrancar y armar la app
 └── utils/{command,result,app_exception,colombia_time}.dart
-test/domain/  test/data/  test/ui/{trip_history,driver_earnings,driver_comments,splash,startup_error,trip_summary,auth,account,vehicles,driver_registration,safety,support,client_home,driver_home,location_search,map_picker,confirm_trip,trip_search,client_trip,driver_trip,trip_chat}/  test/utils/
+test/domain/  test/data/  test/ui/{driver_activation,trip_history,driver_earnings,driver_comments,splash,startup_error,trip_summary,auth,account,vehicles,driver_registration,safety,support,client_home,driver_home,location_search,map_picker,confirm_trip,trip_search,client_trip,driver_trip,trip_chat}/  test/utils/
 testing/fakes/fake_{app_update,app_feedback,client_rating,driver_pause,app_info,notification_settings,support_chat,auth,user,session,location,favorite_places,recent_places,place_search,
                 external_apps,route,driver_tracking,report,trip,trip_cache,trip_chat,trip_request,driver_presence,trip_alerts}_repository.dart
 ```
@@ -244,7 +247,7 @@ Flujo: Firebase → `data/services` → `data/repositories` → (`domain/use_cas
 `ui/<feature>/view_models` → `ui/<feature>/widgets`. Nunca al revés ni saltando capas.
 
 **Legacy** (sigue en producción, se vacía feature por feature): `caracteristicas/`,
-`features/`, `screens/`, `core/`, `widgets/`. No se agrega nada nuevo ahí. Este árbol se amplía con cada
+`features/`, `core/`, `widgets/`. No se agrega nada nuevo ahí. Este árbol se amplía con cada
 feature migrada (carpetas y archivos reales).
 
 ## Comandos

@@ -376,6 +376,11 @@ void main() {
       expect(vm.toggleConnection.running, isFalse);
     });
 
+    test('pedir la activación avisa a los administradores', () {
+      vm.requestActivation();
+      expect(users.driverCalls, ['activacion']);
+    });
+
     test('activarla con la app abierta avisa y da la bienvenida', () async {
       await connected(as: profile(connected: false, member: false));
       expect(events, isEmpty);

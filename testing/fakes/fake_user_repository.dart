@@ -228,6 +228,10 @@ class FakeUserRepository implements UserRepository {
   }
 
   @override
+  Future<Result<void>> requestActivation(String uid) =>
+      _driverWrite('activacion');
+
+  @override
   Future<Result<void>> switchToDriver(String uid) => _driverWrite('conductor');
 
   @override

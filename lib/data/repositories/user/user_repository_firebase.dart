@@ -188,6 +188,10 @@ class UserRepositoryFirebase implements UserRepository {
   );
 
   @override
+  Future<Result<void>> requestActivation(String uid) =>
+      _guard(() => _users.requestActivation(uid));
+
+  @override
   Stream<DriverProfile> watchDriver(String uid) => _users.watchDriver(uid);
 
   @override
