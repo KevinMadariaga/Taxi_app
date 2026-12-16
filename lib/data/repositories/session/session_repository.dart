@@ -37,9 +37,18 @@ abstract class SessionRepository {
   /// marca como vista). Si falla, `false`: mejor no mostrarla que repetirla.
   Future<bool> takeFirstWelcome(String uid);
 
+  /// `true` como máximo una vez al día en este teléfono (y lo anota). Si
+  /// falla, `false`.
+  Future<bool> takePickupHint();
+
   /// Solicitud en búsqueda: si la app se cierra a la fuerza, al volver se
   /// cancela sola (lo lee `TaskRemovedWatcherService`). Nunca falla.
   Future<void> rememberActiveTrip(String requestId);
+
+  /// Cierra la sesión por completo: token FCM, caché, rastreo y Auth. Navegar
+  /// ANTES de llamarlo: con las pantallas montadas, sus escuchas de Firestore
+  /// fallan por falta de permiso.
+  Future<void> logout();
 
   /// Olvida la solicitud activa y su pantalla. Nunca falla.
   Future<void> forgetActiveTrip();

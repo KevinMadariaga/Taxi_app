@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
+import 'package:taxi_app/core/utils/direccion_format.dart';
 import 'package:taxi_app/widgets/campana_notificaciones.dart';
 
 /// Estado de la ubicación arriba a la izquierda, la campana a la derecha y
@@ -14,7 +15,9 @@ class HomeHeader extends StatelessWidget {
     required this.isLocating,
     required this.onLocationTap,
     this.pickupName,
+    this.address,
     this.locationKey,
+    this.locationLink,
     this.isTablet = false,
   });
 
@@ -25,11 +28,17 @@ class HomeHeader extends StatelessWidget {
   /// Abre la pantalla para cambiar el punto de recogida.
   final VoidCallback onLocationTap;
 
-  /// Punto elegido a mano; `null` = "Ubicación actual" (GPS).
+  /// Punto elegido a mano; `null` = el del GPS.
   final String? pickupName;
+
+  /// Dirección que dio el GPS; `null` mientras se resuelve.
+  final String? address;
 
   /// Para iluminar la ubicación en el recorrido.
   final Key? locationKey;
+
+  /// Para colgar el globo debajo de la dirección.
+  final LayerLink? locationLink;
   final bool isTablet;
 
   /// Primer nombre con mayúscula inicial ("ANA maría" → "Ana").
@@ -37,6 +46,22 @@ class HomeHeader extends StatelessWidget {
     final first = fullName.trim().split(RegExp(r'\s+')).first;
     if (first.isEmpty) return '';
     return first[0].toUpperCase() + first.substring(1).toLowerCase();
+  }
+
+  /// Solo la calle o el lugar: "Calle 11 # 12-30, Centro" → "Calle 11 # 12-30".
+  /// `null` si no hay dirección que mostrar.
+  static String? shortAddress(String? address) {
+    if (address == null || address == textoSinDireccion) return null;
+    final parts = formatearDireccion(address).split(', ');
+    final first = parts.first;
+    if (first.isEmpty) return null;
+    // El geocodificador a veces da antes solo el número ("12-30, Calle 11")
+    // o la calle sin él ("Calle 11, Calle 11 # 12-30").
+    final useSecond =
+        parts.length > 1 &&
+        (!first.contains(RegExp(r'\p{L}{2}', unicode: true)) ||
+            parts[1].startsWith(first));
+    return useSecond ? parts[1] : first;
   }
 
   @override
@@ -53,12 +78,16 @@ class HomeHeader extends StatelessWidget {
             Expanded(
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: _LocationStatus(
-                  key: locationKey,
-                  hasLocation: hasLocation,
-                  isLocating: isLocating,
-                  pickupName: pickupName,
-                  onTap: onLocationTap,
+                child: CompositedTransformTarget(
+                  link: locationLink ?? LayerLink(),
+                  child: _LocationStatus(
+                    key: locationKey,
+                    hasLocation: hasLocation,
+                    isLocating: isLocating,
+                    pickupName: pickupName,
+                    address: shortAddress(address),
+                    onTap: onLocationTap,
+                  ),
                 ),
               ),
             ),
@@ -76,7 +105,7 @@ class HomeHeader extends StatelessWidget {
             ),
           ],
         ),
-        SizedBox(height: 2.h),
+        SizedBox(height: 14.h),
         Text(
           'Hola${name.isNotEmpty ? ", $name" : ""}',
           maxLines: 1,
@@ -93,20 +122,22 @@ class HomeHeader extends StatelessWidget {
   }
 }
 
-/// "Buscando ubicación…" mientras el GPS busca, "Ubicación actual" cuando
-/// la hay y "Activar ubicación" (tocable) cuando no se pudo obtener.
+/// "Buscando ubicación…" mientras el GPS busca, la dirección cuando la hay
+/// ("Ubicación actual" si aún no se conoce) y "Activar ubicación" (tocable) cuando no se pudo obtener.
 class _LocationStatus extends StatelessWidget {
   const _LocationStatus({
     super.key,
     required this.hasLocation,
     required this.isLocating,
     required this.pickupName,
+    required this.address,
     required this.onTap,
   });
 
   final bool hasLocation;
   final bool isLocating;
   final String? pickupName;
+  final String? address;
   final VoidCallback onTap;
 
   @override
@@ -148,7 +179,7 @@ class _LocationStatus extends StatelessWidget {
                 ),
               ),
             ),
-            'Ubicación actual',
+            address ?? 'Ubicación actual',
           )
         : (
             Icon(
@@ -175,8 +206,8 @@ class _LocationStatus extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 14.sp,
-                  fontWeight: FontWeight.w600,
+                  fontSize: 16.sp,
+                  fontWeight: FontWeight.w800,
                   color: palette.textPrimary,
                 ),
               ),

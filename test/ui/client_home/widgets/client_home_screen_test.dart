@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_theme.dart';
+import 'package:taxi_app/core/utils/direccion_format.dart';
 import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
 import 'package:taxi_app/data/repositories/external_apps/external_apps_repository.dart';
 import 'package:taxi_app/data/repositories/favorite_places/favorite_places_repository.dart';
@@ -18,6 +19,7 @@ import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/favorite_place.dart';
 import 'package:taxi_app/domain/models/recent_place.dart';
 import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
+import 'package:taxi_app/ui/client_home/widgets/home_header.dart';
 
 import '../../../../testing/fakes/fake_auth_repository.dart';
 import '../../../../testing/fakes/fake_external_apps_repository.dart';
@@ -134,7 +136,7 @@ void main() {
           find.text('Universidad Francisco de Paula Santander Ocaña'),
           findsNothing,
         );
-        expect(find.text('Ubicación actual'), findsOneWidget);
+        expect(find.text('Calle 1'), findsOneWidget);
         if (size.width >= 800) {
           // Tablet: contenido centrado con ancho máximo, no estirado.
           final box = tester.getRect(find.text('¿A dónde vamos?'));
@@ -257,7 +259,7 @@ void main() {
     expect(region.value.statusBarColor, isNot(AppColores.primary));
     // Sin AppBar y con la campana compacta, el encabezado arranca arriba.
     expect(find.byType(AppBar), findsNothing);
-    expect(tester.getTopLeft(find.text('Ubicación actual')).dy, lessThan(24));
+    expect(tester.getTopLeft(find.text('Calle 1')).dy, lessThan(24));
   });
 
   testWidgets('el GPS se pide otra vez solo al volver de segundo plano', (
@@ -298,7 +300,7 @@ void main() {
     expect(location.gpsRequests, initial + 1);
   });
 
-  testWidgets('tocar "Ubicación actual" abre la pantalla de recogida', (
+  testWidgets('tocar la dirección abre la pantalla de recogida', (
     tester,
   ) async {
     final session = FakeSessionRepository()..welcomed.add('u1');
@@ -306,9 +308,82 @@ void main() {
       _app(() => AppThemeConfig.lightTheme, session: session),
     );
     await _settle(tester);
-    await tester.tap(find.text('Ubicación actual'));
+    await tester.tap(find.text('Calle 1'));
     await _settle(tester);
     expect(find.text('¿Dónde te recogemos?'), findsOneWidget);
+  });
+
+  for (final (width, dark) in [(360.0, false), (800.0, true)]) {
+    testWidgets('globo de la recogida ${width.toInt()}px: sale bajo la '
+        'dirección larga acortada y se cierra', (tester) async {
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1.0;
+      tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final session = FakeSessionRepository()
+        ..welcomed.add('u1')
+        ..pickupHintDue = true;
+      const long =
+          'Universidad Francisco de Paula Santander Ocaña sede El Algodonal';
+      await tester.pumpWidget(
+        _app(
+          () => dark ? AppThemeConfig.darkTheme : AppThemeConfig.lightTheme,
+          session: session,
+          location: FakeLocationRepository(
+            gps: const Coordinates(8.24, -73.35),
+            address: '$long, Vía Acolsure',
+          ),
+        ),
+      );
+      await _settle(tester);
+
+      final balloon = find.textContaining('Te recogeremos aquí');
+      expect(balloon, findsOneWidget);
+      final address = tester.getRect(find.text(long));
+      expect(address.right, lessThan(width - 40));
+      expect(tester.getRect(balloon).top, greaterThan(address.bottom));
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byTooltip('Cerrar'));
+      await tester.pump();
+      expect(balloon, findsNothing);
+    });
+  }
+
+  testWidgets('el globo se va solo y no sale si ya salió hoy', (tester) async {
+    final session = FakeSessionRepository()
+      ..welcomed.add('u1')
+      ..pickupHintDue = true;
+    await tester.pumpWidget(
+      _app(() => AppThemeConfig.lightTheme, session: session),
+    );
+    await _settle(tester);
+    final balloon = find.textContaining('Te recogeremos aquí');
+    expect(balloon, findsOneWidget);
+    await tester.pump(const Duration(seconds: 9));
+    expect(balloon, findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      _app(() => AppThemeConfig.lightTheme, session: session),
+    );
+    await _settle(tester);
+    expect(balloon, findsNothing);
+  });
+
+  test('dirección corta: solo la calle o el lugar', () {
+    expect(
+      HomeHeader.shortAddress('Calle 11 # 12-30, Centro, Ocaña'),
+      'Calle 11 # 12-30',
+    );
+    expect(HomeHeader.shortAddress('12-30, Calle 11'), 'Calle 11');
+    expect(
+      HomeHeader.shortAddress('Calle 11, Calle 11 #12-30'),
+      'Calle 11 #12-30',
+    );
+    expect(HomeHeader.shortAddress(textoSinDireccion), isNull);
+    expect(HomeHeader.shortAddress(null), isNull);
   });
 
   testWidgets('sin primera vez no sale bienvenida ni recorrido', (

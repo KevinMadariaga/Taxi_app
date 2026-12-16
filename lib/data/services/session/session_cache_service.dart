@@ -29,6 +29,20 @@ class SessionCacheService {
         true,
       );
 
+  static const _pickupHintKey = 'aviso_recogida_visto_en';
+
+  /// Última vez que salió el globo de la dirección de recogida.
+  Future<DateTime?> readPickupHintShownAt() async {
+    final ms = (await SharedPreferences.getInstance()).getInt(_pickupHintKey);
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+
+  Future<void> writePickupHintShownAt(DateTime at) async =>
+      (await SharedPreferences.getInstance()).setInt(
+        _pickupHintKey,
+        at.millisecondsSinceEpoch,
+      );
+
   /// Escribe solo lo que no es `null`.
   Future<void> write({String? role, bool? profileComplete}) async {
     final prefs = await SharedPreferences.getInstance();

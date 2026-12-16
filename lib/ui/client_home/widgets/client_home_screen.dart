@@ -34,6 +34,7 @@ import 'favorites_section.dart';
 import 'for_you_section.dart';
 import 'home_bottom_nav_bar.dart';
 import 'home_header.dart';
+import 'pickup_hint_balloon.dart';
 import 'pending_rating_dialog.dart';
 import 'services_tab.dart';
 import 'welcome_dialog.dart';
@@ -102,9 +103,18 @@ class _ClientHomeViewState extends State<_ClientHomeView>
   final _tourForYou = GlobalKey(debugLabel: 'tour-para-ti');
   final _tourMenu = GlobalKey(debugLabel: 'tour-menu');
 
+  // Globo de la recogida: se ancla bajo la dirección del encabezado.
+  final _pickupLink = LayerLink();
+  String? _pickupHint;
+  bool _pickupHintChecked = false;
+  bool _welcomeDone = false;
+  Timer? _pickupHintTimer;
+  static const _pickupHintDuration = Duration(seconds: 8);
+
   @override
   void initState() {
     super.initState();
+    _vm.addListener(_maybeShowPickupHint);
     WidgetsBinding.instance.addObserver(this);
     final uid = _vm.clientId;
     if (uid != null) {
@@ -114,11 +124,15 @@ class _ClientHomeViewState extends State<_ClientHomeView>
       _startLocation();
       // En cadena, no en paralelo: cada uno puede abrir algo encima del
       // inicio y no deben apilarse. La promoción va al final de todo.
-      _maybeShowWelcome().then((_) => _maybeShowPendingRating()).whenComplete(
-        () {
-          if (mounted) _promotionsEnabled.value = true;
-        },
-      );
+      _maybeShowWelcome()
+          .then((_) {
+            _welcomeDone = true;
+            _maybeShowPickupHint();
+            return _maybeShowPendingRating();
+          })
+          .whenComplete(() {
+            if (mounted) _promotionsEnabled.value = true;
+          });
     });
   }
 
@@ -126,6 +140,8 @@ class _ClientHomeViewState extends State<_ClientHomeView>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     SoporteNotificationService.instance.detenerEscuchaUsuario();
+    _vm.removeListener(_maybeShowPickupHint);
+    _pickupHintTimer?.cancel();
     _promotionsEnabled.dispose();
     super.dispose();
   }
@@ -141,6 +157,7 @@ class _ClientHomeViewState extends State<_ClientHomeView>
       // cambio de foco) y pedía el GPS otra vez sin motivo.
       if (since == null) return;
       _backgroundedAt = null;
+      _pickupHintChecked = false;
       _onResumed(
         longBackground: DateTime.now().difference(since) >= _longBackground,
       );
@@ -262,9 +279,38 @@ class _ClientHomeViewState extends State<_ClientHomeView>
 
   // ── Ubicación y GPS ──────────────────────────────────────────────────────
 
-  /// "Ubicación actual" en el encabezado: elegir otro punto de recogida o
+  /// De vez en cuando (una vez al día) recuerda que la recogida se puede
+  /// cambiar. Espera a que se cierre la bienvenida y a tener la dirección.
+  Future<void> _maybeShowPickupHint() async {
+    if (!mounted ||
+        _pickupHintChecked ||
+        !_welcomeDone ||
+        !_vm.canShowPickupHint ||
+        _tab != HomeBottomNavBar.home ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    _pickupHintChecked = true;
+    final updated = _vm.locationWasUpdated;
+    if (!await _vm.shouldShowPickupHint() || !mounted) return;
+    setState(
+      () => _pickupHint =
+          '${updated ? 'Actualizamos tu ubicación. ' : ''}'
+          'Te recogeremos aquí. Si no es el lugar, toca la dirección para '
+          'cambiarla.',
+    );
+    _pickupHintTimer = Timer(_pickupHintDuration, _hidePickupHint);
+  }
+
+  void _hidePickupHint() {
+    _pickupHintTimer?.cancel();
+    if (mounted && _pickupHint != null) setState(() => _pickupHint = null);
+  }
+
+  /// La dirección del encabezado: elegir otro punto de recogida o
   /// volver al GPS.
   Future<void> _changePickup() async {
+    _hidePickupHint();
     FocusScope.of(context).unfocus();
     final choice = await ClientHomeNavigation.toPickupLocation(
       context,
@@ -601,7 +647,7 @@ class _ClientHomeViewState extends State<_ClientHomeView>
   }
 
   /// Separación única entre secciones del inicio: mismo ritmo en todas.
-  static const sectionGap = 20.0;
+  static const sectionGap = 26.0;
 
   Widget _buildHomeTab(bool isTablet) {
     final carouselHeight = (MediaQuery.sizeOf(context).height * 0.24).clamp(
@@ -626,68 +672,98 @@ class _ClientHomeViewState extends State<_ClientHomeView>
             // Alto de la barra flotante (extendBody) + aire.
             MediaQuery.paddingOf(context).bottom + 24,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: Stack(
             children: [
-              Selector<ClientHomeViewModel, (String, bool, bool, String?)>(
-                selector: (_, vm) => (
-                  vm.clientName,
-                  vm.currentLocation != null,
-                  vm.isLocating,
-                  vm.manualPickupName,
-                ),
-                builder: (_, data, _) => HomeHeader(
-                  locationKey: _tourLocation,
-                  clientName: data.$1,
-                  hasLocation: data.$2,
-                  isLocating: data.$3,
-                  pickupName: data.$4,
-                  onLocationTap: _changePickup,
-                  isTablet: isTablet,
-                ),
-              ),
-              const SizedBox(height: 16),
-              KeyedSubtree(
-                key: _tourSearch,
-                child: DestinationSearchBox(
-                  isTablet: isTablet,
-                  onTap: _openDestinationSearch,
-                ),
-              ),
-              // Viaje programado o búsqueda con "Avísame".
-              const BannerViajePendiente(),
-              KeyedSubtree(
-                key: _tourFavorites,
-                child:
-                    Selector<ClientHomeViewModel, (List<FavoritePlace>, bool)>(
-                      selector: (_, vm) =>
-                          (vm.favorites, vm.isLoadingFavorites),
-                      builder: (_, data, _) => FavoritesSection(
-                        isTablet: isTablet,
-                        favorites: data.$1,
-                        isLoading: data.$2,
-                        onFavoriteTap: _onFavoriteTap,
-                        onRemove: _onRemoveFavorite,
-                      ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Selector<
+                    ClientHomeViewModel,
+                    (String, bool, bool, String?, String?)
+                  >(
+                    selector: (_, vm) => (
+                      vm.clientName,
+                      vm.currentLocation != null,
+                      vm.isLocating,
+                      vm.manualPickupName,
+                      vm.pickupAddress,
                     ),
+                    builder: (_, data, _) => HomeHeader(
+                      locationLink: _pickupLink,
+                      address: data.$5,
+                      locationKey: _tourLocation,
+                      clientName: data.$1,
+                      hasLocation: data.$2,
+                      isLocating: data.$3,
+                      pickupName: data.$4,
+                      onLocationTap: _changePickup,
+                      isTablet: isTablet,
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  KeyedSubtree(
+                    key: _tourSearch,
+                    child: DestinationSearchBox(
+                      isTablet: isTablet,
+                      onTap: _openDestinationSearch,
+                    ),
+                  ),
+                  // Viaje programado o búsqueda con "Avísame".
+                  const BannerViajePendiente(),
+                  KeyedSubtree(
+                    key: _tourFavorites,
+                    child:
+                        Selector<
+                          ClientHomeViewModel,
+                          (List<FavoritePlace>, bool)
+                        >(
+                          selector: (_, vm) =>
+                              (vm.favorites, vm.isLoadingFavorites),
+                          builder: (_, data, _) => FavoritesSection(
+                            isTablet: isTablet,
+                            favorites: data.$1,
+                            isLoading: data.$2,
+                            onFavoriteTap: _onFavoriteTap,
+                            onRemove: _onRemoveFavorite,
+                          ),
+                        ),
+                  ),
+                  const SizedBox(height: sectionGap),
+                  KeyedSubtree(
+                    key: _tourAds,
+                    child: AdvertiseBusinessCard(onTap: _showAdvertising),
+                  ),
+                  // El título de la sección ya trae 6 de aire (zona táctil).
+                  const SizedBox(height: sectionGap - 6),
+                  KeyedSubtree(
+                    key: _tourForYou,
+                    child: ForYouSection(
+                      onSelect: (v) => _openDestinationSearch(vehicle: v),
+                      onSeeAll: () => _onTabTap(HomeBottomNavBar.services),
+                    ),
+                  ),
+                  const SizedBox(height: sectionGap),
+                  // Solo los anuncios del admin; sin anuncios no ocupa espacio.
+                  CarruselAnuncios(alto: carouselHeight),
+                ],
               ),
-              const SizedBox(height: sectionGap),
-              KeyedSubtree(
-                key: _tourAds,
-                child: AdvertiseBusinessCard(onTap: _showAdvertising),
-              ),
-              // El título de la sección ya trae 6 de aire (zona táctil).
-              const SizedBox(height: sectionGap - 6),
-              KeyedSubtree(
-                key: _tourForYou,
-                child: ForYouSection(
-                  onSelect: (v) => _openDestinationSearch(vehicle: v),
-                  onSeeAll: () => _onTabTap(HomeBottomNavBar.services),
+              // Flota sobre el contenido: aparece sin mover la pantalla y se
+              // desplaza con ella.
+              if (_pickupHint case final hint?)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: CompositedTransformFollower(
+                    link: _pickupLink,
+                    targetAnchor: Alignment.bottomLeft,
+                    offset: const Offset(0, 10),
+                    child: PickupHintBalloon(
+                      message: hint,
+                      onClose: _hidePickupHint,
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(height: sectionGap),
-              // Solo los anuncios del admin; sin anuncios no ocupa espacio.
-              CarruselAnuncios(alto: carouselHeight),
             ],
           ),
         ),

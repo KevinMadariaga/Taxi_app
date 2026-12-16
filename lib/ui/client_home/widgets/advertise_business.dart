@@ -54,7 +54,7 @@ class AdvertiseBusinessCard extends StatelessWidget {
               ),
               Positioned(
                 right: 22,
-                bottom: 20,
+                bottom: 32,
                 child: Icon(
                   Icons.campaign_rounded,
                   size: 78,
@@ -62,7 +62,7 @@ class AdvertiseBusinessCard extends StatelessWidget {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 124, 20),
+                padding: const EdgeInsets.fromLTRB(20, 32, 124, 32),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -76,7 +76,7 @@ class AdvertiseBusinessCard extends StatelessWidget {
                         color: AppColores.ink900,
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     Text(
                       'Muéstralo a los pasajeros de Ocaña.',
                       style: TextStyle(
@@ -85,7 +85,7 @@ class AdvertiseBusinessCard extends StatelessWidget {
                         color: AppColores.ink900.withValues(alpha: 0.8),
                       ),
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 22),
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 18,

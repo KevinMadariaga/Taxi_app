@@ -110,6 +110,16 @@ class ClientHomeViewModel extends ChangeNotifier {
     return uid != null && await _session.takeFirstWelcome(uid);
   }
 
+  /// Ya se ve la dirección que dio el GPS y no se está buscando otra.
+  bool get canShowPickupHint =>
+      _manualPickupName == null &&
+      _pickupAddress != null &&
+      !refreshLocation.running &&
+      !forceRefreshLocation.running;
+
+  /// Toca recordar que la recogida se puede cambiar (una vez al día).
+  Future<bool> shouldShowPickupHint() => _session.takePickupHint();
+
   /// Chat de WhatsApp para negocios que quieren anunciarse.
   Future<bool> contactAdvertising(String message) => _externalApps.openWhatsApp(
     phone: AppConstants.whatsappContacto,
@@ -139,6 +149,7 @@ class ClientHomeViewModel extends ChangeNotifier {
       if (_disposed || _pickupAddressOf != position) return;
       final trimmed = address.trim();
       _pickupAddress = trimmed.isEmpty ? null : trimmed;
+      notifyListeners();
     }, onError: (_) {});
   }
 

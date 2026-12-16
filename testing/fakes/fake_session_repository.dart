@@ -53,6 +53,21 @@ class FakeSessionRepository implements SessionRepository {
   @override
   Future<bool> takeFirstWelcome(String uid) async => welcomed.add(uid);
 
+  /// Toca mostrar el globo de la recogida (se gasta al pedirlo).
+  bool pickupHintDue = false;
+
+  @override
+  Future<bool> takePickupHint() async {
+    final due = pickupHintDue;
+    pickupHintDue = false;
+    return due;
+  }
+
+  bool loggedOut = false;
+
+  @override
+  Future<void> logout() async => loggedOut = true;
+
   /// Solicitud activa guardada; `null` si no hay.
   String? activeTrip;
 

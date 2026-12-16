@@ -89,6 +89,25 @@ class SessionRepositoryLocal implements SessionRepository {
     }
   }
 
+  static const _pickupHintEvery = Duration(days: 1);
+
+  @override
+  Future<bool> takePickupHint() async {
+    try {
+      final now = DateTime.now();
+      final last = await _cache.readPickupHintShownAt();
+      // `abs`: si el reloj del teléfono se atrasó, no queda callado meses.
+      if (last != null && now.difference(last).abs() < _pickupHintEvery) {
+        return false;
+      }
+      await _cache.writePickupHintShownAt(now);
+      return true;
+    } catch (e, st) {
+      ErrorReporter.report(e, st, reason: 'session_repository_local');
+      return false;
+    }
+  }
+
   @override
   Future<void> remember({required UserRole role, bool? profileComplete}) async {
     try {
@@ -109,6 +128,9 @@ class SessionRepositoryLocal implements SessionRepository {
     await SessionHelper.clearActiveSolicitud();
     await SessionHelper.clearActiveSolicitudScreen();
   });
+
+  @override
+  Future<void> logout() => _quiet(_legacySession.logout);
 
   Future<void> _quiet(Future<void> Function() action) async {
     try {
