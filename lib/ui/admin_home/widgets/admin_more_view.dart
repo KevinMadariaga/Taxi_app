@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:taxi_app/ui/admin_ads/widgets/admin_ads_screen.dart';
 import 'package:taxi_app/ui/admin_promotions/widgets/admin_promotions_screen.dart';
-import 'package:taxi_app/caracteristicas/estadisticas/presentacion/vistas/estadisticas_admin_screen.dart';
+import 'package:taxi_app/ui/admin_stats/widgets/admin_stats_screen.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/ui/admin_settings/widgets/admin_settings_screen.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
@@ -56,7 +56,7 @@ class AdminMoreView extends StatelessWidget {
                     Icons.insights_outlined,
                     'Estadísticas',
                     'Viajes y usuarios por día',
-                    const EstadisticasAdminScreen(),
+                    const AdminStatsScreen(),
                   ),
                   option(
                     Icons.settings_outlined,

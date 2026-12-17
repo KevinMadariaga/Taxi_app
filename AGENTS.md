@@ -62,6 +62,7 @@ lib/
 │   │   ├── admin_content/admin_content.dart            # subir imágenes del admin y sus mensajes de error
 │   │   ├── ads/ads_firestore_service.dart              # anuncios del carrusel
 │   │   ├── promotions/promotions_firestore_service.dart  # promociones: enviar, vistas y la pedida
+│   │   ├── stats/stats_firestore_service.dart          # estadisticas_diarias (las escriben funciones)
 │   │   ├── session/session_cache_service.dart          # SharedPreferences: rol, nombre y viaje en curso
 │   │   ├── notifications/push_service.dart             # FCM: token, promociones y qué se muestra
 │   │   ├── notifications/local_notifications_service.dart  # avisos que dibuja la app
@@ -99,6 +100,7 @@ lib/
 │       ├── admin_inbox/admin_inbox_repository{,_firebase}.dart
 │       ├── ads/ads_repository{,_firebase}.dart
 │       ├── promotions/promotions_repository{,_firebase}.dart
+│       ├── stats/stats_repository{,_firebase}.dart
 │       ├── session/session_repository{,_local}.dart     # _local: no usa Firebase
 │       ├── location/location_repository{,_device}.dart
 │       ├── recent_places/recent_places_repository{,_local}.dart  # historial local (pantalla de recogida)
@@ -133,7 +135,7 @@ lib/
 │   │           managed_user,membership_payment,live_trip,admin_profile,
 │   │           trip,pending_trip,driver_pause,client_rating,penalty,pickup_code,waiting_countdown,server_clock,chat_message,
 │   │           payment_accounts,trip_report,app_suggestion,support_chat_summary,
-│   │           ad,promotion}.dart
+│   │           ad,promotion,day_stats}.dart
 │   └── use_cases/{sign_in,complete_profile,restore_session,resolve_startup,update_profile,create_trip}_use_case.dart
 ├── ui/
 │   ├── core/completed_trips_view_model.dart  # base de historial, ganancias y comentarios
@@ -233,6 +235,9 @@ lib/
 │   │   ├── view_models/{admin_inbox,admin_chat}_view_model.dart
 │   │   └── widgets/{admin_inbox_screen,admin_chat_screen,inbox_tile}.dart
 │   ├── admin_settings/widgets/admin_settings_screen.dart  # cuenta y cerrar sesión
+│   ├── admin_stats/                          # estadísticas de solicitudes por día y hora
+│   │   ├── view_models/admin_stats_view_model.dart
+│   │   └── widgets/{admin_stats_screen,stats_charts}.dart
 │   ├── admin_ads/                            # anuncios del inicio del cliente
 │   │   ├── view_models/{admin_ads,ad_editor}_view_model.dart
 │   │   └── widgets/{admin_ads_screen,ad_editor_screen}.dart
@@ -291,9 +296,9 @@ lib/
 │   └── notification_tap_handler.dart          # a qué pantalla va cada notificación
 ├── main.dart                                  # arrancar y armar la app
 └── utils/{command,result,app_exception,colombia_time,phone,contact_links}.dart
-test/domain/  test/data/  test/ui/{admin,admin_inbox,admin_ads,admin_promotions,core,driver_activation,trip_history,driver_earnings,driver_comments,splash,startup_error,trip_summary,auth,account,vehicles,driver_registration,safety,support,client_home,driver_home,location_search,map_picker,confirm_trip,trip_search,client_trip,driver_trip,trip_chat}/  test/utils/
+test/domain/  test/data/  test/ui/{admin,admin_inbox,admin_ads,admin_promotions,admin_stats,core,driver_activation,trip_history,driver_earnings,driver_comments,splash,startup_error,trip_summary,auth,account,vehicles,driver_registration,safety,support,client_home,driver_home,location_search,map_picker,confirm_trip,trip_search,client_trip,driver_trip,trip_chat}/  test/utils/
 testing/fakes/fake_create_trip_use_case.dart
-testing/fakes/fake_{admin_inbox,ads,promotions,managed_user,membership,app_update,app_feedback,client_rating,driver_pause,app_info,notification_settings,support_chat,auth,user,session,location,favorite_places,recent_places,place_search,
+testing/fakes/fake_{admin_inbox,ads,promotions,stats,managed_user,membership,app_update,app_feedback,client_rating,driver_pause,app_info,notification_settings,support_chat,auth,user,session,location,favorite_places,recent_places,place_search,
                 external_apps,route,driver_tracking,report,trip,trip_cache,trip_chat,trip_request,driver_presence,trip_alerts}_repository.dart
 ```
 Auth migrada (plan: `docs/plans/auth-session-migration.md`). Con qué abre la app lo

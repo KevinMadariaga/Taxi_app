@@ -9,6 +9,9 @@ import 'package:taxi_app/data/repositories/ads/ads_repository_firebase.dart';
 import 'package:taxi_app/data/repositories/promotions/promotions_repository.dart';
 import 'package:taxi_app/data/repositories/promotions/promotions_repository_firebase.dart';
 import 'package:taxi_app/data/services/ads/ads_firestore_service.dart';
+import 'package:taxi_app/data/services/stats/stats_firestore_service.dart';
+import 'package:taxi_app/data/repositories/stats/stats_repository.dart';
+import 'package:taxi_app/data/repositories/stats/stats_repository_firebase.dart';
 import 'package:taxi_app/data/services/promotions/promotions_firestore_service.dart';
 import 'package:taxi_app/data/repositories/admin_inbox/admin_inbox_repository_firebase.dart';
 import 'package:taxi_app/data/repositories/app_feedback/app_feedback_repository.dart';
@@ -160,6 +163,7 @@ List<SingleChildWidget> buildProviders({
     Provider(create: (_) => AdminInboxService()),
     Provider(create: (_) => AdsFirestoreService()),
     Provider(create: (_) => PromotionsFirestoreService()),
+    Provider(create: (_) => StatsFirestoreService()),
 
     // Repositorios: la UI y los casos de uso solo ven el contrato abstracto.
     Provider<AuthRepository>(
@@ -285,6 +289,7 @@ List<SingleChildWidget> buildProviders({
     Provider<AdsRepository>(
       create: (c) => AdsRepositoryFirebase(service: c.read()),
     ),
+    Provider<StatsRepository>(create: (c) => StatsRepositoryFirebase(c.read())),
     Provider<PromotionsRepository>(
       create: (c) => PromotionsRepositoryFirebase(service: c.read()),
     ),

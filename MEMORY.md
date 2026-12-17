@@ -57,7 +57,8 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
     Publicar primero reglas (Firestore y Storage) y funciones, después la app. Bandeja
     (reportes, mensajes, sugerencias) → `ui/admin_inbox/` (2026-12-17; falta probar en
     dispositivo); `features/` ya no existe. Anuncios → `ui/admin_ads/` y promociones →
-    `ui/admin_promotions/` (2026-12-17; falta probar en dispositivo). Sigue legacy: estadísticas.
+    `ui/admin_promotions/` (2026-12-17; falta probar en dispositivo). Estadísticas → `ui/admin_stats/` (2026-12-17;
+    falta probar). Panel migrado completo.
     Pendiente del usuario: precio de la membresía (`activationPrice` = 1.000). Ideas sin
     hacer: 4 reportes con seguimiento, 5 viajes en vivo e historial, 6 SOS
 
@@ -98,5 +99,5 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
 
 ## Próximos pasos
 - Cerrar auth: verificación manual del plan (Apple en iPhone, modo avión, admin, conductor).
-- Siguiente: estadísticas del panel; después
+- Siguiente:
   `disponibilidad_conductores/` y componentes compartidos (`widgets/`, tema).
