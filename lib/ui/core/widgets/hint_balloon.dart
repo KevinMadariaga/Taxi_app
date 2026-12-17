@@ -1,16 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:taxi_app/core/theme/control_colors.dart';
 
-/// Globo negro bajo la dirección de recogida, con la punta hacia ella.
-class PickupHintBalloon extends StatelessWidget {
-  const PickupHintBalloon({
+/// Globo negro con la punta arriba a la izquierda, hacia lo que explica
+/// (la dirección de recogida, la tarjeta del conductor).
+class HintBalloon extends StatelessWidget {
+  const HintBalloon({
     super.key,
     required this.message,
     required this.onClose,
+    this.onTap,
   });
 
   final String message;
   final VoidCallback onClose;
+
+  /// Tocar el texto (p. ej. ir a configurarlo).
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -27,15 +32,19 @@ class PickupHintBalloon extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 0, 14),
-                child: Text(
-                  message,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    height: 1.35,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white,
+              child: InkWell(
+                onTap: onTap,
+                borderRadius: BorderRadius.circular(16),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 0, 14),
+                  child: Text(
+                    message,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      height: 1.35,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
               ),

@@ -16,10 +16,36 @@ class ManagedUserFirestoreService {
   DocumentReference<Map<String, dynamic>> _doc(String uid) =>
       _db.collection('usuarios').doc(uid);
 
-  Stream<List<ManagedUser>> watchAll() => _db
+  static const _driverRoles = ['conductor', 'Conductor', 'CONDUCTOR'];
+
+  /// Conductores y quien pidió serlo, en vivo. Solo ellos: escuchar toda la
+  /// colección reenviaba al panel cada cambio de cada cliente.
+  Stream<List<ManagedUser>> watchDrivers() => _db
       .collection('usuarios')
+      .where(
+        Filter.or(
+          Filter('rol', whereIn: _driverRoles),
+          Filter('tipoUsuario', whereIn: _driverRoles),
+          Filter('solicitudConductor', isEqualTo: true),
+        ),
+      )
       .snapshots()
-      .map((snap) => [for (final doc in snap.docs) parse(doc.id, doc.data())]);
+      .map(
+        (snap) => [
+          for (final doc in snap.docs)
+            if (parse(doc.id, doc.data()) case final user when user.isDriver)
+              user,
+        ],
+      );
+
+  /// Los clientes, leídos una vez: no hace falta verlos cambiar en vivo.
+  Future<List<ManagedUser>> loadClients() async {
+    final snap = await _db.collection('usuarios').get();
+    return [
+      for (final doc in snap.docs)
+        if (parse(doc.id, doc.data()) case final user when !user.isDriver) user,
+    ];
+  }
 
   /// `null` si ya no existe.
   Stream<ManagedUser?> watch(String uid) => _doc(uid).snapshots().map(

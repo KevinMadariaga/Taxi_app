@@ -7,13 +7,20 @@ import 'package:taxi_app/core/services/image_cropper_service.dart';
 import 'package:taxi_app/core/services/image_processing_service.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/domain/models/account_profile.dart';
+import 'package:taxi_app/domain/models/payment_accounts.dart';
 import 'package:taxi_app/domain/models/profile_changes.dart';
 import 'package:taxi_app/domain/use_cases/update_profile_use_case.dart';
 import 'package:taxi_app/utils/command.dart';
 import 'package:taxi_app/utils/result.dart';
 
 /// Lo escrito en el formulario.
-typedef ProfileForm = ({String firstName, String lastName, String phone});
+/// [payments] solo en el conductor.
+typedef ProfileForm = ({
+  String firstName,
+  String lastName,
+  String phone,
+  PaymentAccounts? payments,
+});
 
 // ponytail: ImagePicker, recorte, compresión y ML Kit siguen en core/services
 // (legacy); pasan a data/services al migrar "fotos".
@@ -21,6 +28,7 @@ class EditProfileViewModel extends ChangeNotifier {
   EditProfileViewModel({
     required this.userId,
     required this.profile,
+    required this.isDriver,
     required UpdateProfileUseCase updateProfile,
   }) : _updateProfile = updateProfile {
     save = Command1(_save)..addListener(_notify);
@@ -28,6 +36,9 @@ class EditProfileViewModel extends ChangeNotifier {
 
   final String userId;
   final AccountProfile profile;
+
+  /// Solo el conductor registra dónde le pagan.
+  final bool isDriver;
   final UpdateProfileUseCase _updateProfile;
 
   late final Command1<void, ProfileForm> save;
@@ -50,6 +61,7 @@ class EditProfileViewModel extends ChangeNotifier {
     firstName: profile.firstName,
     lastName: profile.lastName,
     phone: profile.phone,
+    payments: isDriver ? profile.payments : null,
   );
 
   bool hasChanges(ProfileForm form) {
@@ -57,7 +69,14 @@ class EditProfileViewModel extends ChangeNotifier {
     return _photo != null ||
         form.firstName.trim() != old.firstName ||
         form.lastName.trim() != old.lastName ||
-        form.phone.trim() != old.phone;
+        form.phone.trim() != old.phone ||
+        !_samePayments(form.payments, old.payments);
+  }
+
+  static bool _samePayments(PaymentAccounts? a, PaymentAccounts? b) {
+    if (a == null || b == null) return a == b;
+    final (x, y) = (a.toMap(), b.toMap());
+    return x.keys.every((k) => x[k] == y[k]);
   }
 
   Future<Result<void>> _save(ProfileForm form) => _updateProfile(
@@ -67,6 +86,7 @@ class EditProfileViewModel extends ChangeNotifier {
       lastName: form.lastName,
       phone: form.phone,
       photo: _photo,
+      payments: form.payments,
     ),
   );
 

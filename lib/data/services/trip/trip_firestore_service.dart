@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/live_trip.dart';
+import 'package:taxi_app/domain/models/payment_accounts.dart';
 import 'package:taxi_app/domain/models/pickup_code.dart';
 import 'package:taxi_app/domain/models/trip.dart';
 import 'package:taxi_app/domain/models/trip_history.dart';
@@ -498,6 +499,7 @@ class TripFirestoreService {
               .toString(),
       vehicleModel: (data['modeloVehiculo'] ?? '').toString(),
       vehicleColor: (data['colorVehiculo'] ?? '').toString(),
+      payments: PaymentAccounts.fromMap(data['pagos']),
       rating:
           _double(
             data['calificacionPromedio'] ??

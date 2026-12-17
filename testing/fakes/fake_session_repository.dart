@@ -53,6 +53,12 @@ class FakeSessionRepository implements SessionRepository {
   @override
   Future<bool> takeFirstWelcome(String uid) async => welcomed.add(uid);
 
+  /// Usuarios a los que ya se les mostró el globo de medios de pago.
+  final paymentsHinted = <String>{};
+
+  @override
+  Future<bool> takePaymentsHint(String uid) async => paymentsHinted.add(uid);
+
   /// Toca mostrar el globo de la recogida (se gasta al pedirlo).
   bool pickupHintDue = false;
 

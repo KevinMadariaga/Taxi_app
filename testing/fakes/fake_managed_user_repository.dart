@@ -83,7 +83,17 @@ class FakeManagedUserRepository implements ManagedUserRepository {
   }
 
   @override
-  Stream<List<ManagedUser>> watchAll() => _live(() => _users);
+  Stream<List<ManagedUser>> watchDrivers() =>
+      _live(() => [..._users.where((u) => u.isDriver)]);
+
+  int clientLoads = 0;
+
+  @override
+  Future<Result<List<ManagedUser>>> loadClients() async {
+    if (fail) return const Result.error(AppException('Revisa tu conexión.'));
+    clientLoads++;
+    return Result.ok([..._users.where((u) => !u.isDriver)]);
+  }
 
   @override
   Stream<ManagedUser?> watch(String userId) =>

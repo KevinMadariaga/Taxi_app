@@ -257,8 +257,9 @@ comprobarlas contra el proyecto real, no contra los comentarios:
 - Que un índice compuesto declarado en `firestore.indexes.json` esté desplegado.
   Estaban los dos declarados y **ninguno** desplegado (`firebase firestore:indexes`).
 - Que un campo de Firestore lo escriba alguien. Se decía que `usuarios/{uid}.ubicacion`
-  no lo escribía nadie; sí lo escribe el inicio del cliente (su última posición,
-  verificado 2026-12-13). La posición del conductor vive en `conductores_conectados/{uid}`.
+  no lo escribía nadie; lo escribía el inicio del cliente (verificado 2026-12-13) y
+  desde 2026-12-17 ya no, porque nadie lo leía (solo lo siguen escribiendo versiones
+  viejas). La posición del conductor vive en `conductores_conectados/{uid}`.
 - Que `firebase.json` apunte a las apps correctas: apuntaba a apps fósiles
   (`com.example.taxi_app`) en ambas plataformas. La fuente de verdad es
   `firebase_options.dart` + los archivos nativos.

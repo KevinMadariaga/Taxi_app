@@ -37,6 +37,10 @@ abstract class SessionRepository {
   /// marca como vista). Si falla, `false`: mejor no mostrarla que repetirla.
   Future<bool> takeFirstWelcome(String uid);
 
+  /// Igual que [takeFirstWelcome], para el globo de medios de pago del
+  /// conductor.
+  Future<bool> takePaymentsHint(String uid);
+
   /// `true` como máximo una vez al día en este teléfono (y lo anota). Si
   /// falla, `false`.
   Future<bool> takePickupHint();

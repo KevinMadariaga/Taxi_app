@@ -1,4 +1,5 @@
 import 'coordinates.dart';
+import 'payment_accounts.dart';
 
 /// El cliente o el conductor, con los datos copiados en la solicitud (no su
 /// perfil: las reglas no dejan leer el de otro usuario).
@@ -15,6 +16,7 @@ class TripParty {
     this.ratingCount = 0,
     this.address = '',
     this.position,
+    this.payments = const PaymentAccounts(),
   });
 
   final String id;
@@ -30,6 +32,9 @@ class TripParty {
 
   /// Del conductor, en vivo; del cliente, el punto de recogida.
   final Coordinates? position;
+
+  /// Del conductor: a dónde se le paga por Nequi o transferencia.
+  final PaymentAccounts payments;
 }
 
 /// Calificación del viaje, de 1 a 5 estrellas.

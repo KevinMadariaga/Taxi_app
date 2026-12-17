@@ -1,4 +1,5 @@
 import 'driver_profile.dart';
+import 'payment_accounts.dart';
 import 'vehicle.dart';
 
 /// Datos de la pantalla Cuenta, de cliente y de conductor.
@@ -12,6 +13,7 @@ class AccountProfile {
     this.photoUrl = '',
     this.vehicles = const [],
     this.isReceiptInReview = false,
+    this.payments = const PaymentAccounts(),
   });
 
   final String firstName;
@@ -23,6 +25,9 @@ class AccountProfile {
   /// Vehículo en uso, membresía y calificación como conductor.
   final DriverProfile driver;
   final List<Vehicle> vehicles;
+
+  /// Dónde le pagan al conductor por Nequi o transferencia.
+  final PaymentAccounts payments;
 
   /// Mandó el comprobante de pago y ningún administrador lo ha aprobado.
   final bool isReceiptInReview;
@@ -51,5 +56,6 @@ class AccountProfile {
     photoUrl: photoUrl ?? this.photoUrl,
     vehicles: vehicles,
     isReceiptInReview: isReceiptInReview,
+    payments: payments,
   );
 }

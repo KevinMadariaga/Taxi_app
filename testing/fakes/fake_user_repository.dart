@@ -5,7 +5,6 @@ import 'package:taxi_app/core/modelos/contacto_emergencia.dart';
 import 'package:taxi_app/data/repositories/user/user_repository.dart';
 import 'package:taxi_app/domain/models/account_profile.dart';
 import 'package:taxi_app/domain/models/app_user.dart';
-import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/profile_changes.dart';
 import 'package:taxi_app/domain/models/user_snapshot.dart';
@@ -156,15 +155,6 @@ class FakeUserRepository implements UserRepository {
       photoUrl: photoUrl,
       email: email,
     );
-    return const Result.ok(null);
-  }
-
-  /// Ubicaciones guardadas con [updateLocation], en orden.
-  final List<Coordinates> savedLocations = [];
-
-  @override
-  Future<Result<void>> updateLocation(String uid, Coordinates position) async {
-    savedLocations.add(position);
     return const Result.ok(null);
   }
 

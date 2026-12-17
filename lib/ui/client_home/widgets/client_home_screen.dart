@@ -19,6 +19,7 @@ import 'package:taxi_app/domain/models/favorite_place.dart';
 import 'package:taxi_app/domain/models/pending_trip.dart';
 import 'package:taxi_app/ui/account/widgets/account_screen.dart';
 import 'package:taxi_app/ui/client_home/view_models/client_home_view_model.dart';
+import 'package:taxi_app/ui/core/widgets/hint_balloon.dart';
 import 'package:taxi_app/ui/core/widgets/pending_rating_dialog.dart';
 import 'package:taxi_app/ui/client_trip/widgets/client_trip_screen.dart';
 import 'package:taxi_app/ui/trip_history/widgets/trip_history_screen.dart';
@@ -32,7 +33,6 @@ import 'favorites_section.dart';
 import 'for_you_section.dart';
 import 'home_bottom_nav_bar.dart';
 import 'home_header.dart';
-import 'pickup_hint_balloon.dart';
 import 'pending_trip_banner.dart';
 import 'services_tab.dart';
 import 'welcome_dialog.dart';
@@ -749,10 +749,7 @@ class _ClientHomeViewState extends State<_ClientHomeView>
                     link: _pickupLink,
                     targetAnchor: Alignment.bottomLeft,
                     offset: const Offset(0, 10),
-                    child: PickupHintBalloon(
-                      message: hint,
-                      onClose: _hidePickupHint,
-                    ),
+                    child: HintBalloon(message: hint, onClose: _hidePickupHint),
                   ),
                 ),
             ],

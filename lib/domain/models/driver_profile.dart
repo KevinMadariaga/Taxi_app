@@ -18,6 +18,7 @@ class DriverProfile {
     this.membershipDays,
     this.rating = 0,
     this.ratingCount = 0,
+    this.hasPaymentAccounts = false,
   });
 
   final String id;
@@ -50,6 +51,9 @@ class DriverProfile {
   final double rating;
   final int ratingCount;
 
+  /// Registró Nequi o cuenta para que le transfieran.
+  final bool hasPaymentAccounts;
+
   bool get isMoto => vehicleType == 'moto';
 
   bool hasMembershipAt(DateTime now) =>
@@ -79,6 +83,7 @@ class DriverProfile {
         membershipDays: membershipDays,
         rating: rating ?? this.rating,
         ratingCount: ratingCount ?? this.ratingCount,
+        hasPaymentAccounts: hasPaymentAccounts,
       );
 }
 

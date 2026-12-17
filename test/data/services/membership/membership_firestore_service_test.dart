@@ -88,4 +88,26 @@ void main() {
     expect(user.isDriver, isFalse);
     expect(user.profile.driver.hasMembershipAt(now), isFalse);
   });
+
+  test(
+    'el panel escucha solo conductores; los clientes se leen aparte',
+    () async {
+      final docs = {
+        'd1': {'rol': 'conductor'},
+        'd2': {'rol': 'Conductor'},
+        'd3': {'tipoUsuario': 'conductor'},
+        'd4': {'rol': 'cliente', 'solicitudConductor': true},
+        'c1': {'rol': 'cliente', 'nombre': 'Ana'},
+        'c2': {'nombre': 'Sin rol'},
+      };
+      for (final MapEntry(:key, :value) in docs.entries) {
+        await db.collection('usuarios').doc(key).set(value);
+      }
+      final users = ManagedUserFirestoreService(firestore: db);
+      final drivers = await users.watchDrivers().first;
+      expect(drivers.map((u) => u.id).toSet(), {'d1', 'd2', 'd3', 'd4'});
+      final clients = await users.loadClients();
+      expect(clients.map((u) => u.id).toSet(), {'c1', 'c2'});
+    },
+  );
 }

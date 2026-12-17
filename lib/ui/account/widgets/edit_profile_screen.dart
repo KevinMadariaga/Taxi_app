@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/domain/models/account_profile.dart';
+import 'package:taxi_app/domain/models/payment_accounts.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
 import 'package:taxi_app/widgets/elegir_origen_imagen_sheet.dart';
 import 'package:taxi_app/widgets/flip_preview_view.dart';
@@ -19,10 +20,14 @@ class EditProfileScreen extends StatefulWidget {
     super.key,
     required this.userId,
     required this.profile,
+    this.isDriver = false,
   });
 
   final String userId;
   final AccountProfile profile;
+
+  /// Muestra los datos de cobro (Nequi y transferencia).
+  final bool isDriver;
 
   @override
   State<EditProfileScreen> createState() => _EditProfileScreenState();
@@ -32,6 +37,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   late final _vm = EditProfileViewModel(
     userId: widget.userId,
     profile: widget.profile,
+    isDriver: widget.isDriver,
     updateProfile: context.read(),
   );
 
@@ -39,10 +45,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   late final _firstName = TextEditingController(text: _initial.firstName);
   late final _lastName = TextEditingController(text: _initial.lastName);
   late final _phone = TextEditingController(text: _initial.phone);
+  late final _nequi = TextEditingController(text: _initial.payments?.nequi);
+  late final _bank = TextEditingController(text: _initial.payments?.bank);
+  late final _account = TextEditingController(text: _initial.payments?.account);
 
   @override
   void dispose() {
-    for (final c in [_firstName, _lastName, _phone]) {
+    for (final c in [_firstName, _lastName, _phone, _nequi, _bank, _account]) {
       c.dispose();
     }
     _vm.dispose();
@@ -71,6 +80,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       firstName: _firstName.text,
       lastName: _lastName.text,
       phone: _phone.text,
+      payments: widget.isDriver
+          ? PaymentAccounts(
+              nequi: _nequi.text,
+              bank: _bank.text,
+              account: _account.text,
+            )
+          : null,
     );
     if (!_vm.hasChanges(form)) return Navigator.pop(context);
     await _vm.save.execute(form);
@@ -231,13 +247,64 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       maxWidth: 260,
                       enabled: !_vm.save.running,
                       keyboardType: TextInputType.phone,
-                      action: TextInputAction.done,
+                      action: widget.isDriver
+                          ? TextInputAction.next
+                          : TextInputAction.done,
                       inputFormatters: [
                         FilteringTextInputFormatter.digitsOnly,
                         LengthLimitingTextInputFormatter(10),
                       ],
                     ),
                   ]),
+                  if (widget.isDriver) ...[
+                    const SizedBox(height: 18),
+                    _group('Datos de cobro', [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+                        child: Text(
+                          'Si el cliente paga por Nequi o transferencia, ve '
+                          'este número en los detalles del viaje.',
+                          style: TextStyle(
+                            fontSize: 13,
+                            height: 1.35,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                      ),
+                      _Field(
+                        label: 'Nequi',
+                        controller: _nequi,
+                        icon: Icons.account_balance_wallet_outlined,
+                        hint: '300 123 4567',
+                        maxWidth: 260,
+                        enabled: !_vm.save.running,
+                        keyboardType: TextInputType.phone,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(10),
+                        ],
+                      ),
+                      _Field(
+                        label: 'Banco',
+                        controller: _bank,
+                        icon: Icons.account_balance_outlined,
+                        hint: 'Ej. Bancolombia',
+                        enabled: !_vm.save.running,
+                        textCapitalization: TextCapitalization.words,
+                        inputFormatters: [LengthLimitingTextInputFormatter(40)],
+                      ),
+                      _Field(
+                        label: 'Número de cuenta o llave',
+                        controller: _account,
+                        icon: Icons.tag_rounded,
+                        hint: 'Cuenta, celular o llave',
+                        maxWidth: 320,
+                        enabled: !_vm.save.running,
+                        action: TextInputAction.done,
+                        inputFormatters: [LengthLimitingTextInputFormatter(40)],
+                      ),
+                    ]),
+                  ],
                 ],
               ),
             ),

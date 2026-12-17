@@ -79,7 +79,12 @@ class _AdminUsersViewState extends State<AdminUsersView> {
                             onRetry: _vm.retry,
                           ),
                         )
-                      : TabBarView(children: [_Drivers(_vm), _Clients(_vm)]),
+                      : _ClientsOnOpen(
+                          onOpen: _vm.openClients,
+                          child: TabBarView(
+                            children: [_Drivers(_vm), _Clients(_vm)],
+                          ),
+                        ),
                 ),
               ),
             ],
@@ -191,6 +196,18 @@ class _Clients extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (vm.clientsFailed) {
+      return SingleChildScrollView(
+        child: LoadError(
+          title: 'No se pudieron cargar los clientes',
+          loading: false,
+          onRetry: vm.loadClients.execute,
+        ),
+      );
+    }
+    if (vm.clientsLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
     final clients = vm.clients;
     final unfinished = vm.unfinishedClients;
     final note = unfinished == 0
@@ -236,6 +253,42 @@ class _Clients extends StatelessWidget {
       },
     );
   }
+}
+
+/// Carga los clientes la primera vez que se abre su pestaña.
+class _ClientsOnOpen extends StatefulWidget {
+  const _ClientsOnOpen({required this.onOpen, required this.child});
+
+  final VoidCallback onOpen;
+  final Widget child;
+
+  @override
+  State<_ClientsOnOpen> createState() => _ClientsOnOpenState();
+}
+
+class _ClientsOnOpenState extends State<_ClientsOnOpen> {
+  TabController? _tabs;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _tabs?.removeListener(_check);
+    _tabs = DefaultTabController.of(context)..addListener(_check);
+    _check();
+  }
+
+  void _check() {
+    if (_tabs?.index == 1) widget.onOpen();
+  }
+
+  @override
+  void dispose() {
+    _tabs?.removeListener(_check);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class _UserList extends StatelessWidget {

@@ -1,10 +1,14 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/validators/vehiculo_validator.dart';
 import 'package:taxi_app/domain/models/trip.dart';
+import 'package:taxi_app/ui/core/widgets/app_button.dart';
 import 'package:taxi_app/ui/core/widgets/penalty_notice.dart';
 import 'package:taxi_app/ui/core/widgets/party_avatar.dart';
 
@@ -57,6 +61,9 @@ class TripDetailsSheet extends StatelessWidget {
     final role = forDriver ? 'Cliente' : 'Conductor';
     final pickup = trip?.client.address ?? '';
     final destination = this.destination ?? trip?.destinationAddress ?? '';
+    final method = trip?.paymentMethod ?? '';
+    // Solo el cliente: es a quien le toca transferir.
+    final payTo = forDriver ? null : person.payments.numberFor(method);
     return SafeArea(
       top: false,
       child: ConstrainedBox(
@@ -175,42 +182,58 @@ class TripDetailsSheet extends StatelessWidget {
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: context.palette.borderSubtle),
                 ),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Valor del servicio',
-                            style: TextStyle(
-                              color: context.palette.textSecondary,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            _currency(trip?.fare ?? 0),
-                            style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 20,
-                              color: context.palette.textPrimary,
-                            ),
-                          ),
-                          if (penaltyNote(trip?.fareAdjustment ?? 0)
-                              case final note?)
-                            Text(
-                              note,
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: context.palette.textSecondary,
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Valor del servicio',
+                                style: TextStyle(
+                                  color: context.palette.textSecondary,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
-                            ),
-                        ],
-                      ),
+                              const SizedBox(height: 2),
+                              Text(
+                                _currency(trip?.fare ?? 0),
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 20,
+                                  color: context.palette.textPrimary,
+                                ),
+                              ),
+                              if (penaltyNote(trip?.fareAdjustment ?? 0)
+                                  case final note?)
+                                Text(
+                                  note,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: context.palette.textSecondary,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        _PaymentChip(method: method),
+                      ],
                     ),
-                    _PaymentChip(method: trip?.paymentMethod ?? ''),
+                    if (payTo != null)
+                      _PayTo(
+                        label: method.toLowerCase().contains('nequi')
+                            ? 'Nequi de ${person.name.isEmpty ? 'tu conductor' : person.name}'
+                            : [
+                                'Transferencia',
+                                if (person.payments.bank.isNotEmpty)
+                                  person.payments.bank,
+                              ].join(' · '),
+                        number: payTo,
+                      ),
                   ],
                 ),
               ),
@@ -229,6 +252,89 @@ class TripDetailsSheet extends StatelessWidget {
     final f = NumberFormat.decimalPattern('es_CO');
     return '\$${f.format(value)}';
   }
+}
+
+/// Número para transferir y el botón de copiarlo. Avisa en el mismo botón:
+/// un SnackBar quedaría detrás de la hoja.
+class _PayTo extends StatefulWidget {
+  const _PayTo({required this.label, required this.number});
+  final String label;
+  final String number;
+
+  @override
+  State<_PayTo> createState() => _PayToState();
+}
+
+class _PayToState extends State<_PayTo> {
+  bool _copied = false;
+  Timer? _reset;
+
+  @override
+  void dispose() {
+    _reset?.cancel();
+    super.dispose();
+  }
+
+  void _copy() {
+    Clipboard.setData(ClipboardData(text: widget.number));
+    setState(() => _copied = true);
+    _reset?.cancel();
+    _reset = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 12),
+        Divider(height: 1, color: palette.borderSubtle),
+        const SizedBox(height: 12),
+        Text(
+          widget.label,
+          style: TextStyle(
+            color: palette.textSecondary,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            SelectableText(
+              _grouped(widget.number),
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.5,
+                color: palette.textPrimary,
+              ),
+            ),
+            AppButton(
+              label: _copied ? 'Copiado' : 'Copiar',
+              leading: _copied ? Icons.check_rounded : Icons.copy_rounded,
+              secondary: true,
+              expand: false,
+              height: 44,
+              onPressed: _copy,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// Celular de 10 dígitos como "300 123 4567"; lo demás, tal cual.
+  static String _grouped(String n) => RegExp(r'^\d{10}$').hasMatch(n)
+      ? '${n.substring(0, 3)} ${n.substring(3, 6)} ${n.substring(6)}'
+      : n;
 }
 
 class _Stars extends StatelessWidget {

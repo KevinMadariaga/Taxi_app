@@ -6,8 +6,8 @@ import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/core/utils/network_error_helper.dart';
 import 'package:taxi_app/domain/models/account_profile.dart';
 import 'package:taxi_app/domain/models/app_user.dart';
-import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
+import 'package:taxi_app/domain/models/payment_accounts.dart';
 import 'package:taxi_app/domain/models/profile_changes.dart';
 import 'package:taxi_app/domain/models/user_snapshot.dart';
 import 'package:taxi_app/domain/models/vehicle.dart';
@@ -73,6 +73,7 @@ class UserFirestoreService {
       photoUrl: driver.photoUrl ?? '',
       vehicles: _vehicles(data, driver),
       isReceiptInReview: text('comprobanteUrl').isNotEmpty,
+      payments: PaymentAccounts.fromMap(data['pagos']),
     );
   }
 
@@ -132,6 +133,7 @@ class UserFirestoreService {
     'apellido': changes.lastName.trim(),
     'telefono': changes.phone.trim(),
     'foto': ?photoUrl,
+    'pagos': ?changes.payments?.toMap(),
   }, SetOptions(merge: true));
 
   /// Guarda un vehículo. El que está [inUse] va también en la raíz: es lo que
@@ -389,19 +391,6 @@ class UserFirestoreService {
     }, SetOptions(merge: true));
   }
 
-  /// Última ubicación conocida del cliente (`usuarios/{uid}.ubicacion`).
-  ///
-  /// Sin `await` en la UI: sin red, el `set()` no completa hasta que vuelve
-  /// la conexión (Firestore la encola y la envía sola).
-  Future<void> updateLocation(String uid, Coordinates position) =>
-      _doc(uid).set({
-        'ubicacion': {
-          'lat': position.latitude,
-          'lng': position.longitude,
-          'lastUpdated': FieldValue.serverTimestamp(),
-        },
-      }, SetOptions(merge: true));
-
   Future<void> saveDriverRating(
     String uid, {
     required double average,
@@ -454,6 +443,7 @@ class UserFirestoreService {
       membershipDays: int.tryParse('${data['membresiaDias'] ?? ''}'),
       rating: rating.promedio,
       ratingCount: rating.total,
+      hasPaymentAccounts: !PaymentAccounts.fromMap(data['pagos']).isEmpty,
     );
   }
 

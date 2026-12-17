@@ -7,7 +7,11 @@ import 'package:taxi_app/utils/result.dart';
 /// Los errores de las acciones traen un mensaje para mostrar; sin red fallan y
 /// no quedan pendientes.
 abstract class ManagedUserRepository {
-  Stream<List<ManagedUser>> watchAll();
+  /// Conductores y quien pidió serlo, en vivo.
+  Stream<List<ManagedUser>> watchDrivers();
+
+  /// Clientes, una sola lectura.
+  Future<Result<List<ManagedUser>>> loadClients();
 
   /// `null` si ya no existe.
   Stream<ManagedUser?> watch(String userId);

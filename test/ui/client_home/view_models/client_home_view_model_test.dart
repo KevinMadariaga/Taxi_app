@@ -35,14 +35,6 @@ class _SlowGps extends FakeLocationRepository {
   Future<Coordinates?> currentPosition() => _gps;
 }
 
-class _OfflineUsers extends FakeUserRepository {
-  _OfflineUsers() : super(user: fakeAppUser());
-
-  @override
-  Future<Result<void>> updateLocation(String uid, Coordinates position) =>
-      Completer<Result<void>>().future;
-}
-
 void main() {
   late FakeAuthRepository auth;
   late FakeUserRepository users;
@@ -128,7 +120,7 @@ void main() {
 
   group('refreshLocation', () {
     test(
-      'ubicación nueva: la muestra, la recuerda y la guarda en el perfil',
+      'ubicación nueva: la muestra y la recuerda solo en el teléfono',
       () async {
         location
           ..lastKnown = _home
@@ -140,7 +132,6 @@ void main() {
         expect(vm.locationWasUpdated, isTrue);
         expect(vm.isLocating, isFalse);
         expect(location.lastKnown, _office);
-        expect(users.savedLocations, [_office]);
       },
     );
 
@@ -198,7 +189,6 @@ void main() {
         await vm.refreshLocation.execute();
         expect(vm.currentLocation, _home);
         expect(vm.manualPickupName, 'Casa');
-        expect(users.savedLocations, isEmpty);
 
         vm.setManualPickup(_home, name: null);
         await vm.forceRefreshLocation.execute();
@@ -216,7 +206,6 @@ void main() {
 
       expect(vm.currentLocation, _home);
       expect(vm.locationWasUpdated, isFalse);
-      expect(users.savedLocations, [_home]);
     });
 
     test('sin GPS: se queda con la última guardada', () async {
@@ -224,20 +213,7 @@ void main() {
       final vm = build();
       await vm.refreshLocation.execute();
       expect(vm.currentLocation, _home);
-      expect(users.savedLocations, isEmpty);
     });
-
-    test(
-      'sin red: no se queda buscando aunque Firestore no confirme',
-      () async {
-        location.gps = _office;
-        final vm = build(userRepo: _OfflineUsers());
-        await vm.refreshLocation.execute().timeout(const Duration(seconds: 1));
-        expect(vm.isLocating, isFalse);
-        expect(vm.refreshLocation.running, isFalse);
-        expect(vm.currentLocation, _office);
-      },
-    );
 
     test('forceRefreshLocation actualiza aunque esté cerca', () async {
       location

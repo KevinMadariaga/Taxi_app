@@ -118,6 +118,19 @@ class SessionCacheService {
         true,
       );
 
+  /// Globo "Configura tus medios de pago" del conductor.
+  Future<bool> readPaymentsHintShown(String uid) async =>
+      (await SharedPreferences.getInstance()).getBool(
+        'aviso_medios_pago_visto_$uid',
+      ) ==
+      true;
+
+  Future<void> writePaymentsHintShown(String uid) async =>
+      (await SharedPreferences.getInstance()).setBool(
+        'aviso_medios_pago_visto_$uid',
+        true,
+      );
+
   static const _pickupHintKey = 'aviso_recogida_visto_en';
 
   /// Última vez que salió el globo de la dirección de recogida.

@@ -121,6 +121,33 @@ void main() {
       expect(vm.displayName, 'Ana Ruiz');
     });
 
+    test(
+      'el globo de medios de pago sale una vez y se va al registrarlos',
+      () async {
+        await connected();
+        await vm.maybeShowPaymentsHint();
+        expect(vm.showPaymentsHint, isTrue);
+        users.emitDriver(
+          const DriverProfile(id: 'c1', hasPaymentAccounts: true),
+        );
+        await settle();
+        expect(vm.showPaymentsHint, isFalse);
+        // Ya salió en este teléfono: no vuelve.
+        await connected();
+        await vm.maybeShowPaymentsHint();
+        expect(vm.showPaymentsHint, isFalse);
+      },
+    );
+
+    test('con medios de pago registrados no sale', () async {
+      await connected(
+        as: const DriverProfile(id: 'c1', hasPaymentAccounts: true),
+      );
+      await vm.maybeShowPaymentsHint();
+      expect(vm.showPaymentsHint, isFalse);
+      expect(session.paymentsHinted, isEmpty);
+    });
+
     test('sin calificación en el perfil usa la de sus viajes', () async {
       trips.tripRating = (average: 3.5, count: 2);
       await connected(as: profile(ratingCount: 0));

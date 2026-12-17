@@ -96,6 +96,26 @@ void main() {
       expect(user.data()!['disponible'], isTrue);
     });
 
+    test('copia los datos de cobro para que el cliente los vea', () async {
+      await seedRequest();
+      await seedDriver({
+        'pagos': {'nequi': '3001234567', 'banco': '', 'cuenta': ''},
+      });
+      await service.accept('s1', driver: driver);
+      expect((await request())['conductor']['pagos'], {
+        'nequi': '3001234567',
+        'banco': '',
+        'cuenta': '',
+      });
+    });
+
+    test('sin datos de cobro no escribe pagos', () async {
+      await seedRequest();
+      await seedDriver();
+      await service.accept('s1', driver: driver);
+      expect((await request())['conductor'], isNot(contains('pagos')));
+    });
+
     test('sin membresía, o vencida, no toma el viaje', () async {
       await seedRequest();
       await seedDriver({'membresia': ''});

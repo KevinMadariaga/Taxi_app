@@ -17,6 +17,7 @@ import 'package:taxi_app/data/repositories/user/user_repository.dart';
 import 'package:taxi_app/domain/models/app_user.dart';
 import 'package:taxi_app/domain/models/connected_driver.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/domain/models/account_profile.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
 import 'package:taxi_app/domain/models/open_trip_request.dart';
@@ -225,6 +226,39 @@ class DriverHomeViewModel extends ChangeNotifier {
 
   /// Antes no se sabe si está conectado ni si tiene membresía.
   bool get isProfileLoaded => _profile != null;
+
+  bool _paymentsHint = false;
+
+  /// "Configura tus medios de pago": se va al cerrarlo o al registrarlos.
+  bool get showPaymentsHint =>
+      _paymentsHint && !(_profile?.hasPaymentAccounts ?? true);
+
+  /// Una sola vez por conductor en este teléfono, si no ha registrado a dónde
+  /// le transfieren.
+  Future<void> maybeShowPaymentsHint() async {
+    final uid = userId;
+    if (uid == null || _profile == null || _profile!.hasPaymentAccounts) {
+      return;
+    }
+    _paymentsHint = await _session.takePaymentsHint(uid);
+    _notify();
+  }
+
+  void dismissPaymentsHint() {
+    _paymentsHint = false;
+    _notify();
+  }
+
+  /// Perfil completo para editarlo; `null` sin red.
+  Future<AccountProfile?> loadAccount() async {
+    final uid = userId;
+    if (uid == null) return null;
+    return switch (await _users.getAccount(uid)) {
+      Ok(:final value) => value,
+      Error() => null,
+    };
+  }
+
   bool get isConnected => _profile?.isConnected ?? false;
   bool get hasMembership => _wasActive ?? false;
 

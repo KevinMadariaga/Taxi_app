@@ -6,6 +6,7 @@ import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
 import 'package:taxi_app/domain/models/open_trip_request.dart';
+import 'package:taxi_app/domain/models/payment_accounts.dart';
 
 /// `solicitudes` desde el lado del conductor: las que buscan, aceptar y
 /// contraofertar.
@@ -227,6 +228,8 @@ class DriverRequestFirestoreService {
     final photo = text(['foto', 'fotoUrl', 'photoUrl']) ?? driver.photoUrl;
     final vehiclePhoto =
         text(['fotoVehiculo', 'vehiclePhotoUrl']) ?? driver.vehiclePhotoUrl;
+    // Al pagar por Nequi o transferencia, el cliente ve el número aquí.
+    final payments = PaymentAccounts.fromMap(fresh['pagos']);
     return {
       'id': driver.id,
       'nombre': name,
@@ -239,6 +242,7 @@ class DriverRequestFirestoreService {
       if ((vehiclePhoto ?? '').isNotEmpty) 'fotoVehiculo': vehiclePhoto,
       'calificacionPromedio': driver.rating,
       'totalCalificaciones': driver.ratingCount,
+      if (!payments.isEmpty) 'pagos': payments.toMap(),
     };
   }
 

@@ -27,7 +27,19 @@ class ManagedUserRepositoryFirebase implements ManagedUserRepository {
   }
 
   @override
-  Stream<List<ManagedUser>> watchAll() => _service.watchAll();
+  Stream<List<ManagedUser>> watchDrivers() => _service.watchDrivers();
+
+  @override
+  Future<Result<List<ManagedUser>>> loadClients() async {
+    try {
+      return Result.ok(await _service.loadClients());
+    } catch (e, st) {
+      ErrorReporter.report(e, st, reason: 'managed_user: clientes');
+      return const Result.error(
+        AppException('No se pudieron cargar. Revisa tu conexión.'),
+      );
+    }
+  }
 
   @override
   Stream<ManagedUser?> watch(String userId) => _service.watch(userId);

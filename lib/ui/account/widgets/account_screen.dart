@@ -149,7 +149,9 @@ class _AccountScreenState extends State<AccountScreen> {
                     AccountOption(
                       icon: Icons.person_outline_rounded,
                       title: 'Información del perfil',
-                      subtitle: 'Nombre, celular y foto',
+                      subtitle: isDriver
+                          ? 'Nombre, celular, foto y cobro'
+                          : 'Nombre, celular y foto',
                       onTap: () => AccountNavigation.push<void>(
                         context,
                         ProfileInfoScreen(viewModel: _vm),

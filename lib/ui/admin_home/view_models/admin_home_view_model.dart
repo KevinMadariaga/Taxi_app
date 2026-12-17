@@ -35,7 +35,7 @@ class AdminHomeViewModel extends ChangeNotifier {
   }) : _trips = trips,
        _inbox = inbox,
        _now = now ?? DateTime.now {
-    _listen(users.watchAll(), (value) {
+    _listen(users.watchDrivers(), (value) {
       _users = value;
       _usersLoaded = true;
     });

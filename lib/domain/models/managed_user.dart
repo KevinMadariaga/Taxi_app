@@ -32,6 +32,17 @@ class ManagedUser {
 
   String get id => profile.driver.id;
 
+  ManagedUser copyWith({bool? isDisabled}) => ManagedUser(
+    profile: profile,
+    isDriver: isDriver,
+    isRegistrationComplete: isRegistrationComplete,
+    registeredAt: registeredAt,
+    activationRequested: activationRequested,
+    activationRequestedAt: activationRequestedAt,
+    receiptUrl: receiptUrl,
+    isDisabled: isDisabled ?? this.isDisabled,
+  );
+
   String get name {
     final name = '${profile.firstName} ${profile.lastName}'.trim();
     return name.isNotEmpty ? name : (isDriver ? 'Conductor' : 'Cliente');

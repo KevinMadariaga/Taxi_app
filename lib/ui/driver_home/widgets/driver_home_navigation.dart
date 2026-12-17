@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:taxi_app/domain/models/account_profile.dart';
+import 'package:taxi_app/ui/account/widgets/edit_profile_screen.dart';
 import 'package:taxi_app/ui/driver_trip/widgets/driver_trip_screen.dart';
 import 'package:taxi_app/ui/driver_activation/widgets/driver_activation_screen.dart';
 import 'package:taxi_app/widgets/intermediate_transition_view.dart';
@@ -7,6 +9,16 @@ import 'package:taxi_app/widgets/intermediate_transition_view.dart';
 abstract final class DriverHomeNavigation {
   static Future<void> _push(BuildContext context, Widget page) =>
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+
+  /// Editar perfil, para registrar los medios de pago.
+  static Future<void> toEditProfile(
+    BuildContext context,
+    String userId,
+    AccountProfile profile,
+  ) => _push(
+    context,
+    EditProfileScreen(userId: userId, profile: profile, isDriver: true),
+  );
 
   static Future<void> toActivation(BuildContext context) =>
       _push(context, const DriverActivationScreen());

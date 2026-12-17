@@ -50,7 +50,7 @@ class AdminMembershipsViewModel extends ChangeNotifier {
   void _listen() {
     _subscriptions
       ..add(
-        _users.watchAll().listen((users) {
+        _users.watchDrivers().listen((users) {
           _all = users;
           notifyListeners();
         }, onError: _onError),

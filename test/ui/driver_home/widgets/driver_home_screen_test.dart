@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
 import 'package:taxi_app/data/repositories/driver_pause/driver_pause_repository.dart';
 import 'package:taxi_app/data/repositories/driver_presence/driver_presence_repository.dart';
@@ -16,6 +17,8 @@ import 'package:taxi_app/data/repositories/user/user_repository.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/open_trip_request.dart';
+import 'package:taxi_app/domain/use_cases/update_profile_use_case.dart';
+import 'package:taxi_app/ui/account/widgets/edit_profile_screen.dart';
 import 'package:taxi_app/data/repositories/app_info/app_info_repository.dart';
 import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
 import 'package:taxi_app/ui/account/widgets/account_screen.dart';
@@ -51,6 +54,7 @@ void main() {
     FakeLocationRepository? location,
     FakeDriverPresenceRepository? presence,
     String? unratedTripId,
+    FakeSessionRepository? session,
   }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -81,7 +85,16 @@ void main() {
           Provider<PenaltyRepository>.value(
             value: FakePenaltyRepository(pending: true),
           ),
-          Provider<SessionRepository>.value(value: FakeSessionRepository()),
+          Provider<SessionRepository>.value(
+            value: session ?? FakeSessionRepository(),
+          ),
+          Provider<UpdateProfileUseCase>(
+            create: (c) => UpdateProfileUseCase(
+              auth: c.read(),
+              users: c.read(),
+              session: c.read(),
+            ),
+          ),
           Provider<SupportChatRepository>.value(
             value: FakeSupportChatRepository(),
           ),
@@ -129,6 +142,40 @@ void main() {
     }
     expect(find.textContaining('/conductor/resumen'), findsOneWidget);
     expect(find.textContaining('v9, pendiente: true'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('sin medios de pago, el globo lleva a registrarlos', (
+    tester,
+  ) async {
+    // El recorrido de la primera vez ya se vio: sale después de él.
+    SharedPreferences.setMockInitialValues({
+      'tour_visto_inicio_conductor_v1_c1': true,
+    });
+    final users = FakeUserRepository();
+    final session = FakeSessionRepository();
+    await pumpHome(tester, users: users, session: session);
+    await tester.pump();
+    users.emitDriver(
+      const DriverProfile(id: 'c1', name: 'Ana', membershipActive: true),
+    );
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 750));
+    }
+    expect(session.paymentsHinted, {'c1'});
+    expect(
+      find.textContaining('Configura tus medios de pago', skipOffstage: false),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.textContaining('Configura tus medios de pago'));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    expect(find.byType(EditProfileScreen), findsOneWidget);
+    expect(find.text('DATOS DE COBRO'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));

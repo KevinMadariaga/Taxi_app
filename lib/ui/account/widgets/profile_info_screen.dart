@@ -19,7 +19,11 @@ class ProfileInfoScreen extends StatelessWidget {
   Future<void> _edit(BuildContext context) async {
     final saved = await AccountNavigation.push<bool>(
       context,
-      EditProfileScreen(userId: viewModel.userId!, profile: viewModel.profile!),
+      EditProfileScreen(
+        userId: viewModel.userId!,
+        profile: viewModel.profile!,
+        isDriver: viewModel.isDriver,
+      ),
     );
     if (saved == true) await viewModel.load.execute();
   }
@@ -135,6 +139,31 @@ class ProfileInfoScreen extends StatelessWidget {
                       ),
                     ],
                   ),
+                  if (viewModel.isDriver) ...[
+                    const SizedBox(height: 18),
+                    SeccionAgrupada(
+                      titulo: 'Datos de cobro',
+                      children: [
+                        FilaDato(
+                          icono: Icons.account_balance_wallet_outlined,
+                          etiqueta: 'Nequi',
+                          valor: profile.payments.nequi.isEmpty
+                              ? 'Sin registrar'
+                              : profile.payments.nequi,
+                        ),
+                        FilaDato(
+                          icono: Icons.account_balance_outlined,
+                          etiqueta: 'Transferencia',
+                          valor: profile.payments.account.isEmpty
+                              ? 'Sin registrar'
+                              : [
+                                  profile.payments.bank,
+                                  profile.payments.account,
+                                ].where((s) => s.isNotEmpty).join(' · '),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),

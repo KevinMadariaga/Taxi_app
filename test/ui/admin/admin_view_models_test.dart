@@ -140,20 +140,24 @@ void main() {
   });
 
   test('usuarios: agrupa, busca y solo cuenta los que no terminaron', () async {
-    final vm = AdminUsersViewModel(
-      users: FakeManagedUserRepository([
-        fakeManagedDriver(requested: true),
-        fakeManagedDriver(id: 'd2', firstName: 'Luz', expiresAt: inDays(9)),
-        fakeManagedDriver(id: 'd3', firstName: 'Noé'),
-        fakeManagedClient(registeredAt: inDays(-30)),
-        fakeManagedClient(id: 'c2', registeredAt: inDays(-1)),
-        fakeManagedClient(id: 'c3', isRegistrationComplete: false),
-      ]),
-      auth: auth,
-      now: () => now,
-    );
+    final repo = FakeManagedUserRepository([
+      fakeManagedDriver(requested: true),
+      fakeManagedDriver(id: 'd2', firstName: 'Luz', expiresAt: inDays(9)),
+      fakeManagedDriver(id: 'd3', firstName: 'Noé'),
+      fakeManagedClient(registeredAt: inDays(-30)),
+      fakeManagedClient(id: 'c2', registeredAt: inDays(-1)),
+      fakeManagedClient(id: 'c3', isRegistrationComplete: false),
+    ]);
+    final vm = AdminUsersViewModel(users: repo, auth: auth, now: () => now);
     addTearDown(vm.dispose);
     await pumpEventQueue();
+    // Los clientes no se leen hasta abrir su pestaña, y solo una vez.
+    expect(repo.clientLoads, 0);
+    vm
+      ..openClients()
+      ..openClients();
+    await pumpEventQueue();
+    expect(repo.clientLoads, 1);
     List<String> ids(DriverStatus s) => [
       for (final d in vm.driversWith(s)) d.id,
     ];
@@ -166,6 +170,12 @@ void main() {
     vm.search('noe');
     expect(ids(DriverStatus.active), isEmpty);
     expect(ids(DriverStatus.inactive), ['d3']);
+
+    // Deshabilitar un cliente se ve sin volver a leer.
+    vm.search('');
+    await vm.setDisabled.execute((user: vm.clients.first, disabled: true));
+    expect(vm.clients.first.isDisabled, isTrue);
+    expect(repo.clientLoads, 1);
   });
 
   test('aprobar pide el valor: en blanco no, 0 sí', () async {

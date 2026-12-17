@@ -126,7 +126,8 @@ lib/
 │   │           open_trip_request,driver_request_exceptions,
 │   │           account_profile,inbox_notification,profile_changes,vehicle,notification_topic,
 │   │           managed_user,membership_payment,live_trip,admin_profile,
-│   │           trip,pending_trip,driver_pause,client_rating,penalty,pickup_code,waiting_countdown,server_clock,chat_message}.dart
+│   │           trip,pending_trip,driver_pause,client_rating,penalty,pickup_code,waiting_countdown,server_clock,chat_message,
+│   │           payment_accounts}.dart
 │   └── use_cases/{sign_in,complete_profile,restore_session,resolve_startup,update_profile,create_trip}_use_case.dart
 ├── ui/
 │   ├── core/completed_trips_view_model.dart  # base de historial, ganancias y comentarios
@@ -155,6 +156,7 @@ lib/
 │   ├── core/widgets/pending_rating_dialog.dart # no olvides calificar tu última carrera
 │   ├── core/widgets/penalty_notice.dart      # aviso y nota de la penalización
 │   ├── core/widgets/sos_button.dart          # llamar al 123
+│   ├── core/widgets/hint_balloon.dart        # globo de ayuda con punta (recogida, medios de pago)
 │   ├── core/widgets/leg_camera.dart          # cámara mirando del vehículo a su destino
 │   ├── core/widgets/vehicle_fare_sheet.dart  # carro/moto + valor (detalle y editar oferta)
 │   ├── splash/                               # marca mientras se decide con qué pantalla abre
@@ -262,7 +264,7 @@ lib/
 │   └── client_home/                          # inicio del cliente
 │       ├── view_models/client_home_view_model.dart
 │       └── widgets/{client_home_screen,client_home_navigation,home_header,
-│                    destination_search_box,favorites_section,pickup_hint_balloon,
+│                    destination_search_box,favorites_section,
 │                    for_you_section,services_tab,ride_services,
 │                    home_bottom_nav_bar,advertise_business,
 │                    welcome_dialog,pending_trip_banner}.dart
@@ -426,8 +428,8 @@ de los botones se ajusta al botón; nada se corta.
   (`lib/core/constants/solicitud_estado.dart`); los valores llevan **espacio**
   (`en camino`), no guion bajo.
 - `conductores` no es el perfil del conductor (legacy, solo lectura).
-  `usuarios/{uid}.ubicacion` solo lo escribe el inicio del cliente (última posición);
-  la del conductor vive en `conductores_conectados/{uid}`.
+  `usuarios/{uid}.ubicacion` ya no se escribe (2026-12-17: nadie la leía; solo versiones
+  viejas del inicio del cliente). La del conductor vive en `conductores_conectados/{uid}`.
 - `solicitudes/{id}.conductor.nombre` es copia congelada al aceptar: el cliente no puede
   leer el `usuarios/` de otro.
 - Un usuario no puede autoasignarse `rol: admin` (lo impiden las reglas).

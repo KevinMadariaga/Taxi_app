@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:taxi_app/core/modelos/contacto_emergencia.dart';
 import 'package:taxi_app/domain/models/account_profile.dart';
 import 'package:taxi_app/domain/models/app_user.dart';
-import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/profile_changes.dart';
 import 'package:taxi_app/domain/models/user_snapshot.dart';
@@ -47,9 +46,6 @@ abstract class UserRepository {
     required String uid,
     required File photo,
   });
-
-  /// Guarda la última ubicación del cliente en su perfil.
-  Future<Result<void>> updateLocation(String uid, Coordinates position);
 
   Future<Result<void>> completeClientProfile({
     required String uid,

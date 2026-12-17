@@ -83,6 +83,18 @@ class SessionRepositoryLocal implements SessionRepository {
     }
   }
 
+  @override
+  Future<bool> takePaymentsHint(String uid) async {
+    try {
+      if (await _cache.readPaymentsHintShown(uid)) return false;
+      await _cache.writePaymentsHintShown(uid);
+      return true;
+    } catch (e, st) {
+      ErrorReporter.report(e, st, reason: 'session_repository_local');
+      return false;
+    }
+  }
+
   static const _pickupHintEvery = Duration(days: 1);
 
   @override

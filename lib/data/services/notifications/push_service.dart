@@ -382,6 +382,29 @@ class PushService {
     _persistToken(newToken);
   }
 
+  static const _savedTokenKey = 'fcm_token_guardado';
+  static const _tokenResaveEvery = Duration(days: 7);
+
+  /// [saved] (`uid|token|ms`) ya tiene este token de este usuario, guardado
+  /// hace menos de una semana.
+  @visibleForTesting
+  static bool isTokenSaved(
+    String? saved,
+    String uid,
+    String token, {
+    DateTime? now,
+  }) {
+    final parts = saved?.split('|');
+    if (parts == null || parts.length != 3) return false;
+    if (parts[0] != uid || parts[1] != token) return false;
+    final at = int.tryParse(parts[2]);
+    if (at == null) return false;
+    final age = (now ?? DateTime.now()).difference(
+      DateTime.fromMillisecondsSinceEpoch(at),
+    );
+    return age.abs() < _tokenResaveEvery;
+  }
+
   /// Persiste el token en Firestore en todas las colecciones del usuario.
   Future<void> _persistToken(String token) async {
     final user = FirebaseAuth.instance.currentUser;
@@ -394,13 +417,22 @@ class PushService {
     final uid = user.uid;
     final firestore = FirebaseFirestore.instance;
 
-    // Guardar en `usuarios` (siempre — es la colección principal)
+    // En `usuarios` solo si cambió (o cada semana, por si el servidor lo
+    // borró): cada escritura del doc despierta las funciones de `usuarios` y
+    // llega a los administradores conectados.
     try {
-      await firestore.collection('usuarios').doc(uid).set({
-        'fcmToken': token,
-        'fcmTokenUpdatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-      debugPrint('[FCM] ✅ Token guardado en usuarios/$uid');
+      final prefs = await SharedPreferences.getInstance();
+      if (!isTokenSaved(prefs.getString(_savedTokenKey), uid, token)) {
+        await firestore.collection('usuarios').doc(uid).set({
+          'fcmToken': token,
+          'fcmTokenUpdatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+        await prefs.setString(
+          _savedTokenKey,
+          '$uid|$token|${DateTime.now().millisecondsSinceEpoch}',
+        );
+        debugPrint('[FCM] ✅ Token guardado en usuarios/$uid');
+      }
     } catch (e, st) {
       debugPrint('[FCM] Error guardando token en usuarios: $e');
       ErrorReporter.report(
@@ -494,6 +526,10 @@ class PushService {
   /// abierta.
   Future<void> unlink() async {
     const limit = Duration(seconds: 3);
+    // Al volver a entrar hay que guardarlo otra vez.
+    try {
+      await (await SharedPreferences.getInstance()).remove(_savedTokenKey);
+    } catch (_) {}
     final user = FirebaseAuth.instance.currentUser;
     final uid = user?.uid;
 

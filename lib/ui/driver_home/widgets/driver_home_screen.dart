@@ -17,6 +17,7 @@ import 'package:taxi_app/ui/trip_history/widgets/trip_history_screen.dart';
 import 'package:taxi_app/ui/account/widgets/account_screen.dart';
 import 'package:taxi_app/ui/driver_activation/widgets/activation_dialog.dart';
 import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
+import 'package:taxi_app/ui/core/widgets/hint_balloon.dart';
 import 'package:taxi_app/ui/core/widgets/pending_rating_dialog.dart';
 import 'package:taxi_app/ui/driver_home/view_models/driver_home_view_model.dart';
 import 'package:taxi_app/utils/result.dart';
@@ -146,6 +147,7 @@ class _DriverHomeViewState extends State<_DriverHomeView>
       await _vm.ready;
       await _maybeShowPendingRating();
       if (located) await _maybeShowTour();
+      if (mounted) await _vm.maybeShowPaymentsHint();
     } finally {
       if (mounted) _promotionsEnabled.value = true;
     }
@@ -564,6 +566,18 @@ class _DriverHomeViewState extends State<_DriverHomeView>
     );
   }
 
+  Future<void> _openPayments() async {
+    _vm.dismissPaymentsHint();
+    final uid = _vm.userId;
+    final account = await _vm.loadAccount();
+    if (!mounted) return;
+    if (uid == null || account == null) {
+      // Sin red: queda Cuenta → Información del perfil.
+      return _onTabTap(DriverBottomBar.account);
+    }
+    await DriverHomeNavigation.toEditProfile(context, uid, account);
+  }
+
   void _closeRequest() {
     if (!_enteringTrip) _vm.closeRequest();
   }
@@ -628,6 +642,26 @@ class _DriverHomeViewState extends State<_DriverHomeView>
                         ),
                       ),
                     ),
+                    if (vm.showPaymentsHint)
+                      Positioned(
+                        top: headerTop + headerHeight + 12,
+                        left: 16,
+                        right: 16,
+                        child: Center(
+                          heightFactor: 1,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 640),
+                            child: HintBalloon(
+                              message:
+                                  'Configura tus medios de pago: registra tu '
+                                  'Nequi o tu cuenta para que el cliente sepa '
+                                  'a dónde transferirte. Toca aquí.',
+                              onTap: _openPayments,
+                              onClose: _vm.dismissPaymentsHint,
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),

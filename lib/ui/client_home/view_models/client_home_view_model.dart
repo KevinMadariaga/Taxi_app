@@ -258,7 +258,6 @@ class ClientHomeViewModel extends ChangeNotifier {
     final shown = cached ?? _currentLocation;
     final isNew =
         force || shown == null || shown.distanceTo(gps) > locationChangeMeters;
-    final position = isNew ? gps : shown;
 
     if (isNew) {
       _currentLocation = gps;
@@ -268,11 +267,6 @@ class ClientHomeViewModel extends ChangeNotifier {
       _currentLocation = shown;
     }
     _notify();
-
-    // Sin `await`: sin red, Firestore no confirma hasta que vuelve la
-    // conexión y la pantalla se quedaba en "Buscando ubicación".
-    final uid = clientId;
-    if (uid != null) unawaited(_users.updateLocation(uid, position));
     return const Result.ok(null);
   }
 
