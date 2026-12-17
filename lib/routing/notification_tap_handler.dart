@@ -7,12 +7,12 @@ import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/data/repositories/session/session_repository.dart';
 import 'package:taxi_app/data/services/notifications/push_service.dart';
 import 'package:taxi_app/data/services/notifications/support_alerts_service.dart';
-import 'package:taxi_app/features/phone_auth/screens/admin_hub_screen.dart';
+import 'package:taxi_app/ui/admin_inbox/widgets/admin_inbox_screen.dart';
 import 'package:taxi_app/ui/driver_activation/widgets/driver_activation_screen.dart';
 import 'package:taxi_app/ui/trip_chat/widgets/trip_chat_screen.dart';
 
 /// Al tocar una notificación local abre su pantalla. Payload:
-///   'admin_hub:N'       → AdminHubScreen con pestaña N
+///   'admin_hub:N'       → AdminInboxScreen con pestaña N
 ///   'admin_conductores' → pop al root (AdminHomeScreen, con los pendientes)
 ///   'soporte_chat'      → SupportChatScreen (usuario)
 ///   'viaje_chat:`viajeId`:`currentUserId`:`otherPartyLabel`' → TripChatScreen
@@ -25,7 +25,7 @@ void handleNotificationTap(String? payload) {
   if (payload.startsWith('admin_hub:')) {
     final tab = int.tryParse(payload.split(':').last) ?? 0;
     nav.push(
-      MaterialPageRoute(builder: (_) => AdminHubScreen(initialTab: tab)),
+      MaterialPageRoute(builder: (_) => AdminInboxScreen(initialTab: tab)),
     );
   } else if (payload == 'admin_conductores') {
     // Lleva al admin a su inicio, donde están los pendientes.
@@ -67,7 +67,7 @@ void handlePushTap(Map<String, dynamic> data) {
   final nav = appNavigatorKey.currentState;
   if (nav == null) return;
 
-  // Pestañas de `AdminHubScreen`: 0 Reportes, 1 Mensajes, 2 Sugerencias.
+  // Pestañas de `AdminInboxScreen`: 0 Reportes, 1 Mensajes, 2 Sugerencias.
   void openHub(int tab) =>
       nav.pushNamed(RutasApp.adminHub, arguments: {'initialTab': tab});
 

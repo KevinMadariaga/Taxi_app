@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taxi_app/core/theme/app_theme.dart';
-import 'package:taxi_app/features/phone_auth/screens/admin_hub_screen.dart';
 import 'package:taxi_app/widgets/confirmar_dialog.dart';
 
 import 'test_helpers/firebase_test_setup.dart';
@@ -10,9 +9,8 @@ import 'test_helpers/firebase_test_setup.dart';
 Future<void> _montar(
   WidgetTester tester,
   ThemeData Function() tema,
-  Widget home, {
-  bool esperar = true,
-}) async {
+  Widget home,
+) async {
   tester.view.physicalSize = const Size(360, 640);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
@@ -22,11 +20,7 @@ Future<void> _montar(
       builder: (_, _) => MaterialApp(theme: tema(), home: home),
     ),
   );
-  if (esperar) {
-    await tester.pumpAndSettle();
-  } else {
-    await tester.pump(const Duration(milliseconds: 100));
-  }
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -70,14 +64,6 @@ void main() {
       await tester.tap(find.text('Cancelar'));
       await tester.pumpAndSettle();
       expect(resultado, isFalse);
-    });
-
-    testWidgets('gestión con pestañas ($modo)', (tester) async {
-      await _montar(tester, tema, const AdminHubScreen(), esperar: false);
-      expect(find.text('Gestión'), findsOneWidget);
-      expect(find.text('Reportes'), findsOneWidget);
-      expect(find.text('Mensajes'), findsOneWidget);
-      expect(find.text('Sugerencias'), findsOneWidget);
     });
   }
 }

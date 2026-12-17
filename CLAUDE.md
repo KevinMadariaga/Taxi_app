@@ -41,9 +41,6 @@ View → ViewModel/Controller → UseCase/Repository/Service → Firebase → no
 - **`data/`** y **`domain/`** — Ya en la estructura objetivo (ver `AGENTS.md`).
 - **`caracteristicas/`** — Legacy por feature: `anuncios/`, `estadisticas/`,
   `disponibilidad_conductores/` y `tour_introductorio/`.
-- **`features/`** — Módulos autocontenidos:
-  - `phone_auth/` — Reportes, mensajes y sugerencias del administrador.
-  - `client/` — Data legacy de cliente.
 - **`widgets/`** — Componentes UI reutilizables globales.
 - **`core/helpers/`** — mapas y responsive (no existe `lib/helper/`).
 - **`routing/`** — `AppRoutes.onGenerateRoute`, `startupScreen` (con qué pantalla abre, según `ResolveStartupUseCase`) y los toques en notificaciones. Los nombres de ruta viven en `core/constants/rutas_app.dart` (`RutasApp`) para que `core` navegue sin importar pantallas. `core/` nunca importa capas superiores. Desde el código legacy, para ir a una pantalla se usa `pushNamed(RutasApp.x)` o `navigateWithIntermediateLoader(nextRouteName: ...)`. Lo verifica `test/arquitectura_capas_test.dart`.
@@ -220,8 +217,7 @@ del `pubspec.yaml`, consultar la documentación actual con el MCP **Context7**
 
 ## Riesgos técnicos activos (auditoría completa: 2026-08-06)
 
-1. Arquitectura híbrida: flujos legacy en `caracteristicas/` y
-   `features/`. Riesgo de duplicidad.
+1. Arquitectura híbrida: flujos legacy en `caracteristicas/`. Riesgo de duplicidad.
 2. Listeners de Firestore en algunas vistas (no en ViewModel). Refactorizar progresivamente.
 3. Normalización de estado de solicitud en múltiples puntos. `SolicitudEstado.normalize()`
    debe ser la fuente única.

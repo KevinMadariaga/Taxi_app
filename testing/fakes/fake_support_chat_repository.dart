@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:taxi_app/data/repositories/support_chat/support_chat_repository.dart';
 import 'package:taxi_app/domain/models/chat_message.dart';
+import 'package:taxi_app/domain/models/support_chat_summary.dart';
 import 'package:taxi_app/utils/app_exception.dart';
 import 'package:taxi_app/utils/result.dart';
 
@@ -57,4 +58,27 @@ class FakeSupportChatRepository implements SupportChatRepository {
 
   @override
   void stopWatchingReplies() => watching = null;
+
+  final conversations = StreamController<List<SupportChatSummary>>.broadcast();
+
+  @override
+  Stream<List<SupportChatSummary>> watchConversations() => conversations.stream;
+
+  /// Conversaciones que soporte abrió.
+  final readBySupport = <String>[];
+
+  @override
+  void markReadBySupport(String userId) => readBySupport.add(userId);
+
+  final replies = <({String userId, String text})>[];
+
+  @override
+  Future<Result<void>> reply({
+    required String userId,
+    required String text,
+  }) async {
+    if (fail) return const Result.error(_error);
+    replies.add((userId: userId, text: text));
+    return const Result.ok(null);
+  }
 }

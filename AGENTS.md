@@ -58,7 +58,7 @@ lib/
 │   │   ├── user/{user_firestore,profile_image_storage}_service.dart
 │   │   ├── managed_user/managed_user_firestore_service.dart  # usuarios, del lado del administrador
 │   │   ├── membership/membership_firestore_service.dart  # activar, renovar y pagos_membresia
-│   │   ├── admin_inbox/admin_inbox_service.dart        # cuántos reportes, mensajes y sugerencias (delega en core)
+│   │   ├── admin_inbox/admin_inbox_service.dart        # reportes y sugerencias, y cuántos sin revisar
 │   │   ├── session/session_cache_service.dart          # SharedPreferences: rol, nombre y viaje en curso
 │   │   ├── notifications/push_service.dart             # FCM: token, promociones y qué se muestra
 │   │   ├── notifications/local_notifications_service.dart  # avisos que dibuja la app
@@ -77,14 +77,14 @@ lib/
 │   │   ├── app_update/app_update_service.dart          # ¿hay versión nueva? (tienda y Remote Config)
 │   │   ├── app_info/app_info_service.dart              # versión instalada
 │   │   ├── notification_settings/notification_settings_service.dart  # permiso y avisos elegidos
-│   │   ├── support_chat/support_chat_service.dart      # chat con soporte (delega en core, lo comparte el admin)
+│   │   ├── support_chat/support_chat_service.dart      # chat con soporte, del usuario y del admin
 │   │   ├── driver_presence/driver_presence_firestore_service.dart  # publicar posición
 │   │   ├── trip/trip_firestore_service.dart            # viaje en curso y código de recogida
 │   │   ├── trip/trip_route_cache_service.dart          # última ruta del viaje en el teléfono
 │   │   ├── penalty/penalty_firestore_service.dart      # 10 % por cancelar en ruta
 │   │   ├── driver_pause/driver_pause_firestore_service.dart    # pausa por cancelaciones
 │   │   ├── client_rating/client_rating_firestore_service.dart  # promedio del cliente
-│   │   ├── app_feedback/app_feedback_service.dart      # "¿Qué opinas de Ride?" (delega en core, lo comparte el admin)
+│   │   ├── app_feedback/app_feedback_service.dart      # "¿Qué opinas de Ride?" (sugerencias)
 │   │   ├── report/report_firestore_service.dart        # reportes
 │   │   ├── trip_chat/trip_chat_firestore_service.dart  # solicitudes/{id}/mensajes
 │   │   └── trip_request/{trip_request,driver_request}_firestore_service.dart  # lado cliente / lado conductor
@@ -127,7 +127,7 @@ lib/
 │   │           account_profile,inbox_notification,profile_changes,vehicle,notification_topic,
 │   │           managed_user,membership_payment,live_trip,admin_profile,
 │   │           trip,pending_trip,driver_pause,client_rating,penalty,pickup_code,waiting_countdown,server_clock,chat_message,
-│   │           payment_accounts}.dart
+│   │           payment_accounts,trip_report,app_suggestion,support_chat_summary}.dart
 │   └── use_cases/{sign_in,complete_profile,restore_session,resolve_startup,update_profile,create_trip}_use_case.dart
 ├── ui/
 │   ├── core/completed_trips_view_model.dart  # base de historial, ganancias y comentarios
@@ -221,6 +221,9 @@ lib/
 │   ├── admin_memberships/                    # por vencer, vencidas, activas y pagos del mes
 │   │   ├── view_models/admin_memberships_view_model.dart
 │   │   └── widgets/{admin_memberships_view,payment_tile}.dart
+│   ├── admin_inbox/                          # reportes, mensajes de soporte y sugerencias
+│   │   ├── view_models/{admin_inbox,admin_chat}_view_model.dart
+│   │   └── widgets/{admin_inbox_screen,admin_chat_screen,inbox_tile}.dart
 │   ├── admin_settings/widgets/admin_settings_screen.dart  # cuenta y cerrar sesión
 │   ├── vehicles/                             # Mis vehículos del conductor
 │   │   ├── view_models/vehicles_view_model.dart
@@ -274,7 +277,7 @@ lib/
 │   └── notification_tap_handler.dart          # a qué pantalla va cada notificación
 ├── main.dart                                  # arrancar y armar la app
 └── utils/{command,result,app_exception,colombia_time,phone}.dart
-test/domain/  test/data/  test/ui/{admin,driver_activation,trip_history,driver_earnings,driver_comments,splash,startup_error,trip_summary,auth,account,vehicles,driver_registration,safety,support,client_home,driver_home,location_search,map_picker,confirm_trip,trip_search,client_trip,driver_trip,trip_chat}/  test/utils/
+test/domain/  test/data/  test/ui/{admin,admin_inbox,driver_activation,trip_history,driver_earnings,driver_comments,splash,startup_error,trip_summary,auth,account,vehicles,driver_registration,safety,support,client_home,driver_home,location_search,map_picker,confirm_trip,trip_search,client_trip,driver_trip,trip_chat}/  test/utils/
 testing/fakes/fake_create_trip_use_case.dart
 testing/fakes/fake_{admin_inbox,managed_user,membership,app_update,app_feedback,client_rating,driver_pause,app_info,notification_settings,support_chat,auth,user,session,location,favorite_places,recent_places,place_search,
                 external_apps,route,driver_tracking,report,trip,trip_cache,trip_chat,trip_request,driver_presence,trip_alerts}_repository.dart
@@ -287,7 +290,7 @@ Flujo: Firebase → `data/services` → `data/repositories` → (`domain/use_cas
 `ui/<feature>/view_models` → `ui/<feature>/widgets`. Nunca al revés ni saltando capas.
 
 **Legacy** (sigue en producción, se vacía feature por feature): `caracteristicas/`,
-`features/`, `core/`, `widgets/`. No se agrega nada nuevo ahí. Este árbol se amplía con cada
+`core/`, `widgets/`. No se agrega nada nuevo ahí. Este árbol se amplía con cada
 feature migrada (carpetas y archivos reales).
 
 ## Comandos

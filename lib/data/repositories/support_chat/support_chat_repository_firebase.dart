@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/data/services/support_chat/support_chat_service.dart';
 import 'package:taxi_app/domain/models/app_user.dart';
 import 'package:taxi_app/domain/models/chat_message.dart';
+import 'package:taxi_app/domain/models/support_chat_summary.dart';
 import 'package:taxi_app/utils/app_exception.dart';
 import 'package:taxi_app/utils/result.dart';
 
@@ -62,4 +65,22 @@ class SupportChatRepositoryFirebase implements SupportChatRepository {
 
   @override
   void stopWatchingReplies() => _service.stopWatchingReplies();
+
+  @override
+  Stream<List<SupportChatSummary>> watchConversations() =>
+      _service.watchConversations();
+
+  @override
+  void markReadBySupport(String userId) => unawaited(
+    _service
+        .markReadBySupport(userId)
+        .catchError(
+          (Object e, StackTrace st) =>
+              ErrorReporter.report(e, st, reason: 'support_chat: leído'),
+        ),
+  );
+
+  @override
+  Future<Result<void>> reply({required String userId, required String text}) =>
+      _run('responder', () => _service.reply(userId: userId, text: text));
 }

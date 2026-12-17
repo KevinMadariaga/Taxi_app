@@ -1,7 +1,8 @@
 import 'package:taxi_app/domain/models/chat_message.dart';
+import 'package:taxi_app/domain/models/support_chat_summary.dart';
 import 'package:taxi_app/utils/result.dart';
 
-/// Chat del usuario con soporte.
+/// Chat del usuario con soporte; el administrador responde por aquí.
 abstract class SupportChatRepository {
   /// Del más viejo al más nuevo, en vivo. Los de soporte llevan `senderId`
   /// vacío.
@@ -29,4 +30,14 @@ abstract class SupportChatRepository {
   /// cada inicio mientras está montado.
   void watchReplies(String userId);
   void stopWatchingReplies();
+
+  // ── Lado de soporte (administrador) ──
+
+  /// La más reciente primero, en vivo.
+  Stream<List<SupportChatSummary>> watchConversations();
+
+  /// Sin esperar: lo llama al abrir la conversación.
+  void markReadBySupport(String userId);
+
+  Future<Result<void>> reply({required String userId, required String text});
 }

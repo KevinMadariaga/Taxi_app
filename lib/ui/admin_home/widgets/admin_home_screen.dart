@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
-import 'package:taxi_app/features/phone_auth/screens/admin_hub_screen.dart';
+import 'package:taxi_app/ui/admin_inbox/widgets/admin_inbox_screen.dart';
 import 'package:taxi_app/ui/admin_home/view_models/admin_home_view_model.dart';
 import 'package:taxi_app/ui/admin_memberships/widgets/admin_memberships_view.dart';
 import 'package:taxi_app/ui/admin_users/widgets/admin_users_view.dart';
@@ -107,7 +107,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     ),
     _users => const AdminUsersView(),
     _memberships => const AdminMembershipsView(),
-    _messages => const AdminHubScreen(initialTab: 1),
+    _messages => const AdminInboxScreen(initialTab: 1),
     _ => const AdminMoreView(),
   };
 

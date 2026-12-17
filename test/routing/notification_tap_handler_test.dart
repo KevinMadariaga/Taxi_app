@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:taxi_app/core/app_navigator.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/data/repositories/session/session_repository.dart';
-import 'package:taxi_app/features/phone_auth/screens/admin_hub_screen.dart';
+import 'package:taxi_app/ui/admin_inbox/widgets/admin_inbox_screen.dart';
 import 'package:taxi_app/routing/notification_tap_handler.dart';
 import 'package:taxi_app/ui/trip_chat/widgets/trip_chat_screen.dart';
 
@@ -42,7 +42,7 @@ void main() {
       );
     }
 
-    expect((open('admin_hub:2')! as AdminHubScreen).initialTab, 2);
+    expect((open('admin_hub:2')! as AdminInboxScreen).initialTab, 2);
     final chat = open('viaje_chat:v1:u1:conductor')! as TripChatScreen;
     expect(chat.tripId, 'v1');
     expect(chat.currentUserId, 'u1');

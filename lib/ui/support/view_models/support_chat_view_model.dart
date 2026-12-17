@@ -37,7 +37,7 @@ class SupportChatViewModel extends ChangeNotifier {
   }
 
   /// Sin mensajes de nadie por este tiempo se ofrece empezar de nuevo.
-  static const _idleLimit = Duration(minutes: 10);
+  static const idleLimit = Duration(minutes: 10);
 
   /// `null` = sin sesión.
   final String? userId;
@@ -80,7 +80,7 @@ class SupportChatViewModel extends ChangeNotifier {
     final current = messages;
     if (!current.any((m) => m.senderId == userId)) return false;
     final last = current.last.sentAt;
-    return last != null && _now().difference(last) >= _idleLimit;
+    return last != null && _now().difference(last) >= idleLimit;
   }
 
   void listen() {
