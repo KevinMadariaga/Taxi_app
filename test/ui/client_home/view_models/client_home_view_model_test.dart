@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:taxi_app/core/utils/direccion_format.dart';
 import 'package:taxi_app/data/repositories/user/user_repository.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/favorite_place.dart';
@@ -196,6 +197,53 @@ void main() {
         expect(vm.manualPickupName, isNull);
       },
     );
+
+    test('elige un punto mientras el GPS busca: el GPS no lo pisa', () async {
+      final gps = Completer<Coordinates?>();
+      final vm = build(locationRepo: _SlowGps(gps.future));
+      final running = vm.refreshLocation.execute();
+      await Future<void>.delayed(Duration.zero);
+
+      vm.setManualPickup(_home, name: 'Terminal');
+      gps.complete(_office);
+      await running;
+
+      expect(vm.currentLocation, _home);
+      expect(vm.manualPickupName, 'Terminal');
+      // "Ubicación actual" sigue siendo la del GPS.
+      expect(vm.gpsLocation, _office);
+
+      vm.followGps();
+      expect(vm.currentLocation, _office);
+      expect(vm.manualPickupName, isNull);
+    });
+
+    test(
+      'volver al GPS sin posición: busca en vez de quedarse con el punto',
+      () {
+        final vm = build();
+        vm.setManualPickup(_home, name: 'Terminal');
+        vm.followGps();
+        expect(vm.currentLocation, isNull);
+        expect(vm.manualPickupName, isNull);
+      },
+    );
+
+    test('sin red no guarda "sin dirección" y reintenta', () async {
+      location
+        ..gps = _office
+        ..address = textoSinDireccion;
+      final vm = build();
+      await vm.refreshLocation.execute();
+      await Future<void>.delayed(Duration.zero);
+      expect(vm.pickupAddress, isNull);
+
+      location.address = 'Calle 11 # 12-30';
+      await vm.loadFavorites.execute();
+      await Future<void>.delayed(Duration.zero);
+      expect(vm.pickupAddress, 'Calle 11 # 12-30');
+      expect(await vm.pickupAddressFor(_office), 'Calle 11 # 12-30');
+    });
 
     test('misma ubicación (< 35 m): conserva la mostrada, sin aviso', () async {
       location

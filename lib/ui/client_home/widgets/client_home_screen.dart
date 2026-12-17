@@ -89,7 +89,7 @@ class _ClientHomeViewState extends State<_ClientHomeView>
 
   bool _gpsPromptShown = false;
   bool _requestingPermissions = false;
-  bool _gpsDialogOpen = false;
+  Route<dynamic>? _gpsDialog;
 
   // Tras más de 3 min en segundo plano el cliente pudo moverse: al volver se
   // fuerza una ubicación nueva en vez del refresco liviano.
@@ -118,10 +118,11 @@ class _ClientHomeViewState extends State<_ClientHomeView>
     _vm.addListener(_maybeShowPickupHint);
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _startLocation();
-      // En cadena, no en paralelo: cada uno puede abrir algo encima del
-      // inicio y no deben apilarse. La promoción va al final de todo.
-      _maybeShowWelcome()
+      // En cadena, no en paralelo: GPS, permiso, bienvenida y calificación
+      // pueden abrir algo encima del inicio y no deben apilarse. La
+      // promoción va al final de todo.
+      _startLocation()
+          .then((_) => _maybeShowWelcome())
           .then((_) {
             _welcomeDone = true;
             _maybeShowPickupHint();
@@ -331,15 +332,14 @@ class _ClientHomeViewState extends State<_ClientHomeView>
   Future<void> _changePickup() async {
     _hidePickupHint();
     FocusScope.of(context).unfocus();
+    // El GPS, no el punto elegido: si no, "Ubicación actual" era ese punto.
     final choice = await ClientHomeNavigation.toPickupLocation(
       context,
-      _vm.currentLocation,
+      _vm.gpsLocation,
     );
     if (choice == null || !mounted) return;
     if (choice.isCurrentLocation) {
-      if (choice.position case final here?) {
-        _vm.setManualPickup(here, name: null);
-      }
+      _vm.followGps();
       // Vuelve al GPS: pide permiso si falta y trae la posición nueva.
       if (await _ensureGpsAndPermission()) await _refreshLocation(force: true);
       return;
@@ -349,8 +349,10 @@ class _ClientHomeViewState extends State<_ClientHomeView>
     }
   }
 
+  /// Solo espera los diálogos; la posición llega después, sin frenar la
+  /// bienvenida.
   Future<void> _startLocation() async {
-    if (await _ensureGpsAndPermission()) await _refreshLocation();
+    if (await _ensureGpsAndPermission()) unawaited(_refreshLocation());
   }
 
   Future<void> _refreshLocation({bool force = false}) async {
@@ -392,15 +394,21 @@ class _ClientHomeViewState extends State<_ClientHomeView>
       return true;
     }
     if (!mounted) return false;
-    _gpsDialogOpen = true;
-    final open = await mostrarConfirmacion(
+    final asking = mostrarConfirmacion(
       context,
       titulo: 'GPS desactivado',
       mensaje: 'Activa el GPS para que la app pueda obtener tu ubicación.',
       accion: 'Activar',
       icono: Icons.location_off_rounded,
     );
-    _gpsDialogOpen = false;
+    // El diálogo ya está arriba (se abre sin esperar): se guarda su ruta para
+    // cerrar ese y no otro que haya encima.
+    Navigator.of(context).popUntil((route) {
+      _gpsDialog = route;
+      return true;
+    });
+    final open = await asking;
+    _gpsDialog = null;
     if (open) {
       await _vm.openLocationSettings();
       await Future<void>.delayed(const Duration(milliseconds: 800));
@@ -417,9 +425,9 @@ class _ClientHomeViewState extends State<_ClientHomeView>
   Future<void> _onResumed({bool longBackground = false}) async {
     if (!mounted) return;
     // El diálogo de GPS quedó abierto y el cliente volvió de ajustes.
-    if (_gpsDialogOpen && Navigator.of(context).canPop()) {
-      Navigator.of(context).pop();
-      _gpsDialogOpen = false;
+    if (_gpsDialog case final dialog? when dialog.isActive) {
+      Navigator.of(context).removeRoute(dialog);
+      _gpsDialog = null;
     }
     if (_gpsPromptShown && !await _vm.isLocationServiceEnabled()) {
       if (!mounted) return;
@@ -476,7 +484,7 @@ class _ClientHomeViewState extends State<_ClientHomeView>
       return;
     }
     // Ya resuelta en segundo plano; solo si aún no llegó se espera aquí.
-    final originAddress = _vm.pickupAddress ?? await _vm.addressFor(origin);
+    final originAddress = await _vm.pickupAddressFor(origin);
     if (!mounted) return;
     FocusScope.of(context).unfocus();
     await ClientHomeNavigation.toConfirmTrip(
@@ -503,15 +511,12 @@ class _ClientHomeViewState extends State<_ClientHomeView>
     if (_navigating) return;
     _navigating = true;
     FocusScope.of(context).unfocus();
-    final origin = _vm.currentLocation;
     // Sin esperar al geocoding: la dirección de recogida solo hace falta al
     // elegir el destino, y para entonces ya suele estar resuelta.
     await ClientHomeNavigation.toDestinationSearch(
       context,
-      origin,
-      originAddress: () async =>
-          _vm.pickupAddress ??
-          (origin == null ? '' : await _vm.addressFor(origin)),
+      () => _vm.currentLocation,
+      originAddress: _vm.pickupAddressFor,
       vehicle: vehicle,
     );
     _navigating = false;

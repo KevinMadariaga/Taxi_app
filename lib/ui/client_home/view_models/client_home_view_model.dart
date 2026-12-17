@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:taxi_app/core/constants/app_constants.dart';
+import 'package:taxi_app/core/utils/direccion_format.dart';
 import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
 import 'package:taxi_app/data/repositories/external_apps/external_apps_repository.dart';
 import 'package:taxi_app/data/repositories/favorite_places/favorite_places_repository.dart';
@@ -92,7 +93,14 @@ class ClientHomeViewModel extends ChangeNotifier {
   String? get clientId => _auth.currentUserId ?? _initialUserId;
 
   Coordinates? _currentLocation;
+
+  /// Punto de recogida: el elegido a mano o el del GPS.
   Coordinates? get currentLocation => _currentLocation;
+
+  /// Lo último que dijo el GPS (o el teléfono recordaba), aunque haya un
+  /// punto elegido a mano: es la "Ubicación actual" al cambiar la recogida.
+  Coordinates? _gpsLocation;
+  Coordinates? get gpsLocation => _gpsLocation;
 
   /// Buscando una ubicación distinta a la mostrada (muestra el aviso).
   bool _locating = false;
@@ -130,6 +138,15 @@ class ClientHomeViewModel extends ChangeNotifier {
 
   Future<String> addressFor(Coordinates position) =>
       _location.addressFor(position);
+
+  /// Dirección de [position]: la ya resuelta si es la de la recogida, para
+  /// que coordenadas y calle siempre sean del mismo punto.
+  Future<String> pickupAddressFor(Coordinates position) async {
+    if (position == _pickupAddressOf && _pickupAddress != null) {
+      return _pickupAddress!;
+    }
+    return _location.addressFor(position);
+  }
 
   // Diálogos de GPS y permiso: la vista los muestra, esto solo consulta.
   Future<bool> isLocationServiceEnabled() => _location.isServiceEnabled();
@@ -178,12 +195,25 @@ class ClientHomeViewModel extends ChangeNotifier {
     if (position == null || position == _pickupAddressOf) return;
     _pickupAddressOf = position;
     _pickupAddress = null;
-    _location.addressFor(position).then((address) {
-      if (_disposed || _pickupAddressOf != position) return;
-      final trimmed = address.trim();
-      _pickupAddress = trimmed.isEmpty ? null : trimmed;
-      notifyListeners();
-    }, onError: (_) {});
+    _location
+        .addressFor(position)
+        .then(
+          (address) {
+            if (_disposed || _pickupAddressOf != position) return;
+            final trimmed = address.trim();
+            // Sin red llega el texto de reemplazo: no se guarda, y el próximo
+            // cambio de estado lo vuelve a intentar.
+            if (trimmed.isEmpty || trimmed == textoSinDireccion) {
+              _pickupAddressOf = null;
+              return;
+            }
+            _pickupAddress = trimmed;
+            notifyListeners();
+          },
+          onError: (_) {
+            if (_pickupAddressOf == position) _pickupAddressOf = null;
+          },
+        );
   }
 
   Future<Result<void>> _load() async {
@@ -233,11 +263,24 @@ class ClientHomeViewModel extends ChangeNotifier {
     _notify();
   }
 
+  /// Deja el punto elegido a mano y vuelve a la última posición del GPS
+  /// (`null` = "Buscando ubicación" hasta que responda).
+  void followGps() {
+    _manualPickupName = null;
+    _currentLocation = _gpsLocation;
+    _notify();
+  }
+
   Future<Result<void>> _refreshLocation({required bool force}) async {
     // Punto elegido a mano: el GPS no lo cambia.
     if (_manualPickupName != null) return const Result.ok(null);
     _locationChanged = false;
     final cached = force ? null : await _location.lastKnownPosition();
+    if (cached != null) _gpsLocation ??= cached;
+    // Pudo elegir un punto mientras se esperaba: ese manda.
+    if (_disposed || _manualPickupName != null) {
+      return const Result.ok(null);
+    }
     if (cached != null && _currentLocation == null) {
       _currentLocation = cached;
       _notify();
@@ -250,6 +293,11 @@ class ClientHomeViewModel extends ChangeNotifier {
     final gps = await _location.currentPosition();
     _locating = false;
     if (_disposed) return const Result.ok(null);
+    if (gps != null) _gpsLocation = gps;
+    if (_manualPickupName != null) {
+      _notify();
+      return const Result.ok(null);
+    }
     if (gps == null) {
       _notify();
       return const Result.ok(null);

@@ -25,12 +25,13 @@ abstract final class ClientHomeNavigation {
   );
 
   /// "¿A dónde vamos?": al elegir el destino sigue a confirmar el viaje con
-  /// [origin] como recogida. [originAddress] se pide solo entonces (el
-  /// inicio ya suele tenerla resuelta).
+  /// la recogida de ese momento ([origin]), no la de cuando se abrió: el GPS
+  /// pudo llegar o moverse mientras escribía. [originAddress] es la de ese
+  /// mismo punto.
   static Future<void> toDestinationSearch(
     BuildContext context,
-    Coordinates? origin, {
-    required Future<String> Function() originAddress,
+    Coordinates? Function() origin, {
+    required Future<String> Function(Coordinates) originAddress,
     VehicleType? vehicle,
   }) => Navigator.of(context).push(
     transicionSuave(
@@ -38,13 +39,14 @@ abstract final class ClientHomeNavigation {
         title: '¿A dónde vamos?',
         searchHint: 'Tu destino',
         mapTitle: 'Elige tu destino en el mapa',
-        currentLocation: origin,
+        currentLocation: origin(),
         rememberPicks: true,
         destinationLayout: true,
         onPicked: (context, pick) async {
           final destination = pick.position;
           if (destination == null) return;
-          if (origin == null) {
+          final from = origin();
+          if (from == null) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
                 content: Text(
@@ -55,13 +57,13 @@ abstract final class ClientHomeNavigation {
             );
             return;
           }
-          final address = await originAddress();
+          final address = await originAddress(from);
           if (!context.mounted) return;
           await Navigator.of(context).push(
             transicionSuave(
               ConfirmTripScreen(
                 origin: LocationModel(
-                  position: LatLng(origin.latitude, origin.longitude),
+                  position: LatLng(from.latitude, from.longitude),
                   title: address,
                   subtitle: address,
                 ),

@@ -409,4 +409,27 @@ void main() {
     expect(find.text('Te damos la bienvenida a Ride'), findsNothing);
     expect(find.text('Tu ubicación'), findsNothing);
   });
+
+  testWidgets('primera vez con el GPS apagado: un diálogo y después el otro', (
+    tester,
+  ) async {
+    final location = FakeLocationRepository(
+      gps: const Coordinates(8.24, -73.35),
+    )..serviceEnabled = false;
+    await tester.pumpWidget(
+      _app(
+        () => AppThemeConfig.lightTheme,
+        session: FakeSessionRepository(),
+        location: location,
+      ),
+    );
+    await _settle(tester);
+    expect(find.text('GPS desactivado'), findsOneWidget);
+    expect(find.text('Te damos la bienvenida a Ride'), findsNothing);
+
+    await tester.tap(find.text('Cancelar'));
+    await _settle(tester);
+    expect(find.text('GPS desactivado'), findsNothing);
+    expect(find.text('Te damos la bienvenida a Ride'), findsOneWidget);
+  });
 }
