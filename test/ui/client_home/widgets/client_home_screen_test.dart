@@ -4,6 +4,8 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:taxi_app/data/repositories/promotions/promotions_repository.dart';
+import 'package:taxi_app/data/repositories/ads/ads_repository.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_theme.dart';
 import 'package:taxi_app/core/utils/direccion_format.dart';
@@ -25,6 +27,8 @@ import 'package:taxi_app/domain/models/recent_place.dart';
 import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
 import 'package:taxi_app/ui/client_home/widgets/home_header.dart';
 
+import '../../../../testing/fakes/fake_promotions_repository.dart';
+import '../../../../testing/fakes/fake_ads_repository.dart';
 import '../../../../testing/fakes/fake_app_info_repository.dart';
 import '../../../../testing/fakes/fake_auth_repository.dart';
 import '../../../../testing/fakes/fake_external_apps_repository.dart';
@@ -60,6 +64,8 @@ Widget _app(
       Provider<TripRepository>.value(value: FakeTripRepository()),
       Provider<TripRequestRepository>.value(value: FakeTripRequestRepository()),
       Provider<AppInfoRepository>.value(value: FakeAppInfoRepository()),
+      Provider<PromotionsRepository>.value(value: FakePromotionsRepository()),
+      Provider<AdsRepository>.value(value: FakeAdsRepository()),
       Provider<LocationRepository>.value(
         value:
             location ??

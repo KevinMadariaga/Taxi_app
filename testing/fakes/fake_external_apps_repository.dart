@@ -15,6 +15,14 @@ class FakeExternalAppsRepository implements ExternalAppsRepository {
     return succeed;
   }
 
+  final List<Uri> links = [];
+
+  @override
+  Future<bool> openLink(Uri link) async {
+    links.add(link);
+    return succeed;
+  }
+
   final List<String> dialed = [];
 
   @override

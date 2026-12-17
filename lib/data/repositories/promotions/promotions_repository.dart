@@ -1,0 +1,47 @@
+import 'package:flutter/foundation.dart';
+import 'package:taxi_app/domain/models/promotion.dart';
+import 'package:taxi_app/utils/result.dart';
+
+/// Promociones del admin: enviarlas, corregirlas y cuáles mostrar en el
+/// inicio.
+abstract class PromotionsRepository {
+  /// Más nueva primero: el historial (50) o las recientes del inicio.
+  Stream<List<Promotion>> watch({int limit = 50});
+
+  /// `null` si ya no existe o no se pudo leer.
+  Future<Promotion?> get(String id);
+
+  /// Llega por notificación a [audience] y sale una vez en su inicio.
+  Future<Result<void>> send({
+    required String title,
+    required String body,
+    required PromotionAudience audience,
+    required int days,
+    Uint8List? image,
+  });
+
+  /// No vuelve a notificar. [days] `null` deja la vigencia como estaba.
+  Future<Result<void>> update(
+    Promotion promo, {
+    required String title,
+    required String body,
+    required PromotionAudience audience,
+    int? days,
+    Uint8List? newImage,
+    bool removeImage = false,
+  });
+
+  Future<Result<void>> delete(Promotion promo);
+
+  /// Las que ya salieron en este teléfono.
+  Future<Set<String>> seenIds();
+  Future<void> markSeen(String id);
+
+  /// Id de la que el usuario pidió ver tocando su notificación o la campana;
+  /// `null` si no hay pedido.
+  ValueListenable<String?> get requests;
+
+  /// La pedida, y la da por atendida. `forced`: desde la campana, sale aunque
+  /// ya se haya visto.
+  ({String id, bool forced})? takeRequest();
+}

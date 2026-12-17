@@ -4,9 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 import 'package:provider/provider.dart';
-import 'package:taxi_app/caracteristicas/anuncios/dominio/entidades/promocion.dart';
-import 'package:taxi_app/caracteristicas/anuncios/presentacion/widgets/carrusel_anuncios.dart';
-import 'package:taxi_app/caracteristicas/anuncios/presentacion/widgets/oyente_promociones.dart';
+import 'package:taxi_app/domain/models/promotion.dart';
+import 'package:taxi_app/ui/core/widgets/promotion_listener.dart';
 import 'package:taxi_app/caracteristicas/tour_introductorio/presentacion/paso_tour.dart';
 import 'package:taxi_app/caracteristicas/tour_introductorio/presentacion/tour_introductorio.dart'
     show mostrarTourIntroductorio;
@@ -26,6 +25,7 @@ import 'package:taxi_app/ui/trip_history/widgets/trip_history_screen.dart';
 import 'package:taxi_app/utils/result.dart';
 import 'package:taxi_app/widgets/confirmar_dialog.dart';
 
+import 'ads_carousel.dart';
 import 'advertise_business.dart';
 import 'client_home_navigation.dart';
 import 'destination_search_box.dart';
@@ -618,9 +618,9 @@ class _ClientHomeViewState extends State<_ClientHomeView>
                     ),
                   ],
                 ),
-                OyentePromociones(
-                  publico: AudienciaPromocion.clientes,
-                  habilitado: _promotionsEnabled,
+                PromotionListener(
+                  audience: PromotionAudience.clients,
+                  enabled: _promotionsEnabled,
                 ),
               ],
             ),
@@ -740,7 +740,7 @@ class _ClientHomeViewState extends State<_ClientHomeView>
                   ),
                   const SizedBox(height: sectionGap),
                   // Solo los anuncios del admin; sin anuncios no ocupa espacio.
-                  CarruselAnuncios(alto: carouselHeight),
+                  AdsCarousel(height: carouselHeight),
                 ],
               ),
               // Flota sobre el contenido: aparece sin mover la pantalla y se

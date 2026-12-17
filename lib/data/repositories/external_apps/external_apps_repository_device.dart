@@ -26,6 +26,16 @@ class ExternalAppsRepositoryDevice implements ExternalAppsRepository {
   }
 
   @override
+  Future<bool> openLink(Uri link) async {
+    try {
+      return await _service.open(link);
+    } catch (e, st) {
+      ErrorReporter.report(e, st, reason: 'external_apps_repository_device');
+      return false;
+    }
+  }
+
+  @override
   Future<bool> dial(String number) async {
     try {
       // Sin `canOpen` antes: en algunos Android responde que no y sí marca.

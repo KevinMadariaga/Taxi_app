@@ -4,6 +4,12 @@ import 'package:taxi_app/core/constants/app_constants.dart';
 import 'package:taxi_app/core/services/app_remote_config_service.dart';
 import 'package:taxi_app/core/theme/theme_controller.dart';
 import 'package:taxi_app/data/repositories/admin_inbox/admin_inbox_repository.dart';
+import 'package:taxi_app/data/repositories/ads/ads_repository.dart';
+import 'package:taxi_app/data/repositories/ads/ads_repository_firebase.dart';
+import 'package:taxi_app/data/repositories/promotions/promotions_repository.dart';
+import 'package:taxi_app/data/repositories/promotions/promotions_repository_firebase.dart';
+import 'package:taxi_app/data/services/ads/ads_firestore_service.dart';
+import 'package:taxi_app/data/services/promotions/promotions_firestore_service.dart';
 import 'package:taxi_app/data/repositories/admin_inbox/admin_inbox_repository_firebase.dart';
 import 'package:taxi_app/data/repositories/app_feedback/app_feedback_repository.dart';
 import 'package:taxi_app/data/repositories/app_feedback/app_feedback_repository_firebase.dart';
@@ -152,6 +158,8 @@ List<SingleChildWidget> buildProviders({
     Provider(create: (_) => ManagedUserFirestoreService()),
     Provider(create: (_) => MembershipFirestoreService()),
     Provider(create: (_) => AdminInboxService()),
+    Provider(create: (_) => AdsFirestoreService()),
+    Provider(create: (_) => PromotionsFirestoreService()),
 
     // Repositorios: la UI y los casos de uso solo ven el contrato abstracto.
     Provider<AuthRepository>(
@@ -271,6 +279,14 @@ List<SingleChildWidget> buildProviders({
     ),
     Provider<AdminInboxRepository>(
       create: (c) => AdminInboxRepositoryFirebase(service: c.read()),
+    ),
+
+    // Anuncios del carrusel y promociones (cliente, conductor y admin).
+    Provider<AdsRepository>(
+      create: (c) => AdsRepositoryFirebase(service: c.read()),
+    ),
+    Provider<PromotionsRepository>(
+      create: (c) => PromotionsRepositoryFirebase(service: c.read()),
     ),
 
     // Casos de uso: solo los que combinan más de un repositorio.

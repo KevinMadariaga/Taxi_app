@@ -62,9 +62,14 @@ AppBar appBarNeutra(
 }
 
 /// Pestañas con el estilo de la app: indicador ámbar, texto del tema.
-TabBar tabBarNeutra(BuildContext context, {required List<Widget> tabs}) {
+TabBar tabBarNeutra(
+  BuildContext context, {
+  required List<Widget> tabs,
+  TabController? controller,
+}) {
   final palette = context.palette;
   return TabBar(
+    controller: controller,
     tabs: tabs,
     indicatorColor: AppColores.primary,
     indicatorWeight: 3,

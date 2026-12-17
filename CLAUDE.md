@@ -39,7 +39,7 @@ View → ViewModel/Controller → UseCase/Repository/Service → Firebase → no
 
 - **`core/`** — Infraestructura transversal: constantes, tema, auth adapter, servicios (remote config, conectividad, fotos, panel admin), y `core/modelos/` con los modelos compartidos (`VehicleType`, `LocationModel`).
 - **`data/`** y **`domain/`** — Ya en la estructura objetivo (ver `AGENTS.md`).
-- **`caracteristicas/`** — Legacy por feature: `anuncios/`, `estadisticas/`,
+- **`caracteristicas/`** — Legacy por feature: `estadisticas/`,
   `disponibilidad_conductores/` y `tour_introductorio/`.
 - **`widgets/`** — Componentes UI reutilizables globales.
 - **`core/helpers/`** — mapas y responsive (no existe `lib/helper/`).

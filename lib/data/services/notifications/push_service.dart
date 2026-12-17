@@ -194,7 +194,7 @@ class PushService {
   StreamSubscription<RemoteMessage>? _openedAppSub;
 
   /// Promoción que el usuario pidió ver tocando su notificación (local o
-  /// del sistema) o la campana. La muestra `OyentePromociones` en el
+  /// del sistema) o la campana. La muestra `PromotionListener` en el
   /// inicio apenas está a la vista — también si la app venía cerrada.
   final ValueNotifier<String?> promotionToOpen = ValueNotifier(null);
 

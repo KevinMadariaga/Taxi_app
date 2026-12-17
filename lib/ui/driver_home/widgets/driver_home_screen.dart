@@ -4,8 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:provider/provider.dart';
-import 'package:taxi_app/caracteristicas/anuncios/dominio/entidades/promocion.dart';
-import 'package:taxi_app/caracteristicas/anuncios/presentacion/widgets/oyente_promociones.dart';
+import 'package:taxi_app/domain/models/promotion.dart';
+import 'package:taxi_app/ui/core/widgets/promotion_listener.dart';
 import 'package:taxi_app/caracteristicas/tour_introductorio/presentacion/paso_tour.dart';
 import 'package:taxi_app/caracteristicas/tour_introductorio/presentacion/tour_introductorio.dart';
 import 'package:taxi_app/core/app_colores.dart';
@@ -482,9 +482,9 @@ class _DriverHomeViewState extends State<_DriverHomeView>
             fit: StackFit.expand,
             clipBehavior: Clip.none,
             children: [
-              OyentePromociones(
-                publico: AudienciaPromocion.conductores,
-                habilitado: _promotionsEnabled,
+              PromotionListener(
+                audience: PromotionAudience.drivers,
+                enabled: _promotionsEnabled,
               ),
               Positioned.fill(
                 child: IndexedStack(

@@ -3,6 +3,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:taxi_app/data/repositories/promotions/promotions_repository.dart';
 import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
 import 'package:taxi_app/data/repositories/driver_pause/driver_pause_repository.dart';
 import 'package:taxi_app/data/repositories/driver_presence/driver_presence_repository.dart';
@@ -29,6 +30,7 @@ import 'package:taxi_app/ui/driver_home/widgets/driver_idle_map.dart';
 import 'package:taxi_app/ui/driver_home/widgets/request_preview_map.dart';
 import 'package:taxi_app/utils/result.dart';
 
+import '../../../../testing/fakes/fake_promotions_repository.dart';
 import '../../../../testing/fakes/fake_app_info_repository.dart';
 import '../../../../testing/fakes/fake_auth_repository.dart';
 import '../../../../testing/fakes/fake_trip_repository.dart';
@@ -102,6 +104,9 @@ void main() {
             value: FakeTripRepository()..unrated = unratedTripId,
           ),
           Provider<AppInfoRepository>.value(value: FakeAppInfoRepository()),
+          Provider<PromotionsRepository>.value(
+            value: FakePromotionsRepository(),
+          ),
         ],
         child: ScreenUtilInit(
           designSize: const Size(390, 844),
