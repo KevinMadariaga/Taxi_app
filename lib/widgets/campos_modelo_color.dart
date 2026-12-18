@@ -53,6 +53,10 @@ class _CamposModeloColorState extends State<CamposModeloColor> {
   /// Eligió "Otro": el campo de texto se muestra aunque aún esté vacío.
   bool _escribiendoOtro = false;
 
+  /// Foco del cuadro de "Otro": distingue lo que escribe la persona de lo
+  /// que llega de afuera (el perfil cargado).
+  final _focoOtro = FocusNode();
+
   /// Lo elegido en la lista según el texto guardado: el color si está en
   /// ella, "Otro" si es uno escrito, o nada si está vacío.
   String? get _elegido {
@@ -87,12 +91,20 @@ class _CamposModeloColorState extends State<CamposModeloColor> {
   @override
   void dispose() {
     widget.colorController.removeListener(_alCambiarTexto);
+    _focoOtro.dispose();
     super.dispose();
   }
 
   /// El perfil puede llegar después: la lista sigue al texto guardado. Al
   /// escribir en "Otro" no cambia lo elegido y no se reconstruye nada.
   void _alCambiarTexto() {
+    // Llegó un color sin que estuviera escribiendo (el perfil cargó después
+    // de elegir "Otro"): la lista vuelve a seguir al texto.
+    if (_escribiendoOtro &&
+        !_focoOtro.hasFocus &&
+        widget.colorController.text.trim().isNotEmpty) {
+      _escribiendoOtro = false;
+    }
     final elegido = _elegido;
     if (elegido != _mostrado) setState(() => _mostrado = elegido);
   }
@@ -146,6 +158,7 @@ class _CamposModeloColorState extends State<CamposModeloColor> {
           _Campo(
             controller: widget.colorController,
             hint: 'Escribe el color',
+            focusNode: _focoOtro,
             icono: Icons.palette_outlined,
             error: widget.errorColor,
             enabled: widget.enabled,
@@ -299,9 +312,11 @@ class _Campo extends StatelessWidget {
     required this.capitalizacion,
     required this.formatters,
     required this.onChanged,
+    this.focusNode,
   });
 
   final TextEditingController controller;
+  final FocusNode? focusNode;
   final String hint;
   final IconData icono;
   final String? error;
@@ -315,6 +330,7 @@ class _Campo extends StatelessWidget {
     final palette = context.palette;
     return TextField(
       controller: controller,
+      focusNode: focusNode,
       enabled: enabled,
       textCapitalization: capitalizacion,
       inputFormatters: formatters,
