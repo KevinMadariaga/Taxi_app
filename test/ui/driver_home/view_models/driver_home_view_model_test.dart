@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:taxi_app/domain/models/account_profile.dart';
 import 'package:taxi_app/domain/models/app_user.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
@@ -21,6 +22,7 @@ import '../../../../testing/fakes/fake_trip_repository.dart';
 import '../../../../testing/fakes/fake_trip_request_repository.dart';
 import '../../../../testing/fakes/fake_user_repository.dart';
 import '../../../../testing/fakes/fake_penalty_repository.dart';
+import '../../../test_helpers/firebase_test_setup.dart';
 
 void main() {
   late FakeUserRepository users;
@@ -89,6 +91,9 @@ void main() {
     vm.events.listen(events.add);
     vm.start();
   }
+
+  // El error del perfil se reporta a Crashlytics.
+  setUpAll(setupFirebaseForTests);
 
   setUp(() {
     users = FakeUserRepository();
@@ -175,6 +180,16 @@ void main() {
       expect(vm.isReady, isFalse);
       vm.skipLocation();
       expect(vm.isReady, isTrue);
+    });
+
+    test('si el perfil no llega por un error, ofrece reintentar', () async {
+      users.failDriver(Exception('permission-denied'));
+      await settle();
+      expect(vm.profileFailed, isTrue);
+      vm.retryProfile();
+      expect(vm.profileFailed, isFalse);
+      await connected(as: profile(connected: false));
+      expect(vm.isProfileLoaded, isTrue);
     });
 
     test('con GPS o red lentos se muestra a los 6 s, nunca sin perfil', () {
@@ -449,19 +464,114 @@ void main() {
           users.driverCalls,
           containsAll(<String>['vencer', 'desconectar']),
         );
+        // Sale del mapa sin esperar la desconexión. (`isOpenWatched` no
+        // sirve aquí: el view model del `setUp` también escucha.)
+        expect(presence.removals, 1);
       });
     });
 
-    test('volver a cliente guarda el rol; si falla no', () async {
-      users.driverWriteResult = Result.error(Exception('sin red'));
-      await vm.switchToClient.execute();
-      expect(vm.switchToClient.error, isTrue);
-      expect(session.cached.role, isNull);
-
-      users.driverWriteResult = const Result.ok(null);
-      await vm.switchToClient.execute();
-      expect(session.cached.role, UserRole.client);
+    test('vencida con la app cerrada: se desconecta y no publica', () async {
+      final expired = profile(
+        member: false,
+        expires: DateTime.now().subtract(const Duration(days: 1)),
+      );
+      // El servidor confirma que sigue vencida.
+      users.account = AccountProfile(driver: expired);
+      await connected(
+        as: profile(
+          member: false,
+          expires: DateTime.now().subtract(const Duration(days: 1)),
+        ),
+      );
+      // Llega otro perfil todavía conectado: no se escribe otra vez.
+      await connected(
+        as: profile(
+          member: false,
+          expires: DateTime.now().subtract(const Duration(days: 1)),
+        ),
+      );
+      await vm.prepareLocation();
+      expect(vm.hasMembership, isFalse);
+      expect(users.driverCalls.where((c) => c == 'desconectar'), hasLength(1));
+      // No espera solicitudes que nunca va a recibir.
+      expect(vm.isReady, isTrue);
+      expect(trips.isOpenWatched, isFalse);
+      expect(presence.published, isEmpty);
     });
+
+    test('al abrir con un vencimiento viejo en memoria no lo desconecta si el '
+        'servidor dice que la renovaron', () async {
+      users.account = AccountProfile(
+        driver: profile(expires: DateTime.now().add(const Duration(days: 30))),
+      );
+      await connected(
+        as: profile(
+          member: false,
+          expires: DateTime.now().subtract(const Duration(days: 1)),
+        ),
+      );
+      await vm.prepareLocation();
+      expect(users.driverCalls, isNot(contains('desconectar')));
+      // Mientras tanto no aparece en el mapa.
+      expect(presence.published, isEmpty);
+    });
+
+    test(
+      'al abrir vencida, si el servidor no responde lo desconecta',
+      () async {
+        users.account = null;
+        await connected(
+          as: profile(
+            member: false,
+            expires: DateTime.now().subtract(const Duration(days: 1)),
+          ),
+        );
+        expect(users.driverCalls, contains('desconectar'));
+      },
+    );
+
+    test('renovada estando "Conectado" empieza a recibir', () async {
+      // El servidor aún la ve vencida: no publica, pero la renovación llega.
+      users.account = AccountProfile(
+        driver: profile(
+          member: false,
+          expires: DateTime.now().subtract(const Duration(days: 1)),
+        ),
+      );
+      await connected(
+        as: profile(
+          member: false,
+          expires: DateTime.now().subtract(const Duration(days: 1)),
+        ),
+      );
+      expect(trips.isOpenWatched, isFalse);
+      await connected(
+        as: profile(expires: DateTime.now().add(const Duration(days: 30))),
+      );
+      expect(trips.isOpenWatched, isTrue);
+    });
+
+    test(
+      'volver a cliente guarda el rol; si falla no, pero sale del mapa',
+      () async {
+        await connected();
+        users.driverWriteResult = Result.error(Exception('sin red'));
+        await vm.switchToClient.execute();
+        expect(vm.switchToClient.error, isTrue);
+        expect(session.cached.role, isNull);
+        expect(presence.removals, 1);
+        // Mientras se guarda, nada vuelve a ponerlo en el mapa.
+        presence.published.clear();
+        trips.emitOpen([request('a')]);
+        await vm.refreshPosition();
+        await settle();
+        expect(presence.published, isEmpty);
+
+        users.driverWriteResult = const Result.ok(null);
+        await vm.switchToClient.execute();
+        expect(session.cached.role, UserRole.client);
+      },
+    );
   });
 
   group('solicitudes', () {

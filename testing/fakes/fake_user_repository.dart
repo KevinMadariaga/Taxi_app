@@ -174,6 +174,7 @@ class FakeUserRepository implements UserRepository {
   final _driver = StreamController<DriverProfile>.broadcast();
 
   void emitDriver(DriverProfile profile) => _driver.add(profile);
+  void failDriver(Object error) => _driver.addError(error);
 
   /// Escrituras del conductor, en orden.
   final driverCalls = <String>[];

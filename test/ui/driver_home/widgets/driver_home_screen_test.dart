@@ -296,6 +296,60 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
+  testWidgets(
+    'aceptar y un viaje asignado a la vez: una sola pregunta del permiso',
+    (tester) async {
+      final users = FakeUserRepository();
+      final trips = FakeTripRequestRepository();
+      await pumpHome(
+        tester,
+        users: users,
+        trips: trips,
+        location: FakeLocationRepository(gps: const Coordinates(10, 10))
+          ..backgroundGranted = false,
+      );
+      await tester.pump();
+      users.emitDriver(
+        const DriverProfile(
+          id: 'c1',
+          name: 'Ana',
+          isConnected: true,
+          membershipActive: true,
+          rating: 5,
+          ratingCount: 1,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      trips.emitOpen(const [
+        OpenTripRequest(
+          id: 'a',
+          clientId: 'cli',
+          pickup: Coordinates(10.002, 10),
+          pickupAddress: 'Parque Central',
+          fare: 9000,
+        ),
+      ]);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 750));
+      await tester.pump();
+      await tester.tap(
+        find.textContaining('Parque Central', findRichText: true),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      await tester.tap(find.text('Aceptar'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Ubicación en segundo plano'), findsOneWidget);
+
+      // El cliente le acepta una contraoferta anterior mientras pregunta.
+      trips.emitAssigned('b');
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Ubicación en segundo plano'), findsOneWidget);
+    },
+  );
+
   testWidgets('abrir y cerrar una solicitud no vuelve a cargar el inicio', (
     tester,
   ) async {

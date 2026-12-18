@@ -75,7 +75,10 @@ class _DriverHomeViewState extends State<_DriverHomeView>
   StreamSubscription<DriverHomeEvent>? _events;
 
   bool _gpsPromptShown = false;
-  bool _gpsDialogOpen = false;
+
+  /// El aviso del GPS abierto: al volver de Ajustes se cierra ese, no el que
+  /// le haya quedado encima.
+  Route<dynamic>? _gpsDialog;
   bool _requestingPermissions = false;
   bool _membershipDialogOpen = false;
   bool _enteringTrip = false;
@@ -236,9 +239,9 @@ class _DriverHomeViewState extends State<_DriverHomeView>
   }
 
   Future<void> _onResumed() async {
-    if (_gpsDialogOpen) {
+    if (_gpsDialog case final dialog? when dialog.isActive) {
       // Quien abrió el aviso vuelve a mirar el GPS al cerrarse y sigue.
-      Navigator.of(context).pop();
+      Navigator.of(context).removeRoute(dialog);
       return;
     }
     if (await _ensureLocation()) await _vm.refreshPosition();
@@ -267,9 +270,15 @@ class _DriverHomeViewState extends State<_DriverHomeView>
   Future<bool> _ensureGpsOn() async {
     if (!await _vm.isGpsOn()) {
       if (!mounted) return false;
-      _gpsDialogOpen = true;
-      final open = await askToEnableGps(context);
-      _gpsDialogOpen = false;
+      final asking = askToEnableGps(context);
+      // Ya está arriba (se abre sin esperar): se guarda su ruta, como en el
+      // inicio del cliente.
+      Navigator.of(context).popUntil((route) {
+        _gpsDialog = route;
+        return true;
+      });
+      final open = await asking;
+      _gpsDialog = null;
       if (open) {
         await _vm.openGpsSettings();
         await Future<void>.delayed(const Duration(milliseconds: 800));
@@ -289,7 +298,14 @@ class _DriverHomeViewState extends State<_DriverHomeView>
 
   /// Permiso "siempre": se pide recién al tomar un viaje, que es cuando hace
   /// falta.
-  Future<bool> _ensureBackgroundLocation() async {
+  ///
+  /// Una sola pregunta a la vez: si "Aceptar" y un viaje asignado la piden
+  /// juntos, los dos esperan la misma en vez de apilar avisos.
+  Future<bool> _ensureBackgroundLocation() => _askingBackground ??=
+      _askBackgroundLocation().whenComplete(() => _askingBackground = null);
+  Future<bool>? _askingBackground;
+
+  Future<bool> _askBackgroundLocation() async {
     if (await _vm.hasBackgroundPermission()) return true;
     if (!mounted || !await explainBackgroundLocation(context)) return false;
     if (await _vm.requestBackgroundPermission()) return true;
@@ -359,7 +375,8 @@ class _DriverHomeViewState extends State<_DriverHomeView>
   // ── Acciones ─────────────────────────────────────────────────────────────
 
   Future<void> _toggleConnection() async {
-    if (!_vm.hasMembership) {
+    // Desconectarse nunca pide membresía.
+    if (!_vm.hasMembership && !_vm.isConnected) {
       if (_membershipDialogOpen) return;
       _membershipDialogOpen = true;
       await showActivationDialog(
@@ -405,8 +422,10 @@ class _DriverHomeViewState extends State<_DriverHomeView>
     if (_accepting || _enteringTrip) return;
     setState(() => _accepting = true);
     try {
-      if (!await _ensureBackgroundLocation()) {
-        if (!mounted) return;
+      final allowed = await _ensureBackgroundLocation();
+      // Mientras se preguntaba pudo entrar otro viaje: el aviso caería encima.
+      if (!mounted || _enteringTrip) return;
+      if (!allowed) {
         mostrarAvisoAdvertencia(
           context,
           titulo: 'Ubicación en segundo plano',
@@ -499,7 +518,11 @@ class _DriverHomeViewState extends State<_DriverHomeView>
                         fit: StackFit.expand,
                         children: [
                           _home(vm),
-                          HomeEntryCover(isReady: vm.isReady),
+                          HomeEntryCover(
+                            isReady: vm.isReady,
+                            failed: vm.profileFailed,
+                            onRetry: vm.retryProfile,
+                          ),
                         ],
                       ),
                     ),

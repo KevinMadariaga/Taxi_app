@@ -137,7 +137,7 @@ class RequestPreviewCard extends StatelessWidget {
                           if (owesPenalty) ...[
                             const SizedBox(height: 12),
                             PenaltyNotice(
-                              fare: request.myOffer ?? request.fare ?? 0,
+                              fare: request.fare ?? 0,
                               forDriver: true,
                             ),
                           ],
@@ -222,8 +222,9 @@ class _ClientAndFare extends StatelessWidget {
     final palette = context.palette;
     final photo = request.clientPhotoUrl ?? '';
     final fare = request.fare;
+    // Arriba, lo que paga "Aceptar": aceptar es al valor del cliente y
+    // descarta la contraoferta.
     final offer = request.myOffer;
-    final price = offer ?? fare;
     final payment = _payment(request.paymentMethod);
     final secondary = TextStyle(fontSize: 14, color: palette.textSecondary);
     return Row(
@@ -264,11 +265,11 @@ class _ClientAndFare extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              if (price != null)
+              if (fare != null)
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
-                    '\$${formatCurrency(price)}',
+                    '\$${formatCurrency(fare)}',
                     style: TextStyle(
                       fontSize: 28,
                       height: 1.1,
@@ -281,16 +282,11 @@ class _ClientAndFare extends StatelessWidget {
                 Text.rich(
                   TextSpan(
                     children: [
-                      const TextSpan(text: 'Tu oferta'),
-                      if (fare != null) ...[
-                        const TextSpan(text: ' · '),
-                        TextSpan(
-                          text: '\$${formatCurrency(fare)}',
-                          style: const TextStyle(
-                            decoration: TextDecoration.lineThrough,
-                          ),
-                        ),
-                      ],
+                      const TextSpan(text: 'Tu oferta · '),
+                      TextSpan(
+                        text: '\$${formatCurrency(offer)}',
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
                     ],
                   ),
                   textAlign: TextAlign.end,

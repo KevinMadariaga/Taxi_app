@@ -314,6 +314,22 @@ void main() {
     expect(find.text('Llevar'), findsNothing);
   });
 
+  testWidgets('con contraoferta, arriba va el valor al que se acepta', (
+    tester,
+  ) async {
+    await pumpCard(
+      tester,
+      size: const Size(390, 844),
+      viewPaddingBottom: 0,
+      statusBarTop: 24,
+      paddingBottom: 0,
+      contraoferta: true,
+    );
+    // "Aceptar" toma el valor del cliente, no la contraoferta.
+    expect(find.text('\$5'), findsOneWidget);
+    expect(find.text('Tu oferta · \$6', findRichText: true), findsOneWidget);
+  });
+
   test('la cámara pone el avance hacia arriba y deja ver los dos puntos', () {
     const size = Size(390, 400);
     const center = LatLng(10.5, -66.9);

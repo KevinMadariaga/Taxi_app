@@ -152,6 +152,7 @@ class DriverHomeViewModel extends ChangeNotifier {
   bool _locationSettled = false;
   bool _requestsSettled = false;
   bool _entryExpired = false;
+  bool _profileFailed = false;
   bool _disposed = false;
 
   DriverProfile? _profile;
@@ -227,6 +228,30 @@ class DriverHomeViewModel extends ChangeNotifier {
   /// Antes no se sabe si está conectado ni si tiene membresía.
   bool get isProfileLoaded => _profile != null;
 
+  /// No llegó el perfil (sin red ni caché, o sin permiso): sin él la entrada
+  /// esperaría para siempre.
+  bool get profileFailed => _profileFailed;
+
+  void retryProfile() {
+    final uid = userId;
+    if (uid == null) return;
+    _profileFailed = false;
+    unawaited(_profileSub?.cancel());
+    _profileSub = _watchProfile(uid);
+    _notify();
+  }
+
+  StreamSubscription<DriverProfile> _watchProfile(String uid) => _users
+      .watchDriver(uid)
+      .listen(
+        _onProfile,
+        onError: (Object e, StackTrace st) {
+          _profileFailed = true;
+          _notify();
+          _report('perfil')(e, st);
+        },
+      );
+
   bool _paymentsHint = false;
 
   /// "Configura tus medios de pago": se va al cerrarlo o al registrarlos.
@@ -261,6 +286,14 @@ class DriverHomeViewModel extends ChangeNotifier {
 
   bool get isConnected => _profile?.isConnected ?? false;
   bool get hasMembership => _wasActive ?? false;
+
+  /// Conectado y con membresía: solo así se publica la posición y se reciben
+  /// solicitudes. Si venció, el perfil dice "conectado" hasta que llega la
+  /// desconexión, y en ese rato no debe aparecer en el mapa.
+  bool get _online => !_leaving && isConnected && hasMembership;
+
+  /// Pasó a cliente: ya no publica aunque el perfil aún diga conectado.
+  bool _leaving = false;
 
   Coordinates? get position => _position;
 
@@ -297,9 +330,7 @@ class DriverHomeViewModel extends ChangeNotifier {
       _owesPenalty = pending;
       _notify();
     });
-    _profileSub = _users
-        .watchDriver(uid)
-        .listen(_onProfile, onError: _report('perfil'));
+    _profileSub = _watchProfile(uid);
     _assignedSub = _trips
         .watchAssigned(uid)
         .listen(
@@ -320,21 +351,25 @@ class DriverHomeViewModel extends ChangeNotifier {
   // ── Perfil, conexión y membresía ────────────────────────────────────────
 
   void _onProfile(DriverProfile profile) {
-    final wasConnected = isConnected;
+    // En línea = conectado y con membresía: renovarla estando "Conectado"
+    // también debe empezar a recibir.
+    final wasOnline = _online;
     final vehicleChanged = _profile?.vehicleType != profile.vehicleType;
     _profile = profile;
+    _profileFailed = false;
     if (!_hasProfileRating && _tripRating == null) {
       unawaited(_loadRatingFromTrips());
     }
 
-    if (isConnected && !wasConnected) {
+    // Antes de publicar: si venció con la app cerrada, no debe aparecer.
+    _checkMembership();
+    if (_online && !wasOnline) {
       _startReceiving();
-    } else if (!isConnected && wasConnected) {
+    } else if (!_online && wasOnline) {
       _stopReceiving();
     } else if (vehicleChanged) {
       _refreshRequests();
     }
-    _checkMembership();
     _notify();
   }
 
@@ -365,14 +400,37 @@ class DriverHomeViewModel extends ChangeNotifier {
     _wasActive = active;
     if (!active) {
       // Venció conectado: si no, el botón seguiría en "Conectado" sin poder
-      // recibir viajes.
+      // recibir viajes. Solo al vencer: los perfiles que siguen llegando
+      // antes del cambio no repiten la escritura.
       if (before == true && isConnected) {
+        // Se corta ya, sin esperar a que Firestore confirme la desconexión.
+        _stopReceiving();
         unawaited(_users.setDriverAvailable(profile.id, false));
+      } else if (before == null && isConnected) {
+        // Al abrir ya no se publica (`_online`), pero no se desconecta aún.
+        unawaited(_confirmExpired(profile.id));
       }
     } else if (before == false || (before == null && welcomeIfActive)) {
       if (before == false) unawaited(_alerts.membershipActivated(profile.id));
       _events.add(const MembershipActivated());
     }
+  }
+
+  /// Al abrir, el primer perfil puede venir de la memoria del teléfono con un
+  /// vencimiento viejo (lo renovaron con la app cerrada): se pregunta al
+  /// servidor antes de desconectarlo. Sin red responde la memoria; si la
+  /// consulta falla se desconecta igual: si no, quedaría en "Conectado" sin
+  /// recibir viajes y nada lo volvería a revisar.
+  Future<void> _confirmExpired(String uid) async {
+    final result = await _users.getAccount(uid);
+    if (_disposed) return;
+    final expired = switch (result) {
+      Ok(:final value) =>
+        value.driver.isConnected &&
+            !value.driver.hasMembershipAt(DateTime.now()),
+      Error() => true,
+    };
+    if (expired) unawaited(_users.setDriverAvailable(uid, false));
   }
 
   Future<void> _expireMembership() async {
@@ -407,9 +465,14 @@ class DriverHomeViewModel extends ChangeNotifier {
     await _profileSub?.cancel();
     _membershipTimer?.cancel();
     if (uid == null) return const Result.ok(null);
+    // Aunque falle se navega al inicio del cliente: no debe quedar visible
+    // como conductor. Sin red, el borrado sale al volver la conexión. Se
+    // corta también lo que aún podía publicar mientras se guarda el cambio
+    // (solicitudes que llegan, una lectura del GPS en curso).
+    _leaving = true;
+    _stopReceiving();
     final result = await _users.switchToClient(uid);
     if (result is Ok) {
-      _leaveMap();
       await _session.remember(role: UserRole.client);
     }
     return result;
@@ -505,7 +568,7 @@ class DriverHomeViewModel extends ChangeNotifier {
     final live =
         !_disposed &&
         !_inBackground &&
-        isConnected &&
+        _online &&
         _announcedTrips.isEmpty &&
         _isWatched;
     if (!live) {
@@ -541,7 +604,7 @@ class DriverHomeViewModel extends ChangeNotifier {
   /// reloj.
   void _publishPosition(Coordinates position, {bool live = false}) {
     final uid = userId;
-    if (uid == null || !isConnected) return;
+    if (uid == null || !_online) return;
     if (_inBackground && !_owesPosition) return;
     if (_announcedTrips.isNotEmpty) return;
     final last = _publishedPosition;
@@ -896,7 +959,7 @@ class DriverHomeViewModel extends ChangeNotifier {
   void _notify() {
     if (_disposed) return;
     final settled =
-        _locationSettled && (!isConnected || _requestsSettled) || _entryExpired;
+        _locationSettled && (!_online || _requestsSettled) || _entryExpired;
     // Sin perfil no se sabe ni si está conectado: eso se espera siempre.
     if (!isReady && isProfileLoaded && settled) {
       _entryTimer?.cancel();
