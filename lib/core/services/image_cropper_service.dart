@@ -13,15 +13,40 @@ class ImageCropperService {
   /// Foto de perfil: encuadre cuadrado con guía circular (así se ve en el
   /// perfil). Editor en oscuro con los acentos de Ride, igual que la vista
   /// previa de voltear (`FlipPreviewView`) que va antes.
-  Future<File?> cropProfileImage({required String sourcePath}) async {
+  Future<File?> cropProfileImage({required String sourcePath}) => _editorRide(
+    sourcePath: sourcePath,
+    titulo: 'Encuadra tu foto',
+    proporcion: const CropAspectRatio(ratioX: 1, ratioY: 1),
+    estilo: CropStyle.circle,
+    calidad: 92,
+  );
+
+  /// Foto del vehículo: mismo editor que la de perfil, en rectángulo 16:9,
+  /// que es como se ve en el formulario y en Mis vehículos.
+  Future<File?> cropVehicleImage({required String sourcePath}) => _editorRide(
+    sourcePath: sourcePath,
+    titulo: 'Encuadra tu vehículo',
+    proporcion: const CropAspectRatio(ratioX: 16, ratioY: 9),
+    estilo: CropStyle.rectangle,
+    calidad: 90,
+  );
+
+  /// Editor oscuro con los acentos de Ride y la proporción fija.
+  Future<File?> _editorRide({
+    required String sourcePath,
+    required String titulo,
+    required CropAspectRatio proporcion,
+    required CropStyle estilo,
+    required int calidad,
+  }) async {
     final cropped = await ImageCropper().cropImage(
       sourcePath: sourcePath,
       compressFormat: ImageCompressFormat.jpg,
-      compressQuality: 92,
-      aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
+      compressQuality: calidad,
+      aspectRatio: proporcion,
       uiSettings: [
         AndroidUiSettings(
-          toolbarTitle: 'Encuadra tu foto',
+          toolbarTitle: titulo,
           toolbarColor: _editorBackground,
           toolbarWidgetColor: Colors.white,
           backgroundColor: Colors.black,
@@ -32,41 +57,18 @@ class ImageCropperService {
           cropFrameStrokeWidth: 4,
           dimmedLayerColor: Colors.black.withValues(alpha: 0.75),
           showCropGrid: false,
-          cropStyle: CropStyle.circle,
+          cropStyle: estilo,
           lockAspectRatio: true,
           hideBottomControls: false,
         ),
         IOSUiSettings(
-          title: 'Encuadra tu foto',
+          title: titulo,
           doneButtonTitle: 'Listo',
           cancelButtonTitle: 'Cancelar',
-          cropStyle: CropStyle.circle,
+          cropStyle: estilo,
           aspectRatioLockEnabled: true,
           resetAspectRatioEnabled: false,
           aspectRatioPickerButtonHidden: true,
-        ),
-      ],
-    );
-
-    if (cropped == null) return null;
-    return File(cropped.path);
-  }
-
-  Future<File?> cropVehicleImage({required String sourcePath}) async {
-    final cropped = await ImageCropper().cropImage(
-      sourcePath: sourcePath,
-      compressFormat: ImageCompressFormat.jpg,
-      compressQuality: 90,
-      aspectRatio: const CropAspectRatio(ratioX: 4, ratioY: 3),
-      uiSettings: [
-        AndroidUiSettings(
-          toolbarTitle: 'Ajustar foto del vehiculo',
-          lockAspectRatio: false,
-          hideBottomControls: false,
-        ),
-        IOSUiSettings(
-          title: 'Ajustar foto del vehiculo',
-          aspectRatioLockEnabled: false,
         ),
       ],
     );
