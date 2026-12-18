@@ -23,8 +23,11 @@ void main() {
       expect(find.text('Agrega la foto de tu carro.'), findsOneWidget);
       expect(find.text('Escribe la placa de tu carro.'), findsOneWidget);
       expect(find.text('Indica el color de tu carro.'), findsOneWidget);
+      // El color se elige de una lista desplegable.
+      await tapText(tester, 'Elige el color');
       await tapText(tester, 'Blanco');
       expect(find.text('Indica el color de tu carro.'), findsNothing);
+      expect(find.text('Escribe el color'), findsNothing);
       await tester.enterText(find.byType(TextField).first, 'abc-12');
       await tester.pump();
       expect(find.text('ABC12'), findsOneWidget);
@@ -32,6 +35,45 @@ void main() {
       expect(fakes.users.savedVehicles, isEmpty);
     });
   }
+
+  testWidgets('"Otro" deja escribir un color que no está en la lista', (
+    tester,
+  ) async {
+    await fakes.pump(tester, const DriverRegistrationScreen());
+    await tapText(tester, 'Elige el color');
+    // Es la última de la lista: hay que bajar en el menú.
+    await tester.scrollUntilVisible(
+      find.text('Otro'),
+      100,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tapText(tester, 'Otro');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Escribe el color'),
+      'Morado',
+    );
+    await tester.pump();
+    expect(find.text('Morado'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('volver a elegir "Otro" no borra el color escrito', (
+    tester,
+  ) async {
+    fakes.users.account = const AccountProfile(
+      driver: DriverProfile(id: 'u1', vehicleColor: 'Gris oscuro'),
+    );
+    await fakes.pump(tester, const DriverRegistrationScreen());
+    expect(find.text('Gris oscuro'), findsOneWidget);
+    await tapText(tester, 'Otro');
+    await tester.scrollUntilVisible(
+      find.text('Otro').last,
+      100,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tapText(tester, 'Otro');
+    expect(find.text('Gris oscuro'), findsOneWidget);
+  });
 
   group('con los datos completos', () {
     setUp(
@@ -46,6 +88,15 @@ void main() {
         ),
       ),
     );
+
+    testWidgets('el color guardado aparece elegido en la lista', (
+      tester,
+    ) async {
+      await fakes.pump(tester, const DriverRegistrationScreen(), settle: false);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Negro'), findsOneWidget);
+      expect(find.text('Elige el color'), findsNothing);
+    });
 
     testWidgets('entra como conductor con la bienvenida', (tester) async {
       await fakes.pump(tester, const DriverRegistrationScreen(), settle: false);
