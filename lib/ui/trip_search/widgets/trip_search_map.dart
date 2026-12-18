@@ -44,10 +44,6 @@ class _TripSearchMapState extends State<TripSearchMap> {
   /// Gira de la recogida hacia el destino, en un solo movimiento suave.
   static const Duration _turn = Duration(milliseconds: 1100);
 
-  /// Los más cercanos entran en el encuadre: con un viaje corto, encuadrar
-  /// solo recogida y destino dejaba fuera a los conductores a 1–4 km.
-  static const int _framedDrivers = 3;
-
   /// En una zona densa el valor de ver más conductores se satura antes.
   static const int _maxDrivers = 50;
 
@@ -70,9 +66,6 @@ class _TripSearchMapState extends State<TripSearchMap> {
   bool _following = true;
   Offset? _touchStart;
 
-  /// El primer encuadre puede llegar antes que los conductores: cuando
-  /// aparecen se re-encuadra UNA vez para incluirlos.
-  bool _framedWithDrivers = false;
   int _fitGen = 0;
 
   @override
@@ -83,8 +76,8 @@ class _TripSearchMapState extends State<TripSearchMap> {
   }
 
   /// Re-encuadra cuando llega algo que cambia la vista: recogida, destino,
-  /// la ruta terminada (antes llegaba después del encuadre y quedaba fuera)
-  /// o los primeros conductores. Mientras la ruta se traza no se mueve:
+  /// o la ruta terminada (antes llegaba después del encuadre y quedaba fuera).
+  /// Los conductores no mueven la cámara. Mientras la ruta se traza no se mueve:
   /// girar ahora y otra vez al llegar se veía como dos saltos.
   @override
   void didUpdateWidget(covariant TripSearchMap old) {
@@ -95,8 +88,7 @@ class _TripSearchMapState extends State<TripSearchMap> {
         (old.pickup == null && widget.pickup != null) ||
         (old.destination == null && widget.destination != null) ||
         old.routeLoading ||
-        old.route.length != widget.route.length ||
-        (!_framedWithDrivers && _nearby.isNotEmpty);
+        old.route.length != widget.route.length;
     if (changed) _fit();
   }
 
@@ -197,20 +189,16 @@ class _TripSearchMapState extends State<TripSearchMap> {
     if (controller == null || !mounted || pickup == null) return false;
     if (box == null || !box.hasSize) return false;
     final destination = widget.destination;
-    // Antes de animar: el contador redibuja cada segundo y, si se marcara
-    // al terminar, el giro de 1,1 s se reiniciaba a mitad de camino.
-    _framedWithDrivers = _nearby.isNotEmpty;
-
     final CameraPosition camera;
     if (destination == null) {
       camera = CameraPosition(target: _latLng(pickup), zoom: _singlePointZoom);
     } else {
-      // Ruta completa (no solo sus extremos) y los conductores más cercanos.
+      // Solo la ruta completa (no solo sus extremos): es lo principal. Los
+      // conductores activos quedan en el mapa y se ven al alejarlo.
       final points = [
         _latLng(pickup),
         _latLng(destination),
         ...widget.route.map(_latLng),
-        for (final d in _nearby.take(_framedDrivers)) _latLng(d.position),
       ];
       final bearing = ProyeccionMercator.bearingDegrees(
         _latLng(pickup),
