@@ -1,13 +1,19 @@
 // Penalización por cancelar con el pasajero a bordo.
 //
 // Regla de negocio: quien cancela con el viaje `en ruta`, sin un motivo exento,
-// debe el 10 % de su siguiente viaje. Si debe el cliente, ese viaje le sale más
+// la primera vez solo queda avisado; la segunda debe el 10 % de su siguiente
+// viaje y el conteo vuelve a empezar. Si debe el cliente, ese viaje le sale más
 // caro; si debe el conductor, cobra menos. Siempre entre ellos dos: la app no
 // recibe dinero.
 //
-// La deuda vive en `penalizaciones/{uid}`, con una entrada por rol porque una
-// misma cuenta puede ser cliente y conductor: `{solicitudId, motivo, creadaEn,
-// aplicadaEn?}`. Solo la escribe el servidor.
+// Todo vive en `penalizaciones/{uid}`, con una entrada por rol porque una
+// misma cuenta puede ser cliente y conductor: la deuda en `{rol}`
+// (`{solicitudId, motivo, creadaEn, aplicadaEn?}`) y el aviso en
+// `avisos.{rol}` (1 = ya canceló una vez sin pagar). Solo lo escribe el
+// servidor.
+//
+// Toda cancelación en ruta (con o sin motivo exento) marca el viaje con
+// `canceladaEnRuta: true`, para que salga en el historial.
 
 const PORCENTAJE = 10;
 
@@ -59,13 +65,23 @@ function calcularAjuste(total, { cliente, conductor }) {
 const refDe = (db, uid) => db.collection("penalizaciones").doc(uid);
 const datos = (snap) => (snap.exists ? snap.data() : {});
 
-/** Anota la deuda. Una por persona y rol: si ya debe, no se acumula. */
-async function anotarDeuda(db, { uid, rol, solicitudId, motivo, ahora }) {
+/**
+ * Cuenta la cancelación: la primera solo deja el aviso; con el aviso ya
+ * puesto, anota la deuda y el conteo vuelve a cero. Una deuda por persona y
+ * rol: si ya debe, no se acumula ni cuenta.
+ */
+async function anotarCancelacion(db, { uid, rol, solicitudId, motivo, ahora }) {
   await db.runTransaction(async (tx) => {
     const deudas = datos(await tx.get(refDe(db, uid)));
     if (deudas[rol]) return;
+    const avisos = deudas.avisos || {};
+    if (!avisos[rol]) {
+      tx.set(refDe(db, uid), { ...deudas, avisos: { ...avisos, [rol]: 1 } });
+      return;
+    }
     tx.set(refDe(db, uid), {
       ...deudas,
+      avisos: { ...avisos, [rol]: 0 },
       [rol]: { solicitudId, motivo: motivo || "", creadaEn: ahora },
     });
   });
@@ -152,7 +168,7 @@ async function procesarPenalizacion(
   }
   const rol = rolPenalizado(estadoAnterior, estadoNuevo, data);
   if (rol && uidDe(rol) && (await unaVez())) {
-    await anotarDeuda(db, {
+    await anotarCancelacion(db, {
       uid: uidDe(rol),
       rol,
       solicitudId,
@@ -160,9 +176,19 @@ async function procesarPenalizacion(
       ahora,
     });
   }
+  // Al final: si falla, el cobro ya quedó anotado.
+  if (estadoAnterior === "en ruta" && estadoNuevo === "cancelado") {
+    // No cambia el estado: no vuelve a disparar este trigger.
+    const viajeRef = db.collection("solicitudes").doc(solicitudId);
+    await db.runTransaction(async (tx) => tx.update(viajeRef, { canceladaEnRuta: true }));
+  }
 }
 
+/** Una cancelada en ruta no se purga: sale en el historial. */
+const seConservaCancelada = (data) => data.canceladaEnRuta === true;
+
 module.exports = {
+  seConservaCancelada,
   PORCENTAJE,
   MOTIVOS_EXENTOS,
   rolPenalizado,

@@ -9,6 +9,7 @@ import 'package:taxi_app/ui/core/trip_metrics.dart';
 import 'package:taxi_app/ui/trip_chat/view_models/trip_chat_view_model.dart';
 
 import '../../../../testing/fakes/fake_external_apps_repository.dart';
+import '../../../../testing/fakes/fake_penalty_repository.dart';
 import '../../../../testing/fakes/fake_route_repository.dart';
 import '../../../../testing/fakes/fake_trip_alerts_repository.dart';
 import '../../../../testing/fakes/fake_trip_cache_repository.dart';
@@ -50,6 +51,7 @@ void main() {
       cache: cache,
       alerts: alerts,
       externalApps: FakeExternalAppsRepository(),
+      penalties: FakePenaltyRepository(),
       now: () => now,
       chat: TripChatViewModel(
         tripId: 'v1',

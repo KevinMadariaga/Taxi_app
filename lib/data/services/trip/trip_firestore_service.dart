@@ -95,7 +95,7 @@ class TripFirestoreService {
 
   /// Se filtra aquí y no en la consulta: los viajes viejos guardaron el estado
   /// de otras formas.
-  Stream<TripHistory> watchCompleted(String userId, {required bool asDriver}) =>
+  Stream<TripHistory> watchHistory(String userId, {required bool asDriver}) =>
       _trips
           .where(asDriver ? 'conductor.id' : 'cliente.id', isEqualTo: userId)
           // Para saber cuándo el servidor confirmó lo que salió de la copia.
@@ -103,7 +103,7 @@ class TripFirestoreService {
           .map((snapshot) {
             final trips = [
               for (final doc in snapshot.docs) parse(doc.id, doc.data()),
-            ]..removeWhere((t) => t.status != SolicitudEstado.completado);
+            ]..removeWhere((t) => !t.isInHistory);
             trips.sort((a, b) {
               final first = a.finishedAt, second = b.finishedAt;
               if (first == null || second == null) {
@@ -406,6 +406,7 @@ class TripFirestoreService {
               .toLowerCase() ==
           'moto',
       finishedAt: _finishedAt(data),
+      cancelledOnRoute: data['canceladaEnRuta'] == true,
       ratingByClient: _rating(
         data['calificacion'] ??
             data['calificacion_cliente'] ??
@@ -423,7 +424,10 @@ class TripFirestoreService {
   }
 
   static DateTime? _finishedAt(Map<String, dynamic> data) {
-    final value = data['completedAt'] ?? data['fecha de terminacion'];
+    final value =
+        data['completedAt'] ??
+        data['fecha de terminacion'] ??
+        data['cancelledAt'];
     return value is Timestamp ? value.toDate() : null;
   }
 

@@ -132,8 +132,22 @@ void main() {
       'cliente': {'id': 'u1'},
       'status': 'completado',
     });
-    final history = await service.watchCompleted('u1', asDriver: false).first;
+    final history = await service.watchHistory('u1', asDriver: false).first;
     expect([for (final t in history.trips) t.id], ['b', 'a', 'sin-fecha']);
+  });
+
+  test('el historial trae los cancelados en ruta, con su fecha', () async {
+    await addTrip('a', day: 5);
+    await addTrip('c', day: 12, status: 'cancelado');
+    await db.collection('solicitudes').doc('r').set({
+      'cliente': {'id': 'u1'},
+      'estado': 'cancelado',
+      'canceladaEnRuta': true,
+      'cancelledAt': Timestamp.fromDate(DateTime(2026, 1, 8)),
+    });
+    final history = await service.watchHistory('u1', asDriver: false).first;
+    expect([for (final t in history.trips) t.id], ['r', 'a']);
+    expect(history.trips.first.cancelledOnRoute, isTrue);
   });
 
   test('lee la calificación y el destino de los viajes viejos', () {

@@ -55,6 +55,7 @@ class _ClientTripScreenState extends State<ClientTripScreen>
       cache: context.read(),
       alerts: context.read(),
       externalApps: context.read(),
+      penalties: context.read(),
       chat: TripChatViewModel(
         tripId: widget.tripId,
         currentUserId: widget.currentUserId,
@@ -178,11 +179,15 @@ class _ClientTripScreenState extends State<ClientTripScreen>
       reason = await showCancelReasonSheet(context, clientOnBoardCancelReasons);
       if (reason == null || !mounted) return;
     }
+    final penalty = _vm.cancelHasPenalty(reason)
+        ? await _vm.onBoardCancel()
+        : null;
+    if (!mounted) return;
     final confirmed = await confirmCancelTrip(
       context,
       message: [
         'Le avisaremos al conductor que cancelaste el viaje.',
-        if (_vm.cancelHasPenalty(reason)) onBoardPenaltyNotice,
+        if (penalty != null) onBoardCancelNotice(penalty, forDriver: false),
       ].join('\n\n'),
     );
     // Con el diálogo abierto pudo subirse (y no vio la penalización) o

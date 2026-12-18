@@ -1,3 +1,5 @@
+import 'package:taxi_app/core/constants/solicitud_estado.dart';
+
 import 'coordinates.dart';
 import 'payment_accounts.dart';
 
@@ -67,6 +69,7 @@ class Trip {
     this.notifyWhenFound = false,
     this.serverTime,
     this.finishedAt,
+    this.cancelledOnRoute = false,
     this.ratingByClient,
     this.ratingByDriver,
   });
@@ -102,6 +105,15 @@ class Trip {
   final DateTime? serverTime;
 
   final DateTime? finishedAt;
+
+  /// Se canceló con el pasajero a bordo, camino al destino. Lo marca el
+  /// servidor.
+  final bool cancelledOnRoute;
+
+  /// Sale en el historial: completado, o cancelado en ruta.
+  bool get isInHistory =>
+      status == SolicitudEstado.completado ||
+      (status == SolicitudEstado.cancelado && cancelledOnRoute);
 
   /// La que el cliente le dio al conductor; `null` si no ha calificado.
   final TripRating? ratingByClient;

@@ -12,6 +12,7 @@ import 'package:taxi_app/utils/result.dart';
 import '../../../../testing/fakes/fake_driver_pause_repository.dart';
 import '../../../../testing/fakes/fake_driver_tracking_repository.dart';
 import '../../../../testing/fakes/fake_external_apps_repository.dart';
+import '../../../../testing/fakes/fake_penalty_repository.dart';
 import '../../../../testing/fakes/fake_route_repository.dart';
 import '../../../../testing/fakes/fake_trip_alerts_repository.dart';
 import '../../../../testing/fakes/fake_trip_cache_repository.dart';
@@ -75,6 +76,7 @@ void main() {
       alerts: alerts,
       externalApps: apps,
       pauses: FakeDriverPauseRepository(),
+      penalties: FakePenaltyRepository(),
       now: () => now,
       chat: TripChatViewModel(
         tripId: 'v1',
@@ -298,6 +300,16 @@ void main() {
       expect(vm.takeError(), contains('No se pudo terminar el viaje'));
       expect(vm.busy, isFalse);
     });
+  });
+
+  test('si el cliente subió mientras confirmaba, no cancela', () async {
+    await emit(_trip(SolicitudEstado.enCamino));
+    final wasOnBoard = vm.onBoard;
+    expect(vm.canStillCancel(wasOnBoard: wasOnBoard), isTrue);
+    await emit(_trip(SolicitudEstado.enRuta));
+    expect(vm.canStillCancel(wasOnBoard: wasOnBoard), isFalse);
+    await emit(_trip(SolicitudEstado.completado));
+    expect(vm.canStillCancel(wasOnBoard: true), isFalse);
   });
 
   test('cambio de pago: avisa solo si cambió de verdad', () async {

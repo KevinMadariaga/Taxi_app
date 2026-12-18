@@ -8,6 +8,7 @@ const {
   rolPenalizado,
   calcularAjuste,
   procesarPenalizacion,
+  seConservaCancelada,
 } = require("./penalizaciones");
 
 /** Lo justo de Firestore para las transacciones de este módulo. */
@@ -101,8 +102,75 @@ test("ajuste: 10 % redondeado a $100, uno solo por viaje", () => {
   }
 });
 
+test("la primera cancelación en ruta solo avisa; la segunda se cobra", async () => {
+  const docs = {
+    "solicitudes/v1": viaje("en ruta"),
+    "solicitudes/v2": viaje("en ruta"),
+  };
+  await pasarA(docs, "v1", "cancelado", cancelar("cliente"));
+  assert.deepEqual(docs["penalizaciones/u1"], { avisos: { cliente: 1 } });
+  assert.equal(docs["solicitudes/v1"].canceladaEnRuta, true);
+
+  await pasarA(docs, "v2", "cancelado", cancelar("cliente"));
+  assert.equal(docs["penalizaciones/u1"].cliente.solicitudId, "v2");
+  // Cobrada la segunda, el conteo vuelve a empezar.
+  assert.equal(docs["penalizaciones/u1"].avisos.cliente, 0);
+});
+
+test("con motivo exento no cuenta, pero queda marcada como cancelada en ruta", async () => {
+  const docs = { "solicitudes/v1": viaje("en ruta") };
+  await pasarA(
+    docs,
+    "v1",
+    "cancelado",
+    cancelar("cliente", { cancelReason: "No me siento seguro" })
+  );
+  assert.equal(docs["penalizaciones/u1"], undefined);
+  assert.equal(docs["solicitudes/v1"].canceladaEnRuta, true);
+});
+
+test("si falla marcar el viaje, la cancelación ya quedó contada", async () => {
+  const docs = { "solicitudes/v1": viaje("en ruta") };
+  const db = fakeDb(docs);
+  const real = db.runTransaction;
+  db.runTransaction = async (fn) => {
+    const tx = { get: async () => ({ exists: false }), update: () => {
+      throw new Error("NOT_FOUND");
+    } };
+    // Solo la marca usa update; el resto va a la base de prueba.
+    return fn.toString().includes("canceladaEnRuta") ? fn(tx) : real(fn);
+  };
+  Object.assign(docs["solicitudes/v1"], cancelar("cliente"), { estado: "cancelado" });
+  await assert.rejects(
+    procesarPenalizacion(db, {
+      solicitudId: "v1",
+      estadoAnterior: "en ruta",
+      estadoNuevo: "cancelado",
+      data: structuredClone(docs["solicitudes/v1"]),
+      normalizar: (e) => e,
+      unaVez: async () => true,
+      ahora: 1,
+    })
+  );
+  assert.deepEqual(docs["penalizaciones/u1"], { avisos: { cliente: 1 } });
+});
+
+test("la purga conserva solo las canceladas en ruta", () => {
+  assert.equal(seConservaCancelada({ canceladaEnRuta: true }), true);
+  assert.equal(seConservaCancelada({ estado: "cancelado" }), false);
+});
+
+test("cancelar antes de ir en ruta no marca ni cuenta", async () => {
+  const docs = { "solicitudes/v1": viaje("en camino") };
+  await pasarA(docs, "v1", "cancelado", cancelar("cliente"));
+  assert.equal(docs["penalizaciones/u1"], undefined);
+  assert.equal(docs["solicitudes/v1"].canceladaEnRuta, undefined);
+});
+
 test("el cliente cancela, paga de más en el siguiente y queda a paz", async () => {
   const docs = {
+    // Ya había cancelado en ruta una vez: esta se cobra.
+    "penalizaciones/u1": { avisos: { cliente: 1 } },
     "solicitudes/v1": viaje("en ruta"),
     "solicitudes/v2": viaje("buscando"),
     "solicitudes/v3": viaje("buscando"),
@@ -121,7 +189,7 @@ test("el cliente cancela, paga de más en el siguiente y queda a paz", async () 
   assert.equal(docs["solicitudes/v3"].tarifa.total, 11000);
 
   await pasarA(docs, "v2", "completado");
-  assert.deepEqual(docs["penalizaciones/u1"], {});
+  assert.deepEqual(docs["penalizaciones/u1"], { avisos: { cliente: 0 } });
 });
 
 test("si ese viaje se cancela, la deuda pasa al siguiente sin acumularse", async () => {

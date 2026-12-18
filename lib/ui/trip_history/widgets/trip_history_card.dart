@@ -96,12 +96,19 @@ class TripHistoryCard extends StatelessWidget {
                           style: TextStyle(
                             fontWeight: FontWeight.w800,
                             fontSize: 15,
-                            color: palette.successText,
+                            color: trip.cancelledOnRoute
+                                ? palette.textSecondary
+                                : palette.successText,
+                            decoration: trip.cancelledOnRoute
+                                ? TextDecoration.lineThrough
+                                : null,
                           ),
                         ),
                       ),
                     ),
-                    _Rating(trip.ratingByClient?.stars ?? 0),
+                    trip.cancelledOnRoute
+                        ? const CancelledOnRouteLabel()
+                        : _Rating(trip.ratingByClient?.stars ?? 0),
                   ],
                 ),
               ],
@@ -209,6 +216,21 @@ class TripHistorySkeleton extends StatelessWidget {
     decoration: BoxDecoration(
       color: palette.grey200,
       borderRadius: BorderRadius.circular(radius),
+    ),
+  );
+}
+
+/// "Cancelado en ruta": se canceló con el pasajero a bordo.
+class CancelledOnRouteLabel extends StatelessWidget {
+  const CancelledOnRouteLabel({super.key});
+
+  @override
+  Widget build(BuildContext context) => Text(
+    'Cancelado en ruta',
+    style: TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w700,
+      color: context.palette.errorText,
     ),
   );
 }

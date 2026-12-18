@@ -57,7 +57,9 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
         trip: trip,
         forDriver: widget.asDriver,
         destination: destination,
-        footer: _RatingFooter(trip.ratingByClient?.stars ?? 0),
+        footer: trip.cancelledOnRoute
+            ? const CancelledOnRouteLabel()
+            : _RatingFooter(trip.ratingByClient?.stars ?? 0),
       ),
     );
   }
@@ -206,7 +208,11 @@ class _Summary extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final rating = averageStars(trips);
-    final earned = trips.fold(0.0, (sum, trip) => sum + trip.fare);
+    final completed = [
+      for (final trip in trips)
+        if (!trip.cancelledOnRoute) trip,
+    ];
+    final earned = completed.fold(0.0, (sum, trip) => sum + trip.fare);
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
@@ -220,7 +226,7 @@ class _Summary extends StatelessWidget {
           _item(
             palette,
             icon: Icons.directions_car_rounded,
-            value: '${trips.length}',
+            value: '${completed.length}',
             label: 'Viajes',
           ),
           _item(

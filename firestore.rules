@@ -205,7 +205,8 @@ service cloud.firestore {
       // quitarían la penalización por cancelar en ruta.
       function noTocaElValor() {
         let cambios = request.resource.data.diff(resource.data).affectedKeys();
-        return !cambios.hasAny(['ajustePenalizacion']) &&
+        // `canceladaEnRuta` la marca el servidor al cancelar en ruta (historial).
+        return !cambios.hasAny(['ajustePenalizacion', 'canceladaEnRuta']) &&
           (isOpenForConductores() || resource.data.estado == 'programada' ||
             !cambios.hasAny(['tarifa', 'valorServicioPropuesto']));
       }
@@ -271,7 +272,7 @@ service cloud.firestore {
       // la pasa a 'buscando' un rato antes de la hora.
       allow create: if isSignedIn() &&
         request.resource.data.cliente.id == request.auth.uid &&
-        !request.resource.data.keys().hasAny(['ajustePenalizacion', 'avisoPenalizacion']) &&
+        !request.resource.data.keys().hasAny(['ajustePenalizacion', 'avisoPenalizacion', 'canceladaEnRuta']) &&
         (request.resource.data.estado == 'buscando' ||
           (request.resource.data.estado == 'programada' &&
             request.resource.data.programadaPara is timestamp &&

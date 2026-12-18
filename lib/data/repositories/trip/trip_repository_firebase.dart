@@ -50,8 +50,8 @@ class TripRepositoryFirebase implements TripRepository {
       _run('en vivo', _service.findLive);
 
   @override
-  Stream<TripHistory> watchCompleted(String userId, {required bool asDriver}) =>
-      _service.watchCompleted(userId, asDriver: asDriver);
+  Stream<TripHistory> watchHistory(String userId, {required bool asDriver}) =>
+      _service.watchHistory(userId, asDriver: asDriver);
 
   @override
   Stream<PickupCode?> watchPickupCode(String tripId) =>

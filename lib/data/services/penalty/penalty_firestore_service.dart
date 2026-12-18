@@ -7,6 +7,14 @@ class PenaltyFirestoreService {
 
   final FirebaseFirestore? _firestore;
 
+  Future<Map<String, dynamic>> get(String uid) async =>
+      (await (_firestore ?? FirebaseFirestore.instance)
+              .collection('penalizaciones')
+              .doc(uid)
+              .get())
+          .data() ??
+      const {};
+
   Stream<Map<String, dynamic>> watch(String uid) =>
       (_firestore ?? FirebaseFirestore.instance)
           .collection('penalizaciones')

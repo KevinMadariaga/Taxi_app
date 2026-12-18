@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
+import 'package:taxi_app/domain/models/penalty.dart';
 
 import 'dialog_actions.dart';
 
@@ -31,6 +32,19 @@ const clientOnBoardCancelReasons = [
 const onBoardPenaltyNotice =
     'Si cancelas ahora, tendrás una penalización del 10 % en tu próximo '
     'servicio.';
+
+/// El aviso de la penalización al cancelar en ruta.
+String onBoardCancelNotice(
+  OnBoardCancel cancel, {
+  required bool forDriver,
+}) => switch (cancel) {
+  OnBoardCancel.charge => onBoardPenaltyNotice,
+  OnBoardCancel.warning =>
+    'Esta vez no se cobra. Si vuelves a cancelar un viaje en ruta, '
+        '${forDriver ? 'en tu próximo servicio cobrarás 10 % menos' : 'tu próximo servicio costará 10 % más'}.',
+  OnBoardCancel.alreadyOwes =>
+    'Ya tienes una penalización pendiente: esta cancelación no suma otra.',
+};
 
 /// Por qué cancela; `null` si cerró la hoja.
 Future<String?> showCancelReasonSheet(

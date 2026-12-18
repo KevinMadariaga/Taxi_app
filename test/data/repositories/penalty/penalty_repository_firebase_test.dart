@@ -28,6 +28,28 @@ void main() {
     expect(await owes(asDriver: false), isFalse);
   });
 
+  test('la primera cancelación en ruta queda como aviso, por rol', () async {
+    final db = FakeFirebaseFirestore();
+    final repo = PenaltyRepositoryFirebase(
+      service: PenaltyFirestoreService(firestore: db),
+    );
+    Future<OnBoardCancel> next({required bool asDriver}) =>
+        repo.onBoardCancel('u1', asDriver: asDriver);
+    expect(await next(asDriver: false), OnBoardCancel.warning);
+    final doc = db.doc('penalizaciones/u1');
+    await doc.set({
+      'avisos': {'cliente': 1, 'conductor': 0},
+    });
+    expect(await next(asDriver: false), OnBoardCancel.charge);
+    expect(await next(asDriver: true), OnBoardCancel.warning);
+    // Con una deuda abierta el servidor no cuenta otra.
+    await doc.set({
+      'avisos': {'cliente': 1},
+      'cliente': {'solicitudId': 'v1'},
+    });
+    expect(await next(asDriver: false), OnBoardCancel.alreadyOwes);
+  });
+
   test('los motivos exentos están entre los que se pueden elegir', () {
     expect(clientOnBoardCancelReasons, containsAll(clientExemptReasons));
     expect(driverOnBoardCancelReasons, containsAll(driverExemptReasons));

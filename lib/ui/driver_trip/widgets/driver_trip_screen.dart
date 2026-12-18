@@ -53,6 +53,7 @@ class _DriverTripScreenState extends State<DriverTripScreen>
       alerts: context.read(),
       externalApps: context.read(),
       pauses: context.read(),
+      penalties: context.read(),
       chat: TripChatViewModel(
         tripId: widget.tripId,
         currentUserId: driverId,
@@ -220,22 +221,30 @@ class _DriverTripScreenState extends State<DriverTripScreen>
 
   /// Motivo → confirmación → cancelar. La salida llega con el cambio de estado.
   Future<void> _cancel() async {
+    final onBoard = _vm.onBoard;
     final reason = await showCancelReasonSheet(
       context,
-      _vm.onBoard ? driverOnBoardCancelReasons : driverCancelReasons,
+      onBoard ? driverOnBoardCancelReasons : driverCancelReasons,
     );
     if (reason == null || !mounted) return;
     final warning = await _vm.cancelWarning();
+    final penalty = _vm.cancelHasPenalty(reason)
+        ? await _vm.onBoardCancel()
+        : null;
     if (!mounted) return;
     final confirmed = await confirmCancelTrip(
       context,
       message: [
         'Le avisaremos al cliente que cancelaste el viaje.',
-        if (_vm.cancelHasPenalty(reason)) onBoardPenaltyNotice,
+        if (penalty != null) onBoardCancelNotice(penalty, forDriver: true),
         ?warning,
       ].join('\n\n'),
     );
-    if (confirmed && mounted) await _vm.cancel.execute(reason);
+    // Mientras elegía pudo subir el cliente (y no vio la penalización) o
+    // terminar el viaje.
+    if (confirmed && mounted && _vm.canStillCancel(wasOnBoard: onBoard)) {
+      await _vm.cancel.execute(reason);
+    }
   }
 
   void _openChat() => openTripChat(_vm.chat);

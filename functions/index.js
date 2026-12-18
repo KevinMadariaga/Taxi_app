@@ -35,7 +35,7 @@ const { calificacionNueva, acumular } = require("./calificaciones");
 const { rolDe, esRegistroDeClienteCompletado } = require("./usuarios");
 const { MAX_RECORDATORIOS, esConductor, enviaComprobante, textoRecordatorio } = require("./membresias");
 const { canceladoPorConductor, registrarCancelacion } = require("./sanciones");
-const { procesarPenalizacion } = require("./penalizaciones");
+const { procesarPenalizacion, seConservaCancelada } = require("./penalizaciones");
 
 /**
  * Destinatarios del aviso "Solicitud entrante" de cada solicitud.
@@ -2216,26 +2216,28 @@ exports.purgarSolicitudesCanceladas = onSchedule(
       return null;
     }
 
-    if (snap.empty) {
+    // Las canceladas en ruta se quedan: salen en el historial de los dos.
+    const docs = snap.docs.filter((d) => !seConservaCancelada(d.data()));
+    if (docs.length === 0) {
       console.log("✅ Sin solicitudes canceladas de más de 30 min que purgar.");
       return null;
     }
 
     if (PURGA_CANCELADAS_DRY_RUN) {
       console.log(
-        `🔎 DRY RUN: se borrarían ${snap.size} solicitud(es) cancelada(s) ` +
-          `de más de 30 min. Ids: ${snap.docs
+        `🔎 DRY RUN: se borrarían ${docs.length} solicitud(es) cancelada(s) ` +
+          `de más de 30 min. Ids: ${docs
             .slice(0, 20)
             .map((d) => d.id)
-            .join(", ")}${snap.size > 20 ? " …" : ""}`
+            .join(", ")}${docs.length > 20 ? " …" : ""}`
       );
       return null;
     }
 
     try {
-      await commitEnLotes(db, snap.docs, (batch, doc) => batch.delete(doc.ref));
+      await commitEnLotes(db, docs, (batch, doc) => batch.delete(doc.ref));
       console.log(
-        `🗑️ ${snap.size} solicitud(es) cancelada(s) purgada(s) (>30 min).`
+        `🗑️ ${docs.length} solicitud(es) cancelada(s) purgada(s) (>30 min).`
       );
     } catch (err) {
       console.error("❌ Error purgando solicitudes canceladas:", err.message);

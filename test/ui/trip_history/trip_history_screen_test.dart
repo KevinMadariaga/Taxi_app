@@ -133,6 +133,28 @@ void main() {
     expect(find.text('Juan Gómez'), findsOneWidget);
   });
 
+  testWidgets('el cancelado en ruta sale marcado y no suma a lo ganado', (
+    tester,
+  ) async {
+    trips.history = TripHistory([
+      ...trips.history.trips,
+      Trip(
+        id: 'v2',
+        status: 'cancelado',
+        cancelledOnRoute: true,
+        destinationAddress: 'Parque principal',
+        fare: 8000,
+        finishedAt: DateTime.now(),
+      ),
+    ], isComplete: true);
+    await pump(tester, const TripHistoryScreen(asDriver: true));
+    expect(find.text('Cancelado en ruta'), findsOneWidget);
+    expect(find.text(r'$8.000'), findsOneWidget);
+    // El resumen: un viaje y solo lo del completado.
+    expect(find.text('1'), findsOneWidget);
+    expect(find.text(r'$1.258.000'), findsNothing);
+  });
+
   testWidgets('sin viajes lo dice', (tester) async {
     trips.history = const TripHistory([], isComplete: true);
     await pump(tester, const TripHistoryScreen(asDriver: false));

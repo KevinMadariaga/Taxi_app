@@ -7,6 +7,7 @@ import 'package:taxi_app/core/helpers/map_helper.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/core/validators/vehiculo_validator.dart';
 import 'package:taxi_app/data/repositories/external_apps/external_apps_repository.dart';
+import 'package:taxi_app/data/repositories/penalty/penalty_repository.dart';
 import 'package:taxi_app/data/repositories/route/route_repository.dart';
 import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
 import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository.dart';
@@ -36,6 +37,7 @@ class ClientTripViewModel extends ChangeNotifier {
     required TripCacheRepository cache,
     required TripAlertsRepository alerts,
     required ExternalAppsRepository externalApps,
+    required PenaltyRepository penalties,
     required this.chat,
     DriverMovement? movement,
     DateTime Function()? now,
@@ -44,6 +46,7 @@ class ClientTripViewModel extends ChangeNotifier {
        _cache = cache,
        _alerts = alerts,
        _externalApps = externalApps,
+       _penalties = penalties,
        _movement = movement ?? DriverMovement(),
        _now = now ?? DateTime.now {
     confirmOnMyWay = Command0(_confirmOnMyWay)..addListener(_notify);
@@ -67,6 +70,7 @@ class ClientTripViewModel extends ChangeNotifier {
   final TripCacheRepository _cache;
   final TripAlertsRepository _alerts;
   final ExternalAppsRepository _externalApps;
+  final PenaltyRepository _penalties;
   final DriverMovement _movement;
   final DateTime Function() _now;
   late final _clock = ServerClock(_now);
@@ -166,6 +170,10 @@ class ClientTripViewModel extends ChangeNotifier {
   /// Cancelar por [reason] le costará en el siguiente viaje.
   bool cancelHasPenalty(String? reason) =>
       onBoard && !clientExemptReasons.contains(reason);
+
+  /// La primera cancelación en ruta solo avisa; la segunda se cobra.
+  Future<OnBoardCancel> onBoardCancel() =>
+      _penalties.onBoardCancel(trip?.client.id ?? '', asDriver: false);
 
   bool get shouldExit =>
       status == SolicitudEstado.cancelado ||

@@ -19,6 +19,7 @@ import '../../../../testing/fakes/fake_trip_alerts_repository.dart';
 import '../../../../testing/fakes/fake_trip_chat_repository.dart';
 import '../../../../testing/fakes/fake_trip_repository.dart';
 import '../../../../testing/fakes/fake_external_apps_repository.dart';
+import '../../../../testing/fakes/fake_penalty_repository.dart';
 import '../../../test_helpers/firebase_test_setup.dart';
 
 /// La hoja del conductor mide lo que su contenido: en cualquier pantalla cabe
@@ -54,6 +55,7 @@ DriverTripViewModel _buildVm([String estado = SolicitudEstado.enRuta]) {
     cache: FakeTripCacheRepository(),
     alerts: FakeTripAlertsRepository(),
     pauses: FakeDriverPauseRepository(),
+    penalties: FakePenaltyRepository(),
     chat: TripChatViewModel(
       tripId: 'v1',
       currentUserId: 'c1',

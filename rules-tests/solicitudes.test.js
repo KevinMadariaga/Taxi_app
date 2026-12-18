@@ -384,7 +384,14 @@ describe('solicitudes — actualizar', () => {
         await assertFails(ref.update({ valorServicioPropuesto: 1 }));
         await assertFails(ref.update({ ajustePenalizacion: { valor: 0 } }));
         await assertFails(ref.update({ avisoPenalizacion: true }));
+        await assertFails(ref.update({ canceladaEnRuta: true }));
       }
+    });
+
+    test('nadie marca a mano que se canceló en ruta', async () => {
+      await viaje('en ruta');
+      await assertFails(cancelar(CLIENTE, 'cliente', { canceladaEnRuta: true }));
+      await assertSucceeds(cancelar(CLIENTE, 'cliente'));
     });
 
     test('buscando, el cliente sí cambia su oferta, pero no el ajuste', async () => {
@@ -410,6 +417,7 @@ describe('solicitudes — actualizar', () => {
       const ref = como(env, CLIENTE).collection('solicitudes');
       await assertFails(ref.add({ ...solicitud(), ajustePenalizacion: { valor: 0 } }));
       await assertFails(ref.add({ ...solicitud(), avisoPenalizacion: true }));
+      await assertFails(ref.add({ ...solicitud(), canceladaEnRuta: true }));
       await assertSucceeds(ref.add(solicitud()));
     });
 

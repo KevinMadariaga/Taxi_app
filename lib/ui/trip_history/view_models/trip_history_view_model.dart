@@ -86,6 +86,9 @@ class TripHistoryViewModel extends CompletedTripsViewModel {
         return found.isEmpty ? 'Destino no disponible' : found;
       });
 
+  @override
+  bool get includesCancelledOnRoute => true;
+
   bool _ratingSaved = false;
 
   @override

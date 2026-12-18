@@ -49,7 +49,7 @@ abstract class CompletedTripsViewModel extends ChangeNotifier {
       return;
     }
     _subscription = _repository
-        .watchCompleted(userId, asDriver: asDriver)
+        .watchHistory(userId, asDriver: asDriver)
         .listen(
           _onHistory,
           onError: (Object e, StackTrace st) {
@@ -63,7 +63,12 @@ abstract class CompletedTripsViewModel extends ChangeNotifier {
     // Sin red y sin copia en el teléfono: decir que no tiene viajes sería
     // falso.
     if (history.trips.isEmpty && !history.isComplete) return _onFailed();
-    _trips = history.trips;
+    _trips = includesCancelledOnRoute
+        ? history.trips
+        : [
+            for (final trip in history.trips)
+              if (!trip.cancelledOnRoute) trip,
+          ];
     _isPartial = !history.isComplete;
     _failed = false;
     onHistory(history);
@@ -79,6 +84,11 @@ abstract class CompletedTripsViewModel extends ChangeNotifier {
 
   @protected
   void onHistory(TripHistory history) {}
+
+  /// Solo el historial muestra los cancelados en ruta; ganancias y
+  /// comentarios cuentan los completados.
+  @protected
+  bool get includesCancelledOnRoute => false;
 
   void retry() {
     _subscription?.cancel();

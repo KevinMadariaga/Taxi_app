@@ -34,8 +34,9 @@ abstract class TripRepository {
   /// solo puede una vez por viaje. No hace nada si la espera ya terminó.
   Future<Result<void>> extendWait(String tripId, {required bool asClient});
 
-  /// Los viajes que ha completado, en vivo.
-  Stream<TripHistory> watchCompleted(String userId, {required bool asDriver});
+  /// Los viajes que ha completado y los cancelados con el pasajero a bordo
+  /// (`canceladaEnRuta`), en vivo.
+  Stream<TripHistory> watchHistory(String userId, {required bool asDriver});
 
   /// Cuántos viajes ha completado como cliente o como conductor.
   Future<Result<int>> countCompleted(String userId, {required bool asDriver});

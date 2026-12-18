@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 import 'package:taxi_app/data/repositories/driver_pause/driver_pause_repository.dart';
+import 'package:taxi_app/data/repositories/penalty/penalty_repository.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/core/helpers/map_helper.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
@@ -42,6 +43,7 @@ class DriverTripViewModel extends ChangeNotifier {
     required TripAlertsRepository alerts,
     required ExternalAppsRepository externalApps,
     required DriverPauseRepository pauses,
+    required PenaltyRepository penalties,
     required this.chat,
     DateTime Function()? now,
   }) : _trips = trips,
@@ -52,6 +54,7 @@ class DriverTripViewModel extends ChangeNotifier {
        _alerts = alerts,
        _externalApps = externalApps,
        _pauses = pauses,
+       _penalties = penalties,
        _now = now ?? DateTime.now {
     reportArrival = Command0(_reportArrival)..addListener(_notify);
     finish = Command0(_finish)..addListener(_notify);
@@ -75,6 +78,7 @@ class DriverTripViewModel extends ChangeNotifier {
   final TripAlertsRepository _alerts;
   final ExternalAppsRepository _externalApps;
   final DriverPauseRepository _pauses;
+  final PenaltyRepository _penalties;
   final DateTime Function() _now;
   late final _clock = ServerClock(_now);
 
@@ -144,6 +148,15 @@ class DriverTripViewModel extends ChangeNotifier {
   /// Cancelar por [reason] le costará en el siguiente viaje.
   bool cancelHasPenalty(String reason) =>
       onBoard && !driverExemptReasons.contains(reason);
+
+  /// Sigue como cuando abrió cancelar: si el cliente subió entretanto, no vio
+  /// la penalización.
+  bool canStillCancel({required bool wasOnBoard}) =>
+      onBoard == wasOnBoard && !shouldExit;
+
+  /// La primera cancelación en ruta solo avisa; la segunda se cobra.
+  Future<OnBoardCancel> onBoardCancel() =>
+      _penalties.onBoardCancel(driverId, asDriver: true);
 
   /// Solo con el viaje activo: después ya no hay qué cancelar.
   bool get canCancel =>

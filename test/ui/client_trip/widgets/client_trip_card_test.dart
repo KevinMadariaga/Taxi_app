@@ -12,6 +12,7 @@ import 'package:taxi_app/domain/models/trip.dart';
 import 'package:taxi_app/ui/trip_chat/view_models/trip_chat_view_model.dart';
 
 import '../../../../testing/fakes/fake_external_apps_repository.dart';
+import '../../../../testing/fakes/fake_penalty_repository.dart';
 import '../../../../testing/fakes/fake_route_repository.dart';
 import '../../../../testing/fakes/fake_trip_alerts_repository.dart';
 import '../../../../testing/fakes/fake_trip_cache_repository.dart';
@@ -50,6 +51,7 @@ ClientTripViewModel _buildVm([
     cache: FakeTripCacheRepository(),
     alerts: FakeTripAlertsRepository(),
     externalApps: FakeExternalAppsRepository(),
+    penalties: FakePenaltyRepository(),
     chat: TripChatViewModel(
       tripId: 'v1',
       currentUserId: 'u1',
