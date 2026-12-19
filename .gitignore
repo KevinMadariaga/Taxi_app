@@ -82,3 +82,6 @@ android/build/reports/
 .crashlytics/
 # Copias locales de símbolos por versión (D3): no van a git
 release_symbols/
+
+# Material de marketing generado (imágenes/videos): vive fuera del repo
+Claude outputs/
