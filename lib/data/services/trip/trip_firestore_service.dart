@@ -310,6 +310,11 @@ class TripFirestoreService {
         'conductor.ubicacion.lastUpdated': FieldValue.serverTimestamp(),
       });
 
+  /// Token de la Live Activity del cliente (iPhone): con él el servidor
+  /// (`onLlegadaEnVivo`) la actualiza con la app dormida.
+  Future<void> saveLiveActivityToken(String tripId, String token) =>
+      _trip(tripId).update({'cliente.liveActivityToken': token});
+
   // ── Código de recogida ─────────────────────────────────────────────────
 
   Stream<PickupCode?> watchPickupCode(String tripId) =>

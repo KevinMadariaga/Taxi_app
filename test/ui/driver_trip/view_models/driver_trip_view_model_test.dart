@@ -108,7 +108,7 @@ void main() {
       expect(alerts.openScreens, isEmpty);
     });
 
-    test('hacia el destino deja de enviar en segundo plano', () async {
+    test('hacia el destino solo envía con la app abierta', () async {
       await emit(_trip(SolicitudEstado.enCamino));
       expect(tracking.background, isTrue);
 
@@ -126,10 +126,22 @@ void main() {
     });
 
     test('si el sistema lo apagó, al volver se enciende', () async {
+      await emit(_trip(SolicitudEstado.enRuta));
       tracking.active = false;
       await vm.onResumed();
       expect(tracking.active, isTrue);
       expect(tracking.currentSent, 1);
+    });
+
+    test('al terminar el viaje deja de enviar y no vuelve al abrir', () async {
+      await emit(_trip(SolicitudEstado.enRuta));
+      await emit(_trip(SolicitudEstado.completado));
+      await pumpEventQueue();
+      expect(tracking.active, isFalse);
+
+      await vm.onResumed();
+      expect(tracking.active, isFalse);
+      expect(tracking.currentSent, 0);
     });
 
     test('al cancelar el conductor deja de enviar enseguida', () async {

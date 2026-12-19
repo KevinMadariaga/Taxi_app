@@ -36,6 +36,14 @@ const { rolDe, esRegistroDeClienteCompletado } = require("./usuarios");
 const { MAX_RECORDATORIOS, esConductor, enviaComprobante, textoRecordatorio } = require("./membresias");
 const { canceladoPorConductor, registrarCancelacion } = require("./sanciones");
 const { procesarPenalizacion, seConservaCancelada } = require("./penalizaciones");
+const {
+  etapa: etapaEnVivo,
+  debeActualizar: debeActualizarEnVivo,
+  contenido: contenidoEnVivo,
+  mensaje: mensajeEnVivo,
+  mensajeIos: mensajeIosEnVivo,
+  VELOCIDAD_M_POR_MIN,
+} = require("./llegada_en_vivo");
 
 /**
  * Destinatarios del aviso "Solicitud entrante" de cada solicitud.
@@ -1058,8 +1066,6 @@ const PROXIMIDAD_DISTANCIA_METROS = 80;
 // promedio: puede avisar algo antes o después del minuto real si hay tráfico
 // o el conductor tiene que rodear una manzana.
 const PROXIMIDAD_ETA_MINUTOS = 5;
-const PROXIMIDAD_VELOCIDAD_KMH = 25;
-const PROXIMIDAD_VELOCIDAD_M_POR_MIN = (PROXIMIDAD_VELOCIDAD_KMH * 1000) / 60;
 
 exports.onConductorProximidadCliente = onDocumentUpdated(
   {
@@ -1086,7 +1092,7 @@ exports.onConductorProximidadCliente = onDocumentUpdated(
       pickup.lat,
       pickup.lng
     );
-    const etaMinutosEstimado = distancia / PROXIMIDAD_VELOCIDAD_M_POR_MIN;
+    const etaMinutosEstimado = distancia / VELOCIDAD_M_POR_MIN;
     const estaCerca = distancia <= PROXIMIDAD_DISTANCIA_METROS;
     const estaPorLlegar = etaMinutosEstimado <= PROXIMIDAD_ETA_MINUTOS;
     if (!estaCerca && !estaPorLlegar) return null;
@@ -1154,6 +1160,119 @@ exports.onConductorProximidadCliente = onDocumentUpdated(
       console.error(`❌ Error enviando notif. de proximidad: ${err.message}`);
     }
 
+    return null;
+  }
+);
+
+// Último envío de la llegada en vivo por solicitud; solo lo usa el servidor
+// (sin regla en firestore.rules: cerrado a la app).
+const COLECCION_LLEGADAS = "llegadas_en_vivo";
+
+/**
+ * Cloud Function: llegada del conductor en vivo en la pantalla de bloqueo del
+ * cliente (Android). Mientras llega ("asignado"), un push cada 30 s o 100 m;
+ * al llegar, "Tu conductor llegó" con el código; al subir, cancelar o quedar
+ * sin respuesta, la quita. Ver `llegada_en_vivo.js`.
+ */
+exports.onLlegadaEnVivo = onDocumentUpdated(
+  {
+    document: "solicitudes/{solicitudId}",
+    region: "us-central1",
+  },
+  async (event) => {
+    const before = event.data.before.data();
+    const after = event.data.after.data();
+    if (!before || !after) return null;
+
+    const estadoDe = (d) => normalizeEstado(d.estado || d.status);
+    const antes = etapaEnVivo(estadoDe(before));
+    const ahora = etapaEnVivo(estadoDe(after));
+    // Nunca estuvo en la recogida: nada que mostrar ni quitar.
+    if (antes === "fin" && ahora === "fin") return null;
+    const codigoDe = (d) => (d.verificacion && d.verificacion.codigo) || null;
+    // Ya llegó: solo se reenvía si aparece el código.
+    if (antes === "llego" && ahora === "llego" && codigoDe(before) === codigoDe(after)) {
+      return null;
+    }
+
+    const clienteId = extractClienteId(after);
+    if (!clienteId) return null;
+    const solicitudId = event.params.solicitudId;
+    const db = getFirestore();
+    const ref = db.collection(COLECCION_LLEGADAS).doc(solicitudId);
+    const c = after.conductor || {};
+    const conductor = {
+      nombre: c.nombre,
+      placa: c.placa,
+      modelo: c.modeloVehiculo,
+      color: c.colorVehiculo,
+    };
+
+    let contenido = null;
+    if (ahora === "llegando") {
+      const pos = extractConductorPoint(after);
+      const pickup = extractPickupPoint(after);
+      if (!pos || !pickup) return null;
+      // Chat, avisos y tokens también tocan la solicitud: sin GPS nuevo no hay
+      // nada que medir y se ahorra la lectura de la transacción.
+      const posAntes = antes === "llegando" ? extractConductorPoint(before) : null;
+      if (posAntes && posAntes.lat === pos.lat && posAntes.lng === pos.lng) return null;
+      const distancia = haversineMeters(pos.lat, pos.lng, pickup.lat, pickup.lng);
+      const ms = Date.now();
+      // En transacción: el GPS llega seguido y dos invocaciones a la vez
+      // enviarían dos (mismo problema que el aviso de proximidad).
+      let inicial;
+      try {
+        inicial = await db.runTransaction(async (tx) => {
+          const snap = await tx.get(ref);
+          const previo = snap.exists ? snap.data() : null;
+          const movido = previo
+            ? haversineMeters(previo.lat, previo.lng, pos.lat, pos.lng)
+            : null;
+          if (!debeActualizarEnVivo(previo, ms, movido)) return null;
+          const distanciaInicial =
+            previo && typeof previo.distanciaInicial === "number"
+              ? previo.distanciaInicial
+              : distancia;
+          tx.set(ref, { at: ms, lat: pos.lat, lng: pos.lng, distanciaInicial });
+          return distanciaInicial;
+        });
+      } catch (err) {
+        console.error(`❌ Llegada en vivo: no se pudo reclamar el envío: ${err.message}`);
+        return null;
+      }
+      if (inicial == null) return null;
+      contenido = contenidoEnVivo({
+        etapa: "llegando",
+        distancia,
+        distanciaInicial: inicial,
+        conductor,
+      });
+    } else if (ahora === "llego") {
+      const v = after.verificacion || {};
+      contenido = contenidoEnVivo({
+        etapa: "llego",
+        conductor,
+        codigo: v.validadoEn ? null : v.codigo,
+      });
+    } else {
+      await ref.delete().catch(() => null);
+    }
+
+    const token = await getClienteFcmToken(db, clienteId);
+    if (!token) return null;
+    // iPhone con Live Activity: se actualiza ella; si no, la notificación de
+    // Android (un iPhone sin el token la ignora).
+    const liveToken = (after.cliente && after.cliente.liveActivityToken) || null;
+    const message = liveToken
+      ? mensajeIosEnVivo(token, liveToken, contenido, Date.now())
+      : mensajeEnVivo(token, solicitudId, contenido);
+    try {
+      await getMessaging().send(message);
+    } catch (err) {
+      // Sin reintento: la siguiente actualización la reemplaza.
+      console.error(`❌ Llegada en vivo: error enviando: ${err.message}`);
+    }
     return null;
   }
 );

@@ -36,7 +36,14 @@ Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
     Falta publicar los índices `cliente.id`/`conductor.id + estado + completedAt`
     (`firestore:indexes`): sin ellos, con más de 20 viajes puede pedir uno viejo
   - GPS del viaje: en segundo plano solo hasta recoger al cliente; hacia el destino, solo
-    con la app abierta (decisión del usuario, 2026-12-15)
+    con la app abierta (menos escrituras: van juntos). Se apaga al terminar o cancelar
+    (decisión del usuario, 2026-12-15, confirmada 2026-12-19)
+  - ◐ Llegada en vivo en la pantalla de bloqueo del cliente (2026-12-19, diseño A): Android
+    listo (notificación de progreso de la app + `functions/llegada_en_vivo.js`, push cada
+    30 s/100 m; falta probar en dispositivo y publicar la función). iPhone: Live Activity
+    (`live_activities` 2.5.1: la 2.6 pide permission_handler 13). Dart, función e Info.plist
+    listos; falta el target `RideLiveActivity` en Xcode y el App Group
+    `group.com.taxiya.app.liveactivity` (los hace el usuario)
   - La bandeja de notificaciones se vacía al abrir la app (decisión del usuario, 2026-12-15)
   - ◐ Penalización del 10 % por cancelar en ruta (2026-12-15): la cobra
     `functions/penalizaciones.js`. Publicar primero funciones y reglas, después la app

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taxi_app/core/constants/canales_notificacion.dart';
 import 'package:taxi_app/data/services/notifications/shown_events_store.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
@@ -445,11 +446,18 @@ class LocalNotificationsService {
   /// [progreso] (0-100, opcional) dibuja la barra de progreso nativa de la
   /// notificación (Android; en iOS solo se ve el texto). Sin barra (`null`)
   /// si el viaje llama a este método antes de tener un progreso calculable.
+  ///
+  /// [fromPush]: la manda el servidor (`onLlegadaEnVivo`) para cuando la
+  /// pantalla del viaje está dormida. Si la pantalla la actualizó hace poco, se
+  /// descarta: su cálculo sigue la ruta y el del servidor la línea recta, y
+  /// alternarlos haría saltar los minutos.
   Future<void> showTripProgress({
     required String title,
     required String body,
     int? progreso,
+    bool fromPush = false,
   }) async {
+    if (!await _claimTripProgress(fromPush: fromPush)) return;
     await _ensureInitialized();
 
     final androidDetails = AndroidNotificationDetails(
@@ -490,6 +498,27 @@ class LocalNotificationsService {
       body,
       notificationDetails,
     );
+  }
+
+  static const _localProgressKey = 'progreso_viaje_local_at';
+  static const _localProgressFresh = Duration(seconds: 25);
+
+  /// Desde cualquier isolate: el push corre en uno aparte.
+  Future<bool> _claimTripProgress({required bool fromPush}) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final now = DateTime.now().millisecondsSinceEpoch;
+      if (!fromPush) {
+        await prefs.setInt(_localProgressKey, now);
+        return true;
+      }
+      await prefs.reload();
+      final local = prefs.getInt(_localProgressKey);
+      return local == null || now - local > _localProgressFresh.inMilliseconds;
+    } catch (e, st) {
+      ErrorReporter.report(e, st, reason: 'showTripProgress: marca');
+      return true;
+    }
   }
 
   /// El sonido de estado del viaje, para quien ya mira la pantalla del

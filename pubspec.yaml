@@ -1,7 +1,7 @@
 name: taxi_app
 description: "Aplicación móvil para servicio de transporte con geolocalización en tiempo real."
 publish_to: 'none'
-version: 1.0.12+77
+version: 1.0.13+81
 
 environment:
   sdk: ^3.10.7
@@ -46,6 +46,7 @@ dependencies:
   package_info_plus: ^8.3.1
   new_version_plus: ^0.1.0
   connectivity_plus: ^6.1.0
+  live_activities: ^2.5.1
     
 
 dev_dependencies:

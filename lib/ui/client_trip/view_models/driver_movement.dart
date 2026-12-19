@@ -139,7 +139,9 @@ class DriverMovement {
       return;
     }
 
-    if (isLargeJump) {
+    // En pausa no hay animación: se aplica de una vez para que la distancia
+    // (y la llegada en la pantalla de bloqueo) siga al día.
+    if (isLargeJump || _paused) {
       _snapTo(target);
       return;
     }

@@ -211,8 +211,8 @@ class DriverTripViewModel extends ChangeNotifier {
     }
   }
 
-  /// Hacia el destino el cliente va a bordo: nadie espera verlo llegar, así
-  /// que solo se envía con la app a la vista.
+  /// Hacia el destino van juntos: el cliente ve el mapa con la app abierta, así
+  /// que solo se envía con la app a la vista (menos escrituras).
   Future<void> _stopBackgroundTracking() async {
     await _tracking.stop();
     if (_inBackground || _disposed) return;
@@ -276,6 +276,9 @@ class DriverTripViewModel extends ChangeNotifier {
     shouldExit = true;
     exitMessage = message;
     wait.close();
+    // Terminado el viaje nadie espera esos puntos, y las reglas ya no los dejan
+    // escribir.
+    unawaited(_tracking.stop());
     _notify();
   }
 
@@ -439,7 +442,8 @@ class DriverTripViewModel extends ChangeNotifier {
 
   // ── Segundo plano ──────────────────────────────────────────────────────
 
-  /// Hacia la recogida el GPS sigue: el cliente está mirando el mapa.
+  /// Hacia la recogida el GPS sigue con la pantalla bloqueada: el cliente está
+  /// esperando. Hacia el destino se apaga hasta volver a la app.
   void onPaused() {
     _inBackground = true;
     if (onBoard) unawaited(_tracking.stop());
@@ -450,6 +454,7 @@ class DriverTripViewModel extends ChangeNotifier {
     // Con la app dormida la cuenta atrás se detiene.
     if (status == SolicitudEstado.enEspera) wait.sync(trip?.waitingSince);
     _notify();
+    if (!canCancel) return;
     // Hacia la recogida, el sistema pudo haberlo cerrado para ahorrar memoria.
     await _tracking.start(background: !onBoard);
     if (_disposed) return;

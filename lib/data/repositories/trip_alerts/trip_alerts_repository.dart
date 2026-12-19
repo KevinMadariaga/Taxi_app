@@ -36,13 +36,16 @@ abstract class TripAlertsRepository {
 
   void chatClosed(String tripId);
 
-  /// Tiempo y distancia del viaje en la bandeja: cada llamada reemplaza a la
-  /// anterior, sin sonar. [progress] va de 0 a 1.
+  /// Llegada y avance del viaje en la bandeja y la pantalla de bloqueo: cada
+  /// llamada reemplaza a la anterior, sin sonar. [progress] va de 0 a 1.
+  /// [pickup]: el conductor va a recogerlo o ya llegó; en iPhone es una Live
+  /// Activity, que se quita al subir.
   Future<void> tripProgress({
-    required bool toDestination,
-    required String eta,
-    required String distance,
+    required String tripId,
+    required String title,
+    required String body,
     required double progress,
+    bool pickup = false,
   });
 
   /// "Tu conductor está cerca".

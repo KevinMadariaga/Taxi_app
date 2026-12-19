@@ -213,7 +213,11 @@ List<SingleChildWidget> buildProviders({
     Provider<DriverPresenceRepository>(
       create: (c) => DriverPresenceRepositoryLegacy(service: c.read()),
     ),
-    Provider<TripAlertsRepository>(create: (_) => TripAlertsRepositoryLocal()),
+    Provider<TripAlertsRepository>(
+      create: (c) => TripAlertsRepositoryLocal(
+        saveLiveToken: c.read<TripFirestoreService>().saveLiveActivityToken,
+      ),
+    ),
     Provider<TripRequestRepository>(
       create: (c) => TripRequestRepositoryFirebase(
         service: c.read(),

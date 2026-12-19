@@ -203,6 +203,7 @@ class ClientTripViewModel extends ChangeNotifier {
     }, onError: _reportStream);
     _codeSub = _trips.watchPickupCode(tripId).listen((code) {
       pickupCode = code == null || code.validated ? null : code.code;
+      _alertProgress(force: true);
       _notify();
     }, onError: _reportStream);
     chat.addListener(_notify);
@@ -213,7 +214,9 @@ class ClientTripViewModel extends ChangeNotifier {
       ErrorReporter.report(e, st, reason: 'client_trip: lectura');
 
   /// En segundo plano el mapa no tiene dónde dibujar: se detiene la animación.
-  void onPaused() => _movement.pause();
+  void onPaused() {
+    _movement.pause();
+  }
 
   void onResumed() {
     _movement.resume(trip?.driver.position?.latLng);
@@ -269,9 +272,9 @@ class ClientTripViewModel extends ChangeNotifier {
       _traced = false;
       _legMeters = 0;
       await _traceRoute();
-      _alertProgress(force: true);
     }
     status == SolicitudEstado.enEspera ? _openWaiting() : _closeWaiting();
+    _alertProgress(force: true);
   }
 
   Future<bool> callEmergency() => _externalApps.dial('123');
@@ -366,20 +369,60 @@ class ClientTripViewModel extends ChangeNotifier {
   /// Tiempo y distancia en la bandeja, también con la pantalla bloqueada.
   /// Cada 10 s: más seguido gasta batería sin que se note.
   void _alertProgress({bool force = false}) {
-    if (_disposed || distanceMeters == null || shouldExit) return;
+    if (_disposed || shouldExit) return;
+    final content = progressAlert;
+    if (content == null) return;
     final now = _now();
     final last = _lastProgressAlert;
     if (!force && last != null && now.difference(last).inSeconds < 10) return;
     _lastProgressAlert = now;
     unawaited(
       _alerts.tripProgress(
-        toDestination: onBoard,
-        eta: etaText,
-        distance: distanceText,
-        progress: progress,
+        tripId: tripId,
+        title: content.title,
+        body: content.body,
+        progress: content.progress,
+        pickup: !onBoard,
       ),
     );
   }
+
+  /// Lo que se ve en la pantalla de bloqueo. Mismos textos que
+  /// `functions/llegada_en_vivo.js`, que la actualiza con la app dormida.
+  ({String title, String body, double progress})? get progressAlert {
+    final driver = trip?.driver;
+    final plate = driver?.plate.trim() ?? '';
+    final s = status;
+    if (s == SolicitudEstado.enEspera || s == SolicitudEstado.enCamino) {
+      final code = pickupCode;
+      return (
+        title: 'Tu conductor llegó',
+        body: _join(['Te espera', plate, if (code != null) 'Código $code']),
+        progress: 1,
+      );
+    }
+    if (distanceMeters == null) return null;
+    if (s == SolicitudEstado.enRuta) {
+      return (
+        title: 'En camino a tu destino',
+        body: '$etaText · $distanceText restantes',
+        progress: progress,
+      );
+    }
+    if (s != SolicitudEstado.asignado) return null;
+    final vehicle = [
+      driver?.vehicleModel,
+      driver?.vehicleColor,
+    ].map((p) => (p ?? '').trim()).where((p) => p.isNotEmpty).join(' ');
+    return (
+      title: 'Llega en $etaText · $distanceText',
+      body: _join([driverName, vehicle, plate]),
+      progress: progress,
+    );
+  }
+
+  static String _join(List<String> parts) =>
+      parts.where((p) => p.isNotEmpty).join(' · ');
 
   /// Una vez, a 80 m o 5 minutos del punto de recogida. Mismo criterio que
   /// `onConductorProximidadCliente` (functions), que avisa si esta pantalla

@@ -5,12 +5,23 @@ import 'package:taxi_app/data/services/notifications/shown_requests_store.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/core/utils/moneda_format.dart';
 import 'package:taxi_app/core/utils/notificacion_clave.dart';
+import 'package:taxi_app/data/services/live_arrival/live_arrival_service.dart';
 import 'package:taxi_app/data/services/notifications/local_notifications_service.dart';
 import 'package:taxi_app/data/services/notifications/push_service.dart';
 
 import 'trip_alerts_repository.dart';
 
 class TripAlertsRepositoryLocal implements TripAlertsRepository {
+  /// [saveLiveToken] guarda el token de la Live Activity en la solicitud,
+  /// para que el servidor la actualice con la app dormida.
+  TripAlertsRepositoryLocal({
+    Future<void> Function(String tripId, String token)? saveLiveToken,
+  }) {
+    if (saveLiveToken == null) return;
+    LiveArrivalService.instance.onToken = (tripId, token) =>
+        _show(() => saveLiveToken(tripId, token));
+  }
+
   Future<void> _show(Future<void> Function() action) async {
     try {
       await action();
@@ -126,19 +137,29 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
 
   @override
   Future<void> tripProgress({
-    required bool toDestination,
-    required String eta,
-    required String distance,
+    required String tripId,
+    required String title,
+    required String body,
     required double progress,
-  }) => _show(
-    () => LocalNotificationsService.instance.showTripProgress(
-      title: toDestination
-          ? 'En camino a tu destino'
-          : 'Tu conductor va en camino',
-      body: '$eta · $distance restantes',
+    bool pickup = false,
+  }) => _show(() async {
+    final live = LiveArrivalService.instance;
+    if (pickup &&
+        await live.show(
+          tripId: tripId,
+          title: title,
+          body: body,
+          progress: progress,
+        )) {
+      return;
+    }
+    if (!pickup) await live.end();
+    await LocalNotificationsService.instance.showTripProgress(
+      title: title,
+      body: body,
       progreso: (progress * 100).round(),
-    ),
-  );
+    );
+  });
 
   @override
   Future<void> driverNearby(String tripId) => _show(
@@ -182,8 +203,10 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
   );
 
   @override
-  Future<void> clearAll() =>
-      _show(LocalNotificationsService.instance.cancelAll);
+  Future<void> clearAll() => _show(() async {
+    await LiveArrivalService.instance.end();
+    await LocalNotificationsService.instance.cancelAll();
+  });
 
   @override
   Future<void> paymentMethodChanged(String tripId, String method) => _show(

@@ -96,9 +96,68 @@ void main() {
       expect(vm.targetAddress, 'Cl. 7');
       expect(routes.roadTraces, 2);
       expect(cache.route!.points.last, _destination);
-      expect(alerts.alerts, contains('progreso:destino'));
+      expect(alerts.alerts, contains('progreso:En camino a tu destino'));
     },
   );
+
+  group('llegada en la pantalla de bloqueo', () {
+    Trip arriving(String status, {Coordinates? driver}) => Trip(
+      id: 'v1',
+      status: status,
+      client: const TripParty(id: 'u1', address: 'Calle 2', position: _pickup),
+      driver: TripParty(
+        id: 'c1',
+        name: 'Carlos',
+        plate: 'ABC123',
+        vehicleModel: 'Spark',
+        vehicleColor: 'gris',
+        position: driver ?? const Coordinates(4.70, -74.10),
+      ),
+      destination: _destination,
+    );
+
+    test('mientras llega: minutos, distancia, conductor y placa', () async {
+      await start();
+      addTearDown(() => vm.dispose());
+      await emit(arriving(SolicitudEstado.asignado));
+      final alert = vm.progressAlert!;
+      expect(alert.title, startsWith('Llega en '));
+      expect(alert.title, contains(vm.distanceText));
+      expect(alert.body, 'Carlos · Spark gris · ABC123');
+      expect(alerts.alerts.last, 'progreso:${alert.title}');
+    });
+
+    test('al llegar: placa y código, y sin código cuando se valida', () async {
+      await start();
+      addTearDown(() => vm.dispose());
+      await emit(arriving(SolicitudEstado.enEspera));
+      trips.emitCode(const PickupCode(code: '4821'));
+      await pumpEventQueue();
+      expect(vm.progressAlert!.title, 'Tu conductor llegó');
+      expect(vm.progressAlert!.body, 'Te espera · ABC123 · Código 4821');
+      expect(vm.progressAlert!.progress, 1);
+
+      trips.emitCode(const PickupCode(code: '4821', validated: true));
+      await pumpEventQueue();
+      expect(vm.progressAlert!.body, 'Te espera · ABC123');
+    });
+
+    test('con la pantalla bloqueada sigue midiendo con cada punto', () async {
+      await start();
+      addTearDown(() => vm.dispose());
+      await emit(arriving(SolicitudEstado.asignado));
+      final far = vm.distanceMeters!;
+
+      vm.onPaused();
+      await emit(
+        arriving(
+          SolicitudEstado.asignado,
+          driver: const Coordinates(4.62, -74.071),
+        ),
+      );
+      expect(vm.distanceMeters, lessThan(far));
+    });
+  });
 
   test('cancelar: la penalización, solo a bordo y sin motivo exento', () async {
     await start();

@@ -29,6 +29,8 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   // Push silencioso de retirada: la solicitud dejó de estar disponible y hay
   // que sacar su aviso de la bandeja. No muestra nada.
   if (await _handleWithdrawal(data)) return;
+  // Llegada en vivo: no va a la campana, se actualiza muchas veces.
+  if (await handleLiveArrival(data)) return;
 
   await saveToInbox(message);
 
@@ -132,6 +134,32 @@ Future<bool> _handleWithdrawal(Map<String, dynamic> data) async {
   if (clienteId.isNotEmpty) {
     await ShownRequestsStore.forget([clienteId]);
   }
+  return true;
+}
+
+/// Si [data] es la llegada del conductor en vivo (`onLlegadaEnVivo`), la
+/// dibuja o la quita y devuelve true. Solo Android: en iPhone será una Live
+/// Activity.
+@visibleForTesting
+Future<bool> handleLiveArrival(
+  Map<String, dynamic> data, {
+  bool? isAndroid,
+}) async {
+  if (data['type'] != 'llegada_en_vivo') return false;
+  if (!(isAndroid ?? Platform.isAndroid)) return true;
+  final notifications = LocalNotificationsService.instance;
+  if (data['fin'] == '1') {
+    await notifications.cancel(
+      LocalNotificationsService.tripProgressNotificationId,
+    );
+    return true;
+  }
+  await notifications.showTripProgress(
+    title: '${data['title'] ?? ''}',
+    body: '${data['body'] ?? ''}',
+    progreso: int.tryParse('${data['progreso'] ?? ''}'),
+    fromPush: true,
+  );
   return true;
 }
 
@@ -405,8 +433,29 @@ class PushService {
     return age.abs() < _tokenResaveEvery;
   }
 
+  final Map<String, Future<void>> _persisting = {};
+
+  /// Al iniciar sesión lo piden a la vez el arranque, la sesión y la
+  /// renovación del token: los tres leían "no guardado" y escribían 3 veces.
+  Future<void> _persistToken(String token) => joinInFlight(
+    _persisting,
+    '${FirebaseAuth.instance.currentUser?.uid}|$token',
+    () => _writeToken(token),
+  );
+
+  /// Si ya corre [run] con esta [key], devuelve ese mismo; si no, lo arranca.
+  @visibleForTesting
+  static Future<void> joinInFlight(
+    Map<String, Future<void>> running,
+    String key,
+    Future<void> Function() run,
+  ) => running[key] ??= run().whenComplete(() {
+    // Sin llaves devolvería el propio future y se esperaría a sí mismo.
+    running.remove(key);
+  });
+
   /// Persiste el token en Firestore en todas las colecciones del usuario.
-  Future<void> _persistToken(String token) async {
+  Future<void> _writeToken(String token) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
       _pendingToken = token;
@@ -713,6 +762,15 @@ class PushService {
     // Push silencioso de retirada: borra el aviso y no muestra nada.
     if (type == 'retirar_notificacion') {
       unawaited(_handleWithdrawal(message.data));
+      return;
+    }
+    // Con la pantalla del viaje montada, ella actualiza la llegada; el fin sí
+    // se aplica (puede haberse quedado de una pantalla anterior).
+    if (type == 'llegada_en_vivo') {
+      if (message.data['fin'] == '1' ||
+          !_tripScreens.containsKey(solicitudId)) {
+        unawaited(handleLiveArrival(message.data));
+      }
       return;
     }
 

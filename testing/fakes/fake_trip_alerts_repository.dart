@@ -50,11 +50,12 @@ class FakeTripAlertsRepository implements TripAlertsRepository {
 
   @override
   Future<void> tripProgress({
-    required bool toDestination,
-    required String eta,
-    required String distance,
+    required String tripId,
+    required String title,
+    required String body,
     required double progress,
-  }) async => alerts.add('progreso:${toDestination ? 'destino' : 'recogida'}');
+    bool pickup = false,
+  }) async => alerts.add('progreso:$title');
 
   @override
   Future<void> driverNearby(String tripId) async => alerts.add('cerca');
