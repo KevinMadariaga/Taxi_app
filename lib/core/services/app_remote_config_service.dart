@@ -2,17 +2,32 @@ import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter/foundation.dart';
 
 class AppRemoteConfigService {
-  AppRemoteConfigService._([FirebaseRemoteConfig? remoteConfig])
-    : _remoteConfig = remoteConfig ?? FirebaseRemoteConfig.instance;
+  AppRemoteConfigService._([
+    FirebaseRemoteConfig? remoteConfig,
+    this._espera = const Duration(seconds: 3),
+  ]) : _remoteConfig = remoteConfig ?? FirebaseRemoteConfig.instance;
 
   @visibleForTesting
-  factory AppRemoteConfigService.paraPruebas(FirebaseRemoteConfig rc) =>
-      AppRemoteConfigService._(rc);
+  factory AppRemoteConfigService.paraPruebas(
+    FirebaseRemoteConfig rc, {
+    Duration espera = const Duration(seconds: 3),
+  }) => AppRemoteConfigService._(rc, espera);
+
+  /// Cuánto esperan el fetch las claves de actualización antes de usar el
+  /// último valor activado. Sin esto, con red lenta el splash seguía sin la
+  /// obligatoria (su límite es de 6 s y el del fetch, 10). El fetch sigue y
+  /// queda activado para la próxima lectura.
+  final Duration _espera;
 
   static final AppRemoteConfigService instance = AppRemoteConfigService._();
 
   static const String minimumRequiredVersionKey = 'minimum_required_version';
   static const String latestVersionKey = 'latest_version';
+
+  /// Título y texto del aviso de actualización. Vacías = textos por defecto
+  /// de `AppUpdate`.
+  static const String updateTitleKey = 'update_title';
+  static const String updateMessageKey = 'update_message';
 
   /// Key de Google Static Maps API (mapa estático de los home de cliente y
   /// conductor). Vive acá y no en `--dart-define` para que funcione sin
@@ -58,6 +73,8 @@ class AppRemoteConfigService {
     await _remoteConfig.setDefaults(const {
       minimumRequiredVersionKey: '',
       latestVersionKey: '',
+      updateTitleKey: '',
+      updateMessageKey: '',
       staticMapsApiKeyKey: '',
     });
   }
@@ -69,13 +86,17 @@ class AppRemoteConfigService {
         .whenComplete(() => _fetchEnCurso = null);
   }
 
-  Future<String?> fetchMinimumRequiredVersion() async {
-    return _fetchString(minimumRequiredVersionKey);
-  }
+  Future<String?> fetchMinimumRequiredVersion() =>
+      _fetchString(minimumRequiredVersionKey, espera: _espera);
 
-  Future<String?> fetchLatestVersion() async {
-    return _fetchString(latestVersionKey);
-  }
+  Future<String?> fetchLatestVersion() =>
+      _fetchString(latestVersionKey, espera: _espera);
+
+  Future<String?> fetchUpdateTitle() =>
+      _fetchString(updateTitleKey, espera: _espera);
+
+  Future<String?> fetchUpdateMessage() =>
+      _fetchString(updateMessageKey, espera: _espera);
 
   /// Devuelve '' (nunca null) si no se pudo resolver, para que los widgets
   /// del mapa solo necesiten chequear `.isEmpty`.
@@ -95,10 +116,12 @@ class AppRemoteConfigService {
     _staticMapsKeyFuture = null;
   }
 
-  Future<String?> _fetchString(String key) async {
+  /// [espera]: tope para el fetch; sin él, lo que tarde (hasta 10 s).
+  Future<String?> _fetchString(String key, {Duration? espera}) async {
     try {
       await _ensureConfigured();
-      await _fetchCompartido();
+      final fetch = _fetchCompartido();
+      await (espera == null ? fetch : fetch.timeout(espera));
     } catch (error) {
       // Sin red o fetch cancelado: se sigue con el último valor activado,
       // que el SDK persiste entre sesiones. Devolver null acá hacía que un

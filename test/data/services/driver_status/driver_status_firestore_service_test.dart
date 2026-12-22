@@ -117,21 +117,71 @@ void main() {
     expect((await service.watch('d1').first).submission, isNull);
   });
 
-  test('config/comision: entrada en vigor y grupo de prueba', () async {
-    expect((await service.watchProgram().first).activeFor('d1', now), isFalse);
-    await db.collection('config').doc('comision').set({
-      'porcentajeWompi': 0.0265,
-      'pruebas': {'d1': Timestamp.fromDate(now)},
-    });
-    final program = await service.watchProgram().first;
-    expect(program.startsAt, isNull);
-    expect(program.activeFor('d1', now), isTrue);
-    expect(program.activeFor('d2', now), isFalse);
+  test(
+    'config/comision: entrada en vigor y fin de la membresía, sin pruebas',
+    () async {
+      final empty = await service.watchProgram().first;
+      expect(empty.startsAt, isNull);
+      expect(empty.membershipEndedAt, isNull);
+      await db.collection('config').doc('comision').set({
+        'porcentajeWompi': 0.0265,
+        'pruebas': {'d1': Timestamp.fromDate(now)},
+        'finMembresia': Timestamp.fromDate(now),
+      });
+      final program = await service.watchProgram().first;
+      expect(program.startsAt, isNull);
+      expect(program.membershipEndedAt, now);
+      // La lista del grupo de prueba no se lee (D-18): cuenta solo pruebaDesde.
+      expect(program.activeFor(DriverStatus.empty, now), isFalse);
 
-    await db.collection('config').doc('comision').set({
-      'entradaEnVigor': Timestamp.fromDate(now),
+      await db.collection('config').doc('comision').set({
+        'entradaEnVigor': Timestamp.fromDate(now),
+      });
+      final started = await service.watchProgram().first;
+      expect(started.activeFor(DriverStatus.empty, now), isTrue);
+      expect(started.membershipOver(now), isTrue);
+    },
+  );
+
+  test('pruebaDesde: desde cuándo rige para este conductor (D-18)', () async {
+    expect((await service.watch('d1').first).testerSince, isNull);
+    await db.collection('conductores_estado').doc('d1').set({
+      'pruebaDesde': Timestamp.fromDate(now),
     });
-    expect((await service.watchProgram().first).activeFor('d2', now), isTrue);
+    expect((await service.watch('d1').first).testerSince, now);
+  });
+
+  test('terminar membresías llama a terminarMembresias (RF-72)', () async {
+    final called = <String>[];
+    final withCall = DriverStatusFirestoreService(
+      firestore: db,
+      call: (name, data) async {
+        called.add(name);
+        return {'yaTerminada': false, 'finMembresia': 1};
+      },
+    );
+    await withCall.terminateMemberships();
+    expect(called, ['terminarMembresias']);
+  });
+
+  test('terminar membresías: el rechazo llega en español', () async {
+    final withCall = DriverStatusFirestoreService(
+      firestore: db,
+      call: (_, _) async => throw functionsError(
+        'permission-denied',
+        message: 'Solo un administrador.',
+      ),
+    );
+    await expectLater(
+      withCall.terminateMemberships(),
+      throwsA(
+        isA<AppException>().having(
+          (e) => e.message,
+          'message',
+          'Solo un administrador.',
+        ),
+      ),
+    );
   });
 
   test(

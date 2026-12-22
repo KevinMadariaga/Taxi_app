@@ -67,12 +67,14 @@ const HORA = 60 * 60 * 1000;
 
 /**
  * `config/comision` (spec 001, RF-64). Por defecto, con la entrada en vigor
- * hace una hora; `entradaEnVigor: null` lo siembra sin ella. Sin llamar a
- * esto no hay documento: las reglas se comportan como antes de la comisión.
+ * hace una hora; `entradaEnVigor: null` lo siembra sin ella. `finMembresia`
+ * (RF-72), solo si se pasa. Sin llamar a esto no hay documento: las reglas se
+ * comportan como antes de la comisión.
  */
-export async function sembrarComision(testEnv, { entradaEnVigor = new Date(Date.now() - HORA) } = {}) {
+export async function sembrarComision(testEnv, { entradaEnVigor = new Date(Date.now() - HORA), finMembresia = null } = {}) {
   const datos = { porcentajeWompi: 0.0265, cargoFijoWompi: 700, iva: 0.19, bonosActivos: false };
   if (entradaEnVigor) datos.entradaEnVigor = entradaEnVigor;
+  if (finMembresia) datos.finMembresia = finMembresia;
   await sembrar(testEnv, 'config/comision', datos);
 }
 

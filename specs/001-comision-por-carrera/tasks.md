@@ -2,7 +2,9 @@
 Plan: `specs/001-comision-por-carrera/plan.md` (conjunto con la 002). Orden global (plan, sección 9):
 001-T1 → 001-T2 → 002-T1 → 001-T3 → 002-T2 → 001-T4 → 001-T5 → 001-T6 → 002-T3 → 001-T7 → 002-T4 →
 001-T9 → 001-T8 → 002-T5 → 002-T6 → 002-T7 → 001-T10 → 002-T8 (001-T9 va antes que 001-T8: el
-botón "Recargar" del inicio necesita la pantalla). Cambio del 2026-12-22: 001-T11 va al final.
+botón "Recargar" del inicio necesita la pantalla). Cambio del 2026-12-22: 001-T11 va al final, y
+después 001-T12 → … → 001-T21 (plan, sección 14), en ese orden: primero servidor y reglas (T12 a
+T15, van en la publicación única), después la app (T16 a T20) y el cierre (T21).
 
 Para todas: primero las pruebas, una tarea por llamada, rama `dev`, sin publicar, sin commit y sin
 escribir datos de producción. "Hecho cuando" incluye siempre `flutter analyze` limpio y `flutter test`
@@ -208,3 +210,222 @@ en verde. ⚠ = toca algo de "Pregunta antes" y necesita el permiso de la secci�
 - Hecho cuando: `cd functions && npm test`, `flutter analyze` limpio, `flutter test`,
   `cd rules-tests && npm test` (sin cambios) y `npm run test:emulador` (a mano, sin cambios), las 5
   en verde. Publicar: funciones antes que la app (plan, sección 13); no lo hace la tarea.
+
+---
+## Cambio del 2026-12-22: validación previa, aceptar exige validación, Terminar membresías y aviso de actualización
+Plan, sección 14. Specs aprobadas el 2026-12-22. Las decisiones D-7b, D-9b, D-10b y D-14 a D-24
+están en 14.1. T16 a T20 no empiezan hasta que el usuario responda las preguntas 1 y 3 de 14.9
+(Remote Config y color crema); T14 necesita la respuesta 2 (`pruebas`) y la 4 (paso manual).
+
+## 001-T12 — Condición y asignación en la fase previa (servidor) ☑ hecha 2026-12-22
+- Objetivo: D-14, D-15 y D-16. Fuera del modo nuevo, las tres funciones exigen identidad validada,
+  no deshabilitado (copia o `usuarios`), sin pausa (copia o `sanciones_conductores`), solicitud
+  abierta, valor visto (al aceptar) y sin otra carrera activa, sin saldo; escriben `carreraActiva`
+  con `previa: true`; el rechazo por identidad trae `motivo: 'identidad'` y el estado. Se borran
+  `revisarMembresia` y `MENSAJES.membresia`.
+- RF: 001 RF-41, RF-55, RF-56, RF-71 (funciones); 002 RF-3, RF-46, RF-48 (rechazo). CA: 001 CA-34,
+  CA-45, CA-47 (funciones); 002 CA-25, CA-29 (funciones).
+- Archivos: `functions/condicion_conductor.js`, `functions/condicion_conductor.test.js`,
+  `functions/asignacion.js`, `functions/asignacion.test.js`, `functions/comisiones.js` y su prueba
+  (solo `cobroVencido` con `previa`), `functions/asignacion.emulador.js` (caso de la fase previa),
+  `functions/index.js` (solo el comentario de 3058-3065).
+- Pruebas primero: sin `entradaEnVigor` ni grupo de prueba, con saldo $0 y membresía vencida, un
+  validado acepta, contraoferta y su contraoferta se acepta; sin documento, sin validar, en revisión,
+  rechazado y bloqueado se rechazan con `motivo: 'identidad'` y su estado (`sin_validar` si no hay
+  documento), con o sin membresía vigente; deshabilitado solo en `usuarios` (sin copia) y pausa solo
+  en `sanciones_conductores` → `no_habilitado`; valor cambiado → `valor_cambio`; otra carrera activa
+  → `carrera_activa`; cliente que acepta la oferta de un no validado → `no_disponible`; ningún
+  rechazo con `membresia`; la asignación deja `carreraActiva.previa: true`, y liquidarla al
+  completar no cobra ni gasta la primera, también si se completa tras la entrada en vigor;
+  `puedeAceptar` con una pendiente `previa` completada no resta comisión; `CASOS` con motivo
+  `identidad` y columna `previa`. Emulador: dos aceptaciones simultáneas en la fase previa dejan una.
+- Hecho cuando: `cd functions && npm test` en verde y `npm run test:emulador` en verde (a mano).
+
+## 001-T13 — Fin de la membresía y funciones de membresía (servidor) ☑ hecha 2026-12-22
+- Objetivo: `membresiaTerminada(config, ahora)` (D-10b); `membresias.js` y sus usos en `index.js`
+  (tarea programada, `onMembresiaActivada`, `recordarMembresias`, aviso del comprobante) apagados
+  desde el fin de la membresía; invocable `terminarMembresias` (D-19); `activarEntradaEnVigor` quita
+  solo las presencias de quien no cumple el nivel de recibir (D-9b, `presenciasAQuitar` en lugar de
+  `presenciaAnterior`).
+- RF: 001 RF-34, RF-46, RF-57, RF-64, RF-65, RF-72. CA: 001 CA-26 (funciones), CA-41, CA-47
+  (funciones de membresía), CA-52 (funciones); 002 CA-26 (funciones).
+- Archivos: `functions/condicion_conductor.js` y su prueba, `functions/membresias.js`,
+  `functions/membresias.test.js`, `functions/comisiones.js`, `functions/comisiones.test.js`,
+  `functions/index.js`.
+- Pruebas primero (en los módulos puros): `membresiaTerminada` con solo `finMembresia`, solo
+  `entradaEnVigor`, los dos, ninguno y fecha futura; con fin de la membresía no se vence, no se
+  avisa "¡Membresía activada!", no hay recordatorio y no hay aviso de comprobante; antes, todo como
+  hoy (y el grupo de prueba desde su fecha, como hoy); `presenciasAQuitar` con tres presencias
+  anteriores al instante (validado, en revisión, sin documento) quita las dos últimas y conserva la
+  del validado; también quita deshabilitado y en pausa. `terminarMembresias`: la decisión de D-19
+  como función pura (`decidirFinMembresia(config)` → escribir / ya terminada / terminada por
+  comisión), y en `index.js` solo un administrador (`exigirAdmin`).
+- Hecho cuando: `cd functions && npm test` en verde.
+
+## 001-T14 — Recargas, aviso de identidad, reparto y copia del grupo de prueba (servidor) ☑ hecha 2026-12-22
+- Objetivo: `crearRecarga` rechaza fuera del modo nuevo (`fase_previa`) sin crear nada; aviso
+  `identidad_aprobada` con el texto de la fase previa; `repartirSolicitud` deja fuera a
+  `usuarios.deshabilitado == true` (D-17); disparador `onConfigComisionEscrita` que copia `pruebas`
+  a `conductores_estado/{uid}.pruebaDesde` (D-18), o lo que el usuario decida en las preguntas 2 y 4
+  de 14.9.
+- RF: 001 RF-54, RF-70 (servidor); 002 RF-18, RF-46, RF-47 (aviso push). CA: 001 CA-46 (funciones),
+  CA-55 (dato); 002 CA-25, CA-28 (aviso).
+- Archivos: `functions/wompi.js` y `functions/wompi.test.js` (`puedeRecargar` con el modo),
+  `functions/identidad.js`, `functions/identidad.test.js`, `functions/index.js`; para la copia, una
+  función pura `cambiosPruebas(antes, despues)` en `functions/condicion_conductor.js` y su prueba.
+- Pruebas primero: `puedeRecargar` de un validado sin modo nuevo → falso con `fase_previa`; del grupo
+  de prueba desde su fecha → verdadero; `aviso('identidad_aprobada', { previa: true })` = "Un
+  administrador aprobó tus fotos. Ya puedes aceptar solicitudes." y sin `previa` el de hoy; ningún
+  aviso dice membresía, comisión, saldo ni pagos; `cambiosPruebas` con uid añadido, cambiado y
+  quitado (fecha, otra fecha, borrar el campo) y sin cambios (nada que escribir).
+- Hecho cuando: `cd functions && npm test` en verde.
+
+## 001-T15 ⚠ (permiso dado en la spec) — Reglas de la rama vieja desde el fin de la membresía ☑ hecha 2026-12-22
+- Objetivo: 14.3 del plan. `comision()` leído una vez y pasado como parámetro; sin fin de la
+  membresía, exactamente lo de hoy; desde `finMembresia` o `entradaEnVigor`, D-7b. Antes de
+  escribir, confirmar con `git log -p` qué claves escribe el cliente viejo al aceptar una
+  contraoferta (versiones 1.0.7 a 1.0.12) y anotarlo en 14.3.
+- RF: 001 RF-37 (solo asignación), RF-71, RF-72; 002 RF-3, RF-4, RF-44, RF-46. CA: 001 CA-23
+  (`finMembresia`), CA-47 (reglas), CA-52 (reglas); 002 CA-19, CA-29 (reglas), CA-31, CA-33.
+- Archivos: `firestore.rules`, `rules-tests/helpers.js`, `rules-tests/comision_identidad.test.js`,
+  `rules-tests/solicitudes.test.js` (solo si una prueba de hoy depende del número de lecturas).
+- Pruebas primero: las de 14.3, incluido el peor caso de cada fila de la tabla de lecturas
+  (permitido en el emulador); las pruebas actuales sin `finMembresia` pasan sin cambios.
+- Hecho cuando: `cd rules-tests && npm test` en verde.
+- ☑ Ajuste 2026-12-22 (decisión 4, "Sí, cerrarlo"): desde el fin de la membresía el dueño no
+  agrega ni cambia contraofertas (`duenoSinInventarOfertas` en `trasFinDeMembresia`): solo borra
+  entradas de `contraofertas`; en la legacy no pone `conductor`, ni `valor` salvo `null`, ni
+  vuelve a `pendiente_cliente`. Rechazar, cambiar la oferta y aceptar la vigente, como hoy.
+  Sin `get()` nuevos. rules-tests 369/369.
+
+## 001-T16 — Datos de la app: fase, fin de la membresía y rechazo por identidad ☑ hecha 2026-12-22
+- Objetivo: `CommissionProgram` sin `testers`, con `membershipEndedAt`/`membershipOver`;
+  `DriverStatus.testerSince`; `activeFor(status, now)` y `nextChange(status, now)`;
+  `IdentityRequiredException(IdentityState?)`; `assignmentError` con `identidad` y `fase_previa`;
+  `DriverStatusRepository.terminateMemberships()`; falsos. Sin cambios de pantalla salvo
+  `admin_driver_view_model.dart` (firma nueva de `activeFor`).
+- RF: 001 RF-70, RF-72 (datos); 002 RF-48 (rechazo). CA: 001 CA-55 (lógica); 002 CA-32 (traducción).
+- Archivos: `lib/domain/models/{driver_status,driver_request_exceptions}.dart`,
+  `lib/data/services/driver_status/driver_status_firestore_service.dart`,
+  `lib/data/repositories/driver_status/driver_status_repository{,_firebase}.dart`,
+  `lib/data/services/trip_request/driver_request_firestore_service.dart`,
+  `testing/fakes/{fake_driver_status,fake_trip_request}_repository.dart`,
+  `lib/ui/admin_driver/view_models/admin_driver_view_model.dart` y las pruebas de
+  `test/domain/models/`, `test/data/services/driver_status/`, `test/data/services/trip_request/`.
+- Pruebas primero: `watchProgram` no expone `pruebas` y lee `finMembresia`; `activeFor` con
+  entrada en vigor pasada, con `testerSince` pasado, futuro y ausente; `nextChange` da la fecha
+  futura más cercana o `null`; `membershipOver` con fin o con entrada en vigor; `assignmentError`
+  con `{motivo: 'identidad', identidad: 'en_revision'}` → `IdentityRequiredException(inReview)`, sin
+  `identidad` → estado `null`, con `fase_previa` → `AppException` con el mensaje del servidor.
+- Hecho cuando: `flutter analyze` limpio y `flutter test` en verde.
+
+## 001-T17 — Inicio del conductor: sin membresía y diálogo de RF-48 ☑ hecha 2026-12-22
+- Objetivo: 14.4 "Inicio del conductor" y "Membresía muerta en la app".
+- RF: 001 RF-3, RF-41, RF-70, RF-71 (app); 002 RF-6, RF-46, RF-48. CA: 001 CA-45, CA-55 (inicio);
+  002 CA-25, CA-27, CA-30, CA-32.
+- Archivos: `lib/ui/driver_home/view_models/driver_home_view_model.dart`,
+  `lib/ui/driver_home/widgets/{driver_home_screen,driver_home_dialogs}.dart`,
+  `lib/domain/models/driver_profile.dart`, `lib/data/services/user/user_firestore_service.dart`,
+  `testing/fakes/fake_user_repository.dart` (si usa la membresía), `test/ui/driver_home/**`,
+  `test/data/services/user/driver_user_firestore_service_test.dart`,
+  `test/data/services/membership/membership_firestore_service_test.dart`.
+- Pruebas primero: conectado sin membresía y sin validar publica presencia y recibe en la fase
+  previa; deshabilitado o en pausa no publica; con la comisión, solo si `canReceive`; la alerta sale
+  en la fase previa; tocar Aceptar o Contraofertar en cada estado (sin validar, rechazada, en
+  revisión, bloqueada) muestra el diálogo con el título, el texto y los botones de RF-48 de su fase
+  y no llama al servidor ni abre la hoja; los botones van a `validarIdentidad` o `soporteChat` y
+  "Ahora no"/"Entendido" dejan la solicitud; sin estado conocido llama al servidor; rechazo del
+  servidor con estado → su diálogo, sin estado → el genérico; un tester con fecha futura pasa al modo
+  comisión al llegar la fecha (`fakeAsync`); el diálogo sin overflow en 320×568 con letra 1,6,
+  tablet, claro y oscuro; `grep -rn "hasMembership\|membershipActive" lib test testing` vacío.
+- Hecho cuando: `flutter analyze` limpio y `flutter test` en verde.
+
+## 001-T18 — Textos por fase y "Mi saldo" oculto en la fase previa ☑ hecha 2026-12-22
+- Objetivo: 14.4 "Textos por fase" (D-20) y "Mi saldo oculto".
+- RF: 001 RF-70; 002 RF-6, RF-25, RF-26, RF-47. CA: 001 CA-46 (app); 002 CA-27, CA-28.
+- Archivos: `lib/ui/identity_validation/view_models/identity_validation_view_model.dart`,
+  `lib/ui/identity_validation/widgets/{identity_validation_screen,identity_status_banner}.dart`,
+  `lib/ui/account/view_models/{account,edit_profile}_view_model.dart`,
+  `lib/ui/account/widgets/{account_screen,edit_profile_screen}.dart`,
+  `lib/ui/admin_identity/view_models/admin_identity_view_model.dart`,
+  `lib/ui/admin_identity/widgets/admin_identity_review_screen.dart`,
+  `lib/ui/driver_registration/widgets/driver_registration_screen.dart`,
+  `lib/ui/support/widgets/faqs.dart` y sus pruebas en `test/ui/{identity_validation,account,admin_identity,driver_registration,support}/`.
+- Pruebas primero: en la fase previa cada texto es exactamente el de la tabla de RF-47; desde la
+  entrada en vigor, el de hoy; ninguno dice "no recibes" en la fase previa ni menciona membresía,
+  comisión, saldo o pagos; en la fase previa la cuenta del conductor no muestra "Mi saldo" ni su
+  aviso, y sí al pasar al modo comisión sin reiniciar; registro y ayuda con el texto único.
+- Hecho cuando: `flutter analyze` limpio y `flutter test` en verde.
+- Nota: fuera de la lista, autorizados por el usuario el 2026-12-22:
+  `lib/ui/driver_home/widgets/driver_home_screen.dart` (pasa `commissionMode` a la alerta) y
+  `test/ui/driver_home/widgets/driver_home_screen_test.dart` (título de RF-47 en la fase previa).
+  También autorizado: la respuesta de "¿Qué hago si no recibo solicitudes?" ya no exige la identidad
+  para recibir.
+
+## 001-T19 — "Terminar membresías" y texto de "Activar comisión" en el panel ☑ hecha 2026-12-22
+- Objetivo: 14.4 "Administrador".
+- RF: 001 RF-64, RF-72. CA: 001 CA-45 (texto de RF-64), CA-52 (panel).
+- Archivos: `lib/ui/admin_settings/view_models/admin_settings_view_model.dart`,
+  `lib/ui/admin_settings/widgets/admin_settings_screen.dart` y sus pruebas en `test/ui/admin/`.
+- Pruebas primero: fila antes con el texto de RF-72; "Continuar" con estilo principal y el botón
+  final de la segunda con `dangerButtonStyle`; cancelar en cualquiera no llama a
+  `terminateMemberships`; tras confirmar, "Membresías terminadas" y la fila con "Desde el {fecha},
+  {hora}"; con entrada en vigor el botón no aparece y la fila dice "Terminaron al activar la
+  comisión"; error → "No se terminaron" con el motivo; la confirmación de "Activar comisión" lleva
+  la frase de RF-64 solo sin fin de la membresía; sin overflow en pequeño con letra 1,6, tablet,
+  claro y oscuro.
+- Hecho cuando: `flutter analyze` limpio y `flutter test` en verde.
+- Autorizado fuera de la lista (2026-12-22, "Sí, los dos"): `lib/widgets/confirmar_dialog.dart`
+  (ícono, título y mensaje se desplazan; los botones quedan a la vista: a 320×568 con letra 1,6 se
+  desbordaba) y `test/ui/no_membership_text_test.dart` (excluye `lib/ui/admin_settings/` por RF-72).
+
+## 001-T20 ⚠ (legacy de `core/`, preguntas 1 y 3 de 14.9) — Pantalla de actualización (diseño C) ☑ hecha 2026-12-22
+- Objetivo: 14.4 "Actualización" y D-21 a D-23: pantalla completa obligatoria que no se cierra,
+  tarjeta opcional, textos de `update_title`/`update_message` con los por defecto, color crema con
+  nombre, "Versión {nueva} · Tu versión {instalada}".
+- RF: 001 RF-73 a RF-77. CA: 001 CA-48 a CA-51 (CA-48, CA-53 y CA-54 se completan a mano).
+- Archivos: crear `lib/ui/app_update/widgets/mandatory_update_screen.dart` y
+  `test/ui/app_update/{mandatory_update_screen_test,update_available_dialog_test}.dart`; modificar
+  `lib/domain/models/app_update.dart`, `lib/data/services/app_update/app_update_service.dart`,
+  `lib/core/services/app_remote_config_service.dart` (o lo que decida la pregunta 1),
+  `lib/core/app_colores.dart`, `lib/core/theme/app_palette.dart`, `lib/config/dependencies.dart`,
+  `lib/ui/app_update/view_models/app_update_view_model.dart`,
+  `lib/ui/app_update/widgets/{app_update_gate,update_available_dialog}.dart`,
+  `lib/ui/splash/widgets/splash_screen.dart`, `testing/fakes/fake_app_update_repository.dart` y las
+  pruebas de `test/data/services/app_update/`, `test/ui/splash/`, `test/domain/models/`.
+- Pruebas primero: título y texto con las claves puestas, ausentes, vacías y solo espacios (en las
+  dos); "Versión 1.0.14 · Tu versión 1.0.13", con `latest_version` si no hay tienda y "Tu versión
+  1.0.13" sin ninguna; sin texto rojo ni "(mínimo"; la obligatoria no se cierra con atrás (`PopScope`)
+  y sigue al tocar "Actualizar" (abre la tienda y se queda); el gate no la abre dos veces y no espera
+  30 min si es obligatoria; la opcional con "Más tarde" a la izquierda y "Actualizar" a la derecha,
+  se cierra con atrás y tocando fuera; un texto largo se desplaza sin overflow en 320×568 con letra
+  1,6, tablet, claro y oscuro; la barra de estado del color del fondo.
+- Hecho cuando: `flutter analyze` limpio y `flutter test` en verde.
+
+## 001-T21 — Cierre: documentación y verificación completa ☑ hecha 2026-12-22
+- Objetivo: `AGENTS.md` (árbol: `mandatory_update_screen.dart`), `MEMORY.md` (estado, el paso de
+  `pruebas` tras publicar y los pasos 1 a 8 de 14.8), revisar `review-notes.md` contra la fase
+  previa; dejar la lista de prueba manual de 14.6.
+- RF: —. CA: 001 CA-31; 002 CA-22.
+- Archivos: `AGENTS.md`, `MEMORY.md`, `specs/001-comision-por-carrera/review-notes.md` (solo si algo
+  dejó de ser cierto).
+- Pruebas primero: ninguna nueva.
+- Hecho cuando: `flutter analyze` limpio, `flutter test`, `cd functions && npm test`,
+  `npm run test:emulador` (a mano) y `cd rules-tests && npm test` en verde.
+
+## 001-T22 — Arreglos del aviso de actualización tras /code-review ☑ hecha 2026-12-22
+Tarea nueva, aprobada por el usuario tras /code-review (2026-12-22), con permiso para tocar
+app_update, splash e inicio del conductor.
+- RF: 001 RF-74. Pruebas primero en los 5 puntos.
+1. Con la obligatoria encima el conductor se desconecta: `DriverHomeViewModel.suspendForUpdate()`
+   (como "Desconectar": quita la presencia, cancela solicitudes y no vuelve a recibir en la
+   sesión); lo llama `driver_home_screen.dart` al escuchar `mandatoryUpdate`.
+2. Atrás predictivo (Android 14+): con la obligatoria, las rutas de debajo usan una transición sin
+   ese gesto (`MandatoryUpdateOverlay`) y el observador toma el gesto
+   (`handleStartBackGesture`). Las páginas de debajo no pierden su estado.
+3. Red lenta: Remote Config espera el fetch como mucho 3 s y usa el valor guardado; la tienda
+   tiene 4 s y corre a la vez. La obligatoria sale sin tienda (con `latest_version` o sin versión).
+   El límite de 6 s del splash queda como red de seguridad.
+4. Una revisión que no respondió (sin red o sin tienda) no bloquea 30 min:
+   `AppUpdateRepository.check()` devuelve `Result` y solo un `Ok` guarda la hora.
+5. El gate revisa al volver solo si antes hubo `paused`: inactive→resumed no revisa.

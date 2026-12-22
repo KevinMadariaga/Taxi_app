@@ -53,13 +53,16 @@ void main() {
   Future<void> pump(
     WidgetTester tester, {
     DriverStatus driver = DriverStatus.empty,
+    CommissionProgram program = CommissionProgram.none,
     ({Size size, double scale, bool dark}) variant = (
       size: const Size(390, 844),
       scale: 1.0,
       dark: false,
     ),
   }) {
-    status.status = driver;
+    status
+      ..status = driver
+      ..program = program;
     return fakes.pump(
       tester,
       IdentityValidationScreen(
@@ -143,7 +146,7 @@ void main() {
   testWidgets('no autorizar explica la consecuencia y lleva a soporte', (
     tester,
   ) async {
-    await pump(tester);
+    await pump(tester, program: _active);
     await tapText(tester, 'No autorizo');
     expect(find.textContaining('no recibirás solicitudes'), findsOneWidget);
     await tapText(tester, 'Escribir a soporte');
@@ -258,6 +261,136 @@ void main() {
     );
   });
 
+  group('textos por fase (002 RF-47, CA-28)', () {
+    void expectNothingForbidden() {
+      expect(find.textContaining(_forbidden), findsNothing);
+    }
+
+    testWidgets('autorización: en la fase previa, obligatoria para aceptar', (
+      tester,
+    ) async {
+      await pump(tester);
+      expect(
+        find.text(
+          'La validación es obligatoria para aceptar solicitudes, y pronto lo '
+          'será también para recibirlas. Si te validas ahora, no tendrás que '
+          'hacer nada más cuando lo sea.',
+        ),
+        findsOneWidget,
+      );
+      expectNothingForbidden();
+      await tapText(tester, 'No autorizo');
+      expect(
+        find.text('Sin autorización no podemos validarte'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'No tomaremos ni enviaremos ninguna foto. Sin validar tu identidad '
+          'no puedes aceptar solicitudes, aunque te sigan llegando. Si tienes '
+          'dudas, escríbenos por el chat de soporte.',
+        ),
+        findsOneWidget,
+      );
+      expectNothingForbidden();
+    });
+
+    testWidgets('autorización: desde la entrada en vigor, la de hoy', (
+      tester,
+    ) async {
+      await pump(tester, program: _active);
+      expect(
+        find.textContaining(
+          'Mientras tu identidad no esté validada no recibes',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('pronto lo será'), findsNothing);
+    });
+
+    testWidgets('grupo de prueba desde su fecha: la de hoy', (tester) async {
+      await pump(
+        tester,
+        driver: DriverStatus(testerSince: DateTime(2026, 12, 1)),
+      );
+      expect(
+        find.textContaining(
+          'Mientras tu identidad no esté validada no recibes',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('retirar: en la fase previa, no podrá aceptar', (tester) async {
+      await pump(tester, driver: consented);
+      await tapText(tester, 'Retirar mi autorización');
+      expect(
+        find.text(
+          'Borraremos las fotos que enviaste para validar tu identidad. No '
+          'podrás aceptar solicitudes hasta que vuelvas a autorizar y un '
+          'administrador te valide. Los intentos que ya usaste no se '
+          'recuperan.',
+        ),
+        findsOneWidget,
+      );
+      expectNothingForbidden();
+    });
+
+    testWidgets('retirar: desde la entrada en vigor, el de hoy', (
+      tester,
+    ) async {
+      await pump(tester, driver: consented, program: _active);
+      await tapText(tester, 'Retirar mi autorización');
+      expect(find.textContaining('No recibirás solicitudes'), findsOneWidget);
+    });
+
+    testWidgets('en revisión y validada, por fase', (tester) async {
+      const inReview = DriverStatus(
+        consented: true,
+        identity: IdentityState.inReview,
+      );
+      const verified = DriverStatus(
+        consented: true,
+        identity: IdentityState.verified,
+      );
+      await pump(tester, driver: inReview);
+      expect(
+        find.text(
+          'Un administrador las comparará con tu foto de perfil y te '
+          'avisaremos cuando termine. Mientras tanto te siguen llegando '
+          'solicitudes, pero no puedes aceptarlas.',
+        ),
+        findsOneWidget,
+      );
+      expectNothingForbidden();
+      await pump(tester, driver: verified);
+      expect(find.text('Identidad validada'), findsOneWidget);
+      expect(find.text('Ya puedes aceptar solicitudes.'), findsOneWidget);
+
+      await pump(tester, driver: inReview, program: _active);
+      expect(
+        find.textContaining('Mientras tanto no recibes solicitudes.'),
+        findsOneWidget,
+      );
+      await pump(tester, driver: verified, program: _active);
+      expect(find.text('Ya puedes recibir solicitudes.'), findsOneWidget);
+    });
+
+    testWidgets('al activar la comisión cambia sin reiniciar', (tester) async {
+      await pump(
+        tester,
+        driver: const DriverStatus(
+          consented: true,
+          identity: IdentityState.verified,
+        ),
+      );
+      expect(find.text('Ya puedes aceptar solicitudes.'), findsOneWidget);
+      status.emitProgram(_active);
+      await tester.pumpAndSettle();
+      expect(find.text('Ya puedes recibir solicitudes.'), findsOneWidget);
+    });
+  });
+
   testWidgets('retirar la autorización pide confirmar (RF-37)', (tester) async {
     await pump(tester, driver: consented);
     await tapText(tester, 'Retirar mi autorización');
@@ -271,6 +404,16 @@ void main() {
     expect(find.text('Autorizo el uso de mis fotos'), findsOneWidget);
   });
 }
+
+final _active = CommissionProgram(startsAt: DateTime(2026, 12, 1));
+
+/// En la fase previa nada dice que no recibe por la identidad ni habla de
+/// membresía, comisión, saldo o pagos (002 RF-47).
+final _forbidden = RegExp(
+  r'no recib|membres[ií]a|comisi[oó]n|saldo|pago|cr[eé]dito|moneda|puntos|'
+  r'premium|desbloque',
+  caseSensitive: false,
+);
 
 /// PNG de 1×1: `Image.memory` necesita una imagen válida.
 final _png = Uint8List.fromList(const [

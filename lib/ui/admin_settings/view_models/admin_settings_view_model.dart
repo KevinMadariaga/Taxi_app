@@ -10,8 +10,8 @@ import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/utils/command.dart';
 import 'package:taxi_app/utils/result.dart';
 
-/// Cuenta del administrador y la entrada en vigor de la comisión (spec 001
-/// RF-41, RF-64).
+/// Cuenta del administrador, la entrada en vigor de la comisión y el fin de la
+/// membresía (spec 001 RF-41, RF-64, RF-72).
 class AdminSettingsViewModel extends ChangeNotifier {
   AdminSettingsViewModel({
     required AuthRepository auth,
@@ -19,6 +19,8 @@ class AdminSettingsViewModel extends ChangeNotifier {
     required DriverStatusRepository status,
   }) {
     activate = Command0(status.activateProgram)..addListener(notifyListeners);
+    terminate = Command0(status.terminateMemberships)
+      ..addListener(notifyListeners);
     unawaited(_loadProfile(users, auth.currentUserId ?? ''));
     _subscription = status.watchProgram().listen(
       (program) {
@@ -47,6 +49,15 @@ class AdminSettingsViewModel extends ChangeNotifier {
   /// Registra el instante con la hora del servidor.
   late final Command0<void> activate;
 
+  /// Sin fin de la membresía ni entrada en vigor, que también la termina.
+  bool get canTerminate =>
+      _program != null &&
+      _program!.startsAt == null &&
+      _program!.membershipEndedAt == null;
+
+  /// Registra el fin de la membresía con la hora del servidor.
+  late final Command0<void> terminate;
+
   Future<void> _loadProfile(ManagedUserRepository users, String uid) async {
     final result = await users.adminProfile(uid);
     if (_disposed) return;
@@ -58,6 +69,7 @@ class AdminSettingsViewModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     activate.removeListener(notifyListeners);
+    terminate.removeListener(notifyListeners);
     _subscription?.cancel();
     super.dispose();
   }

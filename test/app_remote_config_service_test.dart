@@ -67,4 +67,39 @@ void main() {
 
     expect(await servicio.fetchMinimumRequiredVersion(), isNull);
   });
+
+  test('con el fetch lento usa el valor guardado (T22)', () async {
+    // Sin el límite, la versión mínima esperaba los 10 s del fetch y el
+    // splash ya había seguido sin la obligatoria.
+    final rc = _FakeRemoteConfig({'minimum_required_version': '1.0.14'});
+    final servicio = AppRemoteConfigService.paraPruebas(
+      rc,
+      espera: const Duration(milliseconds: 50),
+    );
+
+    final lecturas = Future.wait([
+      servicio.fetchMinimumRequiredVersion(),
+      servicio.fetchLatestVersion(),
+      servicio.fetchUpdateTitle(),
+      servicio.fetchUpdateMessage(),
+    ]).timeout(const Duration(seconds: 1));
+
+    expect((await lecturas).first, '1.0.14');
+    expect(rc.fetches, 1, reason: 'el fetch sigue y se activa después');
+  });
+
+  test('la key del mapa sí espera el fetch', () async {
+    final rc = _FakeRemoteConfig({'static_maps_api_key': 'k'});
+    final servicio = AppRemoteConfigService.paraPruebas(
+      rc,
+      espera: Duration.zero,
+    );
+    var listo = false;
+    unawaited(servicio.fetchStaticMapsApiKey().then((_) => listo = true));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(listo, isFalse);
+    rc.fetchPendiente!.complete(true);
+    await Future<void>.delayed(Duration.zero);
+    expect(listo, isTrue);
+  });
 }

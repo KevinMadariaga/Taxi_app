@@ -8,6 +8,7 @@ import 'package:taxi_app/data/repositories/session/session_repository.dart';
 import 'package:taxi_app/data/services/notifications/push_service.dart';
 import 'package:taxi_app/data/services/notifications/support_alerts_service.dart';
 import 'package:taxi_app/ui/admin_inbox/widgets/admin_inbox_screen.dart';
+import 'package:taxi_app/ui/app_update/widgets/mandatory_update_screen.dart';
 import 'package:taxi_app/ui/trip_chat/widgets/trip_chat_screen.dart';
 
 /// Al tocar una notificación local abre su pantalla. Payload:
@@ -20,7 +21,7 @@ import 'package:taxi_app/ui/trip_chat/widgets/trip_chat_screen.dart';
 ///     del viaje (ver `TripAlertsRepositoryLocal.chatMessage`)
 void handleNotificationTap(String? payload) {
   if (payload == null) return;
-  final nav = appNavigatorKey.currentState;
+  final nav = _navigator();
   if (nav == null) return;
 
   if (payload.startsWith('admin_hub:')) {
@@ -71,7 +72,7 @@ void handleNotificationTap(String? payload) {
 /// Al tocar un aviso que dibujó el sistema (push con la app en segundo plano o
 /// cerrada). [data] es el `data` del mensaje.
 void handlePushTap(Map<String, dynamic> data) {
-  final nav = appNavigatorKey.currentState;
+  final nav = _navigator();
   if (nav == null) return;
 
   // Pestañas de `AdminInboxScreen`: 0 Reportes, 1 Mensajes, 2 Sugerencias.
@@ -111,6 +112,12 @@ void handlePushTap(Map<String, dynamic> data) {
   }
 }
 
+/// `null` con la actualización obligatoria abierta: un toque no puede
+/// quitarla (`popUntil` no respeta su `PopScope`) ni taparla (spec 001 RF-74).
+/// El toque se ignora.
+NavigatorState? _navigator() =>
+    MandatoryUpdateScreen.isOpen ? null : appNavigatorKey.currentState;
+
 /// Si ya está a la vista, no apila otro.
 void _openSupportChat(NavigatorState nav) {
   if (SupportAlertsService.instance.isChatOpen) return;
@@ -121,5 +128,7 @@ void _openSupportChat(NavigatorState nav) {
 /// encima del inicio y volver a la raíz sacaría al conductor de él.
 Future<void> _driverHomeUnlessOnTrip(NavigatorState nav) async {
   if (await nav.context.read<SessionRepository>().hasActiveTrip()) return;
-  if (nav.mounted) nav.popUntil((route) => route.isFirst);
+  if (nav.mounted && !MandatoryUpdateScreen.isOpen) {
+    nav.popUntil((route) => route.isFirst);
+  }
 }

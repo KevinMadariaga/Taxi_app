@@ -16,26 +16,36 @@ class AppUpdateService {
     required Future<PackageInfo> Function() packageInfoProvider,
     MinimumRequiredVersionFetcher? minimumRequiredVersionFetcher,
     MinimumRequiredVersionFetcher? latestVersionFetcher,
+    MinimumRequiredVersionFetcher? titleFetcher,
+    MinimumRequiredVersionFetcher? messageFetcher,
     String? androidId,
     String? iOSAppStoreId,
+    Duration storeTimeout = const Duration(seconds: 4),
   }) : _newVersion = newVersion,
        _packageInfoProvider = packageInfoProvider,
        _minimumRequiredVersionFetcher = minimumRequiredVersionFetcher,
        _latestVersionFetcher = latestVersionFetcher,
+       _titleFetcher = titleFetcher,
+       _messageFetcher = messageFetcher,
        _androidId = androidId,
-       _iOSAppStoreId = iOSAppStoreId;
+       _iOSAppStoreId = iOSAppStoreId,
+       _storeTimeout = storeTimeout;
 
   factory AppUpdateService.production({
     String? androidId,
     String? iOSAppStoreId,
     MinimumRequiredVersionFetcher? minimumRequiredVersionFetcher,
     MinimumRequiredVersionFetcher? latestVersionFetcher,
+    MinimumRequiredVersionFetcher? titleFetcher,
+    MinimumRequiredVersionFetcher? messageFetcher,
   }) {
     return AppUpdateService(
       newVersion: NewVersionPlus(androidId: androidId, iOSId: iOSAppStoreId),
       packageInfoProvider: PackageInfo.fromPlatform,
       minimumRequiredVersionFetcher: minimumRequiredVersionFetcher,
       latestVersionFetcher: latestVersionFetcher,
+      titleFetcher: titleFetcher,
+      messageFetcher: messageFetcher,
       androidId: androidId,
       iOSAppStoreId: iOSAppStoreId,
     );
@@ -45,28 +55,46 @@ class AppUpdateService {
   final Future<PackageInfo> Function() _packageInfoProvider;
   final MinimumRequiredVersionFetcher? _minimumRequiredVersionFetcher;
   final MinimumRequiredVersionFetcher? _latestVersionFetcher;
+  final MinimumRequiredVersionFetcher? _titleFetcher;
+  final MinimumRequiredVersionFetcher? _messageFetcher;
   final String? _androidId;
   final String? _iOSAppStoreId;
 
+  /// Solo la tienda tiene límite: la obligatoria la decide Remote Config, que
+  /// con red lenta ya usa el valor guardado (spec 001 T22).
+  final Duration _storeTimeout;
+
+  /// La respuesta de la tienda, o `null` si no respondió a tiempo o falló
+  /// (ej. app aún no publicada): se sigue con Remote Config.
+  Future<VersionStatus?> _storeStatus() async {
+    try {
+      return await _newVersion.getVersionStatus().timeout(_storeTimeout);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<AppUpdate> checkForUpdate() async {
     try {
+      // A la vez que Remote Config: el splash no espera la suma de las dos.
+      final store = _storeStatus();
       final packageInfo = await _packageInfoProvider();
       final installedVersion = packageInfo.version;
 
-      final minimumRequiredVersion = await _minimumRequiredVersionFetcher
-          ?.call();
-      final latestVersion = await _latestVersionFetcher?.call();
+      final remote = await Future.wait([
+        for (final fetch in [
+          _minimumRequiredVersionFetcher,
+          _latestVersionFetcher,
+          _titleFetcher,
+          _messageFetcher,
+        ])
+          fetch?.call() ?? Future<String?>.value(),
+      ]);
+      final [minimumRequiredVersion, latestVersion, title, message] = remote;
 
-      String? storeVersion;
-      String? storeUrl;
-      try {
-        final versionStatus = await _newVersion.getVersionStatus();
-        storeVersion = versionStatus?.storeVersion;
-        storeUrl = versionStatus?.appStoreLink;
-      } catch (_) {
-        // Si la tienda no es accesible (ej. app aún no publicada), seguimos
-        // con la comparación de versiones por Remote Config.
-      }
+      final versionStatus = await store;
+      final storeVersion = versionStatus?.storeVersion;
+      final storeUrl = versionStatus?.appStoreLink;
 
       final hasStoreUpdate =
           storeVersion != null &&
@@ -89,6 +117,9 @@ class AppUpdateService {
         storeUrl: storeUrl ?? _fallbackStoreUrl(),
         hasUpdate: hasStoreUpdate || hasLatestUpdate || isMandatory,
         isMandatory: isMandatory,
+        title: title,
+        message: message,
+        errorMessage: versionStatus == null ? 'La tienda no respondió' : null,
       );
     } catch (error) {
       final packageInfo = await _packageInfoProvider();

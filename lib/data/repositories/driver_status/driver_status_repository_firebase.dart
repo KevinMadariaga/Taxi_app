@@ -23,4 +23,8 @@ class DriverStatusRepositoryFirebase implements DriverStatusRepository {
   @override
   Future<Result<void>> activateProgram() =>
       guardResult(_service.activateProgram);
+
+  @override
+  Future<Result<void>> terminateMemberships() =>
+      guardResult(_service.terminateMemberships);
 }

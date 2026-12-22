@@ -2,7 +2,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taxi_app/data/services/user/user_firestore_service.dart';
-import 'package:taxi_app/domain/models/driver_profile.dart';
 
 void main() {
   late FakeFirebaseFirestore db;
@@ -40,25 +39,8 @@ void main() {
     expect(driver.isMoto, isTrue);
     expect(driver.vehicleModel, 'Honda CB 125');
     expect(driver.isConnected, isTrue);
-    expect(driver.hasMembershipAt(DateTime.now()), isTrue);
     expect(driver.rating, 4.5);
     expect(driver.ratingCount, 10);
-  });
-
-  test('membresía: activa, vencida y sin plazo', () {
-    final now = DateTime(2026, 12, 15);
-    DriverProfile until(DateTime? end) => DriverProfile(
-      id: 'c1',
-      membershipActive: true,
-      membershipExpiresAt: end,
-    );
-    expect(until(null).hasMembershipAt(now), isTrue);
-    expect(
-      until(now.add(const Duration(days: 1))).hasMembershipAt(now),
-      isTrue,
-    );
-    expect(until(now).hasMembershipAt(now), isFalse);
-    expect(const DriverProfile(id: 'c1').hasMembershipAt(now), isFalse);
   });
 
   test('conectar y volver a cliente escriben las claves de siempre', () async {

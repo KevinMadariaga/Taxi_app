@@ -106,3 +106,36 @@ test("vencer membresías: sí antes de la entrada en vigor, no después", () => 
   assert.equal(siguenMembresias(VIGOR, AHORA), false);
   assert.equal(siguenMembresias({ entradaEnVigor: { toMillis: () => AHORA + HORA } }, AHORA), true);
 });
+
+// ── 001-T13: la membresía se apaga con su fin (D-10b, RF-57) ───────────
+
+const { decidirFinMembresia } = require("./membresias");
+
+const FIN = { finMembresia: { toMillis: () => AHORA - HORA } };
+
+test("con fin de la membresía no se vence, ni se avisa, ni se recuerda (RF-57)", () => {
+  assert.equal(siguenMembresias(FIN, AHORA), false);
+  assert.equal(siguenMembresias({ finMembresia: { toMillis: () => AHORA + HORA } }, AHORA), true);
+  const conductor = { rol: "conductor", ...con(AHORA + 2 * HORA) };
+  assert.equal(recordatorioPara(conductor, "c1", FIN, AHORA), null);
+  assert.equal(
+    avisaMembresiaActivada({ membresia: "" }, { membresia: "activa", fcmToken: "t" }, { config: FIN, uid: "c1", ahora: AHORA }),
+    false,
+  );
+  const antes = { solicitudConductor: true };
+  const despues = { solicitudConductor: true, comprobanteUrl: "https://x/c.jpg", nombre: "Ana" };
+  assert.equal(avisoActivacionConductor(antes, despues, { config: FIN, uid: "c1", ahora: AHORA }), null);
+  // El registro de conductor sigue avisando.
+  assert.equal(
+    avisoActivacionConductor({ solicitudConductor: false }, { solicitudConductor: true }, { config: FIN, uid: "c1", ahora: AHORA }).title,
+    "Nuevo conductor por validar",
+  );
+});
+
+test("terminarMembresias: escribe una vez; ya hecha o terminada por la comisión no escribe (D-19)", () => {
+  assert.deepEqual(decidirFinMembresia(null), { escribir: true });
+  assert.deepEqual(decidirFinMembresia({ pruebas: {} }), { escribir: true });
+  assert.deepEqual(decidirFinMembresia(FIN), { yaTerminada: true, finMembresia: AHORA - HORA });
+  assert.deepEqual(decidirFinMembresia(VIGOR), { yaTerminada: true, porComision: true });
+  assert.deepEqual(decidirFinMembresia({ ...FIN, ...VIGOR }), { yaTerminada: true, porComision: true });
+});

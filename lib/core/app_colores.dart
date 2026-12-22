@@ -72,6 +72,9 @@ class AppColores {
   // nunca blanco. El único naranja válido para texto blanco sobre
   // fondo sólido es `brand700`.
   static const Color brand50 = Color(0xFFFFF4E6);
+
+  /// Fondo de marca de la pantalla de actualización (claro).
+  static const Color cream = brand50;
   static const Color brand200 = Color(0xFFFFD9A8);
   // 400: naranja suave (variante suave, inicio de degradados).
   // 500: naranja intenso de la parte baja del logo (final de degradados).

@@ -10,6 +10,9 @@ void main() {
     final found = <String>[];
     for (final file in Directory('lib/ui').listSync(recursive: true)) {
       if (file is! File || !file.path.endsWith('.dart')) continue;
+      // Spec 001 RF-72: "Terminar membresías" es un texto del administrador,
+      // en su Configuración. El conductor sigue sin verla mencionada.
+      if (file.path.startsWith('lib/ui/admin_settings/')) continue;
       final lines = file.readAsLinesSync();
       for (var i = 0; i < lines.length; i++) {
         final line = lines[i];

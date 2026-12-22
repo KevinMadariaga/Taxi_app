@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
@@ -252,7 +253,10 @@ void main() {
         routes: FakeRouteRepository(),
         alerts: FakeTripAlertsRepository(),
         session: FakeSessionRepository(),
-        status: FakeDriverStatusRepository(),
+        // Validado: ofertar llega al servidor (002 RF-48).
+        status: FakeDriverStatusRepository(
+          status: const DriverStatus(identity: IdentityState.verified),
+        ),
         wallet: FakeWalletRepository(),
       )..start();
       users.emitDriver(
@@ -260,7 +264,6 @@ void main() {
           id: 'c1',
           name: 'Ana',
           isConnected: true,
-          membershipActive: true,
           rating: 5,
           ratingCount: 1,
         ),

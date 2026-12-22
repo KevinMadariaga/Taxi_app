@@ -40,7 +40,6 @@ const _driver = AccountProfile(
     vehicleType: 'carro',
     vehicleModel: 'Chevrolet Spark',
     vehicleColor: 'Blanco',
-    membershipActive: true,
     rating: 4.9,
     ratingCount: 85,
   ),
@@ -58,6 +57,7 @@ void main() {
     session = FakeSessionRepository();
     status = FakeDriverStatusRepository(
       status: const DriverStatus(balance: 9400, firstTripPending: false),
+      program: CommissionProgram(startsAt: DateTime(2026, 12, 1)),
     );
   });
 
@@ -233,6 +233,75 @@ void main() {
     expect(tester.takeException(), isNull);
     await open(tester, 'Mi saldo');
     expect(find.text('ruta ${RutasApp.saldoConductor}'), findsOneWidget);
+  });
+
+  group('fase previa (001 RF-70, CA-46)', () {
+    setUp(() {
+      users.account = _driver;
+      status
+        ..program = CommissionProgram.none
+        ..status = const DriverStatus(
+          identity: IdentityState.verified,
+          balance: 0,
+          firstTripPending: false,
+        );
+    });
+
+    void expectNoWallet() {
+      expect(find.text('Mi saldo'), findsNothing);
+      expect(find.textContaining('saldo'), findsNothing);
+      expect(find.textContaining('Recarga'), findsNothing);
+      expect(find.textContaining('comisi'), findsNothing);
+    }
+
+    testWidgets('sin "Mi saldo" ni su aviso', (tester) async {
+      await pump(tester, isDriver: true);
+      expect(find.text('Conductor'), findsOneWidget);
+      expectNoWallet();
+    });
+
+    testWidgets('al activar la comisión aparece sin reiniciar', (tester) async {
+      await pump(tester, isDriver: true);
+      expectNoWallet();
+      status.emitProgram(CommissionProgram(startsAt: DateTime(2026, 12, 1)));
+      await tester.pumpAndSettle();
+      expect(find.text('Mi saldo'), findsOneWidget);
+      expect(
+        find.text('Recarga saldo para aceptar nuevas solicitudes'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('grupo de prueba: desde su fecha, sin reiniciar', (
+      tester,
+    ) async {
+      status.status = DriverStatus(
+        identity: IdentityState.verified,
+        firstTripPending: false,
+        testerSince: DateTime.now().add(const Duration(milliseconds: 300)),
+      );
+      await pump(tester, isDriver: true);
+      expectNoWallet();
+      // El reloj de verdad pasa la fecha; el temporizador, el de la prueba.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 400)),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(find.text('Mi saldo'), findsOneWidget);
+    });
+
+    testWidgets('grupo de prueba con la fecha ya pasada: lo ve', (
+      tester,
+    ) async {
+      status.status = DriverStatus(
+        identity: IdentityState.verified,
+        firstTripPending: false,
+        testerSince: DateTime(2026, 12, 1),
+      );
+      await pump(tester, isDriver: true);
+      expect(find.text('Mi saldo'), findsOneWidget);
+    });
   });
 
   testWidgets('foto sin aprobar marcada "Pendiente de aprobación" (RF-27)', (

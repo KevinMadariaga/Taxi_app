@@ -22,9 +22,10 @@ PAYMENTS AND WHY IN-APP PURCHASE IS NOT USED
 - Ride charges drivers a 10% commission on each completed trip (a driver's first trip has no commission). Drivers prepay a "Balance for ride commissions" ("Saldo para comisiones de carreras") with Wompi, a Colombian payment gateway, in the external browser (Safari). No card form is shown inside the app.
 - The balance is in Colombian pesos and is used only to pay that commission. It does not buy digital content, does not unlock app features, cannot be withdrawn and cannot be transferred. A driver needs at least COP 2,000 (or the trip's commission, if higher) to accept a trip.
 - We respectfully understand this falls under guideline 3.1.3(e) "Goods and Services Outside of the App", as the commission is a fee on a physical transportation service consumed outside the app. We are glad to adjust if the review team sees it differently.
+- Rollout: in this version the commission is NOT yet active for all drivers. Ride will switch it on later from its admin panel, without a new app version. Until then, regular drivers see no balance, no top-up and pay no commission. The driver test account below is in our internal test group, so the reviewer sees the commission, "Mi saldo" and the top-up already active, exactly as every driver will once it is switched on.
 
 DRIVER IDENTITY VERIFICATION
-Before receiving trip requests, a driver takes 3 photos of their face with the camera (no photo library). A human administrator compares them with the driver's profile photo. The app asks for explicit consent first, and the photos are deleted once the review is decided. There is no automated biometric matching or facial recognition: on-device ML Kit only checks that one face is visible in the photo.
+To accept trip requests, a driver must first verify their identity (once commissions are switched on, this will also be required to receive requests). The driver takes 3 photos of their face with the camera (no photo library). A human administrator compares them with the driver's profile photo. The app asks for explicit consent first, and the photos are deleted once the review is decided. There is no automated biometric matching or facial recognition: on-device ML Kit only checks that one face is visible in the photo.
 Camera purpose string: "Usamos la cámara para tu foto de perfil y para validar tu identidad como conductor." (We use the camera for your profile photo and to verify your identity as a driver.)
 
 TEST ACCOUNTS
@@ -64,6 +65,8 @@ Ride charges drivers a 10% commission per completed trip (the first trip has no 
 
 Because the payment is for a physical service, we understand it is outside the Google Play Billing requirement under the Payments policy, which excludes payments for physical goods and services.
 
+In this version the commission is not yet active for all drivers; Ride will switch it on later from its admin panel. The test driver account is in our internal test group, so the reviewer sees the commission, the balance and the top-up already active.
+
 Test driver account (Continue with Google): [DRIVER_TEST_EMAIL] / [PASSWORD]. Top-up: Account > "Mi saldo" (My balance) > pick an amount > "Pagar" (Pay) > Wompi sandbox in the browser > test card [WOMPI_TEST_CARD] > return to the app. Contact: [CONTACT_EMAIL] / [PHONE].
 ```
 
@@ -75,7 +78,7 @@ Photos (Photos and videos > Photos)
 - What: 3 face photos taken with the camera to verify a driver's identity, plus a copy of the profile photo used for the comparison.
 - Purpose: Fraud prevention, security, and compliance; Account management.
 - Processing: reviewed by a human administrator. No automated biometric matching. Deleted once the review is decided, or when the driver deletes the account or withdraws consent.
-- Required for drivers to receive trips; not collected from riders.
+- Required for drivers to accept trips (and, once commissions are switched on, to receive them); not collected from riders.
 
 Financial info
 - Card or bank details: not collected by the app. Payments are entered on Wompi's checkout in the external browser; the app never sees them.
@@ -104,9 +107,16 @@ viaje real y el conductor lo hace en la calle.
 - Con respeto, entendemos que esto entra en la regla 3.1.3(e) "Bienes y servicios fuera de la app",
   porque la comisión es sobre un servicio de transporte físico que se consume fuera de la app. Con
   gusto ajustamos si el equipo de revisión lo ve distinto.
+- Salida por etapas: en esta versión la comisión **todavía no está activa para todos** los
+  conductores. Ride la activará después desde su panel de administración, sin otra versión de la
+  app. Hasta entonces, un conductor normal no ve saldo ni recargas y no paga comisión. La cuenta de
+  prueba del conductor está en el grupo de prueba interno (`config/comision.pruebas`), por eso el
+  revisor ve la comisión, "Mi saldo" y la recarga ya activos, igual que los verá cada conductor
+  cuando se active.
 
 **Validación de identidad del conductor**
-Antes de recibir solicitudes, el conductor se toma 3 fotos de la cara con la cámara (sin galería).
+Para aceptar solicitudes, el conductor primero valida su identidad (cuando se active la comisión,
+también hará falta para recibirlas). Se toma 3 fotos de la cara con la cámara (sin galería).
 Un administrador las compara a ojo con la foto de perfil. La app pide antes un consentimiento
 expreso y las fotos se borran cuando se decide la revisión. No hay comparación biométrica automática
 ni reconocimiento facial: ML Kit, en el teléfono, solo comprueba que se vea una cara. Texto del
@@ -143,13 +153,16 @@ el 10 % por carrera completada (la primera no paga) y el conductor prepaga un sa
 navegador externo. Ese saldo, en pesos, solo paga la comisión de servicios de transporte físicos: no
 compra bienes ni contenido digital, no desbloquea funciones, no se retira ni se transfiere. Como el
 pago es por un servicio físico, entendemos que queda fuera de la exigencia de Google Play Billing de
-la política de pagos. Incluye la cuenta de prueba, los pasos de la recarga y el contacto.
+la política de pagos. En esta versión la comisión todavía no está activa para todos; la cuenta de
+prueba la ve activa porque está en el grupo de prueba. Incluye la cuenta de prueba, los pasos de la
+recarga y el contacto.
 
 **Data safety (borrador para el abogado)**
 - **Fotos:** se recolectan (solo de conductores), no se comparten. Son las 3 fotos de la cara y la
   copia de la foto de perfil. Propósito: prevención de fraude y seguridad; gestión de la cuenta.
   Las revisa una persona, sin biometría automática, y se borran al decidir la revisión, al eliminar
-  la cuenta o al retirar el consentimiento. Obligatorias para que el conductor reciba carreras.
+  la cuenta o al retirar el consentimiento. Obligatorias para que el conductor acepte carreras (y,
+  desde que se active la comisión, también para recibirlas). No se recolectan de los clientes.
 - **Datos de pago:** la app no recolecta tarjeta ni cuenta bancaria: se escriben en Wompi, en el
   navegador. Sí recolecta el historial de compras (monto de la recarga, estado, referencia e
   identificador de Wompi, comisiones), sin compartirlo. Propósito: funcionamiento de la app;
@@ -163,8 +176,10 @@ la política de pagos. Incluye la cuenta de prueba, los pasos de la recarga y el
       `[WOMPI_TEST_CARD]`, `[CONTACT_EMAIL]`, `[PHONE]`. No poner llaves ni secretos de Wompi.
 - [ ] La cuenta del conductor de prueba es de Google, sin verificación en dos pasos (la app no tiene
       entrada con correo y contraseña).
-- [ ] Los uid del conductor y del cliente de prueba están en `config/comision.pruebas`, el conductor
-      tiene la identidad validada (aprobada por un administrador) y saldo suficiente para aceptar.
+- [ ] Los uid del conductor y del cliente de prueba están en `config/comision.pruebas` con una fecha
+      ya pasada (si no, el conductor está en la fase previa: no ve "Mi saldo" ni puede recargar,
+      RF-70 y RF-54), el conductor tiene la identidad validada (aprobada por un administrador; sin
+      eso no puede aceptar, RF-71) y saldo suficiente para aceptar.
 - [ ] Las llaves de Wompi cargadas en el servidor son las de pruebas (`pub_test_`, `prv_test_`) y la
       URL de eventos apunta a `wompiEventos`; una recarga de prueba de principio a fin funciona.
 - [ ] La tarjeta de prueba es la que publica Wompi para su ambiente de pruebas, con resultado

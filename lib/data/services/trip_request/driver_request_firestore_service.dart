@@ -8,6 +8,7 @@ import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
 import 'package:taxi_app/domain/models/open_trip_request.dart';
 import 'package:taxi_app/domain/models/driver_status.dart';
+import 'package:taxi_app/data/services/driver_status/driver_status_firestore_service.dart';
 import 'package:taxi_app/data/services/functions/callable.dart';
 import 'package:taxi_app/utils/app_exception.dart';
 
@@ -95,7 +96,7 @@ class DriverRequestFirestoreService {
       });
 
   /// Toma el viaje al valor que vio ([seenFare]). Lo decide y lo escribe el
-  /// servidor (`aceptarSolicitud`): revisa saldo o membresía, que siga
+  /// servidor (`aceptarSolicitud`): revisa identidad y saldo, que siga
   /// buscando y que el valor no haya cambiado (RF-55), copia el conductor en
   /// la solicitud y lo saca de los disponibles.
   Future<void> accept(String id, {double? seenFare, Coordinates? position}) =>
@@ -150,6 +151,13 @@ class DriverRequestFirestoreService {
           return FareChangedException(number('valorNuevo')?.toDouble() ?? 0);
         case 'no_disponible':
           return const RequestUnavailableException();
+        case 'identidad':
+          final state = details['identidad'];
+          return IdentityRequiredException(
+            state == null
+                ? null
+                : DriverStatusFirestoreService.identityState(state),
+          );
         case 'no_habilitado' || 'carrera_activa' when message.isNotEmpty:
           return DriverNotAllowedException(message);
       }

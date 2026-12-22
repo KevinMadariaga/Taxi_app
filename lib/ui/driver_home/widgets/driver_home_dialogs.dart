@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
+import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/ui/core/widgets/dialog_actions.dart';
 import 'package:taxi_app/ui/core/membership_text.dart';
 
@@ -87,6 +88,84 @@ Future<bool> askToOpenLocationSettings(BuildContext context) async =>
       ),
     ) ??
     false;
+
+/// 002 RF-48: tocó Aceptar u Ofertar sin la identidad validada, o el servidor
+/// lo rechazó por eso. [state] `null`: el servidor no dijo el estado (diálogo
+/// genérico). [commissionMode]: desde la entrada en vigor ya no le llegan
+/// solicitudes. `true` = el botón principal (validar, corregir, ver o soporte).
+Future<bool> showIdentityRequired(
+  BuildContext context, {
+  required IdentityState? state,
+  required bool commissionMode,
+}) async {
+  final texts = identityRequiredTexts(state, commissionMode: commissionMode);
+  return await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          scrollable: true,
+          title: Text(texts.title, textAlign: TextAlign.center),
+          content: Text(texts.message, textAlign: TextAlign.center),
+          actions: [
+            DialogActions(
+              cancel: texts.cancel,
+              action: texts.action,
+              onCancel: () => Navigator.of(dialog).pop(false),
+              onAction: () => Navigator.of(dialog).pop(true),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+}
+
+/// Textos de RF-48 por estado y fase.
+({String title, String message, String cancel, String action})
+identityRequiredTexts(IdentityState? state, {required bool commissionMode}) {
+  const validate = 'Valida tu identidad para aceptar solicitudes';
+  const fix = 'Corrige tu validación para aceptar solicitudes';
+  return switch (state) {
+    IdentityState.unverified => (
+      title: validate,
+      message:
+          'Un administrador debe comprobar que eres la persona de tu foto de '
+          'perfil. ${commissionMode ? 'Hasta que la apruebe no te llegarán solicitudes nuevas.' : 'Las solicitudes te siguen llegando.'}',
+      cancel: 'Ahora no',
+      action: 'Validar identidad',
+    ),
+    IdentityState.rejected => (
+      title: fix,
+      message:
+          'Un administrador revisó tus fotos y hay algo por corregir. Mira el '
+          'motivo y envíalas de nuevo. ${commissionMode ? 'Hasta que las apruebe no te llegarán solicitudes nuevas.' : 'Las solicitudes te siguen llegando.'}',
+      cancel: 'Ahora no',
+      action: 'Corregir',
+    ),
+    IdentityState.inReview => (
+      title: 'Tus fotos están en revisión',
+      message:
+          'Podrás aceptar solicitudes cuando un administrador las apruebe. '
+          '${commissionMode ? 'Te avisaremos cuando termine. Mientras tanto no te llegarán solicitudes nuevas.' : 'Te avisaremos cuando termine; mientras tanto te siguen llegando.'}',
+      cancel: 'Entendido',
+      action: 'Ver estado',
+    ),
+    IdentityState.blocked => (
+      title: 'Tu validación está bloqueada',
+      message:
+          'Usaste los 3 intentos. Escríbenos por el chat de soporte para '
+          'continuar. ${commissionMode ? 'Mientras tanto no te llegarán solicitudes nuevas.' : 'Las solicitudes te siguen llegando, pero no puedes aceptarlas.'}',
+      cancel: 'Ahora no',
+      action: 'Escribir a soporte',
+    ),
+    // Sin estado (o uno que no lo explica): el genérico, igual en las dos
+    // fases.
+    IdentityState.verified || null => (
+      title: validate,
+      message: 'Revisa el estado de tu validación para continuar.',
+      cancel: 'Ahora no',
+      action: 'Validar identidad',
+    ),
+  };
+}
 
 /// RF-19: no le alcanza el saldo para esta solicitud. `true` = ir a recargar.
 Future<bool> showRechargeNeeded(

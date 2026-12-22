@@ -7,7 +7,7 @@
 // ambientes-y-llaves, transacciones).
 
 const crypto = require("node:crypto");
-const { ms, fallo } = require("./condicion_conductor");
+const { ms, fallo, modoNuevo } = require("./condicion_conductor");
 
 /** Saldo que recibe el conductor en cada recarga (RF-24). */
 const RECARGAS = [2000, 5000, 10000, 15000, 20000];
@@ -140,13 +140,17 @@ function cotizar(config) {
 }
 
 /**
- * Solo un conductor activado (identidad validada) y no deshabilitado inicia
- * una recarga (RF-54). Se mira también el perfil: la copia de
+ * ¿[uid] puede iniciar una recarga? (RF-54, RF-70). Antes del modo nuevo
+ * (entrada en vigor o su fecha del grupo de prueba) nadie recarga:
+ * `fase_previa`. Después, solo un conductor activado (identidad validada) y
+ * no deshabilitado: `no_habilitado`. Se mira también el perfil: la copia de
  * `deshabilitado` en `conductores_estado` tarda unos segundos.
  */
-function puedeRecargar(estado, perfil) {
-  if (!perfil || perfil.deshabilitado === true) return false;
-  return !!estado && estado.identidad === "validada" && estado.deshabilitado !== true;
+function puedeRecargar(estado, perfil, config, uid, ahora) {
+  if (!modoNuevo(config, uid, ahora)) return { ok: false, motivo: "fase_previa" };
+  const habilitado = !!perfil && perfil.deshabilitado !== true &&
+    !!estado && estado.identidad === "validada" && estado.deshabilitado !== true;
+  return habilitado ? { ok: true } : { ok: false, motivo: "no_habilitado" };
 }
 
 /**

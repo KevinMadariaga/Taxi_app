@@ -15,14 +15,16 @@ const PORCENTAJE = 10;
  * Cobro de la carrera completada [solicitud] (`{id, ...datos}`), o `null` si
  * no se cobra ni gasta la primera: asignada antes de [desde] o sin fecha de
  * asignación del servidor (`carreraActiva.asignadaEn`), que se trata como
- * anterior (RF-44). Solo para carreras completadas (RF-11).
+ * anterior (RF-44). Tampoco una de la fase previa (`carreraActiva.previa`,
+ * D-16), aunque el reloj del servidor la ponga después de [desde].
+ * Solo para carreras completadas (RF-11).
  * La primera carrera queda registrada con $0 (RF-10); la gratis de un cliente
  * no paga comisión (RF-12). Si la comisión supera el saldo, Ride asume la
  * diferencia y el saldo queda en $0 (RF-21).
  */
 function calcularCobro(estado, solicitud, { desde, gratis = false }) {
   const activa = estado && estado.carreraActiva;
-  const asignadaEn = activa && activa.id === solicitud.id ? ms(activa.asignadaEn) : null;
+  const asignadaEn = activa && activa.id === solicitud.id && !activa.previa ? ms(activa.asignadaEn) : null;
   if (desde == null || asignadaEn == null || asignadaEn < desde) return null;
 
   // Valor $0, ausente o ilegible: comisión $0 y queda para revisión (casos
@@ -175,17 +177,22 @@ const PLAZO_COBRO_MS = 72 * 60 * 60 * 1000;
  * ¿La `carreraActiva` lleva 72 h asignada sin liquidarse? Entonces queda
  * `porRevisar` para un ajuste del administrador y la tarea deja de
  * reintentarla (`carreraActiva.revisar`), para no cobrar encima del ajuste.
+ * Una de la fase previa no se cobra: nunca pasa a revisión (D-16).
  */
 function cobroVencido(estado, ahora) {
   const activa = estado && estado.carreraActiva;
-  const asignadaEn = activa && !activa.revisar ? ms(activa.asignadaEn) : null;
+  const asignadaEn = activa && !activa.revisar && !activa.previa ? ms(activa.asignadaEn) : null;
   return asignadaEn != null && asignadaEn + PLAZO_COBRO_MS <= ahora;
 }
 
-/** Presencia publicada antes de la entrada en vigor, o sin fecha (D-9). */
-function presenciaAnterior(presencia, vigor) {
-  const t = ms(presencia && presencia.updatedAt);
-  return t == null || t < vigor;
+/**
+ * Uid de [presencias] (`conductores_conectados`) que salen al activar la
+ * entrada en vigor: los que no cumplen el nivel de recibir según [estados]
+ * (`conductores_estado` por uid; sin documento = sin validar). Los validados
+ * siguen en el mapa sin reconectarse (D-9b, RF-65).
+ */
+function presenciasAQuitar(presencias, estados, ahora) {
+  return presencias.filter((uid) => !puedeRecibir(estados && estados[uid], ahora));
 }
 
 module.exports = {
@@ -199,6 +206,6 @@ module.exports = {
   ajuste,
   debeSalir,
   pierdeRecibir,
-  presenciaAnterior,
+  presenciasAQuitar,
   cobroVencido,
 };

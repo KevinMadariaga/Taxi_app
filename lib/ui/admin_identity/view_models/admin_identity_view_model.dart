@@ -152,6 +152,12 @@ class AdminIdentityReviewViewModel extends ChangeNotifier {
   ManagedUser? get driver => _driver;
   DriverStatus get status => _status ?? DriverStatus.empty;
 
+  CommissionProgram _program = CommissionProgram.none;
+
+  /// Si para este conductor ya rige la comisión (la general o su fecha del
+  /// grupo de prueba): elige "Ya puede recibir" o "Ya puede aceptar".
+  bool get commissionMode => _program.activeFor(status, DateTime.now());
+
   /// El envío "En revisión"; `null` si no tiene.
   IdentityReview? get review => _review;
 
@@ -187,6 +193,13 @@ class AdminIdentityReviewViewModel extends ChangeNotifier {
       _driverLoaded = true;
     });
     _listen(_statuses.watch(driverId), _onStatus);
+    // Si falla, queda el texto de la fase previa: no impide revisar.
+    _subscriptions.add(
+      _statuses.watchProgram().listen((value) {
+        _program = value;
+        _notify();
+      }, onError: (Object _) {}),
+    );
     _listen(_identity.watchDecisions(driverId), (value) => _decisions = value);
   }
 

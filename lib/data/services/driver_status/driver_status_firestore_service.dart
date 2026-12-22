@@ -26,14 +26,9 @@ class DriverStatusFirestoreService {
   Stream<CommissionProgram> watchProgram() =>
       _db.collection('config').doc('comision').snapshots().map((doc) {
         final data = doc.data() ?? const {};
-        final testers = data['pruebas'];
         return CommissionProgram(
           startsAt: dateField(data['entradaEnVigor']),
-          testers: {
-            if (testers is Map)
-              for (final MapEntry(:key, :value) in testers.entries)
-                '$key': ?dateField(value),
-          },
+          membershipEndedAt: dateField(data['finMembresia']),
         );
       });
 
@@ -55,18 +50,21 @@ class DriverStatusFirestoreService {
     fallback: 'No se pudo activar la comisión. Intenta de nuevo.',
   );
 
+  /// Registra el fin de la membresía con la hora del servidor (RF-72).
+  /// Volver a llamarla no mueve el instante.
+  Future<void> terminateMemberships() => invokeFunction(
+    _call,
+    'terminarMembresias',
+    const {},
+    fallback: 'No se pudieron terminar las membresías. Intenta de nuevo.',
+  );
+
   static DriverStatus parse(Map<String, dynamic> data) {
     final rejection = data['ultimoRechazo'];
     final submission = data['envio'];
     final trip = data['carreraActiva'];
     return DriverStatus(
-      identity: switch (data['identidad']) {
-        'en_revision' => IdentityState.inReview,
-        'rechazada' => IdentityState.rejected,
-        'bloqueada' => IdentityState.blocked,
-        'validada' => IdentityState.verified,
-        _ => IdentityState.unverified,
-      },
+      identity: identityState(data['identidad']),
       attemptsUsed: intField(data['intentosUsados']) ?? 0,
       lastRejection: rejection is Map
           ? IdentityRejection(
@@ -101,6 +99,16 @@ class DriverStatusFirestoreService {
             )
           : null,
       pendingReview: data['porRevisar'] == true,
+      testerSince: dateField(data['pruebaDesde']),
     );
   }
+
+  /// `identidad` como la escribe el servidor; lo desconocido es sin validar.
+  static IdentityState identityState(Object? value) => switch (value) {
+    'en_revision' => IdentityState.inReview,
+    'rechazada' => IdentityState.rejected,
+    'bloqueada' => IdentityState.blocked,
+    'validada' => IdentityState.verified,
+    _ => IdentityState.unverified,
+  };
 }

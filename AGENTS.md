@@ -182,7 +182,7 @@ lib/
 │   │   └── widgets/splash_screen.dart
 │   ├── app_update/                           # aviso de versión nueva, al arrancar y al volver
 │   │   ├── view_models/app_update_view_model.dart
-│   │   └── widgets/{app_update_gate,update_available_dialog}.dart
+│   │   └── widgets/{app_update_gate,update_available_dialog,mandatory_update_screen}.dart
 │   ├── startup_error/widgets/startup_error_app.dart  # Firebase no pudo iniciar
 │   ├── auth/
 │   │   ├── login/

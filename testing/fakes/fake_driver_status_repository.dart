@@ -18,9 +18,11 @@ class FakeDriverStatusRepository implements DriverStatusRepository {
   /// Conductores con un cobro por revisar.
   List<String> pendingReview = const [];
 
-  /// Si no es `null`, [activateProgram] falla con este error.
+  /// Si no es `null`, [activateProgram] y [terminateMemberships] fallan con
+  /// este error.
   AppException? error;
   int activations = 0;
+  int terminations = 0;
   final _pendingReview = StreamController<List<String>>.broadcast();
 
   void emitPendingReview(List<String> value) =>
@@ -58,8 +60,23 @@ class FakeDriverStatusRepository implements DriverStatusRepository {
     activations++;
     if (program.startsAt == null) {
       emitProgram(
-        CommissionProgram(startsAt: DateTime.now(), testers: program.testers),
+        CommissionProgram(
+          startsAt: DateTime.now(),
+          membershipEndedAt: program.membershipEndedAt,
+        ),
       );
+    }
+    return const Result.ok(null);
+  }
+
+  /// Como el servidor: con la comisión activa o ya terminadas, no escribe.
+  @override
+  Future<Result<void>> terminateMemberships() async {
+    final e = error;
+    if (e != null) return Result.error(e);
+    terminations++;
+    if (program.startsAt == null && program.membershipEndedAt == null) {
+      emitProgram(CommissionProgram(membershipEndedAt: DateTime.now()));
     }
     return const Result.ok(null);
   }

@@ -11,6 +11,7 @@ void main() {
   Future<void> pump(
     WidgetTester tester,
     IdentityState state, {
+    bool commissionMode = false,
     ({Size size, double scale, bool dark}) variant = (
       size: const Size(390, 844),
       scale: 1.0,
@@ -36,7 +37,11 @@ void main() {
           home: Scaffold(
             body: Padding(
               padding: const EdgeInsets.all(16),
-              child: IdentityStatusBanner(state: state, onTap: () {}),
+              child: IdentityStatusBanner(
+                state: state,
+                commissionMode: commissionMode,
+                onTap: () {},
+              ),
             ),
           ),
         ),
@@ -45,17 +50,21 @@ void main() {
   }
 
   for (final v in screenVariants) {
-    for (final state in IdentityState.values.where(
-      (s) => s != IdentityState.verified,
-    )) {
-      testWidgets('$state sin cortes $v', (tester) async {
-        await pump(tester, state, variant: v);
-        expect(tester.takeException(), isNull);
-      });
+    for (final commissionMode in [false, true]) {
+      for (final state in IdentityState.values.where(
+        (s) => s != IdentityState.verified,
+      )) {
+        testWidgets('$state (comisión: $commissionMode) sin cortes $v', (
+          tester,
+        ) async {
+          await pump(tester, state, commissionMode: commissionMode, variant: v);
+          expect(tester.takeException(), isNull);
+        });
+      }
     }
   }
 
-  testWidgets('sin validar: "Validar identidad", el motivo y empezar (RF-6)', (
+  testWidgets('sin validar: el título, el motivo y empezar (RF-6)', (
     tester,
   ) async {
     var taps = 0;
@@ -64,6 +73,7 @@ void main() {
         home: Scaffold(
           body: IdentityStatusBanner(
             state: IdentityState.unverified,
+            commissionMode: true,
             onTap: () => taps++,
           ),
         ),
@@ -75,15 +85,59 @@ void main() {
     expect(taps, 1);
   });
 
-  testWidgets('cada estado dice el suyo', (tester) async {
+  testWidgets('desde la entrada en vigor, cada estado dice el de hoy', (
+    tester,
+  ) async {
     for (final (state, title, action) in [
       (IdentityState.rejected, 'Validar identidad', 'Corregir'),
       (IdentityState.inReview, 'Identidad en revisión', 'Ver'),
       (IdentityState.blocked, 'Validación bloqueada', 'Ver'),
     ]) {
-      await pump(tester, state);
+      await pump(tester, state, commissionMode: true);
       expect(find.text(title), findsOneWidget, reason: '$state');
       expect(find.text(action), findsOneWidget, reason: '$state');
+      expect(find.textContaining('Aún no recibes'), findsOneWidget);
+    }
+  });
+
+  testWidgets('fase previa: los textos de 002 RF-47', (tester) async {
+    for (final (state, title, message, action) in [
+      (
+        IdentityState.unverified,
+        'Valida tu identidad',
+        'La necesitas para aceptar solicitudes. Un administrador comprobará '
+            'que eres la persona de tu foto de perfil.',
+        'Empezar',
+      ),
+      (
+        IdentityState.rejected,
+        'Validar identidad',
+        'Revisa qué corregir y envía tus fotos de nuevo. Sin la validación no '
+            'puedes aceptar solicitudes.',
+        'Corregir',
+      ),
+      (
+        IdentityState.inReview,
+        'Identidad en revisión',
+        'Un administrador está revisando tus fotos. Podrás aceptar '
+            'solicitudes cuando las apruebe.',
+        'Ver',
+      ),
+      (
+        IdentityState.blocked,
+        'Validación bloqueada',
+        'Escríbenos por el chat de soporte para continuar. Sin la validación '
+            'no puedes aceptar solicitudes.',
+        'Ver',
+      ),
+    ]) {
+      await pump(tester, state);
+      expect(find.text(title), findsOneWidget, reason: '$state');
+      expect(find.text(message), findsOneWidget, reason: '$state');
+      expect(find.text(action), findsOneWidget, reason: '$state');
+      for (final word in ['recib', 'membresía', 'comisión', 'saldo', 'pago']) {
+        expect(find.textContaining(word), findsNothing, reason: '$state');
+      }
     }
   });
 

@@ -5,6 +5,8 @@ import 'package:taxi_app/core/app_navigator.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/data/repositories/session/session_repository.dart';
 import 'package:taxi_app/data/services/notifications/push_service.dart';
+import 'package:taxi_app/domain/models/app_update.dart';
+import 'package:taxi_app/ui/app_update/widgets/mandatory_update_screen.dart';
 import 'package:taxi_app/ui/admin_inbox/widgets/admin_inbox_screen.dart';
 import 'package:taxi_app/routing/notification_tap_handler.dart';
 import 'package:taxi_app/ui/trip_chat/widgets/trip_chat_screen.dart';
@@ -169,4 +171,81 @@ void main() {
     // Aprobada: al inicio del conductor (la raíz).
     expect(find.text('otra'), findsNothing);
   });
+
+  testWidgets(
+    'con la actualización obligatoria abierta ningún toque la quita ni la tapa',
+    (tester) async {
+      final session = FakeSessionRepository();
+      final pushed = _Pushed();
+      await tester.pumpWidget(
+        Provider<SessionRepository>.value(
+          value: session,
+          child: MaterialApp(
+            navigatorKey: appNavigatorKey,
+            navigatorObservers: [pushed],
+            builder: (_, child) => MandatoryUpdateOverlay(child: child!),
+            home: const Text('inicio'),
+            onGenerateRoute: (settings) => MaterialPageRoute<void>(
+              builder: (_) => Text('${settings.name}'),
+            ),
+          ),
+        ),
+      );
+      addTearDown(() => mandatoryUpdate.value = null);
+      showMandatoryUpdate(
+        const AppUpdate(
+          installedVersion: '1.0.0',
+          hasUpdate: true,
+          isMandatory: true,
+        ),
+        onUpdate: () async => true,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(MandatoryUpdateScreen), findsOne);
+      pushed.routes.clear();
+
+      for (final payload in [
+        'admin_hub:1',
+        'admin_conductores',
+        'nueva_solicitud:v1',
+        'membresia_por_vencer',
+        'promo:p1',
+        'soporte_chat',
+        'recarga_acreditada',
+        'identidad_rechazada',
+        'identidad_aprobada',
+        'identidad_por_revisar',
+        'viaje_chat:v1:u1:conductor',
+      ]) {
+        handleNotificationTap(payload);
+        await tester.pumpAndSettle();
+        expect(find.byType(MandatoryUpdateScreen), findsOne, reason: payload);
+      }
+      for (final type in [
+        'solicitud_conductor',
+        'nuevo_cliente',
+        'solicitud_activacion',
+        'nueva_solicitud',
+        'promo',
+        'soporte_chat_respuesta',
+        'membresia_activada',
+        'membresia_por_vencer',
+        'recarga_acreditada',
+        'identidad_rechazada',
+        'identidad_desbloqueada',
+        'identidad_aprobada',
+        'identidad_por_revisar',
+        'reporte',
+        'emergencia',
+        'soporte_chat',
+        'sugerencia',
+      ]) {
+        handlePushTap({'type': type, 'promocionId': 'p1'});
+        await tester.pumpAndSettle();
+        expect(find.byType(MandatoryUpdateScreen), findsOne, reason: type);
+      }
+      expect(pushed.routes, isEmpty);
+      expect(PushService.instance.promotionToOpen.value, isNull);
+    },
+  );
 }

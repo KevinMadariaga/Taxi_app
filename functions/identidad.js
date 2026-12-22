@@ -211,15 +211,20 @@ const urlDescarga = (bucket, ruta, token) =>
   `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(ruta)}?alt=media&token=${token}`;
 
 /**
- * Título y texto de cada aviso. Sin el motivo del rechazo (lo escribe el
+ * Título y texto de cada aviso; [previa]: el conductor está en la fase previa
+ * (antes de su modo nuevo). Sin el motivo del rechazo (lo escribe el
  * administrador y podría llevar un enlace): se lee en la app (RF-39).
  */
-function aviso(tipo, { nombre, intentosRestantes: quedan } = {}) {
+function aviso(tipo, { nombre, intentosRestantes: quedan, previa = false } = {}) {
   switch (tipo) {
     case "identidad_por_revisar":
       return { title: "Nuevo conductor por validar", body: `${texto(nombre) ? nombre.trim() : "Un conductor"} envió sus fotos para validar su identidad.` };
     case "identidad_aprobada":
-      return { title: "Identidad validada", body: "Ya puedes recibir solicitudes en Ride." };
+      // En la fase previa ya recibía: la aprobación le deja aceptar (002 RF-18, RF-47).
+      return {
+        title: "Identidad validada",
+        body: previa ? "Un administrador aprobó tus fotos. Ya puedes aceptar solicitudes." : "Ya puedes recibir solicitudes en Ride.",
+      };
     case "identidad_rechazada":
       return {
         title: "Revisa tu validación de identidad",

@@ -45,7 +45,10 @@ void main() {
     await users.removeDriver('d1');
     final user = (await users.watch('d1').first)!;
     expect(user.isDriver, isFalse);
-    expect(user.profile.driver.hasMembershipAt(now), isFalse);
+    expect(
+      (await db.collection('usuarios').doc('d1').get()).data()!['membresia'],
+      '',
+    );
   });
 
   test(

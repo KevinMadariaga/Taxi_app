@@ -12,10 +12,12 @@ import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
+import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/ui/core/widgets/app_button.dart';
 import 'package:taxi_app/ui/driver_comments/widgets/driver_comments_screen.dart';
 import 'package:taxi_app/ui/trip_history/widgets/trip_history_screen.dart';
 import 'package:taxi_app/ui/account/widgets/account_screen.dart';
+import 'package:taxi_app/ui/app_update/widgets/mandatory_update_screen.dart';
 import 'package:taxi_app/ui/identity_validation/widgets/identity_status_banner.dart';
 import 'package:taxi_app/ui/core/widgets/hint_balloon.dart';
 import 'package:taxi_app/ui/core/widgets/pending_rating_dialog.dart';
@@ -115,15 +117,22 @@ class _DriverHomeViewState extends State<_DriverHomeView>
     WidgetsBinding.instance.addObserver(this);
     _events = _vm.events.listen(_onEvent);
     _vm.addListener(_preloadClientPhotos);
+    mandatoryUpdate.addListener(_onMandatoryUpdate);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _vm.start();
+      _onMandatoryUpdate();
       _entering = _enter();
     });
   }
 
+  void _onMandatoryUpdate() {
+    if (MandatoryUpdateScreen.isOpen) _vm.suspendForUpdate();
+  }
+
   @override
   void dispose() {
+    mandatoryUpdate.removeListener(_onMandatoryUpdate);
     WidgetsBinding.instance.removeObserver(this);
     _events?.cancel();
     _vm.removeListener(_preloadClientPhotos);
@@ -381,6 +390,8 @@ class _DriverHomeViewState extends State<_DriverHomeView>
 
   Future<void> _accept() async {
     if (_accepting || _enteringTrip) return;
+    // Antes que la primera carrera y el permiso: no podría aceptar igual.
+    if (_vm.identityAlert case final state?) return _explainIdentity(state);
     setState(() => _accepting = true);
     try {
       if (_vm.firstTripNotice && !await showFirstTripNotice(context)) return;
@@ -408,15 +419,41 @@ class _DriverHomeViewState extends State<_DriverHomeView>
 
   Future<void> _counteroffer() async {
     if (_enteringTrip) return;
+    if (_vm.identityAlert case final state?) return _explainIdentity(state);
     if (_vm.firstTripNotice && !await showFirstTripNotice(context)) return;
     if (!mounted || _enteringTrip) return;
     await showCounterofferSheet(context, _vm);
     if (!mounted) return;
-    if (_vm.sendCounteroffer.result case Error(
-      error: InsufficientBalanceException(:final required),
-    )) {
-      _vm.sendCounteroffer.clearResult();
-      await _offerRecharge(required);
+    switch (_vm.sendCounteroffer.result) {
+      case Error(error: InsufficientBalanceException(:final required)):
+        _vm.sendCounteroffer.clearResult();
+        await _offerRecharge(required);
+      case Error(error: IdentityRequiredException(:final state)):
+        _vm.sendCounteroffer.clearResult();
+        await _explainIdentity(state);
+      default:
+    }
+  }
+
+  /// 002 RF-48: la solicitud sigue en pantalla; el principal lleva a validar
+  /// o, si se bloqueó, al chat de soporte.
+  Future<void> _explainIdentity(IdentityState? state) async {
+    final go = await showIdentityRequired(
+      context,
+      state: state,
+      commissionMode: _vm.commissionMode,
+    );
+    if (!go || !mounted) return;
+    final navigator = Navigator.of(context);
+    if (state == IdentityState.blocked) {
+      unawaited(
+        navigator.pushNamed(
+          RutasApp.soporteChat,
+          arguments: {'userType': 'conductor'},
+        ),
+      );
+    } else {
+      unawaited(navigator.pushNamed(RutasApp.validarIdentidad));
     }
   }
 
@@ -430,6 +467,9 @@ class _DriverHomeViewState extends State<_DriverHomeView>
     switch (error) {
       case InsufficientBalanceException(:final required):
         unawaited(_offerRecharge(required));
+        return;
+      case IdentityRequiredException(:final state):
+        unawaited(_explainIdentity(state));
         return;
       case FareChangedException(:final newFare):
         return mostrarAvisoAdvertencia(
@@ -670,6 +710,7 @@ class _DriverHomeViewState extends State<_DriverHomeView>
                                 if (vm.identityAlert case final state?)
                                   IdentityStatusBanner(
                                     state: state,
+                                    commissionMode: vm.commissionMode,
                                     onTap: () => Navigator.of(
                                       context,
                                     ).pushNamed(RutasApp.validarIdentidad),

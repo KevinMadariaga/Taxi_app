@@ -152,7 +152,7 @@ class DriverHomeViewModel extends ChangeNotifier {
   bool _owesPenalty = false;
   Timer? _presenceTimer;
   Timer? _liveTimer;
-  Timer? _membershipTimer;
+  Timer? _phaseTimer;
   Timer? _entryTimer;
   final _ready = Completer<void>();
   bool _locationSettled = false;
@@ -160,6 +160,9 @@ class DriverHomeViewModel extends ChangeNotifier {
   bool _entryExpired = false;
   bool _profileFailed = false;
   bool _disposed = false;
+
+  /// Con la actualización obligatoria encima ya no puede atender viajes.
+  bool _suspended = false;
 
   DriverProfile? _profile;
 
@@ -182,7 +185,6 @@ class DriverHomeViewModel extends ChangeNotifier {
   /// llegarían los avisos de esta zona ni lo vería el cliente.
   bool _owesPosition = true;
   bool _readingLive = false;
-  bool? _wasActive;
 
   List<OpenTripRequest> _allRequests = const [];
   List<OpenTripRequest> _requests = const [];
@@ -299,25 +301,19 @@ class DriverHomeViewModel extends ChangeNotifier {
 
   bool get isConnected => _profile?.isConnected ?? false;
 
-  /// Solo antes de la entrada en vigor: el plan del modo anterior a la
-  /// comisión, que esta versión ya no activa ni muestra (spec 001 RF-3,
-  /// RF-41).
-  bool get hasMembership => _wasActive ?? false;
-
   /// Rige la comisión para este conductor (entrada en vigor o grupo de
-  /// prueba): el plan anterior ya no cuenta.
-  bool get commissionMode => _program.activeFor(userId ?? '', DateTime.now());
+  /// prueba). Antes es la fase previa (002 RF-46).
+  bool get commissionMode => _program.activeFor(_status, DateTime.now());
 
   /// Aviso fijo del inicio (RF-22): sin saldo no podrá aceptar.
   bool get showLowBalance =>
       commissionMode && _statusLoaded && _status.lowBalance;
 
-  /// Alerta "Validar identidad" (002 RF-6): con la comisión, mientras no
-  /// esté validado; `null` si no hay que mostrarla.
+  /// Alerta "Validar identidad" (002 RF-6, RF-46), en las dos fases,
+  /// mientras no esté validado; `null` si no hay que mostrarla o aún no se
+  /// sabe. Con ella no puede aceptar ni contraofertar (RF-48).
   IdentityState? get identityAlert =>
-      commissionMode &&
-          _statusLoaded &&
-          _status.identity != IdentityState.verified
+      _statusLoaded && _status.identity != IdentityState.verified
       ? _status.identity
       : null;
 
@@ -326,13 +322,20 @@ class DriverHomeViewModel extends ChangeNotifier {
   bool get firstTripNotice =>
       commissionMode && _statusLoaded && _status.firstTripPending;
 
-  /// Conectado y habilitado (con la comisión, el nivel "puede recibir"; el
-  /// saldo no cuenta, RF-16; antes de la entrada en vigor, el plan
-  /// anterior): solo así se publica la posición y se reciben solicitudes. Si venció, el perfil dice "conectado" hasta que
-  /// llega la desconexión, y en ese rato no debe aparecer en el mapa.
-  bool get _online =>
-      isConnected &&
-      (commissionMode ? _status.canReceive(DateTime.now()) : hasMembership);
+  /// Conectado y habilitado: solo así se publica la posición y se reciben
+  /// solicitudes. Con la comisión, el nivel "puede recibir" (el saldo no
+  /// cuenta, RF-16); en la fase previa, sin deshabilitar ni en pausa, sin
+  /// mirar la identidad (002 RF-46). Hasta que llega el programa no se sabe
+  /// cuál rige; sin el estado (sin red ni caché) la fase previa recibe igual:
+  /// el reparto del servidor ya deja fuera al deshabilitado.
+  bool get _online => _onlineAt(DateTime.now());
+
+  bool _onlineAt(DateTime now) {
+    if (_suspended || !isConnected || !_programLoaded) return false;
+    if (_program.activeFor(_status, now)) return _status.canReceive(now);
+    final pause = _status.pausedUntil;
+    return !_status.disabled && (pause == null || !pause.isAfter(now));
+  }
 
   Coordinates? get position => _position;
 
@@ -409,33 +412,44 @@ class DriverHomeViewModel extends ChangeNotifier {
     if (!_hasProfileRating && _tripRating == null) {
       unawaited(_loadRatingFromTrips());
     }
-
-    // Antes de publicar: si venció con la app cerrada, no debe aparecer.
-    if (_programLoaded && !commissionMode) _checkMembership();
     _applyOnline(wasOnline, vehicleChanged: vehicleChanged);
   }
 
   void _onProgram(CommissionProgram program) {
     final wasOnline = _online;
-    final first = !_programLoaded;
     _program = program;
     _programLoaded = true;
-    if (commissionMode) {
-      _membershipTimer?.cancel();
-    } else if (first && _profile != null) {
-      // Llegó el perfil antes: el plan anterior se revisa recién ahora.
-      _checkMembership();
-    }
-    _checkFirstTripDone();
-    _applyOnline(wasOnline);
+    _onPhaseInputs(wasOnline);
   }
 
   void _onStatus(DriverStatus status) {
     final wasOnline = _online;
     _status = status;
     _statusLoaded = true;
+    _onPhaseInputs(wasOnline);
+  }
+
+  void _onPhaseInputs(bool wasOnline) {
+    _scheduleNextChange();
     _checkFirstTripDone();
     _applyOnline(wasOnline);
+  }
+
+  /// Firestore no avisa por el solo paso del tiempo: al llegar la entrada en
+  /// vigor o la fecha del grupo de prueba, cambia de fase sin reiniciar
+  /// (001 CA-55). Si el reloj se adelanta, se vuelve a programar.
+  void _scheduleNextChange() {
+    _phaseTimer?.cancel();
+    final now = DateTime.now();
+    final next = _program.nextChange(_status, now);
+    if (next == null) return;
+    _phaseTimer = Timer(next.difference(now), () {
+      if (_disposed) return;
+      final wasOnline = _onlineAt(
+        next.subtract(const Duration(microseconds: 1)),
+      );
+      _onPhaseInputs(wasOnline);
+    });
   }
 
   void _applyOnline(bool wasOnline, {bool vehicleChanged = false}) {
@@ -480,52 +494,19 @@ class DriverHomeViewModel extends ChangeNotifier {
     _notify();
   }
 
-  void _checkMembership() {
-    final profile = _profile!;
-    final now = DateTime.now();
-    final active = profile.hasMembershipAt(now);
-    final expires = profile.membershipExpiresAt;
-
-    // Firestore no avisa por el solo paso del tiempo.
-    _membershipTimer?.cancel();
-    if (active && expires != null) {
-      _membershipTimer = Timer(expires.difference(now), () {
-        _checkMembership();
-        _notify();
-      });
+  /// La actualización obligatoria tapó la app (001 RF-74): se desconecta
+  /// como con "Desconectar" y, aunque el perfil siga "Conectado", no vuelve
+  /// a publicar ni a recibir solicitudes en esta sesión.
+  void suspendForUpdate() {
+    if (_suspended) return;
+    final wasOnline = _online;
+    final wasConnected = isConnected;
+    _suspended = true;
+    _applyOnline(wasOnline);
+    final uid = userId;
+    if (wasConnected && uid != null) {
+      unawaited(_users.setDriverAvailable(uid, false));
     }
-    final before = _wasActive;
-    _wasActive = active;
-    if (!active) {
-      // Venció conectado: si no, el botón seguiría en "Conectado" sin poder
-      // recibir viajes. Solo al vencer: los perfiles que siguen llegando
-      // antes del cambio no repiten la escritura.
-      if (before == true && isConnected) {
-        // Se corta ya, sin esperar a que Firestore confirme la desconexión.
-        _stopReceiving();
-        unawaited(_users.setDriverAvailable(profile.id, false));
-      } else if (before == null && isConnected) {
-        // Al abrir ya no se publica (`_online`), pero no se desconecta aún.
-        unawaited(_confirmExpired(profile.id));
-      }
-    }
-  }
-
-  /// Al abrir, el primer perfil puede venir de la memoria del teléfono con un
-  /// vencimiento viejo (lo renovaron con la app cerrada): se pregunta al
-  /// servidor antes de desconectarlo. Sin red responde la memoria; si la
-  /// consulta falla se desconecta igual: si no, quedaría en "Conectado" sin
-  /// recibir viajes y nada lo volvería a revisar.
-  Future<void> _confirmExpired(String uid) async {
-    final result = await _users.getAccount(uid);
-    if (_disposed) return;
-    final expired = switch (result) {
-      Ok(:final value) =>
-        value.driver.isConnected &&
-            !value.driver.hasMembershipAt(DateTime.now()),
-      Error() => true,
-    };
-    if (expired) unawaited(_users.setDriverAvailable(uid, false));
   }
 
   Future<Result<void>> _toggleConnection() async {
@@ -940,11 +921,19 @@ class DriverHomeViewModel extends ChangeNotifier {
     return _position;
   }
 
+  /// Sin la identidad validada no se pregunta al servidor (002 RF-48); sin
+  /// estado conocido, sí: el servidor decide.
+  Result<void>? get _identityBlock => switch (identityAlert) {
+    final IdentityState state => Result.error(IdentityRequiredException(state)),
+    null => null,
+  };
+
   Future<Result<void>> _accept() async {
     final request = _selected;
     if (request == null) {
       return const Result.error(RequestUnavailableException());
     }
+    if (_identityBlock case final blocked?) return blocked;
     final position = await _freshPosition();
     if (_profile == null) return const Result.error(_offlineError);
     // Si el cliente cambió el valor, el servidor no la asigna y la tarjeta
@@ -969,6 +958,7 @@ class DriverHomeViewModel extends ChangeNotifier {
     if (request == null) {
       return const Result.error(RequestUnavailableException());
     }
+    if (_identityBlock case final blocked?) return blocked;
     final position = await _freshPosition();
     if (_profile == null) return const Result.error(_offlineError);
     final result = await _trips.sendCounteroffer(
@@ -1031,7 +1021,7 @@ class DriverHomeViewModel extends ChangeNotifier {
     if (_profileSub != null) _support.stopWatchingReplies();
     _presenceTimer?.cancel();
     _liveTimer?.cancel();
-    _membershipTimer?.cancel();
+    _phaseTimer?.cancel();
     _entryTimer?.cancel();
     unawaited(_nameSub?.cancel());
     unawaited(_penaltySub?.cancel());

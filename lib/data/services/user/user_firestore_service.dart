@@ -401,7 +401,6 @@ class UserFirestoreService {
       return null;
     }
 
-    final expires = data['membresiaVence'];
     final rating = resolverCalificacionConductor(data, const []);
     final firstName = text(['nombre']);
     return DriverProfile(
@@ -419,8 +418,6 @@ class UserFirestoreService {
       vehicleModel: text(['modeloVehiculo']) ?? '',
       vehicleColor: text(['colorVehiculo']) ?? '',
       isConnected: data['disponible'] == true || data['conectado'] == true,
-      membershipActive: text(['membresia'])?.toLowerCase() == 'activa',
-      membershipExpiresAt: expires is Timestamp ? expires.toDate() : null,
       rating: rating.promedio,
       ratingCount: rating.total,
       hasPaymentAccounts: !PaymentAccounts.fromMap(data['pagos']).isEmpty,

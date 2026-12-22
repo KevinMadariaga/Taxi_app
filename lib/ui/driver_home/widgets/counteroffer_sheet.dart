@@ -102,8 +102,11 @@ class _CounterofferSheetState extends State<_CounterofferSheet> {
       case Ok():
         _closing = true;
         Navigator.of(context).pop(fare);
-      // Sin saldo: se cierra y el inicio ofrece recargar (RF-19).
-      case Error(error: InsufficientBalanceException()):
+      // Sin saldo o sin identidad: se cierra y el inicio muestra su diálogo
+      // (RF-19, 002 RF-48).
+      case Error(
+        error: InsufficientBalanceException() || IdentityRequiredException(),
+      ):
         _closing = true;
         Navigator.of(context).pop();
       case Error(:final error):

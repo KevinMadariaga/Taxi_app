@@ -11,6 +11,9 @@ const {
   comision,
   saldoExigido,
   puedeAceptar,
+  identidadDe,
+  membresiaTerminada,
+  cambiosPruebas,
   CASOS,
 } = require("./condicion_conductor");
 
@@ -38,6 +41,20 @@ test("con las dos fechas vale la más antigua", () => {
   const config = { entradaEnVigor: ts(AHORA), pruebas: { p: ts(AHORA - HORA) } };
   assert.equal(desde(config, "p"), AHORA - HORA);
   assert.equal(desde(config, "x"), AHORA);
+});
+
+test("fin de la membresía: finMembresia o entrada en vigor, la primera que llegue (D-10b)", () => {
+  assert.equal(membresiaTerminada({ finMembresia: ts(AHORA - HORA) }, AHORA), true);
+  assert.equal(membresiaTerminada({ entradaEnVigor: ts(AHORA - HORA) }, AHORA), true);
+  assert.equal(membresiaTerminada({ finMembresia: ts(AHORA + HORA), entradaEnVigor: ts(AHORA - HORA) }, AHORA), true);
+  assert.equal(membresiaTerminada({ finMembresia: ts(AHORA), entradaEnVigor: ts(AHORA + HORA) }, AHORA), true);
+  assert.equal(membresiaTerminada({}, AHORA), false);
+  assert.equal(membresiaTerminada(null, AHORA), false);
+  // Fecha futura: todavía no terminó.
+  assert.equal(membresiaTerminada({ finMembresia: ts(AHORA + HORA) }, AHORA), false);
+  assert.equal(membresiaTerminada({ entradaEnVigor: ts(AHORA + HORA) }, AHORA), false);
+  // El grupo de prueba no termina la membresía de nadie.
+  assert.equal(membresiaTerminada({ pruebas: { p: ts(AHORA - HORA) } }, AHORA), false);
 });
 
 test("puede recibir: validado, no deshabilitado y sin pausa vigente; el saldo no cuenta", () => {
@@ -93,7 +110,43 @@ test("primera carrera: acepta sin saldo, pero no sin lo demás", () => {
     puedeAceptar(validado({ saldo: 0, deshabilitado: true }), 6000, AHORA).motivo,
     "no_habilitado",
   );
-  assert.equal(puedeAceptar({ identidad: "en_revision" }, 6000, AHORA).motivo, "no_habilitado");
+  assert.equal(puedeAceptar({ identidad: "en_revision" }, 6000, AHORA).motivo, "identidad");
+});
+
+test("sin la identidad validada el motivo es identidad, con su estado (D-15)", () => {
+  for (const identidad of ["sin_validar", "en_revision", "rechazada", "bloqueada"]) {
+    const estado = { identidad, saldo: 50000 };
+    assert.equal(puedeAceptar(estado, 6000, AHORA).motivo, "identidad", identidad);
+    assert.equal(puedeAceptar(estado, 6000, AHORA, { previa: true }).motivo, "identidad", identidad);
+    assert.equal(identidadDe(estado), identidad);
+  }
+  assert.equal(puedeAceptar(undefined, 6000, AHORA).motivo, "identidad");
+  assert.equal(identidadDe(undefined), "sin_validar");
+  assert.equal(identidadDe({ saldo: 0 }), "sin_validar");
+  // Validado pero deshabilitado o en pausa: sigue siendo no_habilitado.
+  assert.equal(puedeAceptar(validado({ deshabilitado: true }), 6000, AHORA).motivo, "no_habilitado");
+  assert.equal(puedeAceptar(validado({ pausadoHasta: ts(AHORA + HORA) }), 6000, AHORA, { previa: true }).motivo,
+    "no_habilitado");
+});
+
+test("fase previa: validado acepta sin saldo; lo demás se revisa igual (D-14)", () => {
+  const ya = { primeraCarreraUsada: "s0" };
+  const r = puedeAceptar(validado({ ...ya, saldo: 0 }), 25000, AHORA, { previa: true });
+  assert.equal(r.ok, true);
+  assert.equal(r.motivo, null);
+  const activa = validado({ ...ya, carreraActiva: { id: "s1", valor: 6000, primera: false, previa: true } });
+  assert.equal(puedeAceptar(activa, 6000, AHORA, { previa: true, estadoCarreraActiva: "en ruta" }).motivo, "carrera_activa");
+});
+
+test("pendiente de la fase previa completada: no resta comisión ni gasta la primera (D-16)", () => {
+  const op = { estadoCarreraActiva: "completado" };
+  const sinPrimera = validado({ saldo: 2000, primeraCarreraUsada: "s0",
+    carreraActiva: { id: "s1", valor: 6000, primera: false, previa: true } });
+  const r = puedeAceptar(sinPrimera, 6000, AHORA, op);
+  assert.deepEqual(r, { ok: true, motivo: null, saldoExigido: 2000, saldoDisponible: 2000 });
+  // Su primera carrera sigue disponible después de la entrada en vigor.
+  const conPrimera = validado({ saldo: 0, carreraActiva: { id: "s1", valor: 6000, primera: false, previa: true } });
+  assert.equal(puedeAceptar(conPrimera, 25000, AHORA, op).ok, true);
 });
 
 test("carrera gratis de un cliente: comisión $0, exige $2.000 fuera de la primera (CA-28)", () => {
@@ -143,6 +196,8 @@ test("la comisión pendiente no deja el saldo disponible negativo", () => {
 
 test("CASOS: la tabla compartida con rules-tests coincide con la condición", () => {
   assert.ok(CASOS.length >= 15);
+  assert.ok(CASOS.some((c) => c.motivo === "identidad"));
+  assert.ok(CASOS.some((c) => c.estado(AHORA)?.carreraActiva?.previa === true));
   const vistos = new Set();
   for (const c of CASOS) {
     assert.ok(!vistos.has(c.nombre), `nombre repetido: ${c.nombre}`);
@@ -152,6 +207,33 @@ test("CASOS: la tabla compartida con rules-tests coincide con la condición", ()
     const r = puedeAceptar(estado, c.valor, AHORA, c.opciones);
     assert.equal(r.ok, c.aceptar, c.nombre);
     assert.equal(r.motivo, c.motivo, c.nombre);
-    if (!c.recibir) assert.equal(c.aceptar, false, c.nombre);
+    assert.equal(typeof c.previa, "boolean", c.nombre);
+    assert.equal(puedeAceptar(estado, c.valor, AHORA, { ...c.opciones, previa: true }).ok, c.previa, `${c.nombre} (previa)`);
+    if (!c.recibir) assert.equal(c.aceptar || c.previa, false, c.nombre);
+    if (c.motivo === "identidad") assert.equal(c.recibir, false, c.nombre);
   }
+});
+
+test("cambiosPruebas: copia a `pruebaDesde` lo añadido, cambiado o quitado (D-18, CA-55)", () => {
+  const a = ts(AHORA);
+  const b = ts(AHORA + HORA);
+  // Añadido, cambiado y quitado; el que no cambia no se escribe.
+  assert.deepEqual(
+    cambiosPruebas({ pruebas: { igual: a, cambia: a, sale: a } }, { pruebas: { igual: ts(AHORA), cambia: b, entra: a } }),
+    { cambia: b, entra: a, sale: null },
+  );
+  // Sin documento antes o después, o sin `pruebas`.
+  assert.deepEqual(cambiosPruebas(undefined, { pruebas: { u1: a } }), { u1: a });
+  assert.deepEqual(cambiosPruebas({ pruebas: { u1: a } }, undefined), { u1: null });
+  assert.deepEqual(cambiosPruebas({ pruebas: { u1: a } }, { iva: 0.19 }), { u1: null });
+  // Un valor que no es fecha cuenta como quitado (`desde` tampoco lo cuenta).
+  assert.deepEqual(cambiosPruebas({ pruebas: { u1: a } }, { pruebas: { u1: "mañana" } }), { u1: null });
+  assert.deepEqual(cambiosPruebas({}, { pruebas: { u1: "mañana" } }), {});
+});
+
+test("cambiosPruebas: sin cambios en `pruebas` no hay nada que escribir", () => {
+  const p = { u1: ts(AHORA), u2: ts(AHORA - HORA) };
+  assert.deepEqual(cambiosPruebas({ pruebas: p, iva: 0.19 }, { pruebas: { ...p }, iva: 0.2 }), {});
+  assert.deepEqual(cambiosPruebas(undefined, undefined), {});
+  assert.deepEqual(cambiosPruebas({}, { entradaEnVigor: ts(AHORA) }), {});
 });

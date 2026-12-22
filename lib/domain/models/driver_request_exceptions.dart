@@ -1,3 +1,4 @@
+import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/utils/app_exception.dart';
 
 /// La solicitud salió de "buscando" antes de que el conductor respondiera.
@@ -33,8 +34,18 @@ class FareChangedException extends AppException {
   final double newFare;
 }
 
-/// No puede aceptar por algo que no es el saldo: identidad sin validar, pausa
-/// u otra carrera activa. El mensaje viene del servidor.
+/// El servidor no aceptó ni envió nada porque la identidad no está validada
+/// (002 RF-48). [state] es el que mandó el servidor; `null` si no lo trajo
+/// (diálogo genérico).
+class IdentityRequiredException extends AppException {
+  const IdentityRequiredException(this.state)
+    : super('Valida tu identidad para aceptar solicitudes');
+
+  final IdentityState? state;
+}
+
+/// No puede aceptar por algo que no es el saldo ni la identidad: pausa,
+/// cuenta deshabilitada u otra carrera activa. El mensaje viene del servidor.
 class DriverNotAllowedException extends AppException {
   const DriverNotAllowedException(super.message);
 }

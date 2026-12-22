@@ -42,16 +42,17 @@ const {
   avisoActivacionConductor,
   recordatorioPara,
   siguenMembresias,
+  decidirFinMembresia,
 } = require("./membresias");
 const { canceladoPorConductor, registrarCancelacion } = require("./sanciones");
 const { procesarPenalizacion, seConservaCancelada } = require("./penalizaciones");
 const asignacion = require("./asignacion");
-const { ms, fallo, desde, modoNuevo, puedeRecibir } = require("./condicion_conductor");
+const { ms, fallo, desde, modoNuevo, puedeRecibir, cambiosPruebas } = require("./condicion_conductor");
 const {
   liquidar,
   debeSalir,
   pierdeRecibir,
-  presenciaAnterior,
+  presenciasAQuitar,
   acreditarRecarga,
   cobroVencido,
 } = require("./comisiones");
@@ -903,6 +904,10 @@ async function repartirSolicitud(event, data, nombreEvento) {
       if (tipoVehiculoSolicitado && tipoConductor && tipoConductor !== tipoVehiculoSolicitado) {
         continue;
       }
+      // Deshabilitado en su perfil: fuera ya, sin lecturas (D-17). En la fase
+      // previa no se lee `conductores_estado`, y quien nunca fue aprobado no
+      // tiene la copia.
+      if (conductorData.deshabilitado === true) continue;
       const ubicacion = ubicacionesPorUid.get(uid);
       if (!ubicacion || !conductorData.fcmToken) continue;
 
@@ -1774,7 +1779,7 @@ exports.onSolicitudActivacionConductor = onDocumentWritten(
     if (!after) return null;
 
     // D3: el registro avisa "Nuevo conductor por validar"; el comprobante de
-    // la membresía solo antes de la entrada en vigor (RF-57). La
+    // la membresía solo antes del fin de la membresía (RF-57, D-10b). La
     // configuración se lee solo si hay comprobante nuevo.
     const db = getFirestore();
     const modo = { config: null, uid: event.params.uid, ahora: Date.now() };
@@ -1882,8 +1887,8 @@ exports.onMembresiaActivada = onDocumentWritten(
 
     const yaActiva = before ? before.membresia === "activa" : false;
     if (yaActiva || after.membresia !== "activa" || !after.fcmToken) return null;
-    // Desde la entrada en vigor no hay membresía (RF-57): una versión vieja
-    // que escriba `membresia: 'activa'` no dispara el aviso.
+    // Desde el fin de la membresía (RF-57, D-10b): una versión vieja que
+    // escriba `membresia: 'activa'` no dispara el aviso.
     const config = await leerConfigComision(getFirestore());
     if (!avisaMembresiaActivada(before, after, { config, uid: event.params.uid, ahora: Date.now() })) return null;
     const fcmToken = after.fcmToken;
@@ -2574,6 +2579,7 @@ async function porPaginas(query, fn, { pagina = 200, paralelo = 10 } = {}) {
 /**
  * Única tarea cada 30 min (D-10; reemplaza a `expirarMembresiasVencidas`,
  * así siguen siendo 3 tareas programadas, las gratis de Cloud Scheduler).
+ * Vence membresías solo hasta el fin de la membresía (D-10b).
  * Cada parte va por su cuenta: si una falla, las otras corren igual.
  */
 exports.tareasCada30Min = onSchedule(
@@ -2756,7 +2762,7 @@ exports.recordarMembresias = onCall(
     const mensajes = [];
     for (const doc of docs) {
       const data = doc.data();
-      // En modo nuevo no hay membresía que recordar (RF-57).
+      // Desde el fin de la membresía no hay nada que recordar (RF-57).
       const texto = recordatorioPara(data, doc.id, config, ahora);
       if (!texto || !data.fcmToken) continue;
       mensajes.push(
@@ -3058,10 +3064,11 @@ exports.getPlaceDetails = onCall(
 // ---------------------------------------------------------------------------
 // Asignación desde el servidor (spec 001 D-1). Desde la entrada en vigor (o
 // para el grupo de prueba `config/comision.pruebas`) solo estas funciones
-// asignan conductor y escriben contraofertas; antes, revisan lo mismo que
-// las reglas de hoy (membresía y pausa). Los rechazos llevan
-// `details.motivo`: `saldo` (+`saldoExigido`), `valor_cambio` (+`valorNuevo`),
-// `no_disponible`, `no_habilitado`, `carrera_activa` o `membresia`.
+// asignan conductor y escriben contraofertas; antes (fase previa, D-14),
+// revisan lo mismo salvo el saldo: la membresía ya no cuenta. Los rechazos
+// llevan `details.motivo`: `saldo` (+`saldoExigido`), `valor_cambio`
+// (+`valorNuevo`), `no_disponible`, `no_habilitado`, `carrera_activa` o
+// `identidad` (+`identidad`, el estado del servidor; D-15).
 // ---------------------------------------------------------------------------
 
 function sesion(request) {
@@ -3128,6 +3135,30 @@ exports.onUsuarioConductorCambiado = onDocumentWritten(
   }
 );
 
+/**
+ * Copia la fecha de cada uid de `config/comision.pruebas` en
+ * `conductores_estado/{uid}.pruebaDesde`, y la borra al quitarlo (D-18): la
+ * app decide su fase sin leer la lista. Solo corre desde que se publica: la
+ * primera vez hay que volver a guardar `pruebas` en la consola.
+ */
+exports.onConfigComisionEscrita = onDocumentWritten(
+  { document: "config/comision", region: "us-central1" },
+  async (event) => {
+    const datos = (snap) => (snap && snap.exists ? snap.data() : null);
+    const cambios = Object.entries(cambiosPruebas(datos(event.data.before), datos(event.data.after)));
+    if (cambios.length === 0) return null;
+    const db = getFirestore();
+    // ponytail: un solo lote (500 escrituras); `pruebas` son unas pocas cuentas.
+    const lote = db.batch();
+    for (const [uid, fecha] of cambios) {
+      lote.set(db.collection("conductores_estado").doc(uid), { pruebaDesde: fecha ?? FieldValue.delete() }, { merge: true });
+    }
+    await lote.commit();
+    console.log(`🧪 pruebaDesde copiado a ${cambios.length} conductor(es): ${cambios.map(([uid]) => uid).join(", ")}.`);
+    return null;
+  }
+);
+
 /** Copia `sanciones_conductores/{uid}.bloqueadoHasta` en `pausadoHasta`. */
 exports.onSancionCambiada = onDocumentWritten(
   { document: "sanciones_conductores/{uid}", region: "us-central1" },
@@ -3183,9 +3214,10 @@ exports.ajustarSaldo = onCall(
 
 /**
  * Entrada en vigor (RF-64): un solo instante, con la hora del servidor, que
- * no se cambia una vez escrito. Después borra las presencias publicadas antes
- * de ese instante (D-9): nadie cumple todavía el nivel de recibir. Volver a
- * llamarla no mueve el instante y solo repite ese borrado (por si se cortó).
+ * no se cambia una vez escrito. Cuenta también como fin de la membresía.
+ * Después quita la presencia de quien no cumple el nivel de recibir (D-9b,
+ * RF-65): los validados siguen en el mapa sin reconectarse. Volver a llamarla
+ * no mueve el instante y solo repite esa revisión (por si se cortó).
  */
 exports.activarEntradaEnVigor = onCall(
   { region: "us-central1", timeoutSeconds: 120 },
@@ -3203,10 +3235,43 @@ exports.activarEntradaEnVigor = onCall(
     if (!yaActiva) console.log(`🚦 Entrada en vigor activada por ${uid}: ${new Date(vigor).toISOString()}`);
 
     const presencias = await db.collection("conductores_conectados").get();
-    const viejas = presencias.docs.filter((d) => presenciaAnterior(d.data(), vigor));
+    const uids = presencias.docs.map((d) => d.id);
+    const estados = {};
+    for (let i = 0; i < uids.length; i += MAX_OPS_POR_BATCH) {
+      const docs = await db.getAll(
+        ...uids.slice(i, i + MAX_OPS_POR_BATCH).map((id) => db.collection("conductores_estado").doc(id))
+      );
+      for (const doc of docs) estados[doc.id] = doc.exists ? doc.data() : null;
+    }
+    const quitar = new Set(presenciasAQuitar(uids, estados, Date.now()));
+    const viejas = presencias.docs.filter((d) => quitar.has(d.id));
     await commitEnLotes(db, viejas, (batch, doc) => batch.delete(doc.ref));
-    console.log(`📍 ${viejas.length} presencia(s) anteriores a la entrada en vigor borradas.`);
+    console.log(`📍 ${viejas.length} presencia(s) sin el nivel de recibir borradas.`);
     return { yaActiva, entradaEnVigor: vigor, presenciasBorradas: viejas.length };
+  }
+);
+
+/**
+ * "Terminar membresías" (D-19, RF-72): registra `config/comision.finMembresia`
+ * con la hora del servidor, una sola vez y sin deshacerse. Con la entrada en
+ * vigor ya terminó con ella y no escribe nada. Devuelve el instante en ms.
+ */
+exports.terminarMembresias = onCall(
+  { region: "us-central1", timeoutSeconds: 15 },
+  async (request) => {
+    const uid = sesion(request);
+    const db = getFirestore();
+    await exigirAdmin(db, uid);
+    const ref = db.collection("config").doc("comision");
+    const decision = await db.runTransaction(async (tx) => {
+      const d = decidirFinMembresia((await tx.get(ref)).data() || null);
+      if (d.escribir) tx.set(ref, { finMembresia: FieldValue.serverTimestamp() }, { merge: true });
+      return d;
+    });
+    if (!decision.escribir) return decision;
+    const finMembresia = ms((await ref.get()).get("finMembresia"));
+    console.log(`🏁 Fin de la membresía registrado por ${uid}: ${new Date(finMembresia).toISOString()}`);
+    return { yaTerminada: false, finMembresia };
   }
 );
 
@@ -3301,8 +3366,8 @@ exports.cotizarRecargas = onCall(
 
 /**
  * Crea `recargas/{referencia}` y devuelve el enlace del Web Checkout, que
- * vence en 1 h (RF-47, RF-48). Solo un conductor activado y no deshabilitado
- * (RF-54). El monto y la firma los pone el servidor: la app solo elige
+ * vence en 1 h (RF-47, RF-48). Solo en el modo nuevo (antes, `fase_previa`:
+ * RF-70) y un conductor activado y no deshabilitado (RF-54). El monto y la firma los pone el servidor: la app solo elige
  * cuál de las cinco recargas (CA-39).
  */
 exports.crearRecarga = onCall(
@@ -3319,10 +3384,12 @@ exports.crearRecarga = onCall(
       db.collection("usuarios").doc(uid).get(),
       leerConfigComision(db),
     ]);
-    if (!wompi.puedeRecargar(estado.data(), perfil.data())) {
-      throw new HttpsError("failed-precondition", "Tu cuenta todavía no puede recargar saldo.", {
-        motivo: "no_habilitado",
-      });
+    const permiso = wompi.puedeRecargar(estado.data(), perfil.data(), config, uid, Date.now());
+    if (!permiso.ok) {
+      const mensaje = permiso.motivo === "fase_previa"
+        ? "Las recargas todavía no están disponibles."
+        : "Tu cuenta todavía no puede recargar saldo.";
+      throw new HttpsError("failed-precondition", mensaje, { motivo: permiso.motivo });
     }
     let datos;
     try {
@@ -3627,7 +3694,10 @@ exports.identidadDecidir = onCall(
     console.log(`🪪 Identidad de ${conductorId}: ${datos.decision} por ${adminUid} → ${r.cambios.identidad}.`);
     const tipo = r.cambios.identidad === "validada" ? "identidad_aprobada" : "identidad_rechazada";
     const intentosRestantes = identidad.intentosRestantes(r.cambios);
-    await avisarConductor(db, conductorId, avisoIdentidad(conductorId, tipo, { intentosRestantes }), { token: r.token });
+    // Sin la configuración, fase previa: es la que rige hasta la entrada en vigor.
+    const config = tipo === "identidad_aprobada" ? await leerConfigComision(db).catch(() => null) : null;
+    const previa = !modoNuevo(config, conductorId, Date.now());
+    await avisarConductor(db, conductorId, avisoIdentidad(conductorId, tipo, { intentosRestantes, previa }), { token: r.token });
     return { identidad: r.cambios.identidad, intentosRestantes };
   })
 );

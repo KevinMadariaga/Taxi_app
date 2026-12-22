@@ -26,6 +26,7 @@ void main() {
   Future<void> pump(
     WidgetTester tester, {
     DriverStatus status = DriverStatus.empty,
+    CommissionProgram program = CommissionProgram.none,
     bool isDriver = true,
     Size size = const Size(390, 844),
     ThemeData Function()? theme,
@@ -39,7 +40,7 @@ void main() {
       MultiProvider(
         providers: [
           Provider<DriverStatusRepository>.value(
-            value: FakeDriverStatusRepository(status: status),
+            value: FakeDriverStatusRepository(status: status, program: program),
           ),
           Provider(
             create: (_) => UpdateProfileUseCase(
@@ -73,12 +74,37 @@ void main() {
 
   const warningTitle = '¿Cambiar tu foto de perfil?';
 
+  testWidgets('fase previa: el aviso dice que no podrá aceptar (002 RF-25, '
+      'RF-47, CA-27)', (tester) async {
+    await pump(
+      tester,
+      status: const DriverStatus(identity: IdentityState.verified),
+    );
+    await tapChangePhoto(tester);
+    expect(find.text(warningTitle), findsOneWidget);
+    expect(
+      find.text(
+        'Si cambias tu foto, no podrás aceptar solicitudes hasta que un '
+        'administrador apruebe la nueva y valide tu identidad otra vez. Te '
+        'seguirán llegando mientras tanto.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining(
+        RegExp(r'recibir|membres|comisi|saldo|pago', caseSensitive: false),
+      ),
+      findsNothing,
+    );
+  });
+
   testWidgets('validado: avisa antes y desistir no cambia la foto', (
     tester,
   ) async {
     await pump(
       tester,
       status: const DriverStatus(identity: IdentityState.verified),
+      program: CommissionProgram(startsAt: DateTime(2026, 12, 1)),
     );
     await tapChangePhoto(tester);
 

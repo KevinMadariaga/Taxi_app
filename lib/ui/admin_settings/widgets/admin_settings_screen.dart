@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/data/repositories/session/session_repository.dart';
+import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/ui/admin_settings/view_models/admin_settings_view_model.dart';
 import 'package:taxi_app/ui/core/widgets/party_avatar.dart';
 import 'package:taxi_app/utils/colombia_time.dart';
@@ -11,7 +12,8 @@ import 'package:taxi_app/utils/result.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
 import 'package:taxi_app/widgets/confirmar_dialog.dart';
 
-/// Cuenta del administrador, activar la comisión y cerrar sesión.
+/// Cuenta del administrador, activar la comisión, terminar membresías y
+/// cerrar sesión.
 class AdminSettingsScreen extends StatefulWidget {
   const AdminSettingsScreen({super.key});
 
@@ -39,8 +41,13 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
           titulo: 'Activar comisión',
           mensaje:
               'Todos los conductores pasan a pagar el 10 % de cada carrera '
-              'con su saldo. Ninguno recibe solicitudes hasta que apruebes su '
-              'identidad.',
+              'con su saldo. Los que ya validaron su identidad siguen '
+              'recibiendo solicitudes; los demás, desde ahora, solo cuando '
+              'apruebes su identidad.'
+              '${_vm.program?.membershipEndedAt == null ? ' Si todavía no '
+                        'tocaste «Terminar membresías», también se terminan '
+                        'las membresías: las versiones viejas de la app '
+                        'dejan de aceptar con ellas.' : ''}',
           accion: 'Continuar',
           peligro: true,
           icono: Icons.percent_rounded,
@@ -78,6 +85,77 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
     );
   }
 
+  /// No se deshace: dos confirmaciones; el rojo solo en la última (RF-72).
+  Future<void> _terminate() async {
+    if (!await mostrarConfirmacion(
+          context,
+          titulo: 'Terminar membresías',
+          mensaje:
+              'Las versiones viejas de la app ya no podrán aceptar sin '
+              'identidad validada. Hazlo después de subir la versión mínima.',
+          accion: 'Continuar',
+          icono: Icons.card_membership_rounded,
+        ) ||
+        !mounted) {
+      return;
+    }
+    if (!await mostrarConfirmacion(
+          context,
+          titulo: '¿Terminarlas ahora?',
+          mensaje:
+              'No se puede deshacer. Comprueba que ya subiste la versión '
+              'mínima y que pasaron unas horas desde entonces.',
+          accion: 'Terminar membresías',
+          peligro: true,
+          icono: Icons.warning_amber_rounded,
+        ) ||
+        !mounted) {
+      return;
+    }
+    await _vm.terminate.execute();
+    if (!mounted) return;
+    if (_vm.terminate.result case Error(:final error)) {
+      mostrarAvisoAdvertencia(
+        context,
+        titulo: 'No se terminaron',
+        mensaje: '$error',
+      );
+      return;
+    }
+    mostrarAvisoExito(
+      context,
+      titulo: 'Membresías terminadas',
+      mensaje:
+          'Desde ahora nadie acepta sin identidad validada, tampoco con '
+          'versiones viejas.',
+    );
+  }
+
+  Widget _memberships(CommissionProgram program) {
+    final endedAt = program.membershipEndedAt;
+    if (endedAt == null && program.startsAt == null) {
+      return FilaOpcion(
+        icono: Icons.card_membership_rounded,
+        titulo: 'Terminar membresías',
+        subtitulo:
+            'Las versiones viejas dejan de aceptar sin identidad validada. '
+            'No se deshace.',
+        peligro: true,
+        onTap: _vm.terminate.running ? null : _terminate,
+      );
+    }
+    return FilaDato(
+      icono: Icons.card_membership_rounded,
+      etiqueta: 'Membresías terminadas',
+      valor: endedAt == null
+          ? 'Terminaron al activar la comisión'
+          : 'Desde el ${_dateTime(endedAt)}',
+    );
+  }
+
+  static String _dateTime(DateTime d) =>
+      DateFormat('d/MM/yyyy, h:mm a').format(colombiaTime(d));
+
   Widget _commission() {
     final program = _vm.program;
     final startsAt = program?.startsAt;
@@ -94,9 +172,7 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
           FilaDato(
             icono: Icons.percent_rounded,
             etiqueta: 'Comisión por carrera',
-            valor:
-                'Activa desde el '
-                '${DateFormat('d/MM/yyyy, h:mm a').format(colombiaTime(startsAt))}',
+            valor: 'Activa desde el ${_dateTime(startsAt)}',
           )
         else
           FilaOpcion(
@@ -106,6 +182,7 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
             peligro: true,
             onTap: _vm.activate.running ? null : _activate,
           ),
+        if (program != null) _memberships(program),
       ],
     );
   }

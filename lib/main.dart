@@ -13,6 +13,7 @@ import 'package:taxi_app/core/theme/theme_controller.dart';
 import 'package:taxi_app/core/widgets/conectividad_gate.dart';
 import 'package:taxi_app/data/services/startup/app_startup_service.dart';
 import 'package:taxi_app/ui/app_update/widgets/app_update_gate.dart';
+import 'package:taxi_app/ui/app_update/widgets/mandatory_update_screen.dart';
 import 'package:taxi_app/routing/app_routes.dart';
 import 'package:taxi_app/routing/notification_tap_handler.dart';
 import 'package:taxi_app/ui/startup_error/widgets/startup_error_app.dart';
@@ -37,6 +38,9 @@ Future<void> main() async {
   final themeController = ThemeController();
   await themeController.load();
 
+  // Antes de `runApp`: así atrás llega a la actualización obligatoria antes
+  // que al `Navigator` de la app.
+  WidgetsBinding.instance.addObserver(mandatoryUpdate);
   runApp(MyApp(themeController: themeController));
 
   // No bloquea el primer frame: los permisos se piden con el splash a la vista.
@@ -94,16 +98,18 @@ class MyApp extends StatelessWidget {
                 builder: (context, child) {
                   final isDark =
                       Theme.of(context).brightness == Brightness.dark;
-                  return AppUpdateGate(
-                    navigatorKey: appNavigatorKey,
-                    child: ConectividadGate(
+                  return MandatoryUpdateOverlay(
+                    child: AppUpdateGate(
                       navigatorKey: appNavigatorKey,
-                      child: AnnotatedRegion<SystemUiOverlayStyle>(
-                        value: isDark
-                            ? _darkSystemOverlayStyle
-                            : _globalSystemOverlayStyle,
-                        child: BarraTeclado(
-                          child: child ?? const SizedBox.shrink(),
+                      child: ConectividadGate(
+                        navigatorKey: appNavigatorKey,
+                        child: AnnotatedRegion<SystemUiOverlayStyle>(
+                          value: isDark
+                              ? _darkSystemOverlayStyle
+                              : _globalSystemOverlayStyle,
+                          child: BarraTeclado(
+                            child: child ?? const SizedBox.shrink(),
+                          ),
                         ),
                       ),
                     ),

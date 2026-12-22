@@ -10,8 +10,6 @@ class DriverProfile {
     this.vehicleModel = '',
     this.vehicleColor = '',
     this.isConnected = false,
-    this.membershipActive = false,
-    this.membershipExpiresAt,
     this.rating = 0,
     this.ratingCount = 0,
     this.hasPaymentAccounts = false,
@@ -35,13 +33,6 @@ class DriverProfile {
   /// El conductor quiere recibir solicitudes (su botón "Conectado").
   final bool isConnected;
 
-  /// Membresía del modo anterior a la comisión: solo decide si recibe
-  /// solicitudes antes de la entrada en vigor (spec 001 RF-41); después no
-  /// cuenta y la app nunca la muestra (RF-3). Para decidir usar
-  /// [hasMembershipAt]: puede seguir activa aunque el plazo haya vencido.
-  final bool membershipActive;
-  final DateTime? membershipExpiresAt;
-
   final double rating;
   final int ratingCount;
 
@@ -49,9 +40,6 @@ class DriverProfile {
   final bool hasPaymentAccounts;
 
   bool get isMoto => vehicleType == 'moto';
-
-  bool hasMembershipAt(DateTime now) =>
-      membershipActive && (membershipExpiresAt?.isAfter(now) ?? true);
 
   DriverProfile copyWith({String? name, double? rating, int? ratingCount}) =>
       DriverProfile(
@@ -64,8 +52,6 @@ class DriverProfile {
         vehicleModel: vehicleModel,
         vehicleColor: vehicleColor,
         isConnected: isConnected,
-        membershipActive: membershipActive,
-        membershipExpiresAt: membershipExpiresAt,
         rating: rating ?? this.rating,
         ratingCount: ratingCount ?? this.ratingCount,
         hasPaymentAccounts: hasPaymentAccounts,

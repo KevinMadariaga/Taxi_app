@@ -12,6 +12,8 @@
 // fetchers de Remote Config ya son funciones inyectadas en el constructor de
 // `AppUpdateService`, no hace falta fake para esos.
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:new_version_plus/new_version_plus.dart';
@@ -20,13 +22,21 @@ import 'package:taxi_app/data/services/app_update/app_update_service.dart';
 
 /// Devuelve un [VersionStatus] fijo (o null) sin pegarle a la tienda real.
 class _FakeNewVersionPlus extends NewVersionPlus {
-  _FakeNewVersionPlus({this.status, this.shouldThrow = false});
+  _FakeNewVersionPlus({
+    this.status,
+    this.shouldThrow = false,
+    this.hangs = false,
+  });
 
   final VersionStatus? status;
   final bool shouldThrow;
 
+  /// Red lenta: la tienda no responde nunca.
+  final bool hangs;
+
   @override
   Future<VersionStatus?> getVersionStatus() async {
+    if (hangs) return Completer<VersionStatus?>().future;
     if (shouldThrow) throw Exception('tienda no accesible');
     return status;
   }
@@ -55,8 +65,11 @@ AppUpdateService _buildService({
   required String installedVersion,
   VersionStatus? storeStatus,
   bool storeThrows = false,
+  bool storeHangs = false,
   String? minimumRequiredVersion,
   String? latestVersion,
+  String? title,
+  String? message,
   String? androidId,
   String? iOSAppStoreId,
 }) {
@@ -64,6 +77,7 @@ AppUpdateService _buildService({
     newVersion: _FakeNewVersionPlus(
       status: storeStatus,
       shouldThrow: storeThrows,
+      hangs: storeHangs,
     ),
     packageInfoProvider: () async => _packageInfo(installedVersion),
     minimumRequiredVersionFetcher: minimumRequiredVersion == null
@@ -72,8 +86,11 @@ AppUpdateService _buildService({
     latestVersionFetcher: latestVersion == null
         ? null
         : () async => latestVersion,
+    titleFetcher: title == null ? null : () async => title,
+    messageFetcher: message == null ? null : () async => message,
     androidId: androidId,
     iOSAppStoreId: iOSAppStoreId,
+    storeTimeout: const Duration(milliseconds: 50),
   );
 }
 
@@ -244,5 +261,70 @@ void main() {
         expect(result.storeUrl, 'https://apps.apple.com/app/id6761427773');
       },
     );
+
+    test('lleva el título y el texto de Remote Config', () async {
+      final service = _buildService(
+        installedVersion: '1.0.13',
+        storeStatus: _storeStatus('1.0.14'),
+        title: 'Nueva Ride',
+        message: 'Con mejoras.',
+      );
+
+      final result = await service.checkForUpdate();
+
+      expect(result.title, 'Nueva Ride');
+      expect(result.message, 'Con mejoras.');
+    });
+
+    test('sin las claves, los textos por defecto', () async {
+      final service = _buildService(
+        installedVersion: '1.0.13',
+        storeStatus: _storeStatus('1.0.14'),
+      );
+
+      final result = await service.checkForUpdate();
+
+      expect(result.title, 'Hay una nueva versión de Ride');
+      expect(result.versionLine, 'Versión 1.0.14 · Tu versión 1.0.13');
+    });
+  });
+
+  group('con red lenta (T22)', () {
+    test('la tienda no responde: la obligatoria sale igual', () async {
+      final service = _buildService(
+        installedVersion: '1.0.13',
+        storeHangs: true,
+        minimumRequiredVersion: '1.0.14',
+        latestVersion: '1.0.14',
+      );
+
+      final result = await service.checkForUpdate().timeout(
+        const Duration(seconds: 1),
+      );
+
+      expect(result.isMandatory, isTrue);
+      expect(result.storeVersion, '1.0.14', reason: 'cae a latest_version');
+    });
+
+    test('sin respuesta de la tienda queda anotado', () async {
+      final service = _buildService(
+        installedVersion: '1.0.13',
+        storeHangs: true,
+      );
+
+      final result = await service.checkForUpdate();
+
+      expect(result.hasUpdate, isFalse);
+      expect(result.errorMessage, isNotNull);
+    });
+
+    test('con la tienda al día no hay error', () async {
+      final service = _buildService(
+        installedVersion: '1.0.13',
+        storeStatus: _storeStatus('1.0.13'),
+      );
+
+      expect((await service.checkForUpdate()).errorMessage, isNull);
+    });
   });
 }

@@ -277,6 +277,27 @@ test("los avisos no llevan capturas, rutas ni enlaces (RF-39, CA-17)", () => {
   assert.throws(() => aviso("otro", {}), codigo("argumento"));
 });
 
+test("aprobada en la fase previa: ya puede aceptar; después, el texto de hoy (002 RF-18, RF-47)", () => {
+  assert.deepEqual(aviso("identidad_aprobada", { previa: true }), {
+    title: "Identidad validada",
+    body: "Un administrador aprobó tus fotos. Ya puedes aceptar solicitudes.",
+  });
+  assert.deepEqual(aviso("identidad_aprobada", {}), { title: "Identidad validada", body: "Ya puedes recibir solicitudes en Ride." });
+  assert.deepEqual(aviso("identidad_aprobada", { previa: false }), aviso("identidad_aprobada"));
+});
+
+test("ningún aviso habla de membresía, comisión, saldo ni pagos (002 RF-47)", () => {
+  const tipos = ["identidad_por_revisar", "identidad_aprobada", "identidad_rechazada", "identidad_desbloqueada"];
+  for (const tipo of tipos) {
+    for (const datos of [{ previa: true, intentosRestantes: 0 }, { previa: false, intentosRestantes: 2 }]) {
+      const a = aviso(tipo, { nombre: "Ana", ...datos });
+      for (const t of [a.title, a.body]) {
+        assert.ok(!/membres|comisi|saldo|pago|recarga|cr[eé]dito|punto|moneda|premium|desbloquea/i.test(t), `${tipo}: ${t}`);
+      }
+    }
+  }
+});
+
 test("solo una cuenta de conductor envía o autoriza su identidad", () => {
   for (const perfil of [{ rol: "conductor" }, { role: "Conductor" }, { tipoUsuario: "conductor" }, { rol: "conductor", tipoUsuario: "cliente" }]) {
     assert.doesNotThrow(() => revisarEsConductor(perfil), JSON.stringify(perfil));

@@ -135,7 +135,7 @@ class _AdminIdentityReviewScreenState extends State<AdminIdentityReviewScreen> {
                 if (review != null) ...[
                   _Photos(review: review, vm: _vm),
                 ] else
-                  _StateNote(_vm.status),
+                  _StateNote(_vm.status, commissionMode: _vm.commissionMode),
                 _Data(_vm.driver),
                 _History(
                   attemptsUsed: (review?.status ?? _vm.status).attemptsUsed,
@@ -543,9 +543,10 @@ class _PhotoState extends State<_Photo> {
 
 /// Sin envío en revisión: en qué va.
 class _StateNote extends StatelessWidget {
-  const _StateNote(this.status);
+  const _StateNote(this.status, {required this.commissionMode});
 
   final DriverStatus status;
+  final bool commissionMode;
 
   @override
   Widget build(BuildContext context) => EncabezadoIcono(
@@ -563,7 +564,10 @@ class _StateNote extends StatelessWidget {
         'Si ya habló con soporte, desbloquéalo para que envíe fotos nuevas '
             'con ${DriverStatus.maxAttempts} intentos. Desbloquear no lo '
             'aprueba.',
-      IdentityState.verified => 'Ya puede recibir solicitudes.',
+      IdentityState.verified =>
+        commissionMode
+            ? 'Ya puede recibir solicitudes.'
+            : 'Ya puede aceptar solicitudes.',
       IdentityState.rejected =>
         'Se le rechazó el último envío. Aparece aquí cuando envíe de nuevo.',
       _ => 'Todavía no ha enviado sus fotos.',

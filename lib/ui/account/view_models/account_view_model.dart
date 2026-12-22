@@ -41,7 +41,11 @@ class AccountViewModel extends ChangeNotifier {
     if (isDriver && uid != null) {
       _statusSub = status.watch(uid).listen((value) {
         _driverStatus = value;
-        _notify();
+        _onPhaseInputs();
+      }, onError: (Object _) {});
+      _programSub = status.watchProgram().listen((value) {
+        _program = value;
+        _onPhaseInputs();
       }, onError: (Object _) {});
     }
   }
@@ -73,6 +77,29 @@ class AccountViewModel extends ChangeNotifier {
 
   StreamSubscription<DriverStatus>? _statusSub;
   DriverStatus? _driverStatus;
+  StreamSubscription<CommissionProgram>? _programSub;
+  CommissionProgram _program = CommissionProgram.none;
+  Timer? _phaseTimer;
+
+  /// Con la comisión activa para él (la general o su fecha del grupo de
+  /// prueba). Antes no ve "Mi saldo" ni su aviso (001 RF-70).
+  bool get commissionMode =>
+      _program.activeFor(_driverStatus ?? DriverStatus.empty, DateTime.now());
+
+  /// Firestore no avisa por el solo paso del tiempo: al llegar la fecha del
+  /// grupo de prueba, "Mi saldo" aparece sin reiniciar. Si el reloj aún no
+  /// llega, se vuelve a programar.
+  void _onPhaseInputs() {
+    _phaseTimer?.cancel();
+    final now = DateTime.now();
+    final next = _program.nextChange(_driverStatus ?? DriverStatus.empty, now);
+    if (next != null) {
+      _phaseTimer = Timer(next.difference(now), () {
+        if (!_disposed) _onPhaseInputs();
+      });
+    }
+    _notify();
+  }
 
   /// Saldo para comisiones de carreras; `null` mientras carga o si no es
   /// conductor.
@@ -172,6 +199,8 @@ class AccountViewModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _statusSub?.cancel();
+    _programSub?.cancel();
+    _phaseTimer?.cancel();
     load.removeListener(_notify);
     switchRole.removeListener(_notify);
     super.dispose();

@@ -5,6 +5,7 @@ import 'package:taxi_app/core/constants/app_constants.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/domain/models/startup_session.dart';
+import 'package:taxi_app/ui/app_update/widgets/mandatory_update_screen.dart';
 import 'package:taxi_app/ui/app_update/widgets/update_available_dialog.dart';
 import 'package:taxi_app/ui/splash/view_models/splash_view_model.dart';
 
@@ -88,26 +89,25 @@ class _SplashScreenState extends State<SplashScreen>
     );
   }
 
-  /// `false` si no puede entrar. Con una actualización obligatoria el aviso
-  /// vuelve a salir al regresar de la tienda: si no, quedaría mirando un
-  /// splash sin salida.
+  /// `false` si no puede entrar: la obligatoria se queda encima para siempre.
   Future<bool> _passUpdate() async {
     final update = await _vm.checkUpdate();
     if (update == null) return true;
-    while (true) {
-      if (!mounted) return false;
-      if (!await showUpdateDialog(context, update)) return update.canSkip;
-      final opened = await _vm.openStore(update);
-      if (!mounted) return false;
-      if (!opened) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('No se pudo abrir la tienda. Intenta nuevamente.'),
-          ),
-        );
-      }
-      if (!update.isMandatory) return true;
+    if (!mounted) return false;
+    if (update.isMandatory) {
+      showMandatoryUpdate(update, onUpdate: () => _vm.openStore(update));
+      return false;
     }
+    if (!await showUpdateDialog(context, update)) return true;
+    final opened = await _vm.openStore(update);
+    if (mounted && !opened) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No se pudo abrir la tienda. Intenta nuevamente.'),
+        ),
+      );
+    }
+    return true;
   }
 
   @override

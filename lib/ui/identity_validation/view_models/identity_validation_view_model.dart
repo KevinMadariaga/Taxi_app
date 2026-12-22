@@ -95,6 +95,8 @@ class IdentityValidationViewModel extends ChangeNotifier {
   late final Command0<void> withdraw;
 
   StreamSubscription<DriverStatus>? _sub;
+  StreamSubscription<CommissionProgram>? _programSub;
+  CommissionProgram _program = CommissionProgram.none;
   FaceDetectionService? _faces;
   bool _disposed = false;
 
@@ -111,6 +113,11 @@ class IdentityValidationViewModel extends ChangeNotifier {
   List<Uint8List> get captures => List.unmodifiable(_captures);
 
   IdentityState? get identity => _driver?.identity;
+
+  /// Desde la entrada en vigor (o su fecha del grupo de prueba) sin validar
+  /// no recibe; antes solo no acepta. Elige los textos (002 RF-47).
+  bool get commissionMode =>
+      _program.activeFor(_driver ?? DriverStatus.empty, DateTime.now());
 
   /// Perfil para "Subir foto de perfil"; `null` mientras carga.
   AccountProfile? get account => _account;
@@ -169,6 +176,10 @@ class IdentityValidationViewModel extends ChangeNotifier {
             _notify();
           },
         );
+    _programSub ??= _status.watchProgram().listen((program) {
+      _program = program;
+      _notify();
+    }, onError: (Object _) {});
     unawaited(reloadAccount());
   }
 
@@ -316,6 +327,7 @@ class IdentityValidationViewModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     unawaited(_sub?.cancel());
+    unawaited(_programSub?.cancel());
     for (final c in [consent, capture, submit, withdraw]) {
       c.removeListener(_notify);
     }

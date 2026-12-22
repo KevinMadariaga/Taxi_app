@@ -18,7 +18,7 @@ import 'profile_info_screen.dart';
 import 'settings_screen.dart';
 
 /// Pestaña "Cuenta" del cliente y del conductor: mismo diseño; el
-/// conductor suma su saldo y su vehículo.
+/// conductor suma su vehículo y, con la comisión activa, su saldo.
 class AccountScreen extends StatefulWidget {
   const AccountScreen({super.key, required this.isDriver});
 
@@ -143,7 +143,7 @@ class _AccountScreenState extends State<AccountScreen> {
                         ? _driverRating(profile)
                         : _clientRating(context),
                   ),
-                  if (isDriver)
+                  if (isDriver && _vm.commissionMode)
                     _BalanceCard(
                       balance: _vm.balance,
                       low: _vm.lowBalance,

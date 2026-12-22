@@ -9,6 +9,7 @@ import 'package:taxi_app/data/repositories/trip_request/trip_request_repository_
 import 'package:taxi_app/data/services/trip_request/driver_request_firestore_service.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
+import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/domain/models/open_trip_request.dart';
 import 'package:taxi_app/utils/app_exception.dart';
 
@@ -158,6 +159,74 @@ void main() {
           ),
         );
       }
+    });
+
+    test(
+      'sin identidad validada: el estado del servidor (002 RF-48)',
+      () async {
+        const states = {
+          'sin_validar': IdentityState.unverified,
+          'en_revision': IdentityState.inReview,
+          'rechazada': IdentityState.rejected,
+          'bloqueada': IdentityState.blocked,
+        };
+        for (final MapEntry(:key, :value) in states.entries) {
+          failure = rejected('identidad', {'identidad': key});
+          await expectLater(
+            service.accept('s1', seenFare: 9000),
+            throwsA(
+              isA<IdentityRequiredException>().having(
+                (e) => e.state,
+                'state',
+                value,
+              ),
+            ),
+          );
+          await expectLater(
+            service.sendCounteroffer('s1', fare: 9000),
+            throwsA(
+              isA<IdentityRequiredException>().having(
+                (e) => e.state,
+                'state',
+                value,
+              ),
+            ),
+          );
+        }
+        // Sin el estado: el diálogo genérico.
+        failure = rejected('identidad');
+        await expectLater(
+          service.accept('s1', seenFare: 9000),
+          throwsA(
+            isA<IdentityRequiredException>().having(
+              (e) => e.state,
+              'state',
+              isNull,
+            ),
+          ),
+        );
+      },
+    );
+
+    test('recargas antes de la comisión: el mensaje del servidor', () async {
+      failure = rejected('fase_previa');
+      await expectLater(
+        service.accept('s1', seenFare: 9000),
+        throwsA(
+          isA<AppException>()
+              .having((e) => e.message, 'message', 'Mensaje del servidor.')
+              .having(
+                (e) => e,
+                'tipo',
+                isNot(
+                  anyOf(
+                    isA<DriverNotAllowedException>(),
+                    isA<IdentityRequiredException>(),
+                  ),
+                ),
+              ),
+        ),
+      );
     });
 
     test('sin red o un error interno: mensaje en español', () async {

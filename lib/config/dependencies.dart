@@ -166,6 +166,8 @@ List<SingleChildWidget> buildProviders({
             AppRemoteConfigService.instance.fetchMinimumRequiredVersion,
         latestVersionFetcher:
             AppRemoteConfigService.instance.fetchLatestVersion,
+        titleFetcher: AppRemoteConfigService.instance.fetchUpdateTitle,
+        messageFetcher: AppRemoteConfigService.instance.fetchUpdateMessage,
       ),
     ),
     Provider(create: (_) => NotificationSettingsService()),

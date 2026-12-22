@@ -3,6 +3,8 @@ Plan: `specs/002-validacion-identidad-conductor/plan.md`, que remite al plan con
 `specs/001-comision-por-carrera/plan.md`. Orden global (sección 9 del plan conjunto):
 001-T1 → 001-T2 → 002-T1 → 001-T3 → 002-T2 → 001-T4 → 001-T5 → 001-T6 → 002-T3 → 001-T7 → 002-T4 →
 001-T9 → 001-T8 → 002-T5 → 002-T6 → 002-T7 → 001-T10 → 002-T8.
+El cambio del 2026-12-22 de la 002 (fase previa, RF-46 a RF-48) va en las tareas conjuntas
+001-T12 a 001-T21 de `specs/001-comision-por-carrera/tasks.md` (plan conjunto, sección 14).
 
 Para todas: primero las pruebas, una tarea por llamada, rama `dev`, sin publicar, sin commit y sin
 escribir datos de producción. "Hecho cuando" incluye siempre `flutter analyze` limpio y `flutter test`

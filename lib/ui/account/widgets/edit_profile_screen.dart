@@ -89,11 +89,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           '¿Cambiar tu foto de perfil?',
           textAlign: TextAlign.center,
         ),
-        content: const Text(
-          'Si cambias tu foto, dejarás de recibir solicitudes hasta que un '
-          'administrador apruebe la nueva y tendrás que validar tu identidad '
-          'otra vez. Mientras tanto, los clientes seguirán viendo tu foto '
-          'aprobada.',
+        content: Text(
+          _vm.commissionMode
+              ? 'Si cambias tu foto, dejarás de recibir solicitudes hasta que '
+                    'un administrador apruebe la nueva y tendrás que validar '
+                    'tu identidad otra vez. Mientras tanto, los clientes '
+                    'seguirán viendo tu foto aprobada.'
+              : 'Si cambias tu foto, no podrás aceptar solicitudes hasta que '
+                    'un administrador apruebe la nueva y valide tu identidad '
+                    'otra vez. Te seguirán llegando mientras tanto.',
           textAlign: TextAlign.center,
         ),
         actions: [

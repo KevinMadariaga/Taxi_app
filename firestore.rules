@@ -78,13 +78,25 @@ service cloud.firestore {
     // Comisión por carrera (spec 001) e identidad del conductor (spec 002).
     // Rigen desde `config/comision.entradaEnVigor`, que escribe solo el
     // servidor con su hora (RF-64). Sin esa fecha, todo sigue como antes
-    // (membresía y pausa).
+    // (membresía y pausa), salvo la asignación desde `finMembresia` (RF-72).
+    // `config/comision` se lee una sola vez por evaluación (`comision()`, 2
+    // llamadas) y se pasa como parámetro: el límite es de 10 `get()`/`exists()`
+    // y la rama de hoy ya usa 8 (plan 001, 14.3). Sin el documento, `{}`.
     // ---------------------------------------------------------------
-    function vigente() {
+    function comision() {
       let ruta = /databases/$(database)/documents/config/comision;
-      return exists(ruta) &&
-        get(ruta).data.get('entradaEnVigor', null) is timestamp &&
-        get(ruta).data.entradaEnVigor <= request.time;
+      return exists(ruta) ? get(ruta).data : {};
+    }
+
+    function vigente(c) {
+      return c.get('entradaEnVigor', null) is timestamp && c.entradaEnVigor <= request.time;
+    }
+
+    // Fin de la membresía para las versiones viejas: "Terminar membresías"
+    // (`finMembresia`, solo el servidor) o la entrada en vigor, lo primero.
+    function membresiaTerminada(c) {
+      return vigente(c) ||
+        (c.get('finMembresia', null) is timestamp && c.finMembresia <= request.time);
     }
 
     // Nivel "puede recibir y aparecer" (001 RF-2, 002 RF-1): el saldo no
@@ -300,9 +312,9 @@ service cloud.firestore {
       // Un conductor que no es el asignado: antes, aceptar o contraofertar
       // (D4); desde la entrada en vigor, solo sumar una vista y solo si puede
       // recibir.
-      function conductorAjenoPuedeEscribir() {
+      function conductorAjenoPuedeEscribir(c) {
         return isOpenForConductores() &&
-          (vigente()
+          (vigente(c)
             ? puedeRecibir(request.auth.uid) &&
               sumaVisto(request.resource.data.diff(resource.data).affectedKeys())
             : isConductorRole() && escrituraDeConductorAjeno());
@@ -311,6 +323,87 @@ service cloud.firestore {
       function idConductor(datos) {
         let c = datos.get('conductor', null);
         return c is map ? c.get('id', null) : null;
+      }
+
+      // ---- Rama vieja desde el fin de la membresía (001 RF-71, D-7b) ----
+      // Las versiones viejas asignan y contraofertan escribiendo la
+      // solicitud. Desde `finMembresia` la membresía deja de contar y se exige
+      // `puedeRecibir` (identidad validada, sin deshabilitar ni pausa) a quien
+      // queda asignado o contraoferta. Solo la asignación: los pasos de una
+      // carrera ya asignada siguen como hoy (RF-37, RF-4 de la 002). El grupo
+      // de prueba no cuenta aquí (D-7). Las reglas no ven otras carreras: RF-56
+      // lo sigue revisando la app vieja.
+      function ponOCambiaConductor() {
+        let id = idConductor(request.resource.data);
+        return esNuevaAsignacion() || (id != null && id != idConductor(resource.data));
+      }
+
+      // De abierta a asignada, y solo de dos formas: el conductor se asigna a
+      // sí mismo sin tocar el valor, o el dueño acepta una contraoferta
+      // vigente de ese conductor, a su valor. En las dos, `puedeRecibir` del
+      // conductor que queda (de su estado, no de quien escribe).
+      function asignacionTrasMembresia() {
+        let id = idConductor(request.resource.data);
+        return id != null && isOpenForConductores() &&
+          request.resource.data.get('estado', '') == 'asignado' &&
+          ((id == request.auth.uid &&
+              aceptaParaSiMismo(request.resource.data.diff(resource.data).affectedKeys())) ||
+            (isOwner() && aceptaOfertaVigente(id))) &&
+          puedeRecibir(id);
+      }
+
+      // Lo que escriben 1.0.7 a 1.0.12 (`aceptarContraofertaDeConductor`): la
+      // oferta de `contraofertas.{id}` y, en `aceptarContraoferta` (legacy),
+      // la del campo `contraoferta` cuando no hay mapa. El valor queda en
+      // `tarifa.total` y `valorServicioPropuesto`.
+      function aceptaOfertaVigente(id) {
+        let ofertas = resource.data.get('contraofertas', {});
+        let delMapa = ofertas is map ? ofertas.get(id, null) : null;
+        let legado = resource.data.get('contraoferta', null);
+        let oferta = delMapa is map ? delMapa
+          : (legado is map && idConductor(legado) == id ? legado : {});
+        let valor = oferta.get('valor', null);
+        return oferta.get('estado', '') == 'pendiente_cliente' && valor is number &&
+          request.resource.data.get('tarifa', {}).get('total', null) == valor &&
+          request.resource.data.get('valorServicioPropuesto', valor) == valor;
+      }
+
+      // Agrega o cambia SU contraoferta: su entrada de `contraofertas`, o el
+      // `contraoferta` legacy a su nombre. Borrarla no cuenta.
+      function escribeSuContraoferta() {
+        let antes = resource.data.get('contraofertas', {});
+        let despues = request.resource.data.get('contraofertas', {});
+        let ofertas = (despues is map ? despues : {}).diff(antes is map ? antes : {});
+        let legado = request.resource.data.get('contraoferta', null);
+        return ofertas.addedKeys().union(ofertas.changedKeys()).hasAny([request.auth.uid]) ||
+          (request.resource.data.diff(resource.data).affectedKeys().hasAny(['contraoferta']) &&
+            legado is map && idConductor(legado) == request.auth.uid);
+      }
+
+      // El dueño no inventa una contraoferta a nombre de otro para después
+      // aceptarla (decisión 4 de 001-T15): solo borra entradas de
+      // `contraofertas` y, en la legacy, no pone conductor, ni valor (salvo
+      // `null` al cambiar la oferta), ni la vuelve a `pendiente_cliente`. Es
+      // lo único que escriben 1.0.7 a 1.0.13 al rechazar y cambiar la oferta.
+      function duenoSinInventarOfertas() {
+        let antes = resource.data.get('contraofertas', {});
+        let despues = request.resource.data.get('contraofertas', {});
+        let legAntes = resource.data.get('contraoferta', {});
+        let legDespues = request.resource.data.get('contraoferta', {});
+        let leg = legDespues is map ? legDespues : {};
+        let legado = leg.diff(legAntes is map ? legAntes : {});
+        return soloBorraOfertas((despues is map ? despues : {}).diff(antes is map ? antes : {})) &&
+          !legado.addedKeys().union(legado.changedKeys()).hasAny(['conductor']) &&
+          (!legado.affectedKeys().hasAny(['valor']) || leg.get('valor', null) == null) &&
+          (!legado.affectedKeys().hasAny(['estado']) ||
+            leg.get('estado', '') != 'pendiente_cliente');
+      }
+
+      function trasFinDeMembresia() {
+        return ponOCambiaConductor()
+          ? asignacionTrasMembresia()
+          : (!isOwner() || duenoSinInventarOfertas()) &&
+            (!escribeSuContraoferta() || puedeRecibir(request.auth.uid));
       }
 
       // Pasos y cancelaciones que da hoy la app (y sus versiones publicadas,
@@ -369,9 +462,12 @@ service cloud.firestore {
       // El admin solo lee: viajes en curso y ficha del conductor en el panel.
       // Las abiertas: desde la entrada en vigor, solo quien puede recibir
       // (RF-66); el rol de conductor se lo pone cualquiera.
+      function abiertaLegible(c) {
+        return vigente(c) ? puedeRecibir(request.auth.uid) : isConductorRole();
+      }
+
       allow read: if isOwner() || isAssignedConductor() ||
-        (isSignedIn() && isOpenForConductores() &&
-          (vigente() ? puedeRecibir(request.auth.uid) : isConductorRole())) ||
+        (isSignedIn() && isOpenForConductores() && abiertaLegible(comision())) ||
         isAdminRole();
 
       // Al crear no hay conductor ni ofertas: con una oferta puesta por el
@@ -400,6 +496,23 @@ service cloud.firestore {
             request.resource.data.programadaPara is timestamp &&
             request.resource.data.programadaPara > request.time));
 
+      // Viaje sin terminar. Rama vieja: antes del fin de la membresía,
+      // exactamente lo de hoy (membresía y pausa al asignar); desde él, D-7b.
+      function actualizaAbierta(c) {
+        return (isOwner() || isAssignedConductor() ||
+            (isSignedIn() && conductorAjenoPuedeEscribir(c))) &&
+          sinReasignar() && noTocaCalificacionCliente() &&
+          noTocaElValor() && penalizacionANombrePropio() &&
+          (vigente(c)
+            ? transicionPermitida() && sinTocarAsignacion() &&
+              fotoConductorIntacta()
+            : membresiaTerminada(c)
+              ? trasFinDeMembresia()
+              : !esNuevaAsignacion() ||
+                (membresiaVigente(request.resource.data.conductor.id) &&
+                  sinPausaPorCancelaciones(request.resource.data.conductor.id)));
+      }
+
       // La propiedad del viaje (`cliente.id`) es inmutable en cualquier
       // update, esté o no terminal.
       allow update: if request.resource.data.cliente.id == resource.data.cliente.id &&
@@ -408,17 +521,7 @@ service cloud.firestore {
             isOwner() && soloCambiaCalificacion()) ||
           (resource.data.estado == 'completado' &&
             isAssignedConductor() && soloCalificaAlCliente()) ||
-          (!esEstadoTerminal(resource.data.estado) &&
-            (isOwner() || isAssignedConductor() ||
-              (isSignedIn() && conductorAjenoPuedeEscribir())) &&
-            sinReasignar() && noTocaCalificacionCliente() &&
-            noTocaElValor() && penalizacionANombrePropio() &&
-            (vigente()
-              ? transicionPermitida() && sinTocarAsignacion() &&
-                fotoConductorIntacta()
-              : !esNuevaAsignacion() ||
-                (membresiaVigente(request.resource.data.conductor.id) &&
-                  sinPausaPorCancelaciones(request.resource.data.conductor.id))))
+          (!esEstadoTerminal(resource.data.estado) && actualizaAbierta(comision()))
         );
 
       allow delete: if false;
@@ -700,7 +803,7 @@ service cloud.firestore {
       allow read: if isSignedIn();
       allow delete: if isSignedIn() && request.auth.uid == uid;
       allow create, update: if isSignedIn() && request.auth.uid == uid &&
-        (!vigente() || puedeRecibir(uid));
+        (!vigente(comision()) || puedeRecibir(uid));
     }
 
     // ---------------------------------------------------------------

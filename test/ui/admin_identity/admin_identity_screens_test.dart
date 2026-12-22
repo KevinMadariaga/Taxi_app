@@ -264,6 +264,29 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('validado: el texto según la fase de ese conductor (002 '
+      'RF-47)', (tester) async {
+    statuses.status = const DriverStatus(identity: IdentityState.verified);
+    await show(tester, const AdminIdentityReviewScreen(driverId: 'd1'));
+    expect(find.text('Identidad validada'), findsOneWidget);
+    expect(find.text('Ya puede aceptar solicitudes.'), findsOneWidget);
+
+    statuses.emitProgram(CommissionProgram(startsAt: DateTime(2026, 12, 1)));
+    await tester.pumpAndSettle();
+    expect(find.text('Ya puede recibir solicitudes.'), findsOneWidget);
+  });
+
+  testWidgets('validado del grupo de prueba desde su fecha: el de hoy', (
+    tester,
+  ) async {
+    statuses.status = DriverStatus(
+      identity: IdentityState.verified,
+      testerSince: DateTime(2026, 12, 1),
+    );
+    await show(tester, const AdminIdentityReviewScreen(driverId: 'd1'));
+    expect(find.text('Ya puede recibir solicitudes.'), findsOneWidget);
+  });
+
   testWidgets('bloqueado: desbloquear', (tester) async {
     statuses.status = const DriverStatus(
       identity: IdentityState.blocked,

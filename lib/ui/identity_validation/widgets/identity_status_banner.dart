@@ -7,20 +7,31 @@ import 'package:taxi_app/ui/core/widgets/app_button.dart';
 /// Alerta "Validar identidad" del inicio del conductor (002 RF-6): sale cada
 /// vez que entra mientras no esté validado, con el motivo y cómo seguir. Va
 /// aparte del aviso de saldo y de la pausa. Validado no muestra nada.
+/// [commissionMode]: desde la entrada en vigor sin validar no recibe; antes
+/// solo no puede aceptar (002 RF-47).
 class IdentityStatusBanner extends StatelessWidget {
   const IdentityStatusBanner({
     super.key,
     required this.state,
+    required this.commissionMode,
     required this.onTap,
   });
 
   final IdentityState state;
+  final bool commissionMode;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final (icon, title, message, action) = switch (state) {
       IdentityState.verified => (null, '', '', ''),
+      IdentityState.unverified when !commissionMode => (
+        Icons.verified_user_outlined,
+        'Valida tu identidad',
+        'La necesitas para aceptar solicitudes. Un administrador comprobará '
+            'que eres la persona de tu foto de perfil.',
+        'Empezar',
+      ),
       IdentityState.unverified => (
         Icons.verified_user_outlined,
         'Validar identidad',
@@ -31,22 +42,31 @@ class IdentityStatusBanner extends StatelessWidget {
       IdentityState.rejected => (
         Icons.verified_user_outlined,
         'Validar identidad',
-        'Aún no recibes solicitudes: revisa qué corregir y envía tus fotos de '
-            'nuevo.',
+        commissionMode
+            ? 'Aún no recibes solicitudes: revisa qué corregir y envía tus '
+                  'fotos de nuevo.'
+            : 'Revisa qué corregir y envía tus fotos de nuevo. Sin la '
+                  'validación no puedes aceptar solicitudes.',
         'Corregir',
       ),
       IdentityState.inReview => (
         Icons.hourglass_top_rounded,
         'Identidad en revisión',
-        'Aún no recibes solicitudes: un administrador está revisando tus '
-            'fotos.',
+        commissionMode
+            ? 'Aún no recibes solicitudes: un administrador está revisando '
+                  'tus fotos.'
+            : 'Un administrador está revisando tus fotos. Podrás aceptar '
+                  'solicitudes cuando las apruebe.',
         'Ver',
       ),
       IdentityState.blocked => (
         Icons.lock_outline_rounded,
         'Validación bloqueada',
-        'Aún no recibes solicitudes: escríbenos por el chat de soporte para '
-            'continuar.',
+        commissionMode
+            ? 'Aún no recibes solicitudes: escríbenos por el chat de soporte '
+                  'para continuar.'
+            : 'Escríbenos por el chat de soporte para continuar. Sin la '
+                  'validación no puedes aceptar solicitudes.',
         'Ver',
       ),
     };

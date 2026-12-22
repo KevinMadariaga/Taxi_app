@@ -38,6 +38,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.infoText,
     required this.brandChipBackground,
     required this.brandChipText,
+    required this.brandBackground,
   });
 
   final Color background;
@@ -74,6 +75,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final Color brandChipBackground;
   final Color brandChipText;
 
+  /// Fondo de las pantallas de marca (actualización): crema en claro.
+  final Color brandBackground;
+
   /// Idéntica a los valores actuales de `AppColores` — el modo claro no
   /// cambia de aspecto con la migración a `ThemeExtension`.
   static const AppPalette light = AppPalette(
@@ -103,6 +107,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     infoText: AppColores.secondary,
     brandChipBackground: AppColores.brand50,
     brandChipText: AppColores.brand900,
+    brandBackground: AppColores.cream,
   );
 
   static const AppPalette dark = AppPalette(
@@ -132,6 +137,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     infoText: Color(0xFF64B5F6),
     brandChipBackground: Color(0xFF3A2414),
     brandChipText: AppColores.brand200,
+    brandBackground: Color(0xFF121417),
   );
 
   @override
@@ -162,6 +168,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     Color? infoText,
     Color? brandChipBackground,
     Color? brandChipText,
+    Color? brandBackground,
   }) {
     return AppPalette(
       background: background ?? this.background,
@@ -190,6 +197,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
       infoText: infoText ?? this.infoText,
       brandChipBackground: brandChipBackground ?? this.brandChipBackground,
       brandChipText: brandChipText ?? this.brandChipText,
+      brandBackground: brandBackground ?? this.brandBackground,
     );
   }
 
@@ -227,6 +235,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
         t,
       )!,
       brandChipText: Color.lerp(brandChipText, other.brandChipText, t)!,
+      brandBackground: Color.lerp(brandBackground, other.brandBackground, t)!,
     );
   }
 }

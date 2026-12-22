@@ -12,7 +12,7 @@ const {
   ajuste,
   debeSalir,
   pierdeRecibir,
-  presenciaAnterior,
+  presenciasAQuitar,
 } = require("./comisiones");
 
 const VIGOR = Date.UTC(2026, 11, 21, 15);
@@ -293,12 +293,21 @@ test("pierdeRecibir: solo al pasar de poder recibir a no poder (CA-41)", () => {
   assert.equal(pierdeRecibir(VIGENTE, "u", validado, undefined, AHORA), true);
 });
 
-test("presenciaAnterior: se borran las de antes de la entrada en vigor y las sin fecha (D-9)", () => {
-  assert.equal(presenciaAnterior({ updatedAt: ts(VIGOR - 1) }, VIGOR), true);
-  assert.equal(presenciaAnterior({}, VIGOR), true);
-  assert.equal(presenciaAnterior(undefined, VIGOR), true);
-  assert.equal(presenciaAnterior({ updatedAt: ts(VIGOR) }, VIGOR), false);
-  assert.equal(presenciaAnterior({ updatedAt: ts(VIGOR + 1) }, VIGOR), false);
+test("presenciasAQuitar: conserva la del validado y quita las demás (D-9b, CA-41)", () => {
+  const estados = {
+    validado: { identidad: "validada" },
+    revision: { identidad: "en_revision" },
+    deshabilitado: { identidad: "validada", deshabilitado: true },
+    pausa: { identidad: "validada", pausadoHasta: ts(VIGOR + HORA) },
+    pausaVencida: { identidad: "validada", pausadoHasta: ts(VIGOR - HORA) },
+  };
+  // `sinDoc` no tiene `conductores_estado`: cuenta como sin validar.
+  assert.deepEqual(presenciasAQuitar(["validado", "revision", "sinDoc"], estados, VIGOR), ["revision", "sinDoc"]);
+  assert.deepEqual(
+    presenciasAQuitar(["deshabilitado", "pausa", "pausaVencida"], estados, VIGOR),
+    ["deshabilitado", "pausa"],
+  );
+  assert.deepEqual(presenciasAQuitar([], estados, VIGOR), []);
 });
 
 // ── 001-T6: reintento de la tarea cada 30 min (RF-13, CA-5) ─────────────
@@ -332,4 +341,28 @@ test("en revisión nunca se cobra sola: ni la tarea ni el disparador (RF-13, RF-
     const r = liquidar(revisar, carrera(6000), { estadoSolicitud, cobrado, desde: VIGOR });
     assert.deepEqual(r, { movimiento: null, cambios: { carreraActiva: null } });
   }
+});
+
+// ── 001-T12: carreras de la fase previa (D-16) ──────────────────────────
+
+test("carrera de la fase previa: liquidarla no cobra ni gasta la primera, ni tras la entrada en vigor", () => {
+  const previa = (extra = {}) => conCarrera({
+    primeraCarreraUsada: null,
+    carreraActiva: { id: "s1", valor: 6000, primera: false, previa: true, asignadaEn: ts(VIGOR + HORA) },
+    ...extra,
+  });
+  // Sin entrada en vigor, o con una anterior a la asignación (reloj del servidor).
+  for (const desde of [null, VIGOR]) {
+    assert.equal(calcularCobro(previa(), carrera(6000), { desde }), null, String(desde));
+    for (const estadoSolicitud of ["completado", "cancelado", "sin respuesta", null]) {
+      assert.deepEqual(liquidar(previa(), carrera(6000), { estadoSolicitud, cobrado: false, desde }),
+        { movimiento: null, cambios: { carreraActiva: null } }, `${estadoSolicitud} ${desde}`);
+    }
+    assert.equal(liquidar(previa(), carrera(6000), { estadoSolicitud: "en ruta", cobrado: false, desde }), null);
+  }
+});
+
+test("carrera de la fase previa: a las 72 h no pasa a revisión", () => {
+  const previa = conCarrera({ carreraActiva: { id: "s1", valor: 6000, primera: false, previa: true, asignadaEn: ts(VIGOR) } });
+  assert.equal(cobroVencido(previa, VIGOR + PLAZO_COBRO_MS * 2), false);
 });

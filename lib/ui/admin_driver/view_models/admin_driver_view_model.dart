@@ -110,7 +110,7 @@ class AdminDriverViewModel extends ChangeNotifier {
   CommissionProgram _program = CommissionProgram.none;
 
   /// La comisión ya rige para él (entrada en vigor o grupo de prueba).
-  bool get commissionActive => _program.activeFor(driverId, now);
+  bool get commissionActive => _program.activeFor(_status, now);
 
   List<WalletMovement> _movements = const [];
   List<WalletMovement> get movements => _movements;

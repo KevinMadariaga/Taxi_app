@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taxi_app/domain/models/app_user.dart';
 import 'package:taxi_app/domain/models/chat_message.dart';
+import 'package:taxi_app/ui/support/widgets/faqs.dart';
 import 'package:taxi_app/ui/support/widgets/help_screen.dart';
 import 'package:taxi_app/ui/support/widgets/support_chat_screen.dart';
 
@@ -22,6 +23,41 @@ void main() {
 
   late ScreenFakes fakes;
   setUp(() => fakes = ScreenFakes());
+
+  test(
+    'ayuda: activar la cuenta con el texto de las dos fases (002 RF-47)',
+    () {
+      final answer = driverFaqs
+          .firstWhere(
+            (f) => f.question == '¿Cómo activo mi cuenta de conductor?',
+          )
+          .answer;
+      expect(
+        answer,
+        contains(
+          'Después valida tu identidad: cuando un administrador la apruebe, '
+          'podrás aceptar viajes.',
+        ),
+      );
+      expect(answer, isNot(contains('recibir')));
+    },
+  );
+
+  test(
+    'ayuda: no recibir solicitudes no depende de la identidad (002 RF-47)',
+    () {
+      final answer = driverFaqs
+          .firstWhere(
+            (f) => f.question == '¿Qué hago si no recibo solicitudes?',
+          )
+          .answer;
+      expect(
+        answer,
+        'Verifica que estés conectado, que el GPS esté activo y que tengas '
+        'internet. Para aceptar solicitudes, tu identidad debe estar validada.',
+      );
+    },
+  );
 
   for (final v in screenVariants) {
     testWidgets('ayuda: busca una pregunta $v', (tester) async {

@@ -64,30 +64,82 @@ void main() {
     });
   });
 
-  group('CommissionProgram (D-7, RF-64)', () {
-    test('sin entrada en vigor ni grupo de prueba: no rige', () {
-      expect(CommissionProgram.none.activeFor('d1', now), isFalse);
-    });
+  group('CommissionProgram (RF-64, RF-70, RF-72)', () {
+    final past = now.subtract(const Duration(hours: 1));
+    final future = now.add(const Duration(hours: 1));
 
-    test('rige desde la entrada en vigor', () {
-      final program = CommissionProgram(
-        startsAt: now.subtract(const Duration(minutes: 1)),
-      );
-      expect(program.activeFor('d1', now), isTrue);
+    test('sin entrada en vigor ni fecha de prueba: no rige', () {
       expect(
-        CommissionProgram(
-          startsAt: now.add(const Duration(minutes: 1)),
-        ).activeFor('d1', now),
+        CommissionProgram.none.activeFor(DriverStatus.empty, now),
         isFalse,
       );
     });
 
-    test('antes, solo para el grupo de prueba', () {
-      final program = CommissionProgram(
-        testers: {'d1': now.subtract(const Duration(hours: 1))},
+    test('rige desde la entrada en vigor', () {
+      expect(
+        CommissionProgram(startsAt: past).activeFor(DriverStatus.empty, now),
+        isTrue,
       );
-      expect(program.activeFor('d1', now), isTrue);
-      expect(program.activeFor('d2', now), isFalse);
+      expect(
+        CommissionProgram(startsAt: future).activeFor(DriverStatus.empty, now),
+        isFalse,
+      );
     });
+
+    test('antes, solo con su propia fecha de prueba ya pasada (D-18)', () {
+      expect(
+        CommissionProgram.none.activeFor(DriverStatus(testerSince: past), now),
+        isTrue,
+      );
+      expect(
+        CommissionProgram.none.activeFor(
+          DriverStatus(testerSince: future),
+          now,
+        ),
+        isFalse,
+      );
+    });
+
+    test('nextChange: la fecha futura más cercana o null (CA-55)', () {
+      final later = now.add(const Duration(days: 2));
+      expect(
+        CommissionProgram(
+          startsAt: later,
+        ).nextChange(DriverStatus(testerSince: future), now),
+        future,
+      );
+      expect(
+        CommissionProgram(
+          startsAt: future,
+        ).nextChange(DriverStatus(testerSince: later), now),
+        future,
+      );
+      expect(
+        CommissionProgram(
+          startsAt: past,
+        ).nextChange(DriverStatus(testerSince: past), now),
+        isNull,
+      );
+      expect(
+        CommissionProgram.none.nextChange(DriverStatus.empty, now),
+        isNull,
+      );
+    });
+
+    test(
+      'membershipOver: con el fin de la membresía o la entrada en vigor',
+      () {
+        expect(CommissionProgram.none.membershipOver(now), isFalse);
+        expect(
+          CommissionProgram(membershipEndedAt: past).membershipOver(now),
+          isTrue,
+        );
+        expect(
+          CommissionProgram(membershipEndedAt: future).membershipOver(now),
+          isFalse,
+        );
+        expect(CommissionProgram(startsAt: past).membershipOver(now), isTrue);
+      },
+    );
   });
 }

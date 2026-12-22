@@ -4,6 +4,7 @@ import 'package:taxi_app/data/repositories/app_update/app_update_repository.dart
 import 'package:taxi_app/domain/models/app_update.dart';
 import 'package:taxi_app/domain/models/startup_session.dart';
 import 'package:taxi_app/domain/use_cases/resolve_startup_use_case.dart';
+import 'package:taxi_app/utils/result.dart';
 
 /// Arranque: revisa si hay que actualizar y decide con qué pantalla abre.
 class SplashViewModel {
@@ -19,12 +20,21 @@ class SplashViewModel {
   final ResolveStartupUseCase _resolveStartup;
   final Duration _minimum;
 
-  /// Con mala red la consulta a la tienda no responde, y el splash se quedaba
-  /// colgado.
+  /// Red de seguridad para que el splash nunca se quede colgado. La
+  /// revisión termina antes: la tienda tiene 4 s y Remote Config 3, a la vez
+  /// (spec 001 T22), así que no descarta una obligatoria.
   static const _updateTimeout = Duration(seconds: 6);
 
-  Future<AppUpdate?> checkUpdate() =>
-      _updates.check().timeout(_updateTimeout, onTimeout: () => null);
+  Future<AppUpdate?> checkUpdate() async {
+    final result = await _updates.check().timeout(
+      _updateTimeout,
+      onTimeout: () => const Result.ok(null),
+    );
+    return switch (result) {
+      Ok(:final value) => value,
+      Error() => null,
+    };
+  }
 
   Future<bool> openStore(AppUpdate update) => _updates.openStore(update);
 

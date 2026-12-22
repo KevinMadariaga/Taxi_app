@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
 import 'package:taxi_app/data/repositories/admin_inbox/admin_inbox_repository.dart';
 import 'package:taxi_app/data/repositories/driver_pause/driver_pause_repository.dart';
 import 'package:taxi_app/data/repositories/driver_presence/driver_presence_repository.dart';
@@ -26,6 +27,7 @@ import 'package:taxi_app/ui/admin_driver/widgets/admin_driver_screen.dart';
 import 'package:taxi_app/ui/admin_home/widgets/admin_home_screen.dart';
 import 'package:taxi_app/ui/admin_settings/widgets/admin_settings_screen.dart';
 import 'package:taxi_app/ui/core/widgets/app_button.dart';
+import 'package:taxi_app/utils/app_exception.dart';
 
 import '../../../testing/fakes/fake_admin_inbox_repository.dart';
 import '../../../testing/fakes/fake_driver_pause_repository.dart';
@@ -186,6 +188,22 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Estadísticas'), findsOneWidget);
       expect(tester.takeException(), isNull);
+      await close(tester);
+    });
+
+    testWidgets('la configuración se acomoda a $name', (tester) async {
+      await show(tester, const AdminSettingsScreen(), variant: v);
+      await tester.scrollUntilVisible(
+        find.text('Terminar membresías'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(tester.takeException(), isNull);
+      await tapText(tester, 'Terminar membresías');
+      await tapText(tester, 'Continuar');
+      expect(find.text('¿Terminarlas ahora?'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tapText(tester, 'Cancelar');
       await close(tester);
     });
 
@@ -407,6 +425,19 @@ void main() {
     await show(tester, const AdminSettingsScreen());
     await tapText(tester, 'Activar comisión');
     expect(find.textContaining('10 % de cada carrera'), findsOneWidget);
+    // RF-64: los validados siguen recibiendo; sin fin de la membresía, también
+    // la termina.
+    expect(
+      find.textContaining(
+        'Los que ya validaron su identidad siguen recibiendo solicitudes',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Ninguno recibe'), findsNothing);
+    expect(
+      find.textContaining('también se terminan las membresías'),
+      findsOneWidget,
+    );
     await tapText(tester, 'Continuar');
     expect(find.text('¿Activarla ahora?'), findsOneWidget);
     // Cancelar en la segunda no activa nada.
@@ -422,6 +453,107 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Activa desde el'), findsOneWidget);
     expect(find.text('Activar comisión'), findsNothing);
+  });
+
+  ButtonStyle? styleOf(WidgetTester tester, String label) => tester
+      .widget<ElevatedButton>(
+        find.ancestor(
+          of: find.text(label).last,
+          matching: find.byType(ElevatedButton),
+        ),
+      )
+      .style;
+
+  testWidgets('terminar membresías pide dos confirmaciones (RF-72)', (
+    tester,
+  ) async {
+    await show(tester, const AdminSettingsScreen());
+    expect(
+      find.text(
+        'Las versiones viejas dejan de aceptar sin identidad validada. '
+        'No se deshace.',
+      ),
+      findsOneWidget,
+    );
+
+    // Cancelar en la primera no registra nada.
+    await tapText(tester, 'Terminar membresías');
+    expect(
+      find.text(
+        'Las versiones viejas de la app ya no podrán aceptar sin identidad '
+        'validada. Hazlo después de subir la versión mínima.',
+      ),
+      findsOneWidget,
+    );
+    expect(styleOf(tester, 'Continuar'), isNull);
+    await tapText(tester, 'Cancelar');
+    expect(status.terminations, 0);
+
+    // Cancelar en la segunda tampoco.
+    await tapText(tester, 'Terminar membresías');
+    await tapText(tester, 'Continuar');
+    expect(find.text('¿Terminarlas ahora?'), findsOneWidget);
+    expect(
+      find.text(
+        'No se puede deshacer. Comprueba que ya subiste la versión mínima y '
+        'que pasaron unas horas desde entonces.',
+      ),
+      findsOneWidget,
+    );
+    expect(styleOf(tester, 'Terminar membresías'), dangerButtonStyle);
+    await tapText(tester, 'Cancelar');
+    expect(status.terminations, 0);
+
+    await tapText(tester, 'Terminar membresías');
+    await tapText(tester, 'Continuar');
+    await tapText(tester, 'Terminar membresías');
+    expect(status.terminations, 1);
+    expect(
+      find.text(
+        'Desde ahora nadie acepta sin identidad validada, tampoco con '
+        'versiones viejas.',
+      ),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.text('Membresías terminadas'), findsOneWidget);
+    expect(find.textContaining('Desde el '), findsOneWidget);
+    expect(find.text('Terminar membresías'), findsNothing);
+
+    // Ya no se ofrece terminarlas al activar la comisión.
+    await tapText(tester, 'Activar comisión');
+    expect(find.textContaining('10 % de cada carrera'), findsOneWidget);
+    expect(
+      find.textContaining('también se terminan las membresías'),
+      findsNothing,
+    );
+    await tapText(tester, 'Cancelar');
+  });
+
+  testWidgets('con la comisión activa, terminaron con ella (RF-72)', (
+    tester,
+  ) async {
+    status.program = CommissionProgram(startsAt: DateTime(2026, 12, 20, 9));
+    await show(tester, const AdminSettingsScreen());
+    expect(find.text('Membresías terminadas'), findsOneWidget);
+    expect(find.text('Terminaron al activar la comisión'), findsOneWidget);
+    expect(find.text('Terminar membresías'), findsNothing);
+  });
+
+  testWidgets('si el servidor no termina las membresías, dice por qué', (
+    tester,
+  ) async {
+    status.error = const AppException('Solo un administrador.');
+    await show(tester, const AdminSettingsScreen());
+    await tapText(tester, 'Terminar membresías');
+    await tapText(tester, 'Continuar');
+    await tapText(tester, 'Terminar membresías');
+    expect(find.text('No se terminaron'), findsOneWidget);
+    expect(find.textContaining('Solo un administrador.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.text('Terminar membresías'), findsOneWidget);
   });
 
   testWidgets('la ficha de alguien que ya no existe lo dice', (tester) async {

@@ -42,6 +42,10 @@ class EditProfileViewModel extends ChangeNotifier {
       _status = value;
       _notify();
     }, onError: (Object _) {});
+    _programSub = status.watchProgram().listen((value) {
+      _program = value;
+      _notify();
+    }, onError: (Object _) {});
   }
 
   final String userId;
@@ -65,6 +69,13 @@ class EditProfileViewModel extends ChangeNotifier {
 
   StreamSubscription<DriverStatus>? _statusSub;
   DriverStatus? _status;
+  StreamSubscription<CommissionProgram>? _programSub;
+  CommissionProgram _program = CommissionProgram.none;
+
+  /// Desde la entrada en vigor (o su fecha del grupo de prueba) cambiar la
+  /// foto lo deja sin recibir; antes, solo sin aceptar (002 RF-25, RF-47).
+  bool get commissionMode =>
+      _program.activeFor(_status ?? DriverStatus.empty, DateTime.now());
 
   /// Por qué no puede cambiar la foto ahora (RF-29, RF-30); `null` si puede.
   String? get photoLockReason {
@@ -85,8 +96,8 @@ class EditProfileViewModel extends ChangeNotifier {
   static bool _onTrip(ActiveTrip? trip) =>
       trip != null && trip.failures == 0 && !trip.underReview;
 
-  /// Validado: cambiar la foto lo deja sin recibir hasta que un administrador
-  /// la apruebe, así que se avisa antes (RF-25).
+  /// Validado: cambiar la foto lo deja sin recibir (en la fase previa, sin
+  /// aceptar) hasta que un administrador la apruebe; se avisa antes (RF-25).
   bool get photoNeedsApproval => _status?.identity == IdentityState.verified;
 
   /// Guardó una foto nueva estando validado: toca validar ya (RF-26).
@@ -204,6 +215,7 @@ class EditProfileViewModel extends ChangeNotifier {
     _disposed = true;
     save.removeListener(_notify);
     _statusSub?.cancel();
+    _programSub?.cancel();
     _faces?.dispose();
     super.dispose();
   }

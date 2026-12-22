@@ -36,6 +36,19 @@ void main() {
     });
   }
 
+  testWidgets('dice que validar la identidad hace falta para aceptar, válido '
+      'en las dos fases (002 RF-47)', (tester) async {
+    await fakes.pump(tester, const DriverRegistrationScreen());
+    expect(
+      find.text(
+        'Después valida tu identidad: cuando un administrador la apruebe, '
+        'podrás aceptar viajes.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('recibir viajes'), findsNothing);
+  });
+
   testWidgets('"Otro" deja escribir un color que no está en la lista', (
     tester,
   ) async {

@@ -14,4 +14,7 @@ abstract class DriverStatusRepository {
 
   /// Administrador: la entrada en vigor de la comisión. No se deshace.
   Future<Result<void>> activateProgram();
+
+  /// Administrador: el fin de la membresía (RF-72). No se deshace.
+  Future<Result<void>> terminateMemberships();
 }

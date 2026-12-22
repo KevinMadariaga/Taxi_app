@@ -79,6 +79,7 @@ class DriverStatus {
     this.firstTripPending = true,
     this.activeTrip,
     this.pendingReview = false,
+    this.testerSince,
   });
 
   /// Sin documento: sin validar y sin saldo.
@@ -116,6 +117,10 @@ class DriverStatus {
   /// Un cobro quedó sin aplicar y lo revisa un administrador.
   final bool pendingReview;
 
+  /// Desde cuándo rige la comisión para él por estar en el grupo de prueba
+  /// (`pruebaDesde`, copiado por el servidor de `config/comision.pruebas`).
+  final DateTime? testerSince;
+
   /// Nivel "puede recibir y aparecer" de RF-2: el saldo no cuenta.
   bool canReceive(DateTime now) {
     final pause = pausedUntil;
@@ -130,19 +135,35 @@ class DriverStatus {
   bool get lowBalance => !firstTripPending && balance < minBalance;
 }
 
-/// `config/comision`: desde cuándo rige la comisión (RF-64) y el grupo de
-/// prueba que la usa antes (D-7).
+/// `config/comision`: desde cuándo rige la comisión (RF-64) y desde cuándo
+/// terminó la membresía (RF-72). La lista del grupo de prueba no se lee: cada
+/// conductor tiene su fecha en [DriverStatus.testerSince] (D-18).
 class CommissionProgram {
-  const CommissionProgram({this.startsAt, this.testers = const {}});
+  const CommissionProgram({this.startsAt, this.membershipEndedAt});
 
   static const none = CommissionProgram();
 
   final DateTime? startsAt;
-  final Map<String, DateTime> testers;
+
+  /// `finMembresia`: lo registra "Terminar membresías".
+  final DateTime? membershipEndedAt;
 
   /// Igual que `modoNuevo` de `functions/condicion_conductor.js`.
-  bool activeFor(String uid, DateTime now) {
-    final dates = [?startsAt, ?testers[uid]];
-    return dates.any((d) => !d.isAfter(now));
+  bool activeFor(DriverStatus status, DateTime now) =>
+      [?startsAt, ?status.testerSince].any((d) => !d.isAfter(now));
+
+  /// La fecha futura más cercana en que cambia la fase de este conductor,
+  /// para programar el cambio sin reiniciar (CA-55); `null` si no hay.
+  DateTime? nextChange(DriverStatus status, DateTime now) {
+    final future = [
+      ?startsAt,
+      ?status.testerSince,
+    ].where((d) => d.isAfter(now)).toList()..sort();
+    return future.firstOrNull;
   }
+
+  /// Igual que `membresiaTerminada` de `functions/condicion_conductor.js`:
+  /// con el fin de la membresía o la entrada en vigor.
+  bool membershipOver(DateTime now) =>
+      [?membershipEndedAt, ?startsAt].any((d) => !d.isAfter(now));
 }

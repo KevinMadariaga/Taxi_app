@@ -18,6 +18,7 @@ import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository.da
 import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
 import 'package:taxi_app/data/repositories/user/user_repository.dart';
 import 'package:taxi_app/data/repositories/wallet/wallet_repository.dart';
+import 'package:taxi_app/domain/models/app_update.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
@@ -28,9 +29,12 @@ import 'package:taxi_app/ui/account/widgets/edit_profile_screen.dart';
 import 'package:taxi_app/data/repositories/app_info/app_info_repository.dart';
 import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
 import 'package:taxi_app/ui/account/widgets/account_screen.dart';
+import 'package:taxi_app/ui/app_update/widgets/mandatory_update_screen.dart';
 import 'package:taxi_app/ui/driver_home/widgets/driver_sheet.dart';
 import 'package:taxi_app/ui/driver_home/widgets/driver_header.dart';
 import 'package:taxi_app/ui/driver_home/widgets/driver_home_screen.dart';
+import 'package:taxi_app/ui/driver_home/widgets/driver_home_dialogs.dart';
+import 'package:taxi_app/core/theme/app_theme.dart';
 import 'package:taxi_app/ui/driver_home/widgets/driver_idle_map.dart';
 import 'package:taxi_app/ui/driver_home/widgets/request_preview_map.dart';
 import 'package:taxi_app/utils/result.dart';
@@ -116,7 +120,12 @@ void main() {
           // La pestaña Cuenta muestra el saldo; el inicio, si rige la
           // comisión.
           Provider<DriverStatusRepository>.value(
-            value: status ?? FakeDriverStatusRepository(),
+            // Validado: aceptar y ofertar llegan al servidor (002 RF-48).
+            value:
+                status ??
+                FakeDriverStatusRepository(
+                  status: const DriverStatus(identity: IdentityState.verified),
+                ),
           ),
           Provider<WalletRepository>.value(
             value: wallet ?? FakeWalletRepository(),
@@ -149,7 +158,6 @@ void main() {
         id: 'c1',
         name: 'Ana',
         isConnected: false,
-        membershipActive: true,
         rating: 5,
         ratingCount: 1,
       ),
@@ -180,9 +188,7 @@ void main() {
     final session = FakeSessionRepository();
     await pumpHome(tester, users: users, session: session);
     await tester.pump();
-    users.emitDriver(
-      const DriverProfile(id: 'c1', name: 'Ana', membershipActive: true),
-    );
+    users.emitDriver(const DriverProfile(id: 'c1', name: 'Ana'));
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 750));
     }
@@ -223,7 +229,6 @@ void main() {
         id: 'c1',
         name: 'Ana',
         isConnected: false,
-        membershipActive: true,
         rating: 5,
         ratingCount: 1,
       ),
@@ -256,6 +261,48 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
+  testWidgets('con la actualización obligatoria encima se desconecta', (
+    tester,
+  ) async {
+    addTearDown(() => mandatoryUpdate.value = null);
+    final users = FakeUserRepository();
+    final presence = FakeDriverPresenceRepository();
+    await pumpHome(
+      tester,
+      users: users,
+      location: FakeLocationRepository(gps: const Coordinates(10, 10)),
+      presence: presence,
+    );
+    await tester.pump();
+    users.emitDriver(
+      const DriverProfile(
+        id: 'c1',
+        name: 'Ana',
+        isConnected: true,
+        rating: 5,
+        ratingCount: 1,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(presence.published, isNotEmpty);
+
+    showMandatoryUpdate(
+      const AppUpdate(
+        installedVersion: '1.0.13',
+        hasUpdate: true,
+        isMandatory: true,
+      ),
+      onUpdate: () async => true,
+    );
+    await tester.pump();
+    expect(presence.removals, 1);
+    expect(users.driverCalls, ['desconectar']);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('minimizar deja de enviar la posición; volver la actualiza', (
     tester,
   ) async {
@@ -278,7 +325,6 @@ void main() {
         id: 'c1',
         name: 'Ana',
         isConnected: true,
-        membershipActive: true,
         rating: 5,
         ratingCount: 1,
       ),
@@ -331,7 +377,6 @@ void main() {
           id: 'c1',
           name: 'Ana',
           isConnected: true,
-          membershipActive: true,
           rating: 5,
           ratingCount: 1,
         ),
@@ -384,7 +429,6 @@ void main() {
         id: 'c1',
         name: 'Ana',
         isConnected: true,
-        membershipActive: true,
         rating: 5,
         ratingCount: 1,
       ),
@@ -465,7 +509,7 @@ void main() {
   });
 
   group('comisión (spec 001)', () {
-    final testers = CommissionProgram(testers: {'c1': DateTime(2026, 12, 1)});
+    final testers = CommissionProgram(startsAt: DateTime(2026, 12, 1));
 
     // El recorrido de la primera vez ya se vio.
     setUp(
@@ -671,8 +715,7 @@ void main() {
         status: FakeDriverStatusRepository(
           status: status,
           program:
-              program ??
-              CommissionProgram(testers: {'c1': DateTime(2026, 12, 1)}),
+              program ?? CommissionProgram(startsAt: DateTime(2026, 12, 1)),
         ),
       );
       await tester.pump();
@@ -718,16 +761,271 @@ void main() {
       await dispose(tester);
     });
 
-    testWidgets('antes de la entrada en vigor no se pide (RF-40)', (
-      tester,
-    ) async {
+    testWidgets('en la fase previa también sale (002 RF-46)', (tester) async {
       await enter(
         tester,
         status: DriverStatus.empty,
         program: CommissionProgram.none,
       );
-      expect(find.text('Validar identidad'), findsNothing);
+      expect(find.text('Valida tu identidad'), findsOneWidget);
       await dispose(tester);
     });
+  });
+
+  group('aceptar sin la identidad validada (002 RF-48)', () {
+    setUp(
+      () => SharedPreferences.setMockInitialValues({
+        'tour_visto_inicio_conductor_v1_c1': true,
+      }),
+    );
+
+    Future<FakeTripRequestRepository> openRequest(
+      WidgetTester tester, {
+      required DriverStatus status,
+      CommissionProgram program = CommissionProgram.none,
+    }) async {
+      final users = FakeUserRepository();
+      final trips = FakeTripRequestRepository();
+      await pumpHome(
+        tester,
+        users: users,
+        trips: trips,
+        location: FakeLocationRepository(gps: const Coordinates(10, 10)),
+        status: FakeDriverStatusRepository(status: status, program: program),
+      );
+      await tester.pump();
+      users.emitDriver(
+        const DriverProfile(
+          id: 'c1',
+          name: 'Ana',
+          isConnected: true,
+          rating: 5,
+          ratingCount: 1,
+          hasPaymentAccounts: true,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      trips.emitOpen(const [
+        OpenTripRequest(
+          id: 'a',
+          clientId: 'cli',
+          pickup: Coordinates(10.002, 10),
+          pickupAddress: 'Parque Central',
+          fare: 25000,
+        ),
+      ]);
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+      await tester.tap(
+        find.textContaining('Parque Central', findRichText: true),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      return trips;
+    }
+
+    Future<void> tapAndSettle(WidgetTester tester, Finder target) async {
+      await tester.tap(target);
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+    }
+
+    Future<void> dispose(WidgetTester tester) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
+    }
+
+    Iterable<String> serverCalls(FakeTripRequestRepository trips) =>
+        trips.calls.where((c) => !c.startsWith('visto'));
+
+    final cases = {
+      IdentityState.unverified: (
+        title: 'Valida tu identidad para aceptar solicitudes',
+        message:
+            'Un administrador debe comprobar que eres la persona de tu foto '
+            'de perfil. Las solicitudes te siguen llegando.',
+        cancel: 'Ahora no',
+        action: 'Validar identidad',
+        route: '${RutasApp.validarIdentidad} null',
+      ),
+      IdentityState.rejected: (
+        title: 'Corrige tu validación para aceptar solicitudes',
+        message:
+            'Un administrador revisó tus fotos y hay algo por corregir. Mira '
+            'el motivo y envíalas de nuevo. Las solicitudes te siguen '
+            'llegando.',
+        cancel: 'Ahora no',
+        action: 'Corregir',
+        route: '${RutasApp.validarIdentidad} null',
+      ),
+      IdentityState.inReview: (
+        title: 'Tus fotos están en revisión',
+        message:
+            'Podrás aceptar solicitudes cuando un administrador las apruebe. '
+            'Te avisaremos cuando termine; mientras tanto te siguen llegando.',
+        cancel: 'Entendido',
+        action: 'Ver estado',
+        route: '${RutasApp.validarIdentidad} null',
+      ),
+      IdentityState.blocked: (
+        title: 'Tu validación está bloqueada',
+        message:
+            'Usaste los 3 intentos. Escríbenos por el chat de soporte para '
+            'continuar. Las solicitudes te siguen llegando, pero no puedes '
+            'aceptarlas.',
+        cancel: 'Ahora no',
+        action: 'Escribir a soporte',
+        route: '${RutasApp.soporteChat} {userType: conductor}',
+      ),
+    };
+
+    for (final MapEntry(key: state, value: texts) in cases.entries) {
+      testWidgets('${state.name}: Aceptar y Ofertar muestran su diálogo, sin '
+          'llamar al servidor', (tester) async {
+        final trips = await openRequest(
+          tester,
+          status: DriverStatus(identity: state),
+        );
+        for (final button in ['Aceptar', 'Ofertar']) {
+          await tapAndSettle(tester, find.text(button));
+          expect(find.text(texts.title), findsOneWidget);
+          expect(find.text(texts.message), findsOneWidget);
+          // Secundario a la izquierda, principal a la derecha.
+          expect(
+            tester.getCenter(find.text(texts.cancel)).dx,
+            lessThan(tester.getCenter(find.text(texts.action)).dx),
+          );
+          expect(find.textContaining('comisión'), findsNothing);
+          expect(find.textContaining('saldo'), findsNothing);
+          expect(find.textContaining('membresía'), findsNothing);
+          await tapAndSettle(tester, find.text(texts.cancel));
+          expect(find.text(texts.title), findsNothing);
+          // La solicitud sigue en pantalla y no se abrió la hoja.
+          expect(find.text('Aceptar'), findsOneWidget);
+          expect(find.text('Enviar contraoferta'), findsNothing);
+        }
+        expect(serverCalls(trips), isEmpty);
+
+        await tapAndSettle(tester, find.text('Aceptar'));
+        await tapAndSettle(tester, find.text(texts.action));
+        expect(find.text(texts.route), findsOneWidget);
+        await dispose(tester);
+      });
+    }
+
+    testWidgets('el servidor rechaza con el estado: su diálogo, con los '
+        'textos desde la entrada en vigor (CA-32)', (tester) async {
+      final trips = await openRequest(
+        tester,
+        status: const DriverStatus(
+          identity: IdentityState.verified,
+          balance: 10000,
+          firstTripPending: false,
+        ),
+        program: CommissionProgram(startsAt: DateTime(2026, 12, 1)),
+      );
+      trips.writeResult = const Result.error(
+        IdentityRequiredException(IdentityState.unverified),
+      );
+      await tapAndSettle(tester, find.text('Aceptar'));
+      expect(serverCalls(trips), ['conductorAcepta:a']);
+      expect(
+        find.text(
+          'Un administrador debe comprobar que eres la persona de tu foto de '
+          'perfil. Hasta que la apruebe no te llegarán solicitudes nuevas.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('te siguen llegando'), findsNothing);
+      await dispose(tester);
+    });
+
+    testWidgets('el servidor rechaza la contraoferta por la identidad: la '
+        'hoja se cierra y sale su diálogo', (tester) async {
+      final trips = await openRequest(
+        tester,
+        status: const DriverStatus(identity: IdentityState.verified),
+      );
+      await tapAndSettle(tester, find.text('Ofertar'));
+      expect(find.text('Enviar contraoferta'), findsOneWidget);
+      trips.writeResult = const Result.error(
+        IdentityRequiredException(IdentityState.inReview),
+      );
+      await tapAndSettle(tester, find.text('Enviar contraoferta'));
+      expect(serverCalls(trips), contains(startsWith('contraoferta:a')));
+      expect(find.text('Enviar contraoferta'), findsNothing);
+      expect(find.text('Tus fotos están en revisión'), findsOneWidget);
+      await tapAndSettle(tester, find.text('Entendido'));
+      expect(find.text('Aceptar'), findsOneWidget);
+      await dispose(tester);
+    });
+
+    testWidgets('el servidor rechaza sin el estado: el genérico', (
+      tester,
+    ) async {
+      final trips = await openRequest(
+        tester,
+        status: const DriverStatus(identity: IdentityState.verified),
+      );
+      trips.writeResult = const Result.error(IdentityRequiredException(null));
+      await tapAndSettle(tester, find.text('Aceptar'));
+      expect(
+        find.text('Valida tu identidad para aceptar solicitudes'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Revisa el estado de tu validación para continuar.'),
+        findsOneWidget,
+      );
+      await tapAndSettle(tester, find.text('Ahora no'));
+      expect(find.text('Aceptar'), findsOneWidget);
+      await dispose(tester);
+    });
+
+    for (final (size, scale, dark) in [
+      (const Size(320, 568), 1.6, false),
+      (const Size(320, 568), 1.6, true),
+      (const Size(1024, 1366), 1.0, true),
+    ]) {
+      testWidgets('el diálogo cabe en $size con letra $scale '
+          '(${dark ? 'oscuro' : 'claro'})', (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          ScreenUtilInit(
+            designSize: const Size(390, 844),
+            builder: (_, _) => MaterialApp(
+              theme: AppThemeConfig.lightTheme,
+              darkTheme: AppThemeConfig.darkTheme,
+              themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: TextScaler.linear(scale)),
+                child: child!,
+              ),
+              home: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showIdentityRequired(
+                    context,
+                    state: IdentityState.blocked,
+                    commissionMode: false,
+                  ),
+                  child: const Text('abrir'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('abrir'));
+        await tester.pumpAndSettle();
+        expect(find.text('Tu validación está bloqueada'), findsOneWidget);
+        expect(find.text('Escribir a soporte'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 }

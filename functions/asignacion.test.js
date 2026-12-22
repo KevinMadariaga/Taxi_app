@@ -5,10 +5,11 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 
 const {
+  MENSAJES,
   normalizarEstado,
   revisarAbierta,
   revisarValor,
-  revisarMembresia,
+  revisarHabilitado,
   revisarConductor,
   ofertaVigente,
   copiaConductor,
@@ -87,11 +88,91 @@ test("primera carrera sin saldo: se acepta y queda marcada como primera (RF-18)"
   assert.equal(r.movimiento, null);
 });
 
-test("no validado, en pausa o deshabilitado → no_habilitado (CA-34)", () => {
-  for (const estado of [undefined, validado({ identidad: "en_revision" }), validado({ deshabilitado: true }),
-    validado({ pausadoHasta: ts(AHORA + HORA) })]) {
-    assert.equal(motivoDe(() => revisarConductor({ estado, valor: 6000, ahora: AHORA })).motivo, "no_habilitado");
+test("sin la identidad validada → identidad con su estado, en las dos fases (D-15, 002 RF-46)", () => {
+  const casos = [[undefined, "sin_validar"], [{ saldo: 50000 }, "sin_validar"]];
+  for (const identidad of ["sin_validar", "en_revision", "rechazada", "bloqueada"]) {
+    casos.push([validado({ identidad }), identidad]);
   }
+  for (const [estado, identidad] of casos) {
+    for (const previa of [false, true]) {
+      const e = (() => {
+        try {
+          revisarConductor({ estado, valor: 6000, ahora: AHORA, previa });
+        } catch (err) {
+          return err;
+        }
+        assert.fail("no lanzó");
+      })();
+      assert.equal(e.code, "failed-precondition");
+      assert.deepEqual(e.details, { motivo: "identidad", identidad }, `${identidad} previa=${previa}`);
+      assert.equal(e.message, "Valida tu identidad para aceptar solicitudes");
+    }
+  }
+});
+
+test("validado en pausa o deshabilitado en la copia → no_habilitado (CA-34)", () => {
+  for (const estado of [validado({ deshabilitado: true }), validado({ pausadoHasta: ts(AHORA + HORA) })]) {
+    for (const previa of [false, true]) {
+      assert.equal(motivoDe(() => revisarConductor({ estado, valor: 6000, ahora: AHORA, previa })).motivo, "no_habilitado");
+    }
+  }
+});
+
+test("fase previa sin copia: deshabilitado en usuarios o pausa en sanciones → no_habilitado (D-14, D-17)", () => {
+  assert.equal(motivoDe(() => revisarHabilitado({ deshabilitado: true }, null, AHORA)).motivo, "no_habilitado");
+  assert.equal(motivoDe(() => revisarHabilitado({}, { bloqueadoHasta: ts(AHORA + HORA) }, AHORA)).motivo, "no_habilitado");
+  // La membresía ya no cuenta: vencida o sin ella, pasa.
+  assert.doesNotThrow(() => revisarHabilitado({ membresia: "vencida", membresiaVence: ts(AHORA - HORA) }, null, AHORA));
+  assert.doesNotThrow(() => revisarHabilitado(undefined, undefined, AHORA));
+  assert.doesNotThrow(() => revisarHabilitado({ deshabilitado: false }, { bloqueadoHasta: ts(AHORA - HORA) }, AHORA));
+});
+
+test("fase previa: validado con $0 acepta; carreraActiva con previa y sin primera (D-14, D-16)", () => {
+  for (const primeraCarreraUsada of ["s0", null]) {
+    const r = revisarConductor({ estado: validado({ saldo: 0, primeraCarreraUsada }), valor: 25000, ahora: AHORA,
+      previa: true, solicitudId: "s9" });
+    assert.equal(r.primera, false);
+    assert.equal(r.movimiento, null);
+    assert.equal(r.cambios.carreraActiva.id, "s9");
+    assert.equal(r.cambios.carreraActiva.previa, true);
+    assert.equal(r.cambios.carreraActiva.primera, false);
+    assert.equal(r.cambios.carreraActiva.fallos, 0);
+    assert.ok(r.cambios.carreraActiva.asignadaEn);
+    assert.equal(r.cambios.saldo, undefined);
+    assert.equal(r.cambios.primeraCarreraUsada, undefined);
+  }
+  // En modo nuevo no se marca como previa.
+  assert.equal(revisarConductor({ estado: validado(), valor: 6000, ahora: AHORA, solicitudId: "s9" })
+    .cambios.carreraActiva.previa, undefined);
+});
+
+test("fase previa: valor cambiado y otra carrera activa se rechazan igual (RF-55, RF-56)", () => {
+  assert.equal(motivoDe(() => revisarValor(abierta(7000), 6000)).motivo, "valor_cambio");
+  const conActiva = validado({ saldo: 0, carreraActiva: { id: "s1", valor: 6000, primera: false, previa: true } });
+  assert.equal(motivoDe(() => revisarConductor({ estado: conActiva, valor: 6000, ahora: AHORA, previa: true,
+    pendiente: { estado: "en camino" } })).motivo, "carrera_activa");
+  assert.equal(motivoDe(() => revisarConductor({ estado: validado({ saldo: 0 }), valor: 6000, ahora: AHORA, previa: true,
+    otraActiva: true })).motivo, "carrera_activa");
+});
+
+test("pendiente de la fase previa completada: se suelta sin cobrar, también tras la entrada en vigor (D-16)", () => {
+  const activa = { id: "s1", valor: 6000, primera: false, previa: true, asignadaEn: ts(AHORA - HORA) };
+  const pendiente = { estado: "completado", datos: { tarifa: { total: 6000 } } };
+  for (const desde of [null, AHORA - 2 * HORA]) {
+    const estado = validado({ saldo: 2000, primeraCarreraUsada: null, carreraActiva: activa });
+    const r = revisarConductor({ estado, valor: 6000, ahora: AHORA, pendiente, desde, solicitudId: "s2" });
+    assert.equal(r.movimiento, null, String(desde));
+    assert.equal(r.cambios.saldo, undefined);
+    assert.equal(r.cambios.primeraCarreraUsada, undefined);
+    assert.equal(r.cambios.carreraActiva.id, "s2");
+    // La primera sigue disponible: esta es su primera del modo nuevo.
+    assert.equal(r.primera, true);
+  }
+});
+
+test("ningún rechazo por membresía", () => {
+  assert.equal(MENSAJES.membresia, undefined);
+  assert.equal(MENSAJES.identidad, "Valida tu identidad para aceptar solicitudes");
 });
 
 test("con otra carrera activa → carrera_activa (RF-56)", () => {
@@ -183,17 +264,6 @@ test("primera en revisión: se gasta sin cobrar (RF-10); en curso sigue bloquean
 
   assert.equal(motivoDe(() => revisarConductor({ estado, valor: 6000, ahora: AHORA,
     pendiente: { estado: "en ruta" }, solicitudId: "s2" })).motivo, "carrera_activa");
-});
-
-test("fuera del modo nuevo, la regla de membresía de hoy", () => {
-  const vence = (ms) => ({ membresia: "Activa", membresiaVence: ts(ms) });
-  assert.doesNotThrow(() => revisarMembresia(vence(AHORA + HORA), null, AHORA));
-  assert.doesNotThrow(() => revisarMembresia({ membresia: "activa" }, null, AHORA));
-  assert.equal(motivoDe(() => revisarMembresia(vence(AHORA - HORA), null, AHORA)).motivo, "membresia");
-  assert.equal(motivoDe(() => revisarMembresia({}, null, AHORA)).motivo, "membresia");
-  assert.equal(motivoDe(() => revisarMembresia(vence(AHORA + HORA), { bloqueadoHasta: ts(AHORA + HORA) }, AHORA)).motivo,
-    "no_habilitado");
-  assert.doesNotThrow(() => revisarMembresia(vence(AHORA + HORA), { bloqueadoHasta: ts(AHORA - HORA) }, AHORA));
 });
 
 test("contraoferta retirada, rechazada o sin valor → no_disponible", () => {

@@ -135,7 +135,7 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
                 const SizedBox(height: 6),
                 Text(
                   'Después valida tu identidad: cuando un administrador la '
-                  'apruebe, empiezas a recibir viajes.',
+                  'apruebe, podrás aceptar viajes.',
                   style: TextStyle(
                     fontSize: 14.5,
                     height: 1.4,

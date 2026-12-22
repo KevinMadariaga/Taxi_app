@@ -257,13 +257,32 @@ test("cotizar sin la tarifa en el servidor falla en vez de inventarla", () => {
 test("solo un conductor activado y no deshabilitado puede recargar (CA-33)", () => {
   const validado = { identidad: "validada", saldo: 0 };
   const perfil = { rol: "conductor" };
-  assert.equal(puedeRecargar(validado, perfil), true);
-  assert.equal(puedeRecargar({ identidad: "en_revision" }, perfil), false);
-  assert.equal(puedeRecargar(undefined, perfil), false);
-  assert.equal(puedeRecargar({ ...validado, deshabilitado: true }, perfil), false);
+  const AHORA = Date.UTC(2026, 11, 22, 15);
+  const vigente = { entradaEnVigor: { toMillis: () => AHORA - 1000 } };
+  const r = (estado, p = perfil) => puedeRecargar(estado, p, vigente, "c1", AHORA);
+  assert.deepEqual(r(validado), { ok: true });
+  assert.deepEqual(r({ identidad: "en_revision" }), { ok: false, motivo: "no_habilitado" });
+  assert.deepEqual(r(undefined), { ok: false, motivo: "no_habilitado" });
+  assert.deepEqual(r({ ...validado, deshabilitado: true }), { ok: false, motivo: "no_habilitado" });
   // La copia en `conductores_estado` tarda: se mira también el perfil.
-  assert.equal(puedeRecargar(validado, { rol: "conductor", deshabilitado: true }), false);
-  assert.equal(puedeRecargar(validado, undefined), false);
+  assert.deepEqual(r(validado, { rol: "conductor", deshabilitado: true }), { ok: false, motivo: "no_habilitado" });
+  assert.deepEqual(puedeRecargar(validado, undefined, vigente, "c1", AHORA), { ok: false, motivo: "no_habilitado" });
+});
+
+test("fase previa: nadie recarga salvo el grupo de prueba desde su fecha (RF-54, RF-70, CA-46)", () => {
+  const validado = { identidad: "validada", saldo: 0 };
+  const perfil = { rol: "conductor" };
+  const AHORA = Date.UTC(2026, 11, 22, 15);
+  const ts = (ms) => ({ toMillis: () => ms });
+  for (const config of [null, {}, { finMembresia: ts(AHORA - 1000) }, { entradaEnVigor: ts(AHORA + 1000) }]) {
+    assert.deepEqual(puedeRecargar(validado, perfil, config, "c1", AHORA), { ok: false, motivo: "fase_previa" }, JSON.stringify(config));
+  }
+  // Fuera del modo nuevo el motivo es la fase, también sin validar.
+  assert.deepEqual(puedeRecargar({ identidad: "en_revision" }, perfil, {}, "c1", AHORA), { ok: false, motivo: "fase_previa" });
+  const grupo = { pruebas: { c1: ts(AHORA - 1000), c2: ts(AHORA + 1000) } };
+  assert.deepEqual(puedeRecargar(validado, perfil, grupo, "c1", AHORA), { ok: true });
+  assert.deepEqual(puedeRecargar(validado, perfil, grupo, "c2", AHORA), { ok: false, motivo: "fase_previa" });
+  assert.deepEqual(puedeRecargar(validado, perfil, grupo, "c3", AHORA), { ok: false, motivo: "fase_previa" });
 });
 
 test("nueva recarga: el servidor fija monto y tarifa; otro saldo se rechaza (CA-39)", () => {

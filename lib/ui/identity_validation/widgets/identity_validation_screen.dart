@@ -62,11 +62,16 @@ class _IdentityValidationScreenState extends State<IdentityValidationScreen> {
           'Sin autorización no podemos validarte',
           textAlign: TextAlign.center,
         ),
-        content: const Text(
-          'No tomaremos ni enviaremos ninguna foto, y sin validar tu '
-          'identidad no recibirás solicitudes. Puedes seguir usando tu '
-          'cuenta, tu historial y el modo cliente. Si tienes dudas, '
-          'escríbenos por el chat de soporte.',
+        content: Text(
+          _vm.commissionMode
+              ? 'No tomaremos ni enviaremos ninguna foto, y sin validar tu '
+                    'identidad no recibirás solicitudes. Puedes seguir usando '
+                    'tu cuenta, tu historial y el modo cliente. Si tienes '
+                    'dudas, escríbenos por el chat de soporte.'
+              : 'No tomaremos ni enviaremos ninguna foto. Sin validar tu '
+                    'identidad no puedes aceptar solicitudes, aunque te sigan '
+                    'llegando. Si tienes dudas, escríbenos por el chat de '
+                    'soporte.',
           textAlign: TextAlign.center,
         ),
         actions: [
@@ -90,11 +95,11 @@ class _IdentityValidationScreenState extends State<IdentityValidationScreen> {
           '¿Retirar tu autorización?',
           textAlign: TextAlign.center,
         ),
-        content: const Text(
+        content: Text(
           'Borraremos las fotos que enviaste para validar tu identidad. No '
-          'recibirás solicitudes hasta que vuelvas a autorizar y un '
-          'administrador te valide. Los intentos que ya usaste no se '
-          'recuperan.',
+          '${_vm.commissionMode ? 'recibirás' : 'podrás aceptar'} solicitudes '
+          'hasta que vuelvas a autorizar y un administrador te valide. Los '
+          'intentos que ya usaste no se recuperan.',
           textAlign: TextAlign.center,
         ),
         actions: [
@@ -235,9 +240,14 @@ class _IdentityValidationScreenState extends State<IdentityValidationScreen> {
         ),
       ],
     ),
-    const _Note(
-      'Mientras tu identidad no esté validada no recibes solicitudes. Puedes '
-      'seguir usando tu cuenta, tu historial, el soporte y el modo cliente.',
+    _Note(
+      _vm.commissionMode
+          ? 'Mientras tu identidad no esté validada no recibes solicitudes. '
+                'Puedes seguir usando tu cuenta, tu historial, el soporte y el '
+                'modo cliente.'
+          : 'La validación es obligatoria para aceptar solicitudes, y pronto '
+                'lo será también para recibirlas. Si te validas ahora, no '
+                'tendrás que hacer nada más cuando lo sea.',
     ),
     if (_vm.consent.result case Error(:final error)) _ErrorText('$error'),
     AppButton(
@@ -333,12 +343,12 @@ class _IdentityValidationScreenState extends State<IdentityValidationScreen> {
   }
 
   List<Widget> _inReview() => [
-    const _Header(
+    _Header(
       icon: Icons.hourglass_top_rounded,
       title: 'Tus fotos están en revisión',
       message:
           'Un administrador las comparará con tu foto de perfil y te '
-          'avisaremos cuando termine. Mientras tanto no recibes solicitudes.',
+          'avisaremos cuando termine. ${_vm.commissionMode ? 'Mientras tanto no recibes solicitudes.' : 'Mientras tanto te siguen llegando solicitudes, pero no puedes aceptarlas.'}',
     ),
     AppButton(label: 'Entendido', onPressed: () => Navigator.pop(context)),
   ];
@@ -369,10 +379,12 @@ class _IdentityValidationScreenState extends State<IdentityValidationScreen> {
   ];
 
   List<Widget> _verified() => [
-    const _Header(
+    _Header(
       icon: Icons.verified_rounded,
       title: 'Identidad validada',
-      message: 'Ya puedes recibir solicitudes.',
+      message: _vm.commissionMode
+          ? 'Ya puedes recibir solicitudes.'
+          : 'Ya puedes aceptar solicitudes.',
     ),
     AppButton(
       label: 'Volver al inicio',

@@ -7,19 +7,21 @@
 // es la de `condicion_conductor.js` y el cobro pendiente, el de
 // `comisiones.js`: aquí solo se arman las lecturas y las escrituras.
 //
-// Antes del modo nuevo (`condicion_conductor.modoNuevo`) se escribe y se
-// revisa exactamente lo de la app publicada (membresía y pausa, como las
-// reglas). En `solicitudes` se escriben las mismas claves que la app
-// (`driver_request_firestore_service.dart` y `trip_request_firestore_service
-// .dart`), para que las versiones viejas las lean.
+// Antes del modo nuevo (fase previa, D-14) la membresía ya no cuenta: se
+// revisa lo mismo que en modo nuevo salvo el saldo, y además, por si falta
+// la copia en `conductores_estado`, `usuarios.deshabilitado` y la pausa de
+// `sanciones_conductores`. En `solicitudes` se escriben las mismas claves que
+// la app (`driver_request_firestore_service.dart` y
+// `trip_request_firestore_service.dart`), para que las versiones viejas las lean.
 //
-// Concurrencia (CA-34): en modo nuevo toda asignación lee y escribe
-// `conductores_estado/{uid}` en su transacción, así que dos aceptaciones del
+// Concurrencia (CA-34): en las dos fases toda asignación lee y escribe
+// `conductores_estado/{uid}` en su transacción (en la fase previa,
+// `carreraActiva` con `previa: true`, D-16), así que dos aceptaciones del
 // mismo conductor no pueden terminar las dos: la segunda ve `carreraActiva`.
 
 const { HttpsError } = require("firebase-functions/v2/https");
 const { FieldValue } = require("firebase-admin/firestore");
-const { ms, desde, modoNuevo, valorPactado, puedeAceptar } = require("./condicion_conductor");
+const { ms, desde, modoNuevo, valorPactado, puedeAceptar, identidadDe } = require("./condicion_conductor");
 const { calcularCobro, liberarEnRevision, ajuste, cerrarRevision } = require("./comisiones");
 const { fotoDePerfil } = require("./identidad");
 
@@ -31,7 +33,7 @@ const MENSAJES = {
   saldo: "Recarga saldo para aceptar nuevas solicitudes",
   no_habilitado: "Todavía no puedes aceptar solicitudes.",
   carrera_activa: "Ya tienes una carrera activa.",
-  membresia: "Tu membresía no está activa.",
+  identidad: "Valida tu identidad para aceptar solicitudes",
 };
 
 function rechazo(motivo, extra = {}) {
@@ -67,17 +69,19 @@ function revisarValor(solicitud, valorVisto) {
   return actual;
 }
 
-/** Antes del modo nuevo: membresía y pausa, como `firestore.rules` hoy. */
-function revisarMembresia(perfil, sancion, ahora) {
-  const vence = ms(perfil && perfil.membresiaVence);
-  const vencida = vence != null && vence < ahora;
-  if (String((perfil && perfil.membresia) ?? "").toLowerCase() !== "activa" || vencida) throw rechazo("membresia");
+/**
+ * Fase previa: deshabilitado en `usuarios` o en pausa en
+ * `sanciones_conductores`, por si la copia de `conductores_estado` aún no
+ * llegó (D-14, D-17). La membresía ya no cuenta.
+ */
+function revisarHabilitado(perfil, sancion, ahora) {
+  if (perfil && perfil.deshabilitado === true) throw rechazo("no_habilitado");
   const pausa = ms(sancion && sancion.bloqueadoHasta);
   if (pausa != null && pausa > ahora) throw rechazo("no_habilitado");
 }
 
 /**
- * Modo nuevo: ¿puede quedar con esta carrera de [valor]? Si no, lanza el
+ * ¿Puede quedar con esta carrera de [valor]? Si no, lanza el
  * motivo. Si sí, devuelve los cambios de `conductores_estado/{uid}`: la
  * carrera nueva en `carreraActiva` (fecha del servidor, RF-63) y, si la
  * anterior está completada sin cobrar, su cobro (RF-68, D-5). Si esa está
@@ -87,8 +91,12 @@ function revisarMembresia(perfil, sancion, ahora) {
  * null si no existe, `datos`, `cobrado` si su movimiento ya existe).
  * `otraActiva`: hay otra solicitud activa con su `conductor.id` (asignada
  * antes del modo nuevo, sin `carreraActiva`).
+ * `previa`: fase previa (D-14, D-16): sin saldo, y la carrera queda con
+ * `previa: true` y `primera: false` (no gasta la primera ni se cobra).
  */
-function revisarConductor({ estado, valor, ahora, pendiente = null, otraActiva = false, desde: inicio = null, solicitudId }) {
+function revisarConductor({
+  estado, valor, ahora, pendiente = null, otraActiva = false, desde: inicio = null, solicitudId, previa = false,
+}) {
   const estadoPendiente = pendiente && !pendiente.cobrado ? pendiente.estado : null;
   // Completada y en revisión: se decide como ya soltada, sin su comisión.
   const liberada = estadoPendiente === "completado" && estado.carreraActiva.revisar
@@ -96,8 +104,12 @@ function revisarConductor({ estado, valor, ahora, pendiente = null, otraActiva =
     : null;
   const r = liberada
     ? puedeAceptar({ ...estado, ...liberada.cambios }, valor, ahora)
-    : puedeAceptar(estado, valor, ahora, { estadoCarreraActiva: estadoPendiente });
-  if (!r.ok) throw rechazo(r.motivo, r.motivo === "saldo" ? { saldoExigido: r.saldoExigido } : {});
+    : puedeAceptar(estado, valor, ahora, { estadoCarreraActiva: estadoPendiente, previa });
+  if (!r.ok) {
+    const extra = r.motivo === "saldo" ? { saldoExigido: r.saldoExigido }
+      : r.motivo === "identidad" ? { identidad: identidadDe(estado) } : {};
+    throw rechazo(r.motivo, extra);
+  }
   if (otraActiva) throw rechazo("carrera_activa");
 
   let movimiento = liberada ? liberada.movimiento : null;
@@ -110,13 +122,20 @@ function revisarConductor({ estado, valor, ahora, pendiente = null, otraActiva =
       cambios = cobro.cambios;
     }
   }
-  const primera = !(cambios.primeraCarreraUsada ?? estado.primeraCarreraUsada);
+  const primera = !previa && !(cambios.primeraCarreraUsada ?? estado.primeraCarreraUsada);
   return {
     primera,
     movimiento,
     cambios: {
       ...cambios,
-      carreraActiva: { id: solicitudId, valor, primera, asignadaEn: FieldValue.serverTimestamp(), fallos: 0 },
+      carreraActiva: {
+        id: solicitudId,
+        valor,
+        primera,
+        ...(previa ? { previa: true } : {}),
+        asignadaEn: FieldValue.serverTimestamp(),
+        fallos: 0,
+      },
     },
   };
 }
@@ -344,22 +363,17 @@ async function aceptar(db, uid, datos, ahora = Date.now()) {
     const solicitud = solSnap.data();
     const perfil = perfilSnap.data() || {};
     const presencia = db.collection("conductores_conectados").doc(uid);
-
-    if (!modoNuevo(config, uid, ahora)) {
-      revisarMembresia(perfil, sancionSnap.data(), ahora);
-      revisarAbierta(solicitud);
-      const cal = await calificacionDe(perfil);
-      tx.update(ref, cambiosAceptar(copiaConductor(uid, perfil, { nuevo: false, posicion, calificacion: cal })));
-      tx.delete(presencia);
-      return { primera: false };
-    }
+    const nuevo = modoNuevo(config, uid, ahora);
 
     revisarAbierta(solicitud);
     const valor = revisarValor(solicitud, datos.valorVisto);
     const { estadoRef, estado, pendiente, otraActiva } = await leerConductor(tx, db, uid, solicitudId, estadoSnap.data());
-    const r = revisarConductor({ estado, valor, ahora, pendiente, otraActiva, desde: desde(config, uid), solicitudId });
+    const r = revisarConductor({
+      estado, valor, ahora, pendiente, otraActiva, desde: desde(config, uid), solicitudId, previa: !nuevo,
+    });
+    if (!nuevo) revisarHabilitado(perfil, sancionSnap.data(), ahora);
     const cal = await calificacionDe(perfil);
-    tx.update(ref, cambiosAceptar(copiaConductor(uid, perfil, { nuevo: true, estado, posicion, calificacion: cal })));
+    tx.update(ref, cambiosAceptar(copiaConductor(uid, perfil, { nuevo, estado, posicion, calificacion: cal })));
     escribirEstado(tx, estadoRef, r);
     tx.delete(presencia);
     return { primera: r.primera };
@@ -375,22 +389,21 @@ async function contraofertar(db, uid, datos, ahora = Date.now()) {
   const ref = db.collection("solicitudes").doc(solicitudId);
   const calificacionDe = calificacionUnaVez(db, uid);
   return db.runTransaction(async (tx) => {
-    const [configSnap, solSnap, perfilSnap, estadoSnap] = await tx.getAll(
+    const [configSnap, solSnap, perfilSnap, sancionSnap, estadoSnap] = await tx.getAll(
       db.collection("config").doc("comision"),
       ref,
       db.collection("usuarios").doc(uid),
+      db.collection("sanciones_conductores").doc(uid),
       estadoRefDe(db, uid),
     );
     const config = configSnap.data();
     const nuevo = modoNuevo(config, uid, ahora);
     revisarAbierta(solSnap.data());
-    let estado = null;
-    if (nuevo) {
-      const leido = await leerConductor(tx, db, uid, solicitudId, estadoSnap.data());
-      estado = leido.estado;
-      // Solo decide: el cobro pendiente se liquida al quedar asignado.
-      revisarConductor({ ...leido, valor, ahora, desde: desde(config, uid), solicitudId });
-    }
+    const leido = await leerConductor(tx, db, uid, solicitudId, estadoSnap.data());
+    const { estado } = leido;
+    // Solo decide: el cobro pendiente se liquida al quedar asignado.
+    revisarConductor({ ...leido, valor, ahora, desde: desde(config, uid), solicitudId, previa: !nuevo });
+    if (!nuevo) revisarHabilitado(perfilSnap.data(), sancionSnap.data(), ahora);
     const cal = await calificacionDe(perfilSnap.data());
     const conductor = copiaConductor(uid, perfilSnap.data(), { nuevo, estado, posicion, calificacion: cal });
     tx.set(ref, cambiosContraoferta(uid, valor, conductor), { merge: true });
@@ -426,24 +439,17 @@ async function aceptarOferta(db, uid, datos, ahora = Date.now()) {
       throw e;
     };
 
-    if (!modoNuevo(config, conductorId, ahora)) {
-      try {
-        revisarMembresia(perfilSnap.data(), sancionSnap.data(), ahora);
-      } catch (e) {
-        noDisponible(e);
-      }
-      tx.set(ref, cambiosAceptarContraoferta(valor, copiaDeOferta(conductorId, conductor, { nuevo: false })), { merge: true });
-      return { ok: true };
-    }
+    const nuevo = modoNuevo(config, conductorId, ahora);
 
     const leido = await leerConductor(tx, db, conductorId, solicitudId, estadoSnap.data());
     let r;
     try {
-      r = revisarConductor({ ...leido, valor, ahora, desde: desde(config, conductorId), solicitudId });
+      r = revisarConductor({ ...leido, valor, ahora, desde: desde(config, conductorId), solicitudId, previa: !nuevo });
+      if (!nuevo) revisarHabilitado(perfilSnap.data(), sancionSnap.data(), ahora);
     } catch (e) {
       noDisponible(e);
     }
-    const copia = copiaDeOferta(conductorId, conductor, { nuevo: true, estado: leido.estado });
+    const copia = copiaDeOferta(conductorId, conductor, { nuevo, estado: leido.estado });
     tx.set(ref, cambiosAceptarContraoferta(valor, copia), { merge: true });
     escribirEstado(tx, leido.estadoRef, r);
     return { ok: true };
@@ -490,7 +496,7 @@ module.exports = {
   normalizarEstado,
   revisarAbierta,
   revisarValor,
-  revisarMembresia,
+  revisarHabilitado,
   revisarConductor,
   ofertaVigente,
   copiaConductor,

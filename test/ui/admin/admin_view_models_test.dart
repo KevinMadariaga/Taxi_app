@@ -466,4 +466,50 @@ void main() {
       expect(vm.canActivate, isTrue);
     });
   });
+
+  group('ajustes: terminar membresías (RF-72)', () {
+    AdminSettingsViewModel build(FakeDriverStatusRepository status) {
+      final vm = AdminSettingsViewModel(
+        auth: auth,
+        users: FakeManagedUserRepository(),
+        status: status,
+      );
+      addTearDown(vm.dispose);
+      return vm;
+    }
+
+    test('se puede terminar una sola vez y después ya no', () async {
+      final status = FakeDriverStatusRepository();
+      final vm = build(status);
+      expect(vm.canTerminate, isFalse);
+      await pumpEventQueue();
+      expect(vm.canTerminate, isTrue);
+
+      await vm.terminate.execute();
+      await pumpEventQueue();
+      expect(status.terminations, 1);
+      expect(vm.program!.membershipEndedAt, isNotNull);
+      expect(vm.canTerminate, isFalse);
+    });
+
+    test('con la comisión activa ya terminaron: no se ofrece', () async {
+      final vm = build(
+        FakeDriverStatusRepository(
+          program: CommissionProgram(startsAt: DateTime(2026, 12, 20)),
+        ),
+      );
+      await pumpEventQueue();
+      expect(vm.canTerminate, isFalse);
+    });
+
+    test('si falla, queda el error y se puede intentar otra vez', () async {
+      final status = FakeDriverStatusRepository()
+        ..error = const AppException('Solo un administrador.');
+      final vm = build(status);
+      await pumpEventQueue();
+      await vm.terminate.execute();
+      expect(vm.terminate.result, isA<Error<void>>());
+      expect(vm.canTerminate, isTrue);
+    });
+  });
 }

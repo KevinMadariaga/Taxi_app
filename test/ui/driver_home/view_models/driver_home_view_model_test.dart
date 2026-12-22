@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:taxi_app/domain/models/account_profile.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
@@ -42,11 +41,10 @@ void main() {
   late List<DriverHomeEvent> events;
 
   const here = Coordinates(10, 10);
+  const verifiedStatus = DriverStatus(identity: IdentityState.verified);
 
   DriverProfile profile({
     bool connected = true,
-    bool member = true,
-    DateTime? expires,
     String name = 'Ana Ruiz',
     String? vehicle = 'carro',
     int ratingCount = 3,
@@ -55,8 +53,6 @@ void main() {
     name: name,
     vehicleType: vehicle,
     isConnected: connected,
-    membershipActive: member,
-    membershipExpiresAt: expires,
     rating: 4.5,
     ratingCount: ratingCount,
   );
@@ -98,6 +94,13 @@ void main() {
     vm.start();
   }
 
+  /// Otro view model con lo que la prueba preparó; el del `setUp` se cierra
+  /// para que no publique también.
+  void rebuild() {
+    vm.dispose();
+    build();
+  }
+
   // El error del perfil se reporta a Crashlytics.
   setUpAll(setupFirebaseForTests);
 
@@ -110,7 +113,7 @@ void main() {
     alerts = FakeTripAlertsRepository();
     session = FakeSessionRepository();
     support = FakeSupportChatRepository();
-    status = FakeDriverStatusRepository();
+    status = FakeDriverStatusRepository(status: verifiedStatus);
     wallet = FakeWalletRepository();
     build();
   });
@@ -430,114 +433,225 @@ void main() {
       expect(vm.toggleConnection.running, isFalse);
     });
 
-    test('la membresía del modo anterior ya no se escribe ni avisa', () async {
-      await connected(as: profile(connected: false, member: false));
+    test('la membresía ya no cuenta: ni se escribe ni avisa', () async {
       await connected(as: profile(connected: false));
+      await connected();
       expect(events, isEmpty);
       expect(alerts.alerts, isEmpty);
+      expect(users.driverCalls, isEmpty);
     });
+  });
 
-    test('vence sola a la hora exacta y lo desconecta', () {
-      fakeAsync((async) {
-        build();
-        // `DateTime.now()` no avanza con fake_async: se espera el plazo real.
-        users.emitDriver(
-          profile(
-            expires: DateTime.now().add(const Duration(milliseconds: 200)),
-          ),
-        );
-        async.flushMicrotasks();
-        expect(vm.hasMembership, isTrue);
-        final end = DateTime.now().add(const Duration(milliseconds: 250));
-        while (DateTime.now().isBefore(end)) {}
-        async.elapse(const Duration(seconds: 1));
-        expect(vm.hasMembership, isFalse);
-        expect(users.driverCalls, ['desconectar']);
-        // Sale del mapa sin esperar la desconexión. (`isOpenWatched` no
-        // sirve aquí: el view model del `setUp` también escucha.)
-        expect(presence.removals, 1);
-      });
-    });
-
-    test('vencida con la app cerrada: se desconecta y no publica', () async {
-      final expired = profile(
-        member: false,
-        expires: DateTime.now().subtract(const Duration(days: 1)),
-      );
-      // El servidor confirma que sigue vencida.
-      users.account = AccountProfile(driver: expired);
-      await connected(
-        as: profile(
-          member: false,
-          expires: DateTime.now().subtract(const Duration(days: 1)),
-        ),
-      );
-      // Llega otro perfil todavía conectado: no se escribe otra vez.
-      await connected(
-        as: profile(
-          member: false,
-          expires: DateTime.now().subtract(const Duration(days: 1)),
-        ),
-      );
-      await vm.prepareLocation();
-      expect(vm.hasMembership, isFalse);
-      expect(users.driverCalls.where((c) => c == 'desconectar'), hasLength(1));
-      // No espera solicitudes que nunca va a recibir.
-      expect(vm.isReady, isTrue);
-      expect(trips.isOpenWatched, isFalse);
-      expect(presence.published, isEmpty);
-    });
-
-    test('al abrir con un vencimiento viejo en memoria no lo desconecta si el '
-        'servidor dice que la renovaron', () async {
-      users.account = AccountProfile(
-        driver: profile(expires: DateTime.now().add(const Duration(days: 30))),
-      );
-      await connected(
-        as: profile(
-          member: false,
-          expires: DateTime.now().subtract(const Duration(days: 1)),
-        ),
-      );
-      await vm.prepareLocation();
-      expect(users.driverCalls, isNot(contains('desconectar')));
-      // Mientras tanto no aparece en el mapa.
-      expect(presence.published, isEmpty);
-    });
-
+  group('actualización obligatoria (001 RF-74)', () {
     test(
-      'al abrir vencida, si el servidor no responde lo desconecta',
+      'se desconecta: ni publica, ni recibe, ni vuelve a conectarse',
       () async {
-        users.account = null;
-        await connected(
-          as: profile(
-            member: false,
-            expires: DateTime.now().subtract(const Duration(days: 1)),
-          ),
-        );
-        expect(users.driverCalls, contains('desconectar'));
+        await connected();
+        trips.emitOpen([request('a')]);
+        await settle();
+        expect(vm.requests, isNotEmpty);
+
+        vm.suspendForUpdate();
+        await settle();
+        expect(presence.removals, 1);
+        expect(trips.isOpenWatched, isFalse);
+        expect(vm.requests, isEmpty);
+        expect(users.driverCalls, ['desconectar']);
+
+        // Aunque el perfil llegue otra vez "Conectado", sigue fuera.
+        presence.published.clear();
+        await connected();
+        await vm.refreshPosition();
+        expect(presence.published, isEmpty);
+        expect(trips.isOpenWatched, isFalse);
+
+        vm.suspendForUpdate();
+        await settle();
+        expect(users.driverCalls, ['desconectar'], reason: 'una sola vez');
       },
     );
 
-    test('renovada estando "Conectado" empieza a recibir', () async {
-      // El servidor aún la ve vencida: no publica, pero la renovación llega.
-      users.account = AccountProfile(
-        driver: profile(
-          member: false,
-          expires: DateTime.now().subtract(const Duration(days: 1)),
-        ),
-      );
-      await connected(
-        as: profile(
-          member: false,
-          expires: DateTime.now().subtract(const Duration(days: 1)),
-        ),
-      );
-      expect(trips.isOpenWatched, isFalse);
-      await connected(
-        as: profile(expires: DateTime.now().add(const Duration(days: 30))),
-      );
+    test('desconectado no escribe nada', () async {
+      await connected(as: profile(connected: false));
+      vm.suspendForUpdate();
+      await settle();
+      expect(users.driverCalls, isEmpty);
+      await connected();
+      expect(presence.published, isEmpty);
+    });
+  });
+
+  group('fase previa (002 RF-46)', () {
+    test('sin validar: publica, recibe y ve la alerta', () async {
+      status.status = DriverStatus.empty;
+      rebuild();
+      await connected();
+      expect(vm.commissionMode, isFalse);
+      expect(presence.published, [here]);
       expect(trips.isOpenWatched, isTrue);
+      expect(vm.identityAlert, IdentityState.unverified);
+    });
+
+    for (final state in [
+      IdentityState.inReview,
+      IdentityState.rejected,
+      IdentityState.blocked,
+    ]) {
+      test('${state.name}: recibe igual y ve la alerta', () async {
+        status.status = DriverStatus(identity: state);
+        rebuild();
+        await connected();
+        expect(presence.published, [here]);
+        expect(vm.identityAlert, state);
+      });
+    }
+
+    test('validado: sin alerta', () async {
+      await connected();
+      expect(vm.identityAlert, isNull);
+    });
+
+    test('deshabilitado o en pausa no publica ni recibe', () async {
+      status.status = const DriverStatus(
+        identity: IdentityState.verified,
+        disabled: true,
+      );
+      rebuild();
+      await connected();
+      expect(presence.published, isEmpty);
+      expect(trips.isOpenWatched, isFalse);
+
+      status.emit(
+        DriverStatus(
+          identity: IdentityState.verified,
+          pausedUntil: DateTime.now().add(const Duration(hours: 1)),
+        ),
+      );
+      await settle();
+      expect(presence.published, isEmpty);
+
+      status.emit(verifiedStatus);
+      await settle();
+      expect(presence.published, [here]);
+      expect(trips.isOpenWatched, isTrue);
+    });
+
+    test('sin el programa todavía no publica', () async {
+      final program = StreamController<CommissionProgram>();
+      addTearDown(program.close);
+      status = _SlowProgram(program.stream, verifiedStatus);
+      rebuild();
+      await connected();
+      expect(presence.published, isEmpty);
+      program.add(CommissionProgram.none);
+      await settle();
+      expect(presence.published, [here]);
+    });
+
+    test('un tester pasa al modo comisión en su fecha, sin reiniciar', () {
+      fakeAsync((async) {
+        status.status = DriverStatus(
+          identity: IdentityState.unverified,
+          testerSince: DateTime.now().add(const Duration(milliseconds: 200)),
+        );
+        rebuild();
+        users.emitDriver(profile());
+        async.flushMicrotasks();
+        expect(vm.commissionMode, isFalse);
+        expect(presence.published, [here]);
+        // `DateTime.now()` no avanza con fake_async: se espera el plazo real.
+        final end = DateTime.now().add(const Duration(milliseconds: 250));
+        while (DateTime.now().isBefore(end)) {}
+        async.elapse(const Duration(seconds: 1));
+        expect(vm.commissionMode, isTrue);
+        // Sin validar ya no recibe: sale del mapa.
+        expect(trips.isOpenWatched, isFalse);
+        expect(presence.removals, greaterThanOrEqualTo(1));
+        vm.dispose();
+      });
+    });
+
+    test('cerrar la pantalla cancela el reloj del cambio de fase', () {
+      fakeAsync((async) {
+        status.status = DriverStatus(
+          identity: IdentityState.verified,
+          testerSince: DateTime.now().add(const Duration(days: 1)),
+        );
+        rebuild();
+        users.emitDriver(profile());
+        async.flushMicrotasks();
+        final pending = async.pendingTimers.length;
+        vm.dispose();
+        expect(async.pendingTimers.length, lessThan(pending));
+      });
+    });
+  });
+
+  group('aceptar sin la identidad validada (002 RF-48)', () {
+    Future<void> openWith(DriverStatus value) async {
+      status.status = value;
+      rebuild();
+      await connected();
+      trips.emitOpen([request('a')]);
+      await settle();
+      vm.openRequest(vm.requests.single);
+      await settle();
+    }
+
+    for (final state in [
+      IdentityState.unverified,
+      IdentityState.rejected,
+      IdentityState.inReview,
+      IdentityState.blocked,
+    ]) {
+      test('${state.name}: ni acepta ni contraoferta en el servidor', () async {
+        await openWith(DriverStatus(identity: state));
+        await vm.accept.execute();
+        expect(
+          (vm.accept.result as Error).error,
+          isA<IdentityRequiredException>().having(
+            (e) => e.state,
+            'state',
+            state,
+          ),
+        );
+        await vm.sendCounteroffer.execute(12000);
+        expect(
+          (vm.sendCounteroffer.result as Error).error,
+          isA<IdentityRequiredException>(),
+        );
+        expect(trips.calls.where((c) => !c.startsWith('visto')), isEmpty);
+        // La solicitud sigue en pantalla.
+        expect(vm.selected?.id, 'a');
+        expect(events, isEmpty);
+      });
+    }
+
+    test('sin estado conocido pregunta al servidor', () async {
+      final statuses = StreamController<DriverStatus>();
+      addTearDown(statuses.close);
+      status = _SlowStatus(statuses.stream);
+      rebuild();
+      await connected();
+      trips.emitOpen([request('a')]);
+      await settle();
+      vm.openRequest(vm.requests.single);
+      await vm.accept.execute();
+      expect(trips.calls, contains('conductorAcepta:a'));
+    });
+
+    test('el servidor rechaza por la identidad: la solicitud sigue', () async {
+      await openWith(verifiedStatus);
+      trips.writeResult = const Result.error(
+        IdentityRequiredException(IdentityState.inReview),
+      );
+      await vm.accept.execute();
+      expect(
+        (vm.accept.result as Error).error,
+        isA<IdentityRequiredException>(),
+      );
+      expect(vm.selected?.id, 'a');
+      expect(events, isEmpty);
     });
   });
 
@@ -836,24 +950,24 @@ void main() {
     );
 
     Future<void> commission(DriverStatus value) async {
-      status.emitProgram(CommissionProgram(testers: {'c1': past}));
+      status.emitProgram(CommissionProgram(startsAt: past));
       status.emit(value);
       await settle();
     }
 
-    test('antes de que rija, todo como hoy: membresía y sin avisos', () async {
+    test('antes de que rija: sin avisos de saldo', () async {
       status.emit(DriverStatus.empty);
-      await connected(as: profile(member: false));
+      await connected(as: profile());
       expect(vm.commissionMode, isFalse);
-      expect(presence.published, isEmpty);
+      expect(presence.published, [here]);
       expect(vm.showLowBalance, isFalse);
       expect(vm.firstTripNotice, isFalse);
     });
 
-    test('publica solo si puede recibir; la membresía no cuenta', () async {
+    test('publica solo si puede recibir', () async {
       await commission(const DriverStatus(identity: IdentityState.inReview));
       // Membresía vencida: hoy lo desconectaría.
-      await connected(as: profile(expires: DateTime(2026)));
+      await connected();
       expect(presence.published, isEmpty);
       expect(trips.isOpenWatched, isFalse);
 
@@ -861,8 +975,6 @@ void main() {
       await settle();
       expect(presence.published, [here]);
       expect(trips.isOpenWatched, isTrue);
-      // Ni vence la membresía ni lo desconecta por ella.
-      expect(users.driverCalls, isNot(contains('vencer')));
       expect(users.driverCalls, isNot(contains('desconectar')));
     });
 
@@ -875,7 +987,7 @@ void main() {
           firstTripPending: false,
         ),
       );
-      await connected(as: profile(member: false));
+      await connected(as: profile());
       expect(presence.published, [here]);
       expect(vm.showLowBalance, isTrue);
       status.emit(verified);
@@ -885,7 +997,7 @@ void main() {
 
     test('primera carrera: avisa que no paga comisión (RF-58)', () async {
       await commission(const DriverStatus(identity: IdentityState.verified));
-      await connected(as: profile(member: false));
+      await connected(as: profile());
       expect(vm.firstTripNotice, isTrue);
       expect(vm.showLowBalance, isFalse);
     });
@@ -894,7 +1006,7 @@ void main() {
       'sin saldo para esta: no la toma y la tarjeta sigue (RF-19)',
       () async {
         await commission(verified);
-        await connected(as: profile(member: false));
+        await connected(as: profile());
         trips.emitOpen([request('a')]);
         await settle();
         vm.openRequest(vm.requests.single);
@@ -919,7 +1031,7 @@ void main() {
 
     test('valor cambiado: no se asigna y queda la tarjeta (RF-55)', () async {
       await commission(verified);
-      await connected(as: profile(member: false));
+      await connected(as: profile());
       trips.emitOpen([request('a')]);
       await settle();
       vm.openRequest(vm.requests.single);
@@ -946,7 +1058,7 @@ void main() {
           firstTripPending: false,
         ),
       );
-      await connected(as: profile(member: false));
+      await connected(as: profile());
       expect(events.whereType<FirstTripCompleted>(), hasLength(1));
       // Una vez por pantalla.
       status.emit(
@@ -981,7 +1093,7 @@ void main() {
           balance: 1500,
         ),
       );
-      await connected(as: profile(member: false));
+      await connected(as: profile());
       expect(events.whereType<FirstTripCompleted>(), isEmpty);
     });
   });
@@ -1015,4 +1127,24 @@ void main() {
     trips.emitAssigned('a');
     await settle();
   });
+}
+
+/// El programa llega cuando lo manda la prueba.
+class _SlowProgram extends FakeDriverStatusRepository {
+  _SlowProgram(this._program, DriverStatus status) : super(status: status);
+
+  final Stream<CommissionProgram> _program;
+
+  @override
+  Stream<CommissionProgram> watchProgram() => _program;
+}
+
+/// El estado del conductor no llega (sin red ni caché).
+class _SlowStatus extends FakeDriverStatusRepository {
+  _SlowStatus(this._status);
+
+  final Stream<DriverStatus> _status;
+
+  @override
+  Stream<DriverStatus> watch(String uid) => _status;
 }
