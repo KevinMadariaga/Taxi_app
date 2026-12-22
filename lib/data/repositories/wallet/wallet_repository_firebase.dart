@@ -1,0 +1,50 @@
+import 'package:taxi_app/data/services/wallet/wallet_service.dart';
+import 'package:taxi_app/domain/models/recharge.dart';
+import 'package:taxi_app/domain/models/wallet_movement.dart';
+import 'package:taxi_app/utils/result.dart';
+
+import 'wallet_repository.dart';
+
+class WalletRepositoryFirebase implements WalletRepository {
+  WalletRepositoryFirebase({required WalletService service})
+    : _service = service;
+
+  final WalletService _service;
+
+  @override
+  Stream<List<WalletMovement>> watchMovements(String uid, {int limit = 100}) =>
+      _service.watchMovements(uid, limit: limit);
+
+  @override
+  Stream<WalletMovement?> watchCommission(String uid, String tripId) =>
+      _service.watchCommission(uid, tripId);
+
+  @override
+  Stream<List<Recharge>> watchRecharges(String uid) =>
+      _service.watchRecharges(uid);
+
+  @override
+  Future<Result<List<RechargeQuote>>> quote() => guardResult(_service.quote);
+
+  @override
+  Future<Result<String>> createRecharge(int balance) =>
+      guardResult(() => _service.createRecharge(balance));
+
+  @override
+  Future<Result<void>> adjust({
+    required String driverId,
+    required int amount,
+    required String reason,
+    bool resolveReview = false,
+  }) => guardResult(
+    () => _service.adjust(
+      driverId: driverId,
+      amount: amount,
+      reason: reason,
+      resolveReview: resolveReview,
+    ),
+  );
+
+  @override
+  Stream<List<Recharge>> watchFlagged() => _service.watchFlagged();
+}

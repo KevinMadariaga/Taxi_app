@@ -6,28 +6,38 @@ import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/data/repositories/admin_inbox/admin_inbox_repository.dart';
 import 'package:taxi_app/data/repositories/driver_pause/driver_pause_repository.dart';
 import 'package:taxi_app/data/repositories/driver_presence/driver_presence_repository.dart';
+import 'package:taxi_app/data/repositories/driver_status/driver_status_repository.dart';
+import 'package:taxi_app/data/repositories/identity/identity_repository.dart';
 import 'package:taxi_app/data/repositories/external_apps/external_apps_repository.dart';
 import 'package:taxi_app/data/repositories/managed_user/managed_user_repository.dart';
 import 'package:taxi_app/data/repositories/membership/membership_repository.dart';
 import 'package:taxi_app/data/repositories/report/report_repository.dart';
 import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
+import 'package:taxi_app/data/repositories/wallet/wallet_repository.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/domain/models/driver_status.dart';
+import 'package:taxi_app/domain/models/identity_review.dart';
 import 'package:taxi_app/domain/models/live_trip.dart';
 import 'package:taxi_app/domain/models/membership_payment.dart';
+import 'package:taxi_app/domain/models/recharge.dart';
 import 'package:taxi_app/domain/models/trip.dart';
-import 'package:taxi_app/ui/admin_activation/widgets/admin_activation_screen.dart';
+import 'package:taxi_app/domain/models/wallet_movement.dart';
 import 'package:taxi_app/ui/admin_driver/widgets/admin_driver_screen.dart';
 import 'package:taxi_app/ui/admin_home/widgets/admin_home_screen.dart';
 import 'package:taxi_app/ui/admin_settings/widgets/admin_settings_screen.dart';
+import 'package:taxi_app/ui/core/widgets/app_button.dart';
 
 import '../../../testing/fakes/fake_admin_inbox_repository.dart';
 import '../../../testing/fakes/fake_driver_pause_repository.dart';
 import '../../../testing/fakes/fake_driver_presence_repository.dart';
+import '../../../testing/fakes/fake_driver_status_repository.dart';
 import '../../../testing/fakes/fake_external_apps_repository.dart';
+import '../../../testing/fakes/fake_identity_repository.dart';
 import '../../../testing/fakes/fake_managed_user_repository.dart';
 import '../../../testing/fakes/fake_membership_repository.dart';
 import '../../../testing/fakes/fake_report_repository.dart';
 import '../../../testing/fakes/fake_trip_repository.dart';
+import '../../../testing/fakes/fake_wallet_repository.dart';
 import '../../test_helpers/pump_screen.dart';
 
 void main() {
@@ -36,30 +46,61 @@ void main() {
   late FakeTripRepository trips;
   late FakeAdminInboxRepository inbox;
   late FakeDriverPauseRepository pauses;
+  late FakeIdentityRepository identity;
+  late FakeWalletRepository wallet;
+  late FakeDriverStatusRepository status;
 
   setUp(() {
+    identity = FakeIdentityRepository();
     final now = DateTime.now();
+    wallet = FakeWalletRepository()
+      ..movements = [
+        WalletMovement(
+          id: 'revision_s2',
+          type: WalletMovementType.commission,
+          amount: 0,
+          tripFare: 8000,
+          underReview: true,
+          createdAt: now,
+        ),
+        const WalletMovement(
+          id: 'recarga_r1',
+          type: WalletMovementType.recharge,
+          amount: 10000,
+          balanceAfter: 12500,
+        ),
+      ]
+      ..recharges = [
+        Recharge(
+          reference: 'r1',
+          driverId: 'd2',
+          balance: 10000,
+          amountToPay: 11200,
+          status: RechargeStatus.approved,
+          flags: const ['segunda_transaccion'],
+          createdAt: now,
+        ),
+      ];
+    status = FakeDriverStatusRepository(
+      status: const DriverStatus(
+        identity: IdentityState.verified,
+        balance: 12500,
+        firstTripPending: false,
+        pendingReview: true,
+      ),
+    );
     users = FakeManagedUserRepository([
       fakeManagedDriver(requested: true, firstName: 'María Fernanda'),
-      fakeManagedDriver(
-        id: 'd2',
-        firstName: 'Luz',
-        expiresAt: now.add(const Duration(days: 3)),
-      ),
+      fakeManagedDriver(id: 'd2', firstName: 'Luz'),
       fakeManagedDriver(id: 'd3', firstName: 'Noé'),
       fakeManagedClient(registeredAt: now),
     ]);
     memberships = FakeMembershipRepository()
-      ..payments = [
-        MembershipPayment(
-          id: 'p1',
-          driverId: 'd2',
-          driverName: 'Luz Ortiz',
-          days: 30,
-          amount: 30000,
-          paidAt: now,
-        ),
-      ];
+      ..payments = {
+        'd2': [
+          MembershipPayment(id: 'p1', days: 30, amount: 30000, paidAt: now),
+        ],
+      };
     trips = FakeTripRepository()
       ..live = [
         LiveTrip(
@@ -92,6 +133,9 @@ void main() {
       Provider<TripRepository>.value(value: trips),
       Provider<AdminInboxRepository>.value(value: inbox),
       Provider<DriverPauseRepository>.value(value: pauses),
+      Provider<IdentityRepository>.value(value: identity),
+      Provider<DriverStatusRepository>.value(value: status),
+      Provider<WalletRepository>.value(value: wallet),
       Provider<DriverPresenceRepository>.value(
         value: FakeDriverPresenceRepository(),
       ),
@@ -135,20 +179,8 @@ void main() {
       Navigator.of(tester.element(find.text('Deshabilitar'))).pop();
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Membresías').first);
-      await tester.pumpAndSettle();
-      expect(find.text('Enviarle un recordatorio'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text(r'$30.000'),
-        200,
-        scrollable: find
-            .descendant(
-              of: find.byType(CustomScrollView).last,
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-      expect(tester.takeException(), isNull);
+      // Sin pestaña de membresías (RF-3).
+      expect(find.text('Membresías'), findsNothing);
 
       await tester.tap(find.text('Más'));
       await tester.pumpAndSettle();
@@ -160,7 +192,8 @@ void main() {
     testWidgets('la ficha del conductor se acomoda a $name', (tester) async {
       await show(tester, const AdminDriverScreen(driverId: 'd2'), variant: v);
       expect(find.text('Luz Ortiz'), findsOneWidget);
-      expect(find.text('Revocar'), findsOneWidget);
+      expect(find.text('Revocar'), findsNothing);
+      expect(find.text(r'$12.500'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('Quitar como conductor'),
         200,
@@ -174,27 +207,22 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('aprobar se acomoda a $name', (tester) async {
-      await show(
-        tester,
-        AdminActivationScreen(driver: fakeManagedDriver(requested: true)),
-        variant: v,
-      );
-      await tester.scrollUntilVisible(
-        find.text('¿Cuánto pagó?'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tapText(tester, '15');
-      await tester.enterText(find.byType(TextField), '20000');
+    testWidgets('ajustar saldo se acomoda a $name', (tester) async {
+      await show(tester, const AdminDriverScreen(driverId: 'd2'), variant: v);
+      await tapText(tester, 'Ajustar saldo');
+      expect(find.text('Ajustar saldo'), findsWidgets);
+      await tester.enterText(find.byType(TextField).first, '3000');
       await tester.pumpAndSettle();
-      expect(find.textContaining('El pago queda guardado.'), findsOneWidget);
-      await tapText(tester, 'Aprobar');
-      expect(memberships.activated.single.days, 15);
-      expect(memberships.activated.single.amount, 20000);
       expect(tester.takeException(), isNull);
-      await tester.pump(const Duration(seconds: 5));
+      // El teclado abierto oculta el botón: se sigue con "Listo".
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      addTearDown(tester.view.resetViewInsets);
       await tester.pumpAndSettle();
+      expect(find.text('Aplicar ajuste'), findsNothing);
+      expect(tester.takeException(), isNull);
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      await close(tester);
     });
   }
 
@@ -205,9 +233,195 @@ void main() {
     expect(find.textContaining(r'Ofrece $7.000'), findsOneWidget);
     Navigator.of(tester.element(find.textContaining('Ofrece'))).pop();
     await tester.pumpAndSettle();
-    await tapText(tester, '1 conductor quiere activarse');
-    expect(find.text('Revisar activación'), findsOneWidget);
+    // Pedir ser conductor ya no pide activar una membresía.
+    expect(find.textContaining('activarse'), findsNothing);
     await close(tester);
+  });
+
+  testWidgets('pagos por revisar: varios abren la lista y uno, la ficha', (
+    tester,
+  ) async {
+    wallet.flagged = [
+      Recharge(
+        reference: 'r1',
+        driverId: 'd2',
+        balance: 10000,
+        status: RechargeStatus.approved,
+        flags: const ['revertida'],
+        createdAt: DateTime.now(),
+      ),
+      Recharge(
+        reference: 'r2',
+        driverId: 'd3',
+        balance: 20000,
+        status: RechargeStatus.review,
+        flags: const ['monto_distinto'],
+        createdAt: DateTime.now(),
+      ),
+    ];
+    status.pendingReview = ['d3'];
+    await show(tester, const AdminHomeScreen());
+    expect(find.text('1 cobro por revisar'), findsOneWidget);
+    await tapText(tester, '2 pagos por revisar');
+    expect(find.text('Pagos por revisar'), findsOneWidget);
+    expect(find.text('Revertida'), findsOneWidget);
+    await tapText(tester, 'Noé Ortiz');
+    expect(find.text('Conductor'), findsWidgets);
+    await close(tester);
+  });
+
+  IdentityReview review(String id) => IdentityReview(
+    driverId: id,
+    submission: IdentitySubmission(id: 'e$id'),
+  );
+
+  testWidgets('sin conductores por validar no sale el pendiente', (
+    tester,
+  ) async {
+    await show(tester, const AdminHomeScreen());
+    expect(find.textContaining('por validar'), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('uno por validar, en singular, abre la lista', (tester) async {
+    identity.pending = [review('d1')];
+    await show(tester, const AdminHomeScreen());
+    await tapText(tester, '1 conductor por validar');
+    expect(
+      find.textContaining('ruta /admin/validar-identidad'),
+      findsOneWidget,
+    );
+    await close(tester);
+  });
+
+  testWidgets('varios por validar, en plural', (tester) async {
+    identity.pending = [review('d1'), review('d2'), review('d3')];
+    await show(tester, const AdminHomeScreen());
+    expect(find.text('3 conductores por validar'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('la ficha abre la identidad del conductor', (tester) async {
+    await show(tester, const AdminDriverScreen(driverId: 'd2'));
+    await tester.scrollUntilVisible(
+      find.text('Identidad'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tapText(tester, 'Identidad');
+    expect(find.text('Revisar identidad'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('la ficha muestra saldo, movimientos y recargas con marcas, y '
+      'los pagos de membresía', (tester) async {
+    memberships.payments = {...memberships.payments};
+    await show(tester, const AdminDriverScreen(driverId: 'd2'));
+    expect(find.text(r'$12.500'), findsOneWidget);
+    expect(find.text('Cobro por revisar'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Segundo pago'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    // El cobro de $0 que quedó para revisión (RF-13).
+    expect(find.text('En revisión'), findsOneWidget);
+    expect(find.text('Sí'), findsNWidgets(2));
+    expect(find.text(r'Pagó $11.200 · ref. r1'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Pagos de membresía'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining(r'$30.000'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('ajustar: sin motivo el botón no sirve; con motivo resta', (
+    tester,
+  ) async {
+    await show(tester, const AdminDriverScreen(driverId: 'd2'));
+    await tapText(tester, 'Ajustar saldo');
+    Finder apply() => find.ancestor(
+      of: find.text('Aplicar ajuste'),
+      matching: find.byType(AppButton),
+    );
+    expect(tester.widget<AppButton>(apply()).onPressed, isNull);
+    await tapText(tester, 'Restar');
+    await tester.enterText(find.byType(TextField).first, '5000');
+    await tester.pumpAndSettle();
+    expect(tester.widget<AppButton>(apply()).onPressed, isNull);
+    await tester.enterText(find.byType(TextField).last, 'Cobro repetido');
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Resolver también el cobro por revisar');
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(tester.widget<AppButton>(apply()).onPressed, isNotNull);
+    await tapText(tester, 'Aplicar ajuste');
+    expect(wallet.adjustments.single, (
+      driverId: 'd2',
+      amount: -5000,
+      reason: 'Cobro repetido',
+      resolveReview: true,
+    ));
+    expect(find.text('Saldo ajustado'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await close(tester);
+  });
+
+  testWidgets('ajustar: \$0 cierra la revisión sin cobrar', (tester) async {
+    await show(tester, const AdminDriverScreen(driverId: 'd2'));
+    await tapText(tester, 'Ajustar saldo');
+    Finder apply() => find.ancestor(
+      of: find.text('Aplicar ajuste'),
+      matching: find.byType(AppButton),
+    );
+    await tester.enterText(find.byType(TextField).first, '0');
+    await tester.enterText(find.byType(TextField).last, 'No se cobra');
+    await tester.pumpAndSettle();
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(
+      find.text(r'Con $0 se cierra la revisión sin cobrar.'),
+      findsNothing,
+    );
+    expect(tester.widget<AppButton>(apply()).onPressed, isNull);
+    await tapText(tester, 'Resolver también el cobro por revisar');
+    expect(
+      find.text(r'Con $0 se cierra la revisión sin cobrar.'),
+      findsOneWidget,
+    );
+    expect(tester.widget<AppButton>(apply()).onPressed, isNotNull);
+    await tapText(tester, 'Aplicar ajuste');
+    expect(wallet.adjustments.single, (
+      driverId: 'd2',
+      amount: 0,
+      reason: 'No se cobra',
+      resolveReview: true,
+    ));
+    await tester.pump(const Duration(seconds: 5));
+    await close(tester);
+  });
+
+  testWidgets('activar la comisión pide dos confirmaciones', (tester) async {
+    await show(tester, const AdminSettingsScreen());
+    await tapText(tester, 'Activar comisión');
+    expect(find.textContaining('10 % de cada carrera'), findsOneWidget);
+    await tapText(tester, 'Continuar');
+    expect(find.text('¿Activarla ahora?'), findsOneWidget);
+    // Cancelar en la segunda no activa nada.
+    await tapText(tester, 'Cancelar');
+    expect(status.activations, 0);
+
+    await tapText(tester, 'Activar comisión');
+    await tapText(tester, 'Continuar');
+    await tapText(tester, 'Activar comisión');
+    expect(status.activations, 1);
+    expect(find.text('Comisión activada'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Activa desde el'), findsOneWidget);
+    expect(find.text('Activar comisión'), findsNothing);
   });
 
   testWidgets('la ficha de alguien que ya no existe lo dice', (tester) async {

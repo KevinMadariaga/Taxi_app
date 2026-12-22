@@ -1,17 +1,20 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taxi_app/domain/models/trip.dart';
+import 'package:taxi_app/domain/models/wallet_movement.dart';
 import 'package:taxi_app/ui/trip_summary/view_models/trip_summary_view_model.dart';
 
 import '../../../../testing/fakes/fake_app_feedback_repository.dart';
 import '../../../../testing/fakes/fake_auth_repository.dart';
 import '../../../../testing/fakes/fake_trip_alerts_repository.dart';
 import '../../../../testing/fakes/fake_trip_repository.dart';
+import '../../../../testing/fakes/fake_wallet_repository.dart';
 
 const _done = Trip(id: 'v1', status: 'completado', fare: 11000);
 
 void main() {
   late FakeTripRepository trips;
   late FakeTripAlertsRepository alerts;
+  late FakeWalletRepository wallet;
 
   TripSummaryViewModel build({required bool asDriver, bool pending = false}) {
     final vm = TripSummaryViewModel(
@@ -22,6 +25,7 @@ void main() {
       alerts: alerts,
       feedback: FakeAppFeedbackRepository(),
       auth: FakeAuthRepository(currentUserId: 'u1'),
+      wallet: wallet,
     )..start();
     addTearDown(vm.dispose);
     return vm;
@@ -30,6 +34,29 @@ void main() {
   setUp(() {
     trips = FakeTripRepository();
     alerts = FakeTripAlertsRepository();
+    wallet = FakeWalletRepository();
+  });
+
+  test('el conductor recibe la comisión cuando el servidor la cobra', () async {
+    final vm = build(asDriver: true);
+    await pumpEventQueue();
+    expect(vm.commission, isNull);
+    wallet.emitCommission(
+      'v1',
+      const WalletMovement(
+        id: 'comision_v1',
+        type: WalletMovementType.commission,
+        amount: -600,
+        balanceAfter: 9400,
+        tripFare: 6000,
+      ),
+    );
+    await pumpEventQueue();
+    expect(vm.commission?.amount, -600);
+
+    final client = build(asDriver: false);
+    await pumpEventQueue();
+    expect(client.commission, isNull);
   });
 
   test(

@@ -15,7 +15,9 @@ import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.
 import 'package:taxi_app/domain/models/fare_rules.dart' as fare_rules;
 import 'package:taxi_app/domain/models/connected_driver.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
 import 'package:taxi_app/domain/models/trip_search.dart';
+import 'package:taxi_app/utils/app_exception.dart';
 import 'package:taxi_app/utils/command.dart';
 import 'package:taxi_app/utils/result.dart';
 
@@ -316,14 +318,32 @@ class TripSearchViewModel extends ChangeNotifier {
     return _trips.changeFare(requestId, value);
   }
 
-  Future<Result<void>> _acceptOffer(String driverId) =>
-      _trips.acceptOffer(requestId, driverId);
+  Future<Result<void>> _acceptOffer(String driverId) async {
+    final result = await _trips.acceptOffer(requestId, driverId);
+    // Ya no se puede aceptar (la retiró o ese conductor ya no puede tomar
+    // viajes): sale de la lista para que elija otra.
+    if (result case Error(error: OfferUnavailableException())) {
+      _hideOffersOf(driverId);
+    }
+    return result;
+  }
 
-  Future<Result<void>> _rejectOffer(String driverId) async {
+  /// Por qué no se pudo aceptar la última oferta; `null` si no falló.
+  String? get acceptOfferError => switch (acceptOffer.result) {
+    Error(error: final AppException e) => e.message,
+    Error() => 'No se pudo aceptar la oferta.',
+    _ => null,
+  };
+
+  void _hideOffersOf(String driverId) {
     for (final o in _search?.offers ?? const <Counteroffer>[]) {
       if (o.driverId == driverId) _rejected.add(o.key);
     }
     _notify();
+  }
+
+  Future<Result<void>> _rejectOffer(String driverId) async {
+    _hideOffersOf(driverId);
     return _trips.rejectOffer(requestId, driverId);
   }
 

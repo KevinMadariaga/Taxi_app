@@ -49,6 +49,30 @@
         { "fieldPath": "membresia", "order": "ASCENDING" },
         { "fieldPath": "membresiaVence", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "conductores_estado",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "identidad", "order": "ASCENDING" },
+        { "fieldPath": "envio.enviadoEn", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "recargas",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "conductorId", "order": "ASCENDING" },
+        { "fieldPath": "creadoEn", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "recargas",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "estado", "order": "ASCENDING" },
+        { "fieldPath": "creadoEn", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

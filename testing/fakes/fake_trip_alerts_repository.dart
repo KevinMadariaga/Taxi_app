@@ -85,10 +85,6 @@ class FakeTripAlertsRepository implements TripAlertsRepository {
   Future<void> cancelledByClient(String tripId) async =>
       alerts.add('cancelado por cliente');
 
-  @override
-  Future<void> membershipActivated(String driverId) async =>
-      alerts.add('membresia');
-
   /// Clientes cuyo aviso de solicitud se retiró.
   final dismissed = <String>{};
 

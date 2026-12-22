@@ -311,6 +311,34 @@ describe('usuarios', () => {
     );
   });
 
+  // Spec 001 RF-35: al crear su perfil nadie se pone lo que solo pone un
+  // administrador o el servidor. Antes solo se revisaba el rol.
+  test('un usuario nuevo NO crea su perfil con membresía ni deshabilitado', async () => {
+    const NUEVO = 'conductor-nuevo-sin-doc';
+    const db = como(env, NUEVO);
+    for (const campos of [
+      { membresia: 'activa' },
+      { membresia: '' },
+      { membresiaVence: new Date('2031-01-01') },
+      { membresiaDias: 30 },
+      { membresiaInicio: new Date() },
+      { deshabilitado: false },
+      { servicioActivo: true },
+    ]) {
+      await assertFails(db.doc(`usuarios/${NUEVO}`).set({ rol: 'conductor', ...campos }));
+    }
+    // UserFirestoreService.registerDriver escribe `servicioActivo: false`.
+    await assertSucceeds(
+      db.doc(`usuarios/${NUEVO}`).set({ rol: 'conductor', servicioActivo: false, solicitudConductor: true }),
+    );
+  });
+
+  test('el admin sí crea un perfil con membresía', async () => {
+    await assertSucceeds(
+      como(env, ADMIN).doc('usuarios/alta-admin').set({ rol: 'conductor', membresia: 'activa' }),
+    );
+  });
+
   // FcmService._persistToken: la escritura más frecuente de la app. Sin
   // `rol` en el patch a propósito — es EXACTAMENTE lo que manda el código
   // real (`fcm_service.dart:252-255`), a diferencia de una versión anterior

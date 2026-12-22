@@ -1,14 +1,40 @@
 import 'package:taxi_app/utils/app_exception.dart';
 
-/// El conductor intentó aceptar sin membresía vigente. Tipo propio porque la
-/// pantalla ofrece activarla.
-class MembershipInactiveException extends AppException {
-  const MembershipInactiveException()
-    : super('La necesitas para aceptar viajes.');
-}
-
 /// La solicitud salió de "buscando" antes de que el conductor respondiera.
 class RequestUnavailableException extends AppException {
   const RequestUnavailableException()
     : super('Otro conductor la tomó o el pasajero la canceló.');
+}
+
+/// Lado del cliente: la contraoferta ya no se puede aceptar (el conductor la
+/// retiró o ya no puede tomar viajes). No se dice por qué.
+class OfferUnavailableException extends AppException {
+  const OfferUnavailableException()
+    : super(
+        'Esa oferta ya no está disponible. Elige otra o espera más ofertas.',
+      );
+}
+
+/// No le alcanza el saldo para esta carrera (spec 001 RF-19). [required]:
+/// $2.000 o la comisión de la carrera, si es mayor.
+class InsufficientBalanceException extends AppException {
+  const InsufficientBalanceException(this.required)
+    : super('Recarga saldo para aceptar nuevas solicitudes');
+
+  final int required;
+}
+
+/// El cliente cambió el valor mientras el conductor la miraba (RF-55): no se
+/// asignó y se le muestra [newFare] para que decida de nuevo.
+class FareChangedException extends AppException {
+  const FareChangedException(this.newFare)
+    : super('El valor de la solicitud cambió.');
+
+  final double newFare;
+}
+
+/// No puede aceptar por algo que no es el saldo: identidad sin validar, pausa
+/// u otra carrera activa. El mensaje viene del servidor.
+class DriverNotAllowedException extends AppException {
+  const DriverNotAllowedException(super.message);
 }

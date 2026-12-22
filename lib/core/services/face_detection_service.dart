@@ -37,6 +37,20 @@ class FaceDetectionService {
     }
   }
 
+  /// Cuántos rostros razonablemente grandes hay en `imagePath`; `null` si el
+  /// detector falla, para que quien llama decida (validar la identidad lo
+  /// deja pasar: el administrador compara las fotos igual).
+  Future<int?> countFaces(String imagePath) async {
+    try {
+      final faces = await _detector.processImage(
+        InputImage.fromFilePath(imagePath),
+      );
+      return faces.length;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> dispose() async {
     try {
       await _detector.close();

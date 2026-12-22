@@ -1,0 +1,35 @@
+import 'package:taxi_app/domain/models/recharge.dart';
+import 'package:taxi_app/domain/models/wallet_movement.dart';
+import 'package:taxi_app/utils/result.dart';
+
+/// Saldo para comisiones de carreras: movimientos, recargas y pagos con
+/// Wompi. El saldo actual está en `DriverStatus.balance`.
+abstract class WalletRepository {
+  /// Del más reciente al más viejo; los últimos [limit].
+  Stream<List<WalletMovement>> watchMovements(String uid, {int limit = 100});
+
+  /// Comisión cobrada por [tripId]; `null` hasta que el servidor la cobra.
+  Stream<WalletMovement?> watchCommission(String uid, String tripId);
+
+  /// De la más reciente a la más vieja.
+  Stream<List<Recharge>> watchRecharges(String uid);
+
+  /// Las recargas con el desglose del servidor.
+  Future<Result<List<RechargeQuote>>> quote();
+
+  /// Crea el pago de la recarga de [balance] y devuelve el enlace de Wompi.
+  Future<Result<String>> createRecharge(int balance);
+
+  /// Administrador: suma ([amount] > 0) o resta saldo con motivo (RF-33).
+  /// [resolveReview] también resuelve el cobro por revisar.
+  Future<Result<void>> adjust({
+    required String driverId,
+    required int amount,
+    required String reason,
+    bool resolveReview = false,
+  });
+
+  /// Administrador: recargas por revisar, con segundo pago o revertidas, de
+  /// todos los conductores, de la más reciente a la más vieja.
+  Stream<List<Recharge>> watchFlagged();
+}

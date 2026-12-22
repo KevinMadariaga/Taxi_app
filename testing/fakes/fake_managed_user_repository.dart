@@ -12,9 +12,7 @@ ManagedUser fakeManagedDriver({
   String id = 'd1',
   String firstName = 'Jairo',
   String lastName = 'Ortiz',
-  DateTime? expiresAt,
   bool requested = false,
-  String receiptUrl = '',
   bool isDisabled = false,
 }) => ManagedUser(
   profile: AccountProfile(
@@ -28,9 +26,6 @@ ManagedUser fakeManagedDriver({
       vehicleType: 'carro',
       vehicleModel: 'Spark',
       vehicleColor: 'Rojo',
-      membershipActive: expiresAt != null,
-      membershipExpiresAt: expiresAt,
-      membershipDays: expiresAt == null ? null : 30,
       rating: 4.8,
       ratingCount: 12,
     ),
@@ -39,7 +34,6 @@ ManagedUser fakeManagedDriver({
   isRegistrationComplete: true,
   activationRequested: requested,
   activationRequestedAt: requested ? DateTime(2026, 12, 16, 8) : null,
-  receiptUrl: receiptUrl,
   isDisabled: isDisabled,
 );
 

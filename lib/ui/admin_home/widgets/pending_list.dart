@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/utils/moneda_format.dart';
 import 'package:taxi_app/domain/models/live_trip.dart';
+import 'package:taxi_app/ui/admin_driver/widgets/driver_account_section.dart'
+    show flagText, rechargeStatusText;
 import 'package:taxi_app/ui/admin_home/view_models/admin_home_view_model.dart';
-import 'package:taxi_app/ui/core/membership_text.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
 
 /// Lo que requiere atención, de lo más a lo menos urgente. Con [limit] solo
@@ -50,10 +51,11 @@ class PendingList extends StatelessWidget {
 
   static IconData _icon(PendingKind kind) => switch (kind) {
     PendingKind.waitingTrips => Icons.hourglass_bottom_rounded,
-    PendingKind.activations => Icons.person_add_alt_1_rounded,
+    PendingKind.identity => Icons.badge_outlined,
+    PendingKind.payments => Icons.payments_outlined,
+    PendingKind.charges => Icons.account_balance_wallet_outlined,
     PendingKind.reports => Icons.flag_outlined,
     PendingKind.messages => Icons.chat_bubble_outline_rounded,
-    PendingKind.expiring => Icons.event_busy_outlined,
     PendingKind.suggestions => Icons.lightbulb_outline_rounded,
   };
 
@@ -63,16 +65,16 @@ class PendingList extends StatelessWidget {
     return switch (kind) {
       PendingKind.waitingTrips =>
         one ? 'Nadie ha aceptado un viaje' : 'Nadie ha aceptado $count viajes',
-      PendingKind.activations =>
-        one
-            ? '1 conductor quiere activarse'
-            : '$count conductores quieren activarse',
+      PendingKind.identity =>
+        one ? '1 conductor por validar' : '$count conductores por validar',
+      PendingKind.payments =>
+        one ? '1 pago por revisar' : '$count pagos por revisar',
+      PendingKind.charges =>
+        one ? '1 cobro por revisar' : '$count cobros por revisar',
       PendingKind.reports =>
         one ? '1 reporte sin revisar' : '$count reportes sin revisar',
       PendingKind.messages =>
         one ? '1 mensaje sin responder' : '$count mensajes sin responder',
-      PendingKind.expiring =>
-        one ? '1 membresía vence pronto' : '$count membresías vencen pronto',
       PendingKind.suggestions =>
         one ? '1 sugerencia nueva' : '$count sugerencias nuevas',
     };
@@ -82,20 +84,12 @@ class PendingList extends StatelessWidget {
     switch (kind) {
       case PendingKind.waitingTrips:
         return waitingText(vm.waitingTrips.first, vm.now);
-      case PendingKind.activations:
-        final receipts = vm.activations
-            .where((d) => d.receiptUrl.isNotEmpty)
-            .length;
-        if (receipts > 0) {
-          return receipts == 1
-              ? '1 ya envió el comprobante'
-              : '$receipts ya enviaron el comprobante';
-        }
-        return vm.activations.map((d) => d.name).take(2).join(', ');
-      case PendingKind.expiring:
-        final first = vm.expiring.first;
-        return '${first.name}: ${membershipText(first, vm.now).toLowerCase()}';
-      case PendingKind.reports ||
+      case PendingKind.payments:
+        return vm.paymentDrivers.take(2).map(vm.nameOf).join(', ');
+      case PendingKind.charges:
+        return vm.chargeDrivers.take(2).map(vm.nameOf).join(', ');
+      case PendingKind.identity ||
+          PendingKind.reports ||
           PendingKind.messages ||
           PendingKind.suggestions:
         return null;
@@ -138,6 +132,52 @@ Future<void> showWaitingTrips(BuildContext context, AdminHomeViewModel vm) =>
         ],
       ),
     );
+
+/// Recargas de Wompi por revisar (RF-26, RF-29, RF-30) o cobros sin aplicar
+/// (RF-13): uno por conductor; tocarlo abre su ficha.
+Future<void> showDriversToReview(
+  BuildContext context,
+  AdminHomeViewModel vm, {
+  required bool payments,
+  required ValueChanged<String> onOpen,
+}) => showAdminSheet(
+  context,
+  title: payments ? 'Pagos por revisar' : 'Cobros por revisar',
+  listenable: vm,
+  builder: (sheet) {
+    final drivers = payments ? vm.paymentDrivers : vm.chargeDrivers;
+    return Column(
+      children: [
+        if (drivers.isEmpty)
+          const FilaOpcion(icono: Icons.check_rounded, titulo: 'Ya no hay'),
+        for (final id in drivers)
+          FilaOpcion(
+            icono: payments
+                ? Icons.payments_outlined
+                : Icons.account_balance_wallet_outlined,
+            titulo: vm.nameOf(id),
+            subtitulo: payments
+                ? _flagsOf(vm, id)
+                : 'Una carrera quedó sin cobrar: decide con un ajuste',
+            onTap: () {
+              Navigator.of(sheet).pop();
+              onOpen(id);
+            },
+          ),
+      ],
+    );
+  },
+);
+
+String _flagsOf(AdminHomeViewModel vm, String driverId) {
+  final recharges = vm.flaggedRecharges.where((r) => r.driverId == driverId);
+  return {
+    for (final r in recharges)
+      ...r.flags.isEmpty
+          ? [rechargeStatusText(r.status)]
+          : r.flags.map(flagText),
+  }.join(' · ');
+}
 
 /// Hoja inferior del panel, con título y el contenido al día.
 Future<void> showAdminSheet(

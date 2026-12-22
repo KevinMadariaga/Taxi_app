@@ -7,7 +7,9 @@ import 'package:taxi_app/data/repositories/app_feedback/app_feedback_repository.
 import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
 import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
 import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository.dart';
+import 'package:taxi_app/data/repositories/wallet/wallet_repository.dart';
 import 'package:taxi_app/domain/models/trip.dart';
+import 'package:taxi_app/domain/models/wallet_movement.dart';
 import 'package:taxi_app/ui/trip_summary/widgets/trip_summary_header.dart';
 import 'package:taxi_app/ui/trip_summary/widgets/trip_summary_screen.dart';
 
@@ -15,6 +17,7 @@ import '../../../../testing/fakes/fake_app_feedback_repository.dart';
 import '../../../../testing/fakes/fake_auth_repository.dart';
 import '../../../../testing/fakes/fake_trip_alerts_repository.dart';
 import '../../../../testing/fakes/fake_trip_repository.dart';
+import '../../../../testing/fakes/fake_wallet_repository.dart';
 import '../../../test_helpers/pump_screen.dart';
 
 final _trip = Trip(
@@ -32,10 +35,12 @@ final _trip = Trip(
 void main() {
   late FakeTripRepository trips;
   late FakeAppFeedbackRepository feedback;
+  late FakeWalletRepository wallet;
 
   setUp(() {
     trips = FakeTripRepository();
     feedback = FakeAppFeedbackRepository();
+    wallet = FakeWalletRepository();
   });
 
   Future<void> pump(
@@ -58,6 +63,7 @@ void main() {
         providers: [
           Provider<TripRepository>.value(value: trips),
           Provider<AppFeedbackRepository>.value(value: feedback),
+          Provider<WalletRepository>.value(value: wallet),
           Provider<TripAlertsRepository>.value(
             value: FakeTripAlertsRepository(),
           ),
@@ -193,6 +199,59 @@ void main() {
       expect(find.text('ruta /conductor/inicio'), findsOneWidget);
     },
   );
+
+  for (final v in screenVariants) {
+    testWidgets('el conductor ve la comisión cobrada y su saldo $v', (
+      tester,
+    ) async {
+      await pump(tester, asDriver: true, variant: v);
+      expect(find.textContaining('Comisión'), findsNothing);
+      wallet.emitCommission(
+        'v1',
+        const WalletMovement(
+          id: 'comision_v1',
+          type: WalletMovementType.commission,
+          amount: -600,
+          balanceAfter: 9400,
+          tripFare: 6000,
+          percentage: 10,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Comisión 10 % de \$6.000: \$600. Saldo: \$9.400'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('primera carrera: sin comisión', (tester) async {
+    wallet.commissions['v1'] = const WalletMovement(
+      id: 'comision_v1',
+      type: WalletMovementType.firstTrip,
+      amount: 0,
+      balanceAfter: 0,
+      tripFare: 6000,
+    );
+    await pump(tester, asDriver: true);
+    expect(
+      find.text('Primera carrera: sin comisión. Saldo: \$0'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('el cliente no ve la comisión del conductor', (tester) async {
+    wallet.commissions['v1'] = const WalletMovement(
+      id: 'comision_v1',
+      type: WalletMovementType.commission,
+      amount: -600,
+      balanceAfter: 9400,
+      tripFare: 6000,
+    );
+    await pump(tester);
+    expect(find.textContaining('Comisión'), findsNothing);
+  });
 
   testWidgets('"Atrás" no se salta la calificación', (tester) async {
     await pump(tester, fromHome: true);

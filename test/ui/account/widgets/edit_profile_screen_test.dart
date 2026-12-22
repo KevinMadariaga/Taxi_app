@@ -1,0 +1,197 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:taxi_app/core/theme/app_theme.dart';
+import 'package:taxi_app/data/repositories/driver_status/driver_status_repository.dart';
+import 'package:taxi_app/domain/models/account_profile.dart';
+import 'package:taxi_app/domain/models/driver_profile.dart';
+import 'package:taxi_app/domain/models/driver_status.dart';
+import 'package:taxi_app/domain/use_cases/update_profile_use_case.dart';
+import 'package:taxi_app/ui/account/widgets/edit_profile_screen.dart';
+
+import '../../../../testing/fakes/fake_auth_repository.dart';
+import '../../../../testing/fakes/fake_driver_status_repository.dart';
+import '../../../../testing/fakes/fake_session_repository.dart';
+import '../../../../testing/fakes/fake_user_repository.dart';
+
+const _profile = AccountProfile(
+  driver: DriverProfile(id: 'u1'),
+  firstName: 'Ana',
+  lastName: 'Pérez',
+  phone: '3001234567',
+);
+
+void main() {
+  Future<void> pump(
+    WidgetTester tester, {
+    DriverStatus status = DriverStatus.empty,
+    bool isDriver = true,
+    Size size = const Size(390, 844),
+    ThemeData Function()? theme,
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final auth = FakeAuthRepository(currentUserId: 'u1');
+    final users = FakeUserRepository();
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<DriverStatusRepository>.value(
+            value: FakeDriverStatusRepository(status: status),
+          ),
+          Provider(
+            create: (_) => UpdateProfileUseCase(
+              auth: auth,
+              users: users,
+              session: FakeSessionRepository(),
+            ),
+          ),
+        ],
+        child: ScreenUtilInit(
+          designSize: const Size(390, 844),
+          builder: (_, _) => MaterialApp(
+            theme: (theme ?? () => AppThemeConfig.lightTheme)(),
+            home: EditProfileScreen(
+              key: UniqueKey(),
+              userId: 'u1',
+              profile: _profile,
+              isDriver: isDriver,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tapChangePhoto(WidgetTester tester) async {
+    await tester.tap(find.text('Cambiar foto'));
+    await tester.pumpAndSettle();
+  }
+
+  const warningTitle = '¿Cambiar tu foto de perfil?';
+
+  testWidgets('validado: avisa antes y desistir no cambia la foto', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      status: const DriverStatus(identity: IdentityState.verified),
+    );
+    await tapChangePhoto(tester);
+
+    expect(find.text(warningTitle), findsOneWidget);
+    expect(
+      find.textContaining('dejarás de recibir solicitudes'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect(find.text(warningTitle), findsNothing);
+    // No se abrió el selector de la foto.
+    expect(find.text('Tomar foto'), findsNothing);
+  });
+
+  testWidgets('validado: continuar abre el selector de la foto', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      status: const DriverStatus(identity: IdentityState.verified),
+    );
+    await tapChangePhoto(tester);
+    await tester.tap(find.text('Continuar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tomar foto'), findsOneWidget);
+  });
+
+  testWidgets('cliente sin estado de conductor: sin aviso', (tester) async {
+    await pump(tester, isDriver: false);
+    await tapChangePhoto(tester);
+    expect(find.text(warningTitle), findsNothing);
+    expect(find.text('Tomar foto'), findsOneWidget);
+  });
+
+  testWidgets('en carrera no se puede elegir foto y dice por qué', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      status: const DriverStatus(
+        identity: IdentityState.verified,
+        activeTrip: ActiveTrip(id: 's1'),
+      ),
+    );
+    expect(
+      find.text(
+        'No puedes cambiar tu foto durante una carrera. Podrás hacerlo '
+        'cuando termine.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Cambiar foto'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.text(warningTitle), findsNothing);
+    expect(find.text('Tomar foto'), findsNothing);
+  });
+
+  testWidgets('una carrera ya terminada sin cobrar no bloquea la foto', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      isDriver: false,
+      status: const DriverStatus(activeTrip: ActiveTrip(id: 's1', failures: 1)),
+    );
+    await tapChangePhoto(tester);
+    expect(find.text('Tomar foto'), findsOneWidget);
+  });
+
+  testWidgets('con un envío en revisión no se puede elegir foto', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      status: const DriverStatus(identity: IdentityState.inReview),
+    );
+    expect(
+      find.text('No puedes cambiar tu foto mientras revisamos tu identidad.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Cambiar foto'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.text('Tomar foto'), findsNothing);
+  });
+
+  for (final (mode, theme) in [
+    ('claro', () => AppThemeConfig.lightTheme),
+    ('oscuro', () => AppThemeConfig.darkTheme),
+  ]) {
+    for (final size in const [Size(320, 568), Size(800, 1280)]) {
+      testWidgets(
+        'aviso y bloqueo $mode ${size.width.toInt()}px sin desbordes',
+        (tester) async {
+          await pump(
+            tester,
+            size: size,
+            theme: theme,
+            status: const DriverStatus(identity: IdentityState.inReview),
+          );
+          expect(tester.takeException(), isNull);
+          await pump(
+            tester,
+            size: size,
+            theme: theme,
+            status: const DriverStatus(identity: IdentityState.verified),
+          );
+          await tapChangePhoto(tester);
+          expect(find.text(warningTitle), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+}

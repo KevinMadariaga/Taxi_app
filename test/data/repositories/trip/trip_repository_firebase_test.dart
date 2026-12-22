@@ -246,6 +246,28 @@ void main() {
     expect(trip.status, SolicitudEstado.asignado);
   });
 
+  test(
+    'la foto del conductor no se copia: la del viaje es la aprobada',
+    () async {
+      await db.collection('solicitudes').doc('v1').set({
+        'estado': SolicitudEstado.asignado,
+        'conductor': {'id': 'c1', 'nombre': 'Juan', 'foto': 'aprobada.jpg'},
+      });
+      await repo.updateDriver(
+        'v1',
+        before: const DriverProfile(id: 'c1', name: 'Juan', photoUrl: 'a.jpg'),
+        after: const DriverProfile(
+          id: 'c1',
+          name: 'Juan Pérez',
+          photoUrl: 'nueva.jpg',
+        ),
+      );
+      final conductor = (await saved())['conductor'] as Map;
+      expect(conductor['nombre'], 'Juan Pérez');
+      expect(conductor['foto'], 'aprobada.jpg');
+    },
+  );
+
   test('un viaje borrado llega sin estado', () async {
     expect((await repo.watch('no-existe').first).status, isEmpty);
   });

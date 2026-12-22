@@ -3,7 +3,6 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taxi_app/data/services/managed_user/managed_user_firestore_service.dart';
 import 'package:taxi_app/data/services/membership/membership_firestore_service.dart';
-import 'package:taxi_app/utils/app_exception.dart';
 
 void main() {
   final now = DateTime(2026, 12, 16, 10);
@@ -15,64 +14,24 @@ void main() {
     service = MembershipFirestoreService(firestore: db);
   });
 
-  Future<Map<String, dynamic>> driver() async =>
-      (await db.collection('usuarios').doc('d1').get()).data()!;
-
-  Future<void> activate({bool wasRequested = true}) => service.activate(
-    driverId: 'd1',
-    driverName: 'Jairo Ortiz',
-    days: 30,
-    amount: 30000,
-    adminId: 'a1',
-    wasRequested: wasRequested,
-    now: now,
-  );
-
-  test(
-    'aprobar activa, guarda el pago con su comprobante y lo quita',
-    () async {
-      await db.collection('usuarios').doc('d1').set({
-        'solicitudConductor': true,
-        'comprobanteUrl': 'https://c',
-        'nombre': 'Jairo',
-      });
-      await activate();
-      final data = await driver();
-      expect(data['membresia'], 'activa');
-      expect(data['servicioActivo'], isTrue);
-      expect(data['solicitudConductor'], isFalse);
-      expect(data['nombre'], 'Jairo');
-      expect(data.containsKey('comprobanteUrl'), isFalse);
-      expect(
-        (data['membresiaVence'] as Timestamp).toDate(),
-        now.add(const Duration(days: 30)),
-      );
-
-      final payment = (await service.watchPaymentsOf('d1').first).single;
-      expect(payment.amount, 30000);
-      expect(payment.days, 30);
-      expect(payment.driverName, 'Jairo Ortiz');
-      expect(payment.receiptUrl, 'https://c');
-    },
-  );
-
-  test('renovar suma a los días que le quedan', () async {
-    await db.collection('usuarios').doc('d1').set({
-      'membresia': 'activa',
-      'membresiaVence': Timestamp.fromDate(now.add(const Duration(days: 4))),
+  test('los pagos ya registrados se siguen viendo (RF-45)', () async {
+    await db.collection('pagos_membresia').doc('p1').set({
+      'conductorId': 'd1',
+      'conductorNombre': 'Jairo Ortiz',
+      'dias': 30,
+      'valor': 30000,
+      'comprobanteUrl': 'https://c',
+      'creadoEn': Timestamp.fromDate(now),
     });
-    await activate(wasRequested: false);
-    expect(
-      ((await driver())['membresiaVence'] as Timestamp).toDate(),
-      now.add(const Duration(days: 34)),
-    );
-  });
-
-  test('si otro administrador ya la aprobó no cobra dos veces', () async {
-    await db.collection('usuarios').doc('d1').set({'solicitudConductor': true});
-    await activate();
-    await expectLater(activate(), throwsA(isA<AppException>()));
-    expect(await service.watchPaymentsOf('d1').first, hasLength(1));
+    await db.collection('pagos_membresia').doc('p2').set({
+      'conductorId': 'd2',
+      'valor': 10000,
+    });
+    final payment = (await service.watchPaymentsOf('d1').first).single;
+    expect(payment.amount, 30000);
+    expect(payment.days, 30);
+    expect(payment.receiptUrl, 'https://c');
+    expect(payment.paidAt, now);
   });
 
   test('quitar como conductor lo saca de la lista de conductores', () async {

@@ -13,7 +13,9 @@ class RutasApp {
   /// Args: `initialTab` (int) — 0 Reportes, 1 Mensajes, 2 Sugerencias.
   static const String adminHub = '/admin-hub';
 
-  /// Args: `mostrarBienvenida` (bool).
+  /// Conductores por validar su identidad (spec 002).
+  static const String adminIdentidad = '/admin/validar-identidad';
+
   static const String conductorInicio = '/conductor/inicio';
 
   /// Args: `authUid` (String?), `transicionInicio` (bool) — `true` usa
@@ -28,6 +30,12 @@ class RutasApp {
 
   /// Args: `solicitudId` (String).
   static const String resumenConductor = '/conductor/resumen';
+
+  /// "Mi saldo": saldo para comisiones de carreras y recargas.
+  static const String saldoConductor = '/conductor/saldo';
+
+  /// "Validar identidad" del conductor (spec 002).
+  static const String validarIdentidad = '/conductor/validar-identidad';
 
   // Pantallas de la sección "Ayuda" del cliente.
 

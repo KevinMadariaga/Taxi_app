@@ -6,7 +6,8 @@
   },
   "main": "index.js",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "test:emulador": "firebase emulators:exec --only firestore --project demo-ride-asignacion \"node --test asignacion.emulador.js\""
   },
   "dependencies": {
     "firebase-admin": "^12.0.0",

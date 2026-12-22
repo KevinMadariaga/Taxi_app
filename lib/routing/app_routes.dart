@@ -8,8 +8,11 @@ import 'package:taxi_app/core/utils/transicion_pagina.dart';
 import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
 import 'package:taxi_app/ui/trip_summary/widgets/trip_summary_screen.dart';
 import 'package:taxi_app/ui/admin_home/widgets/admin_home_screen.dart';
+import 'package:taxi_app/ui/admin_identity/widgets/admin_identity_list_view.dart';
 import 'package:taxi_app/ui/admin_inbox/widgets/admin_inbox_screen.dart';
 import 'package:taxi_app/ui/driver_home/widgets/driver_home_screen.dart';
+import 'package:taxi_app/ui/driver_wallet/widgets/driver_wallet_screen.dart';
+import 'package:taxi_app/ui/identity_validation/widgets/identity_validation_screen.dart';
 import 'package:taxi_app/ui/support/widgets/support_chat_screen.dart';
 
 import 'startup_screen.dart';
@@ -49,11 +52,15 @@ class AppRoutes {
           settings: settings,
           builder: (_) => AdminInboxScreen(initialTab: tab is int ? tab : 0),
         );
+      case RutasApp.adminIdentidad:
+        return MaterialPageRoute(
+          settings: settings,
+          builder: (_) => const AdminIdentityListView(),
+        );
       case RutasApp.conductorInicio:
         return MaterialPageRoute(
           settings: settings,
-          builder: (_) =>
-              DriverHomeScreen(showWelcome: args['mostrarBienvenida'] == true),
+          builder: (_) => const DriverHomeScreen(),
         );
       case RutasApp.clienteInicio:
         final authUid = args['authUid'] as String?;
@@ -89,6 +96,16 @@ class AppRoutes {
             asDriver: true,
             pending: args['pendiente'] == true,
           ),
+        );
+      case RutasApp.saldoConductor:
+        return MaterialPageRoute(
+          settings: settings,
+          builder: (_) => const DriverWalletScreen(),
+        );
+      case RutasApp.validarIdentidad:
+        return MaterialPageRoute(
+          settings: settings,
+          builder: (_) => const IdentityValidationScreen(),
         );
 
       default:

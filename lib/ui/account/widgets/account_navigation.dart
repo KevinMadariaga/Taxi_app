@@ -5,9 +5,7 @@ import 'package:taxi_app/ui/safety/widgets/safety_screen.dart';
 import 'package:taxi_app/ui/support/widgets/help_screen.dart';
 import 'package:taxi_app/ui/vehicles/widgets/vehicles_screen.dart';
 
-import '../view_models/account_view_model.dart';
 import 'delete_account_screen.dart';
-import 'membership_screen.dart';
 import 'notifications_screen.dart';
 
 /// Pantallas a las que se va desde Cuenta y Ajustes.
@@ -37,8 +35,9 @@ abstract final class AccountNavigation {
     arguments: {'userType': isDriver ? 'conductor' : 'cliente'},
   );
 
-  static Future<void> toMembership(BuildContext context, AccountViewModel vm) =>
-      push(context, MembershipScreen(viewModel: vm));
+  /// "Mi saldo": saldo para comisiones de carreras y recargas.
+  static Future<void> toWallet(BuildContext context) =>
+      Navigator.of(context).pushNamed(RutasApp.saldoConductor);
 
   static Future<void> toVehicles(BuildContext context) =>
       push(context, const VehiclesScreen());

@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:taxi_app/data/repositories/driver_status/driver_status_repository.dart';
 import 'package:taxi_app/domain/models/auth_cancelled_exception.dart';
+import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/domain/models/notification_topic.dart';
 import 'package:taxi_app/ui/account/widgets/delete_account_screen.dart';
 import 'package:taxi_app/ui/account/widgets/notifications_screen.dart';
 import 'package:taxi_app/utils/app_exception.dart';
 import 'package:taxi_app/utils/result.dart';
 
+import '../../../../testing/fakes/fake_driver_status_repository.dart';
 import '../../../test_helpers/firebase_test_setup.dart';
 import '../../../test_helpers/pump_screen.dart';
 
@@ -14,7 +18,25 @@ void main() {
   setUpAll(setupFirebaseForTests);
 
   late ScreenFakes fakes;
-  setUp(() => fakes = ScreenFakes());
+  late FakeDriverStatusRepository status;
+  setUp(() {
+    fakes = ScreenFakes();
+    status = FakeDriverStatusRepository();
+  });
+
+  Future<void> pumpDelete(
+    WidgetTester tester, {
+    ({Size size, double scale, bool dark}) variant = (
+      size: const Size(390, 844),
+      scale: 1.0,
+      dark: false,
+    ),
+  }) => fakes.pump(
+    tester,
+    const DeleteAccountScreen(),
+    variant: variant,
+    providers: [Provider<DriverStatusRepository>.value(value: status)],
+  );
 
   test('las claves guardadas en los teléfonos no cambian', () {
     expect(
@@ -45,8 +67,10 @@ void main() {
     });
 
     testWidgets('eliminar cuenta se acomoda $v', (tester) async {
-      await fakes.pump(tester, const DeleteAccountScreen(), variant: v);
+      status.status = const DriverStatus(balance: 5000);
+      await pumpDelete(tester, variant: v);
       expect(find.text('Qué se conserva'), findsOneWidget);
+      expect(find.text('Pierdes tu saldo de \$5.000'), findsOneWidget);
       await tapText(tester, 'Eliminar mi cuenta');
       expect(fakes.users.profileDeleted, isFalse);
       expect(tester.takeException(), isNull);
@@ -64,8 +88,14 @@ void main() {
     expect(fakes.notifications.testsSent, 1);
   });
 
+  testWidgets('eliminar sin saldo no habla de saldo', (tester) async {
+    await pumpDelete(tester);
+    expect(find.textContaining('Pierdes tu saldo'), findsNothing);
+    expect(find.textContaining('membresía'), findsNothing);
+  });
+
   Future<void> delete(WidgetTester tester) async {
-    await fakes.pump(tester, const DeleteAccountScreen());
+    await pumpDelete(tester);
     await tester.enterText(find.byType(TextField), 'eliminar');
     await tapText(tester, 'Entiendo qué se borra y qué se conserva.');
     await tapText(tester, 'Eliminar mi cuenta');

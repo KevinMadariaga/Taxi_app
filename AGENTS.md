@@ -54,10 +54,12 @@ lib/
 ├── data/
 │   ├── services/
 │   │   ├── startup/app_startup_service.dart            # Firebase, errores, mapas y permisos al arrancar
+│   │   ├── functions/callable.dart                     # llamar a una función invocable y leer su error
+│   │   ├── firestore_fields.dart                       # leer campos que pueden faltar (texto, números, fechas)
 │   │   ├── auth/{firebase_auth,google_sign_in,apple_sign_in}_service.dart
 │   │   ├── user/{user_firestore,profile_image_storage}_service.dart
 │   │   ├── managed_user/managed_user_firestore_service.dart  # usuarios, del lado del administrador
-│   │   ├── membership/membership_firestore_service.dart  # activar, renovar y pagos_membresia
+│   │   ├── membership/membership_firestore_service.dart  # solo leer pagos_membresia (historial)
 │   │   ├── admin_inbox/admin_inbox_service.dart        # reportes y sugerencias, y cuántos sin revisar
 │   │   ├── admin_content/admin_content.dart            # subir imágenes del admin y sus mensajes de error
 │   │   ├── ads/ads_firestore_service.dart              # anuncios del carrusel
@@ -91,7 +93,10 @@ lib/
 │   │   ├── app_feedback/app_feedback_service.dart      # "¿Qué opinas de Ride?" (sugerencias)
 │   │   ├── report/report_firestore_service.dart        # reportes
 │   │   ├── trip_chat/trip_chat_firestore_service.dart  # solicitudes/{id}/mensajes
-│   │   └── trip_request/{trip_request,driver_request}_firestore_service.dart  # lado cliente / lado conductor
+│   │   ├── trip_request/{trip_request,driver_request}_firestore_service.dart  # lado cliente / lado conductor (aceptar y contraofertar: funciones)
+│   │   ├── driver_status/driver_status_firestore_service.dart  # conductores_estado y config/comision
+│   │   ├── wallet/wallet_service.dart                  # saldo, movimientos, recargas Wompi y ajustes
+│   │   └── identity/identity_service.dart              # validar identidad: capturas, envío y decisión
 │   └── repositories/
 │       ├── auth/auth_repository{,_firebase}.dart
 │       ├── user/user_repository{,_firebase}.dart
@@ -123,7 +128,10 @@ lib/
 │       ├── report/report_repository{,_firebase}.dart      # problemas con el conductor
 │       ├── driver_tracking/driver_tracking_repository{,_device}.dart  # GPS del conductor en el viaje
 │       ├── driver_presence/driver_presence_repository{,_legacy}.dart  # conductores_conectados
-│       └── trip_alerts/trip_alerts_repository{,_local}.dart  # avisos locales del viaje
+│       ├── trip_alerts/trip_alerts_repository{,_local}.dart  # avisos locales del viaje
+│       ├── driver_status/driver_status_repository{,_firebase}.dart  # puede recibir/aceptar, activar comisión
+│       ├── wallet/wallet_repository{,_firebase}.dart      # saldo prepago y recargas
+│       └── identity/identity_repository{,_firebase}.dart  # validación de identidad del conductor
 ├── domain/
 │   ├── models/{trip_history,app_user,auth_identity,auth_flow_result,user_snapshot,
 │   │           startup_session,resumed_trip,app_update,auth_cancelled_exception,
@@ -135,12 +143,12 @@ lib/
 │   │           managed_user,membership_payment,live_trip,admin_profile,
 │   │           trip,pending_trip,driver_pause,client_rating,penalty,pickup_code,waiting_countdown,server_clock,chat_message,
 │   │           payment_accounts,trip_report,app_suggestion,support_chat_summary,
-│   │           ad,promotion,day_stats}.dart
+│   │           ad,promotion,day_stats,driver_status,wallet_movement,recharge,identity_review}.dart
 │   └── use_cases/{sign_in,complete_profile,restore_session,resolve_startup,update_profile,create_trip}_use_case.dart
 ├── ui/
 │   ├── core/completed_trips_view_model.dart  # base de historial, ganancias y comentarios
 │   ├── core/trip_metrics.dart                # tiempo de llegada y Coordinates ↔ LatLng
-│   ├── core/membership_text.dart             # "Vence en 5 días", "30 días", "hace 2 h"
+│   ├── core/membership_text.dart             # "30 días", "hace 2 h" (pagos de membresía viejos)
 │   ├── core/client_ratings.dart              # promedios de clientes leídos en la sesión
 │   ├── core/widgets/client_rating_badge.dart # "★ 4.8 (12)" o "Nuevo"
 │   ├── core/trip_route_math.dart             # distancias y avance sobre la ruta
@@ -212,7 +220,7 @@ lib/
 │   ├── account/                              # pestaña Cuenta y Ajustes, cliente y conductor
 │   │   ├── view_models/{account,edit_profile,settings,notifications,delete_account}_view_model.dart
 │   │   └── widgets/{account_screen,account_navigation,account_options,account_header,
-│   │                membership_card,membership_screen,profile_info_screen,edit_profile_screen,
+│   │                profile_info_screen,edit_profile_screen,
 │   │                settings_screen,notifications_screen,delete_account_screen,
 │   │                legal_documents_screen}.dart
 │   ├── admin_home/                           # panel del administrador: mapa en vivo y pendientes
@@ -222,19 +230,18 @@ lib/
 │   ├── admin_users/                          # conductores y clientes
 │   │   ├── view_models/admin_users_view_model.dart
 │   │   └── widgets/{admin_users_view,managed_user_tile,client_sheet}.dart
-│   ├── admin_driver/                         # ficha del conductor
+│   ├── admin_driver/                         # ficha del conductor: saldo, recargas, ajuste y pagos viejos
 │   │   ├── view_models/admin_driver_view_model.dart
-│   │   └── widgets/admin_driver_screen.dart
-│   ├── admin_activation/                     # aprobar o renovar con el comprobante
-│   │   ├── view_models/admin_activation_view_model.dart
-│   │   └── widgets/admin_activation_screen.dart
-│   ├── admin_memberships/                    # por vencer, vencidas, activas y pagos del mes
-│   │   ├── view_models/admin_memberships_view_model.dart
-│   │   └── widgets/{admin_memberships_view,payment_tile}.dart
+│   │   └── widgets/{admin_driver_screen,driver_account_section,payment_tile}.dart
+│   ├── admin_identity/                       # revisar validaciones de identidad
+│   │   ├── view_models/admin_identity_view_model.dart
+│   │   └── widgets/{admin_identity_list_view,admin_identity_review_screen}.dart
 │   ├── admin_inbox/                          # reportes, mensajes de soporte y sugerencias
 │   │   ├── view_models/{admin_inbox,admin_chat}_view_model.dart
 │   │   └── widgets/{admin_inbox_screen,admin_chat_screen,inbox_tile}.dart
-│   ├── admin_settings/widgets/admin_settings_screen.dart  # cuenta y cerrar sesión
+│   ├── admin_settings/                       # cuenta, cerrar sesión y "Activar comisión"
+│   │   ├── view_models/admin_settings_view_model.dart
+│   │   └── widgets/admin_settings_screen.dart
 │   ├── admin_stats/                          # estadísticas de solicitudes por día y hora
 │   │   ├── view_models/admin_stats_view_model.dart
 │   │   └── widgets/{admin_stats_screen,stats_charts}.dart
@@ -247,9 +254,12 @@ lib/
 │   ├── vehicles/                             # Mis vehículos del conductor
 │   │   ├── view_models/vehicles_view_model.dart
 │   │   └── widgets/vehicles_screen.dart
-│   ├── driver_activation/                    # activar el servicio: requisitos y pago
-│   │   ├── view_models/driver_activation_view_model.dart
-│   │   └── widgets/{driver_activation_screen,activation_dialog}.dart
+│   ├── driver_wallet/                        # saldo del conductor y recargas
+│   │   ├── view_models/driver_wallet_view_model.dart
+│   │   └── widgets/{driver_wallet_screen,wallet_movement_tile}.dart
+│   ├── identity_validation/                  # validar identidad del conductor (cámara)
+│   │   ├── view_models/identity_validation_view_model.dart
+│   │   └── widgets/{identity_validation_screen,identity_status_banner}.dart
 │   ├── driver_registration/                  # "Ser conductor"
 │   │   ├── view_models/driver_registration_view_model.dart
 │   │   └── widgets/driver_registration_screen.dart
@@ -296,10 +306,12 @@ lib/
 │   └── notification_tap_handler.dart          # a qué pantalla va cada notificación
 ├── main.dart                                  # arrancar y armar la app
 └── utils/{command,result,app_exception,colombia_time,phone,contact_links}.dart
-test/domain/  test/data/  test/ui/{admin,admin_inbox,admin_ads,admin_promotions,admin_stats,core,driver_activation,trip_history,driver_earnings,driver_comments,splash,startup_error,trip_summary,auth,account,vehicles,driver_registration,safety,support,client_home,driver_home,location_search,map_picker,confirm_trip,trip_search,client_trip,driver_trip,trip_chat}/  test/utils/
+test/domain/  test/data/  test/ui/{admin,admin_inbox,admin_ads,admin_promotions,admin_stats,admin_identity,core,driver_wallet,identity_validation,trip_history,driver_earnings,driver_comments,splash,startup_error,trip_summary,auth,account,vehicles,driver_registration,safety,support,client_home,driver_home,location_search,map_picker,confirm_trip,trip_search,client_trip,driver_trip,trip_chat}/  test/utils/
 testing/fakes/fake_create_trip_use_case.dart
+testing/fakes/functions_error.dart              # error de una función invocable, para los fakes
 testing/fakes/fake_{admin_inbox,ads,promotions,stats,managed_user,membership,app_update,app_feedback,client_rating,driver_pause,app_info,notification_settings,support_chat,auth,user,session,location,favorite_places,recent_places,place_search,
-                external_apps,route,driver_tracking,report,trip,trip_cache,trip_chat,trip_request,driver_presence,trip_alerts}_repository.dart
+                external_apps,route,driver_tracking,report,trip,trip_cache,trip_chat,trip_request,driver_presence,trip_alerts,
+                driver_status,wallet,identity}_repository.dart
 ```
 Auth migrada (plan: `docs/plans/auth-session-migration.md`). Con qué abre la app lo
 decide `ResolveStartupUseCase` (sesión, rol, perfil y viaje en curso) y `routing/startup_screen.dart`
@@ -315,8 +327,9 @@ feature migrada (carpetas y archivos reales).
 ## Comandos
 - `make run`: desarrollo (= `flutter run --dart-define-from-file=env.json`). VS Code: config "Ride".
 - `make build-android` / `make build-ios` / `make build-ipa`: release ofuscado; luego `make upload-symbols`.
-- `flutter analyze` · `flutter test` · `cd functions && npm test` · `cd rules-tests && npm test`
-  (este último necesita el emulador: Java 21 + firebase-tools).
+- `flutter analyze` · `flutter test` · `cd functions && npm test` (y `npm run test:emulador`:
+  dos aceptaciones a la vez; no corre en la CI) · `cd rules-tests && npm test`
+  (estos dos necesitan el emulador: Java 21 + firebase-tools).
 - `env.json`: copiar de `env.json.example` (no está en git). **Un release sin él sale con la
   key del mapa estático vacía y solo se arregla publicando otra versión.**
 - Los `--dart-define` no se recargan con hot reload: reinicio completo.

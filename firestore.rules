@@ -75,6 +75,35 @@ service cloud.firestore {
     }
 
     // ---------------------------------------------------------------
+    // Comisión por carrera (spec 001) e identidad del conductor (spec 002).
+    // Rigen desde `config/comision.entradaEnVigor`, que escribe solo el
+    // servidor con su hora (RF-64). Sin esa fecha, todo sigue como antes
+    // (membresía y pausa).
+    // ---------------------------------------------------------------
+    function vigente() {
+      let ruta = /databases/$(database)/documents/config/comision;
+      return exists(ruta) &&
+        get(ruta).data.get('entradaEnVigor', null) is timestamp &&
+        get(ruta).data.entradaEnVigor <= request.time;
+    }
+
+    // Nivel "puede recibir y aparecer" (001 RF-2, 002 RF-1): el saldo no
+    // cuenta. Mismos campos y criterio que `puedeRecibir` de
+    // `functions/condicion_conductor.js`; `rules-tests` recorre sus `CASOS`.
+    // `conductores_estado` lo escribe solo el servidor (RF-35).
+    function puedeRecibir(uid) {
+      let ruta = /databases/$(database)/documents/conductores_estado/$(uid);
+      return exists(ruta) && estadoPuedeRecibir(get(ruta).data);
+    }
+
+    function estadoPuedeRecibir(estado) {
+      let pausa = estado.get('pausadoHasta', null);
+      return estado.get('identidad', '') == 'validada' &&
+        estado.get('deshabilitado', false) != true &&
+        !(pausa is timestamp && pausa > request.time);
+    }
+
+    // ---------------------------------------------------------------
     // solicitudes: doc autogenerado. cliente.id = dueño; conductor.id =
     // asignado (ausente hasta que alguien acepta). Un conductor necesita
     // poder LEER y ACTUALIZAR solicitudes en 'buscando' antes de ser suyas
@@ -262,10 +291,102 @@ service cloud.firestore {
             request.resource.data.contraoferta.conductor.id == request.auth.uid);
       }
 
+      // ---- Desde la entrada en vigor (spec 001 RF-37, RF-63, RF-66) ----
+      // La app ya no asigna conductor ni escribe contraofertas: lo hacen las
+      // funciones `aceptarSolicitud`, `enviarContraoferta` y
+      // `aceptarContraoferta` (Admin SDK), que revisan saldo, identidad y
+      // carrera activa. Aquí solo se impide hacerlo desde la app.
+
+      // Un conductor que no es el asignado: antes, aceptar o contraofertar
+      // (D4); desde la entrada en vigor, solo sumar una vista y solo si puede
+      // recibir.
+      function conductorAjenoPuedeEscribir() {
+        return isOpenForConductores() &&
+          (vigente()
+            ? puedeRecibir(request.auth.uid) &&
+              sumaVisto(request.resource.data.diff(resource.data).affectedKeys())
+            : isConductorRole() && escrituraDeConductorAjeno());
+      }
+
+      function idConductor(datos) {
+        let c = datos.get('conductor', null);
+        return c is map ? c.get('id', null) : null;
+      }
+
+      // Pasos y cancelaciones que da hoy la app (y sus versiones publicadas,
+      // revisado en el historial de git el 2026-12-21). Escribir el mismo
+      // estado no es un paso (posición, medio de pago, más tiempo...).
+      // Cualquier otro valor (`assigned`, `completed`, `en_ruta`) se rechaza.
+      // `sin respuesta` desde otro estado, `programada` → `buscando` y las
+      // cancelaciones automáticas las escribe solo el servidor.
+      function transicionPermitida() {
+        let de = resource.data.get('estado', '');
+        let a = request.resource.data.get('estado', '');
+        let por = request.resource.data.get('cancelledBy', '');
+        return de == a ||
+          (isAssignedConductor() &&
+            ((de == 'asignado' && a == 'en espera') ||
+              (de == 'en camino' && a == 'en ruta') ||
+              (de == 'en ruta' && a == 'completado') ||
+              (de == 'en espera' && a == 'sin respuesta'))) ||
+          (isOwner() && de == 'en espera' && a == 'en camino') ||
+          (isOwner() && de in ['buscando', 'programada'] && a == 'cancelado' &&
+            por in ['', 'cliente']) ||
+          (de in ['asignado', 'en espera', 'en camino', 'en ruta'] && a == 'cancelado' &&
+            ((isOwner() && por == 'cliente') ||
+              (isAssignedConductor() && por == 'conductor')));
+      }
+
+      // Nadie de la app pone ni cambia el conductor, escribe las fechas de
+      // aceptación (RF-63: la que decide es la del servidor) ni agrega o
+      // modifica contraofertas. Borrarlas sí: rechazar una y cambiar la
+      // oferta (`rejectOffer`, `changeFare`).
+      function sinTocarAsignacion() {
+        let cambios = request.resource.data.diff(resource.data).affectedKeys();
+        let antes = resource.data.get('contraofertas', null);
+        return idConductor(request.resource.data) == idConductor(resource.data) &&
+          !cambios.hasAny(['fecha de aceptacion conductor', 'fechaAceptacionContraoferta']) &&
+          (!cambios.hasAny(['contraofertas']) ||
+            soloBorraOfertas(request.resource.data.get('contraofertas', {})
+              .diff(antes is map ? antes : {})));
+      }
+
+      function soloBorraOfertas(ofertas) {
+        return ofertas.addedKeys().size() == 0 && ofertas.changedKeys().size() == 0;
+      }
+
+      // La foto que ve el cliente es la aprobada, la copia el servidor (002
+      // RF-28, RF-45). Desde la app nadie la cambia ni la borra, con ninguna
+      // de las claves con que se lee; el resto de `conductor` (posición,
+      // nombre) sí.
+      function fotoConductorIntacta() {
+        let antes = resource.data.get('conductor', {});
+        let despues = request.resource.data.get('conductor', {});
+        return !(despues is map ? despues : {}).diff(antes is map ? antes : {})
+          .affectedKeys().hasAny(['foto', 'fotoUrl', 'photoUrl', 'photo', 'imagen']);
+      }
+
       // El admin solo lee: viajes en curso y ficha del conductor en el panel.
+      // Las abiertas: desde la entrada en vigor, solo quien puede recibir
+      // (RF-66); el rol de conductor se lo pone cualquiera.
       allow read: if isOwner() || isAssignedConductor() ||
-        (isConductorRole() && isOpenForConductores()) ||
+        (isSignedIn() && isOpenForConductores() &&
+          (vigente() ? puedeRecibir(request.auth.uid) : isConductorRole())) ||
         isAdminRole();
+
+      // Al crear no hay conductor ni ofertas: con una oferta puesta por el
+      // cliente, `aceptarContraoferta` asignaría a un conductor que nunca
+      // ofertó. `contraoferta` vacía sí: la escriben todas las versiones
+      // publicadas al crear.
+      function creaSinAsignacion() {
+        let oferta = request.resource.data.get('contraoferta', null);
+        return !request.resource.data.keys().hasAny(['contraofertas', 'conductor',
+            'fecha de aceptacion conductor', 'fechaAceptacionContraoferta']) &&
+          (oferta == null ||
+            (oferta is map && oferta.keys().hasOnly(['estado', 'valor']) &&
+              oferta.get('estado', null) == 'sin_contraoferta' &&
+              oferta.get('valor', null) == null));
+      }
 
       // 'programada': "Pedir para más tarde". No es visible para los conductores
       // (`isOpenForConductores`) hasta que `cancelarSolicitudesBuscandoInactivas`
@@ -273,6 +394,7 @@ service cloud.firestore {
       allow create: if isSignedIn() &&
         request.resource.data.cliente.id == request.auth.uid &&
         !request.resource.data.keys().hasAny(['ajustePenalizacion', 'avisoPenalizacion', 'canceladaEnRuta']) &&
+        creaSinAsignacion() &&
         (request.resource.data.estado == 'buscando' ||
           (request.resource.data.estado == 'programada' &&
             request.resource.data.programadaPara is timestamp &&
@@ -288,13 +410,15 @@ service cloud.firestore {
             isAssignedConductor() && soloCalificaAlCliente()) ||
           (!esEstadoTerminal(resource.data.estado) &&
             (isOwner() || isAssignedConductor() ||
-              (isConductorRole() && isOpenForConductores() &&
-                escrituraDeConductorAjeno())) &&
+              (isSignedIn() && conductorAjenoPuedeEscribir())) &&
             sinReasignar() && noTocaCalificacionCliente() &&
             noTocaElValor() && penalizacionANombrePropio() &&
-            (!esNuevaAsignacion() ||
-              (membresiaVigente(request.resource.data.conductor.id) &&
-                sinPausaPorCancelaciones(request.resource.data.conductor.id))))
+            (vigente()
+              ? transicionPermitida() && sinTocarAsignacion() &&
+                fotoConductorIntacta()
+              : !esNuevaAsignacion() ||
+                (membresiaVigente(request.resource.data.conductor.id) &&
+                  sinPausaPorCancelaciones(request.resource.data.conductor.id))))
         );
 
       allow delete: if false;
@@ -436,9 +560,17 @@ service cloud.firestore {
       // no tenía ningún filtro de campos) y autodeclararse admin apenas se
       // registraba, ya que `isAdminRole()` ahora lee este mismo campo — el
       // hueco que hay que cerrar para que ese diseño sea seguro.
+      //
+      // Tampoco nace con lo que solo pone un administrador o el servidor
+      // (spec 001 RF-35): membresía, `deshabilitado` ni servicio activo. Antes
+      // un perfil borrado y recreado podía nacer con `membresia: 'activa'`.
+      // El registro de conductor escribe `servicioActivo: false`.
       allow create: if isSignedIn() &&
         ((request.auth.uid == uid &&
-            request.resource.data.get('rol', 'cliente').lower() in ['cliente', 'conductor']) ||
+            request.resource.data.get('rol', 'cliente').lower() in ['cliente', 'conductor'] &&
+            !request.resource.data.keys().hasAny(['membresia', 'membresiaVence',
+              'membresiaDias', 'membresiaInicio', 'deshabilitado']) &&
+            request.resource.data.get('servicioActivo', false) == false) ||
           isAdminRole());
 
       // El propio usuario SÍ puede cambiar su `rol`: es un flujo real de la
@@ -561,10 +693,48 @@ service cloud.firestore {
     }
 
     // Presencia en vivo del conductor conectado (para el mapa "sonar" del
-    // cliente). Doc id = uid del conductor, self-managed.
+    // cliente). Doc id = uid del conductor, self-managed. Desde la entrada en
+    // vigor solo la publica quien puede recibir (001 RF-16: el saldo no
+    // cuenta; 002 RF-2). Borrarla, siempre.
     match /conductores_conectados/{uid} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn() && request.auth.uid == uid;
+      allow delete: if isSignedIn() && request.auth.uid == uid;
+      allow create, update: if isSignedIn() && request.auth.uid == uid &&
+        (!vigente() || puedeRecibir(uid));
+    }
+
+    // ---------------------------------------------------------------
+    // Comisión e identidad (specs 001 y 002): solo las escribe el servidor
+    // (Admin SDK). `config/comision`: entrada en vigor, costos de Wompi y
+    // grupo de prueba; la lee cualquiera con sesión.
+    // `conductores_estado/{uid}`: identidad, saldo, primera carrera y carrera
+    // activa, con sus movimientos y decisiones; solo el dueño y un admin.
+    // `recargas/{referencia}`: el conductor dueño y un admin.
+    // ---------------------------------------------------------------
+    match /config/{id} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    match /conductores_estado/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isAdminRole());
+      allow write: if false;
+
+      match /movimientos/{id} {
+        allow read: if isSignedIn() && (request.auth.uid == uid || isAdminRole());
+        allow write: if false;
+      }
+
+      match /decisiones/{id} {
+        allow read: if isSignedIn() && (request.auth.uid == uid || isAdminRole());
+        allow write: if false;
+      }
+    }
+
+    match /recargas/{referencia} {
+      allow read: if isSignedIn() &&
+        (resource.data.conductorId == request.auth.uid || isAdminRole());
+      allow write: if false;
     }
 
     // ---------------------------------------------------------------

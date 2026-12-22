@@ -25,11 +25,14 @@ void main() {
   });
 
   test('una regla de negocio llega como error con su mensaje', () async {
-    final result = await repo.acceptOffer('s1', 'c1');
+    await db.collection('solicitudes').doc('s1').update({
+      'estado': SolicitudEstado.asignado,
+    });
+    final result = await repo.changeFare('s1', 12000);
     expect(result, isA<Error<void>>());
     final error = (result as Error<void>).error;
     expect(error, isA<AppException>());
-    expect('$error', contains('retiró'));
+    expect('$error', contains('ya no está disponible'));
   });
 
   test('inactividad: Ok(null) si canceló', () async {

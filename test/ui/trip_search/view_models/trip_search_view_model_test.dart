@@ -5,6 +5,7 @@ import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
 import 'package:taxi_app/domain/models/connected_driver.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
 import 'package:taxi_app/domain/models/trip_search.dart';
 import 'package:taxi_app/ui/trip_search/view_models/trip_search_view_model.dart';
 import 'package:taxi_app/utils/result.dart';
@@ -196,6 +197,23 @@ void main() {
       await vm.acceptOffer.execute('a');
       expect(trips.calls, ['aceptar:a']);
       expect(vm.acceptOffer.completed, isTrue);
+    });
+
+    test('la oferta ya no se puede aceptar: sale de la lista y se dice '
+        'claro', () async {
+      start();
+      trips.emit(search(offers: [offer('a', 9000), offer('b', 8000)]));
+      await pumpEventQueue();
+      trips.writeResult = const Result.error(OfferUnavailableException());
+      await vm.acceptOffer.execute('a');
+      expect(vm.offers.map((o) => o.driverId), ['b']);
+      expect(
+        vm.acceptOfferError,
+        'Esa oferta ya no está disponible. Elige otra o espera más ofertas.',
+      );
+      trips.writeResult = Result.error(Exception('x'));
+      await vm.acceptOffer.execute('b');
+      expect(vm.acceptOfferError, 'No se pudo aceptar la oferta.');
     });
   });
 

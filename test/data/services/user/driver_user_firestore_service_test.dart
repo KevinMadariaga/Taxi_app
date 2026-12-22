@@ -61,26 +61,18 @@ void main() {
     expect(const DriverProfile(id: 'c1').hasMembershipAt(now), isFalse);
   });
 
-  test(
-    'conectar, vencer y volver a cliente escriben las claves de siempre',
-    () async {
-      await ref().set({'nombre': 'Ana', 'solicitudConductor': true});
-      await service.setDriverAvailable('c1', true);
-      var data = (await ref().get()).data()!;
-      expect(data['disponible'], isTrue);
-      expect(data['rol'], 'conductor');
-      expect(data['tipoUsuario'], 'conductor');
-      expect(data['nombre'], 'Ana');
+  test('conectar y volver a cliente escriben las claves de siempre', () async {
+    await ref().set({'nombre': 'Ana', 'solicitudConductor': true});
+    await service.setDriverAvailable('c1', true);
+    var data = (await ref().get()).data()!;
+    expect(data['disponible'], isTrue);
+    expect(data['rol'], 'conductor');
+    expect(data['tipoUsuario'], 'conductor');
+    expect(data['nombre'], 'Ana');
 
-      await service.expireMembership('c1');
-      data = (await ref().get()).data()!;
-      expect(data['membresia'], '');
-      expect(data['servicioActivo'], isFalse);
-
-      await service.switchToClient('c1');
-      data = (await ref().get()).data()!;
-      expect(data['rol'], 'cliente');
-      expect(data['solicitudConductor'], isTrue);
-    },
-  );
+    await service.switchToClient('c1');
+    data = (await ref().get()).data()!;
+    expect(data['rol'], 'cliente');
+    expect(data['solicitudConductor'], isTrue);
+  });
 }

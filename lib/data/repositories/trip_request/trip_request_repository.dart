@@ -1,6 +1,5 @@
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
-import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/open_trip_request.dart';
 import 'package:taxi_app/domain/models/pending_trip.dart';
 import 'package:taxi_app/domain/models/trip_client.dart';
@@ -62,18 +61,19 @@ abstract class TripRequestRepository {
     String driverId,
   );
 
-  /// El conductor toma el viaje. Falla con `MembershipInactiveException` o
-  /// `RequestUnavailableException` según el motivo.
+  /// El conductor toma el viaje al valor que vio ([seenFare]). Lo decide el
+  /// servidor; los rechazos son los de `driver_request_exceptions.dart`
+  /// (saldo, valor cambiado, ya tomada, membresía, sin habilitar).
   Future<Result<void>> acceptAsDriver(
     String requestId, {
-    required DriverProfile driver,
+    required double? seenFare,
     Coordinates? position,
   });
 
+  /// Mismos rechazos que [acceptAsDriver], salvo el del valor.
   Future<Result<void>> sendCounteroffer(
     String requestId, {
     required double fare,
-    required DriverProfile driver,
     Coordinates? position,
   });
 

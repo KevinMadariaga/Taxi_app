@@ -36,7 +36,7 @@ ficticio `demo-taxi-rules`.
 ## Antes de desplegar las reglas
 
 ```bash
-cd rules-tests && npm test        # tiene que dar 61/61
+cd rules-tests && npm test        # tiene que dar 306/306 (0 fallos)
 cd .. && firebase deploy --only firestore:rules
 ```
 

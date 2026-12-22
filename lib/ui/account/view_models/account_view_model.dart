@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:taxi_app/data/repositories/app_info/app_info_repository.dart';
 import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
+import 'package:taxi_app/data/repositories/driver_status/driver_status_repository.dart';
 import 'package:taxi_app/data/repositories/session/session_repository.dart';
 import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
 import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
 import 'package:taxi_app/data/repositories/user/user_repository.dart';
 import 'package:taxi_app/domain/models/account_profile.dart';
 import 'package:taxi_app/domain/models/app_user.dart';
+import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/utils/app_exception.dart';
 import 'package:taxi_app/utils/command.dart';
 import 'package:taxi_app/utils/result.dart';
@@ -24,6 +26,7 @@ class AccountViewModel extends ChangeNotifier {
     required TripRepository trips,
     required TripRequestRepository requests,
     required AppInfoRepository appInfo,
+    required DriverStatusRepository status,
   }) : _auth = auth,
        _users = users,
        _session = session,
@@ -34,6 +37,13 @@ class AccountViewModel extends ChangeNotifier {
     switchRole = Command0(_switchRole)..addListener(_notify);
     load.execute();
     unawaited(_loadVersion(appInfo));
+    final uid = userId;
+    if (isDriver && uid != null) {
+      _statusSub = status.watch(uid).listen((value) {
+        _driverStatus = value;
+        _notify();
+      }, onError: (Object _) {});
+    }
   }
 
   final bool isDriver;
@@ -60,6 +70,26 @@ class AccountViewModel extends ChangeNotifier {
 
   String? _version;
   String? get version => _version;
+
+  StreamSubscription<DriverStatus>? _statusSub;
+  DriverStatus? _driverStatus;
+
+  /// Saldo para comisiones de carreras; `null` mientras carga o si no es
+  /// conductor.
+  int? get balance => _driverStatus?.balance;
+
+  /// Su foto aún no la ven los clientes: no está validado con ella (002
+  /// RF-27). Validado implica foto aprobada: el servidor quita la validación
+  /// al cambiarla.
+  bool get photoPending {
+    final identity = _driverStatus?.identity;
+    return identity != null &&
+        identity != IdentityState.verified &&
+        (_profile?.photoUrl ?? '').isNotEmpty;
+  }
+
+  /// Le falta saldo para aceptar (RF-22).
+  bool get lowBalance => _driverStatus?.lowBalance ?? false;
 
   Future<Result<void>> _load() async {
     final uid = userId;
@@ -141,6 +171,7 @@ class AccountViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _statusSub?.cancel();
     load.removeListener(_notify);
     switchRole.removeListener(_notify);
     super.dispose();

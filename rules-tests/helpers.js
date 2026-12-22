@@ -63,6 +63,23 @@ export async function sembrar(testEnv, ruta, datos) {
   });
 }
 
+const HORA = 60 * 60 * 1000;
+
+/**
+ * `config/comision` (spec 001, RF-64). Por defecto, con la entrada en vigor
+ * hace una hora; `entradaEnVigor: null` lo siembra sin ella. Sin llamar a
+ * esto no hay documento: las reglas se comportan como antes de la comisión.
+ */
+export async function sembrarComision(testEnv, { entradaEnVigor = new Date(Date.now() - HORA) } = {}) {
+  const datos = { porcentajeWompi: 0.0265, cargoFijoWompi: 700, iva: 0.19, bonosActivos: false };
+  if (entradaEnVigor) datos.entradaEnVigor = entradaEnVigor;
+  await sembrar(testEnv, 'config/comision', datos);
+}
+
+/** `conductores_estado/{uid}`, el documento que solo escribe el servidor. */
+export const sembrarEstado = (testEnv, uid, datos) =>
+  sembrar(testEnv, `conductores_estado/${uid}`, datos);
+
 export const comoAnonimo = (env) => env.unauthenticatedContext().firestore();
 export const como = (env, uid) => env.authenticatedContext(uid).firestore();
 

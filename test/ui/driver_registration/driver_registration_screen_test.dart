@@ -98,7 +98,7 @@ void main() {
       expect(find.text('Elige el color'), findsNothing);
     });
 
-    testWidgets('entra como conductor con la bienvenida', (tester) async {
+    testWidgets('entra como conductor', (tester) async {
       await fakes.pump(tester, const DriverRegistrationScreen(), settle: false);
       await tester.tap(find.text('Enviar registro'));
       await tester.pump(const Duration(milliseconds: 500));
@@ -106,10 +106,7 @@ void main() {
       expect(fakes.users.driverCalls, ['registro']);
       expect(fakes.users.savedVehicles.single.vehicle.type, 'moto');
       expect(fakes.session.cached.role, UserRole.driver);
-      expect(
-        find.text('ruta /conductor/inicio {mostrarBienvenida: true}'),
-        findsOneWidget,
-      );
+      expect(find.text('ruta /conductor/inicio '), findsOneWidget);
     });
 
     testWidgets('si falla se queda y avisa', (tester) async {

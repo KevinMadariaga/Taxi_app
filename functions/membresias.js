@@ -2,6 +2,7 @@
 // firebase-admin) para probarlo con `node --test`.
 
 const { rolDe } = require("./usuarios");
+const { ms, modoNuevo } = require("./condicion_conductor");
 
 const DIA_MS = 24 * 60 * 60 * 1000;
 
@@ -46,4 +47,58 @@ function textoRecordatorio(data, ahora) {
   };
 }
 
-module.exports = { MAX_RECORDATORIOS, esConductor, enviaComprobante, textoRecordatorio };
+// Desde la entrada en vigor (o para el grupo de prueba) no hay membresía:
+// nada de lo que escriban versiones viejas activa, vence ni avisa (RF-57).
+// `modo`: `{config, uid, ahora}`, con `config` = `config/comision`.
+
+/** ¿Se avisa "¡Membresía activada!"? Solo fuera del modo nuevo. */
+function avisaMembresiaActivada(before, after, { config, uid, ahora }) {
+  const yaActiva = before ? before.membresia === "activa" : false;
+  if (yaActiva || !after || after.membresia !== "activa" || !after.fcmToken) return false;
+  return !modoNuevo(config, uid, ahora);
+}
+
+/**
+ * Aviso a los administradores de `usuarios/{uid}`, o null (D3). El registro
+ * de conductor avisa siempre "Nuevo conductor por validar"; el comprobante
+ * de la membresía, solo antes de la entrada en vigor.
+ */
+function avisoActivacionConductor(before, after, { config, uid, ahora }) {
+  if (!after) return null;
+  const nombre = String(after.nombre || "Un conductor");
+  if (enviaComprobante(before, after) && !modoNuevo(config, uid, ahora)) {
+    return {
+      title: "Comprobante recibido",
+      body: `${nombre} envió el comprobante de su membresía, revisa.`,
+    };
+  }
+  const eraSolicitud = before ? before.solicitudConductor === true : false;
+  if (eraSolicitud || after.solicitudConductor !== true) return null;
+  return {
+    title: "Nuevo conductor por validar",
+    body: `${nombre} se registró como conductor. Revisa su identidad.`,
+  };
+}
+
+/** Recordatorio de vencimiento para [data] (`usuarios/{uid}`), o null. */
+function recordatorioPara(data, uid, config, ahora) {
+  if (!esConductor(data) || modoNuevo(config, uid, ahora)) return null;
+  return textoRecordatorio(data, ahora);
+}
+
+/** ¿La tarea programada sigue venciendo membresías? Hasta la entrada en vigor. */
+function siguenMembresias(config, ahora) {
+  const vigor = ms(config && config.entradaEnVigor);
+  return vigor == null || vigor > ahora;
+}
+
+module.exports = {
+  MAX_RECORDATORIOS,
+  esConductor,
+  enviaComprobante,
+  textoRecordatorio,
+  avisaMembresiaActivada,
+  avisoActivacionConductor,
+  recordatorioPara,
+  siguenMembresias,
+};

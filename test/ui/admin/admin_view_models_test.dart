@@ -1,33 +1,36 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/data/repositories/admin_inbox/admin_inbox_repository.dart';
 import 'package:taxi_app/domain/models/connected_driver.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/driver_pause.dart';
+import 'package:taxi_app/domain/models/driver_status.dart';
+import 'package:taxi_app/domain/models/identity_review.dart';
 import 'package:taxi_app/domain/models/live_trip.dart';
-import 'package:taxi_app/domain/models/managed_user.dart';
 import 'package:taxi_app/domain/models/membership_payment.dart';
+import 'package:taxi_app/domain/models/recharge.dart';
 import 'package:taxi_app/domain/models/trip.dart';
-import 'package:taxi_app/ui/admin_activation/view_models/admin_activation_view_model.dart';
+import 'package:taxi_app/domain/models/wallet_movement.dart';
 import 'package:taxi_app/ui/admin_driver/view_models/admin_driver_view_model.dart';
 import 'package:taxi_app/ui/admin_home/view_models/admin_home_view_model.dart';
-import 'package:taxi_app/ui/admin_memberships/view_models/admin_memberships_view_model.dart';
+import 'package:taxi_app/ui/admin_settings/view_models/admin_settings_view_model.dart';
 import 'package:taxi_app/ui/admin_users/view_models/admin_users_view_model.dart';
-import 'package:taxi_app/ui/driver_activation/view_models/driver_activation_view_model.dart';
+import 'package:taxi_app/utils/app_exception.dart';
 import 'package:taxi_app/utils/phone.dart';
-import 'dart:io';
+import 'package:taxi_app/utils/result.dart';
 
 import '../../../testing/fakes/fake_admin_inbox_repository.dart';
 import '../../../testing/fakes/fake_auth_repository.dart';
 import '../../../testing/fakes/fake_driver_pause_repository.dart';
 import '../../../testing/fakes/fake_driver_presence_repository.dart';
+import '../../../testing/fakes/fake_driver_status_repository.dart';
 import '../../../testing/fakes/fake_external_apps_repository.dart';
+import '../../../testing/fakes/fake_identity_repository.dart';
 import '../../../testing/fakes/fake_managed_user_repository.dart';
 import '../../../testing/fakes/fake_membership_repository.dart';
 import '../../../testing/fakes/fake_report_repository.dart';
 import '../../../testing/fakes/fake_trip_repository.dart';
-import '../../../testing/fakes/fake_user_repository.dart';
+import '../../../testing/fakes/fake_wallet_repository.dart';
 
 void main() {
   final now = DateTime.utc(2026, 12, 16, 15);
@@ -57,8 +60,14 @@ void main() {
     late FakeDriverPresenceRepository presence;
     late FakeTripRepository trips;
     late FakeAdminInboxRepository inbox;
+    late FakeIdentityRepository identity;
+    late FakeWalletRepository wallet;
+    late FakeDriverStatusRepository status;
 
     setUp(() {
+      identity = FakeIdentityRepository();
+      wallet = FakeWalletRepository();
+      status = FakeDriverStatusRepository();
       users = FakeManagedUserRepository();
       presence = FakeDriverPresenceRepository();
       trips = FakeTripRepository();
@@ -70,6 +79,9 @@ void main() {
       presence: presence,
       trips: trips,
       inbox: inbox,
+      identity: identity,
+      wallet: wallet,
+      status: status,
       now: () => now,
     );
 
@@ -108,21 +120,73 @@ void main() {
     test('los pendientes salen por urgencia y solo si hay', () async {
       trips.live = [trip('v1', SolicitudEstado.buscando, ago: 5)];
       inbox.counts[InboxKind.reports] = 2;
-      users = FakeManagedUserRepository([
-        fakeManagedDriver(requested: true),
-        fakeManagedDriver(id: 'd2', expiresAt: inDays(2)),
-        fakeManagedDriver(id: 'd3', expiresAt: inDays(2), isDisabled: true),
-      ]);
+      // Pedir ser conductor ya no es un pendiente: lo es validar la identidad.
+      users = FakeManagedUserRepository([fakeManagedDriver(requested: true)]);
       final vm = build();
       await pumpEventQueue();
-      expect(vm.pending, [
-        PendingKind.waitingTrips,
-        PendingKind.activations,
-        PendingKind.reports,
-        PendingKind.expiring,
-      ]);
-      expect(vm.pendingCount, 5);
+      expect(vm.pending, [PendingKind.waitingTrips, PendingKind.reports]);
+      expect(vm.pendingCount, 3);
       vm.dispose();
+    });
+
+    test('pagos y cobros por revisar, con el nombre del conductor', () async {
+      users = FakeManagedUserRepository([
+        fakeManagedDriver(),
+        fakeManagedDriver(id: 'd2', firstName: 'Luz'),
+      ]);
+      Recharge recharge(String ref, String driver, int daysAgo) => Recharge(
+        reference: ref,
+        driverId: driver,
+        balance: 10000,
+        status: RechargeStatus.review,
+        createdAt: inDays(-daysAgo),
+      );
+      wallet.flagged = [
+        recharge('r1', 'd1', 1),
+        recharge('r2', 'd2', 2),
+        recharge('r3', 'd1', 3),
+        // Muy vieja: ya no se cuenta como pendiente (sí sale en la ficha).
+        recharge('r4', 'd2', 40),
+      ];
+      status.pendingReview = ['d2'];
+      final vm = build();
+      expect(vm.isLoading, isTrue);
+      await pumpEventQueue();
+      expect(vm.pending, [PendingKind.payments, PendingKind.charges]);
+      expect(vm.countOf(PendingKind.payments), 3);
+      expect(vm.countOf(PendingKind.charges), 1);
+      expect(vm.paymentDrivers, ['d1', 'd2']);
+      expect(vm.chargeDrivers, ['d2']);
+      expect(vm.nameOf('d2'), 'Luz Ortiz');
+      expect(vm.nameOf('otro'), 'Conductor');
+
+      status.emitPendingReview(const []);
+      await pumpEventQueue();
+      expect(vm.pending, [PendingKind.payments]);
+      vm.dispose();
+    });
+
+    test('cuenta los conductores por validar, después de los viajes', () async {
+      IdentityReview review(String id) => IdentityReview(
+        driverId: id,
+        submission: IdentitySubmission(id: 'e$id'),
+      );
+      trips.live = [trip('v1', SolicitudEstado.buscando, ago: 5)];
+      final vm = build();
+      await pumpEventQueue();
+      expect(vm.countOf(PendingKind.identity), 0);
+      expect(vm.pending, [PendingKind.waitingTrips]);
+
+      identity.emitPending([review('d1'), review('d2')]);
+      await pumpEventQueue();
+      expect(vm.countOf(PendingKind.identity), 2);
+      expect(vm.pending, [PendingKind.waitingTrips, PendingKind.identity]);
+      expect(vm.pendingCount, 3);
+
+      vm.dispose();
+      identity.emitPending([review('d3')]);
+      await pumpEventQueue();
+      expect(vm.countOf(PendingKind.identity), 2);
     });
 
     test('si los viajes fallan conserva los últimos y lo dice', () async {
@@ -142,7 +206,7 @@ void main() {
   test('usuarios: agrupa, busca y solo cuenta los que no terminaron', () async {
     final repo = FakeManagedUserRepository([
       fakeManagedDriver(requested: true),
-      fakeManagedDriver(id: 'd2', firstName: 'Luz', expiresAt: inDays(9)),
+      fakeManagedDriver(id: 'd2', firstName: 'Luz'),
       fakeManagedDriver(id: 'd3', firstName: 'Noé'),
       fakeManagedClient(registeredAt: inDays(-30)),
       fakeManagedClient(id: 'c2', registeredAt: inDays(-1)),
@@ -158,18 +222,14 @@ void main() {
       ..openClients();
     await pumpEventQueue();
     expect(repo.clientLoads, 1);
-    List<String> ids(DriverStatus s) => [
-      for (final d in vm.driversWith(s)) d.id,
-    ];
-    expect(ids(DriverStatus.pending), ['d1']);
-    expect(ids(DriverStatus.active), ['d2']);
-    expect(ids(DriverStatus.inactive), ['d3']);
+    // Una sola lista: sin grupos de membresía. El que pidió ser conductor
+    // más reciente, primero.
+    expect(vm.drivers.map((d) => d.id), ['d1', 'd2', 'd3']);
     expect(vm.clients.map((c) => c.id), ['c2', 'c1']);
     expect(vm.unfinishedClients, 1);
 
     vm.search('noe');
-    expect(ids(DriverStatus.active), isEmpty);
-    expect(ids(DriverStatus.inactive), ['d3']);
+    expect(vm.drivers.map((d) => d.id), ['d3']);
 
     // Deshabilitar un cliente se ve sin volver a leer.
     vm.search('');
@@ -178,104 +238,18 @@ void main() {
     expect(repo.clientLoads, 1);
   });
 
-  test('aprobar pide el valor: en blanco no, 0 sí', () async {
-    final memberships = FakeMembershipRepository();
-    final vm = AdminActivationViewModel(
-      driver: fakeManagedDriver(requested: true),
-      auth: auth,
-      memberships: memberships,
-      now: () => now,
-    );
-    addTearDown(vm.dispose);
-    expect(vm.isRenewal, isFalse);
-    expect(vm.canApprove, isFalse);
-    vm.writeAmount('0');
-    expect(vm.canApprove, isTrue);
-    vm.writeAmount('30.000');
-    vm.chooseCustom();
-    vm.writeDays('');
-    expect(vm.canApprove, isFalse);
-    expect(vm.endsAt, isNull);
-    vm.writeDays('400');
-    expect(vm.canApprove, isFalse);
-    vm.writeDays('10');
-    expect(vm.endsAt, inDays(10));
-    await vm.approve.execute();
-    expect(memberships.activated.single, (
-      driver: 'd1',
-      days: 10,
-      amount: 30000,
-      admin: 'a1',
-    ));
-  });
-
-  test('al renovar la fecha suma lo que le queda', () {
-    final vm = AdminActivationViewModel(
-      driver: fakeManagedDriver(expiresAt: inDays(5)),
-      auth: auth,
-      memberships: FakeMembershipRepository(),
-      now: () => now,
-    )..chooseDays(15);
-    addTearDown(vm.dispose);
-    expect(vm.isRenewal, isTrue);
-    expect(vm.endsAt, inDays(20));
-  });
-
-  test('membresías: grupos, total del mes y recordatorio', () async {
-    final memberships = FakeMembershipRepository()
-      ..payments = const [
-        MembershipPayment(
-          id: 'p1',
-          driverId: 'd1',
-          driverName: 'Jairo',
-          days: 30,
-          amount: 30000,
-        ),
-        MembershipPayment(
-          id: 'p2',
-          driverId: 'd2',
-          driverName: 'Luz',
-          days: 7,
-          amount: 0,
-        ),
-      ];
-    final vm = AdminMembershipsViewModel(
-      users: FakeManagedUserRepository([
-        fakeManagedDriver(expiresAt: inDays(6)),
-        fakeManagedDriver(id: 'd2', expiresAt: inDays(1)),
-        fakeManagedDriver(id: 'd3', expiresAt: inDays(20)),
-        fakeManagedDriver(id: 'd4', expiresAt: inDays(-8)),
-        fakeManagedDriver(id: 'd5', expiresAt: inDays(-2)),
-        fakeManagedDriver(id: 'd6'),
-      ]),
-      memberships: memberships,
-      now: () => now,
-    );
-    addTearDown(vm.dispose);
-    await pumpEventQueue();
-    List<String> ids(MembershipGroup g) => [
-      for (final d in vm.driversIn(g)) d.id,
-    ];
-    expect(ids(MembershipGroup.expiring), ['d2', 'd1']);
-    expect(ids(MembershipGroup.active), ['d2', 'd1', 'd3']);
-    expect(ids(MembershipGroup.expired), ['d5', 'd4']);
-    expect(vm.monthTotal, 30000);
-    expect(memberships.paymentsSince, DateTime.utc(2026, 12, 1, 5));
-    await vm.remind.execute();
-    expect(memberships.reminded.single, ['d2', 'd1']);
-  });
-
   test('ficha: pausar, quitar la pausa y las demás acciones', () async {
     final users = FakeManagedUserRepository([fakeManagedDriver()]);
     final pauses = FakeDriverPauseRepository();
-    final memberships = FakeMembershipRepository();
     final apps = FakeExternalAppsRepository();
     final vm = AdminDriverViewModel(
       driverId: 'd1',
       auth: auth,
       users: users,
       pauses: pauses,
-      memberships: memberships,
+      memberships: FakeMembershipRepository(),
+      status: FakeDriverStatusRepository(),
+      wallet: FakeWalletRepository(),
       trips: FakeTripRepository(),
       reports: FakeReportRepository()..about = 3,
       externalApps: apps,
@@ -297,7 +271,6 @@ void main() {
     for (final action in DriverAction.values) {
       await vm.act.execute(action);
     }
-    expect(memberships.revoked, ['d1']);
     expect(users.calls, ['quitar d1', 'deshabilitar d1 a1', 'habilitar d1 a1']);
 
     await vm.write();
@@ -305,23 +278,192 @@ void main() {
     expect(whatsAppNumber('+57 300 123 4567'), '573001234567');
   });
 
-  test('el conductor envía el comprobante y queda en revisión', () async {
-    final users = FakeUserRepository();
-    File? picked;
-    final vm = DriverActivationViewModel(
-      auth: FakeAuthRepository(currentUserId: 'd1'),
-      users: users,
-      externalApps: FakeExternalAppsRepository(),
-      pickImage: (_) async => picked,
-    );
-    addTearDown(vm.dispose);
-    await vm.sendReceipt.execute(ImageSource.gallery);
-    expect(vm.isInReview, isFalse);
-    expect(users.driverCalls, isEmpty);
+  group('ficha: saldo y comisión (RF-32, RF-33)', () {
+    late FakeWalletRepository wallet;
+    late FakeDriverStatusRepository status;
+    late FakeMembershipRepository memberships;
 
-    picked = File('pago.jpg');
-    await vm.sendReceipt.execute(ImageSource.gallery);
-    expect(vm.isInReview, isTrue);
-    expect(users.driverCalls, ['comprobante']);
+    setUp(() {
+      wallet = FakeWalletRepository()
+        ..movements = [
+          WalletMovement(
+            id: 'revision_s2',
+            type: WalletMovementType.commission,
+            amount: 0,
+            tripFare: 8000,
+            underReview: true,
+            createdAt: now,
+          ),
+          const WalletMovement(
+            id: 'recarga_r1',
+            type: WalletMovementType.recharge,
+            amount: 10000,
+            balanceAfter: 10000,
+          ),
+        ]
+        ..recharges = const [
+          Recharge(
+            reference: 'r1',
+            driverId: 'd1',
+            balance: 10000,
+            status: RechargeStatus.approved,
+            flags: ['segunda_transaccion'],
+          ),
+        ];
+      status = FakeDriverStatusRepository(
+        status: const DriverStatus(
+          identity: IdentityState.verified,
+          balance: 1500,
+          firstTripPending: false,
+          pendingReview: true,
+        ),
+      );
+      memberships = FakeMembershipRepository()
+        ..payments = const {
+          'd1': [MembershipPayment(id: 'p1', days: 30, amount: 30000)],
+        };
+    });
+
+    AdminDriverViewModel build() => AdminDriverViewModel(
+      driverId: 'd1',
+      auth: auth,
+      users: FakeManagedUserRepository([fakeManagedDriver()]),
+      pauses: FakeDriverPauseRepository(),
+      memberships: memberships,
+      status: status,
+      wallet: wallet,
+      trips: FakeTripRepository(),
+      reports: FakeReportRepository(),
+      externalApps: FakeExternalAppsRepository(),
+      now: () => now,
+    );
+
+    test('lo mismo que el servidor: saldo, movimientos, recargas, recibir y '
+        'aceptar; los pagos de membresía se conservan', () async {
+      final vm = build();
+      addTearDown(vm.dispose);
+      await pumpEventQueue();
+      expect(vm.status.balance, 1500);
+      expect(vm.movements.map((m) => m.id), ['revision_s2', 'recarga_r1']);
+      expect(vm.recharges.single.flags, ['segunda_transaccion']);
+      expect(vm.canReceive, isTrue);
+      // Validado pero con menos de $2.000 y ya usó la primera.
+      expect(vm.canAccept, isFalse);
+      expect(vm.payments.single.amount, 30000);
+
+      status.emit(
+        const DriverStatus(identity: IdentityState.verified, balance: 2000),
+      );
+      await pumpEventQueue();
+      expect(vm.canAccept, isTrue);
+      status.emit(
+        DriverStatus(
+          identity: IdentityState.verified,
+          balance: 9000,
+          pausedUntil: now.add(const Duration(hours: 1)),
+        ),
+      );
+      await pumpEventQueue();
+      expect((vm.canReceive, vm.canAccept), (false, false));
+    });
+
+    test(
+      'ajustar exige valor y motivo; restar manda el monto negativo',
+      () async {
+        final vm = build();
+        addTearDown(vm.dispose);
+        await pumpEventQueue();
+        expect(vm.canApplyAdjust, isFalse);
+        vm.writeAdjustAmount('5.000');
+        expect(vm.canApplyAdjust, isFalse);
+        vm.writeAdjustReason('   ');
+        expect(vm.canApplyAdjust, isFalse);
+        vm.writeAdjustReason('Cobro repetido');
+        expect(vm.canApplyAdjust, isTrue);
+        vm.writeAdjustAmount('0');
+        expect(vm.canApplyAdjust, isFalse);
+        vm
+          ..writeAdjustAmount('5.000')
+          ..chooseSubtract(true)
+          ..chooseResolveReview(true);
+        await vm.adjust.execute();
+        expect(wallet.adjustments.single, (
+          driverId: 'd1',
+          amount: -5000,
+          reason: 'Cobro repetido',
+          resolveReview: true,
+        ));
+        expect(vm.adjust.completed, isTrue);
+      },
+    );
+
+    test('\$0 solo sirve para resolver la revisión, con motivo', () async {
+      final vm = build()
+        ..writeAdjustAmount('0')
+        ..writeAdjustReason('No se cobra');
+      addTearDown(vm.dispose);
+      await pumpEventQueue();
+      expect(vm.canApplyAdjust, isFalse);
+      vm.chooseResolveReview(true);
+      expect(vm.canApplyAdjust, isTrue);
+      vm.writeAdjustReason('  ');
+      expect(vm.canApplyAdjust, isFalse);
+      vm.writeAdjustReason('No se cobra');
+      await vm.adjust.execute();
+      expect(wallet.adjustments.single, (
+        driverId: 'd1',
+        amount: 0,
+        reason: 'No se cobra',
+        resolveReview: true,
+      ));
+    });
+
+    test('si el servidor rechaza el ajuste queda el error', () async {
+      wallet.error = const AppException('Solo un administrador.');
+      final vm = build()
+        ..writeAdjustAmount('3000')
+        ..writeAdjustReason('Bono');
+      addTearDown(vm.dispose);
+      await vm.adjust.execute();
+      expect(vm.adjust.result, isA<Error<void>>());
+    });
+  });
+
+  group('ajustes: activar la comisión (RF-64)', () {
+    test('muestra si ya rige y la activa una sola vez', () async {
+      final status = FakeDriverStatusRepository();
+      final vm = AdminSettingsViewModel(
+        auth: auth,
+        users: FakeManagedUserRepository(),
+        status: status,
+      );
+      addTearDown(vm.dispose);
+      expect(vm.program, isNull);
+      await pumpEventQueue();
+      expect(vm.profile.name, 'Kevin');
+      expect(vm.program!.startsAt, isNull);
+      expect(vm.canActivate, isTrue);
+
+      await vm.activate.execute();
+      await pumpEventQueue();
+      expect(status.activations, 1);
+      expect(vm.program!.startsAt, isNotNull);
+      expect(vm.canActivate, isFalse);
+    });
+
+    test('si falla, queda el error y sigue sin activar', () async {
+      final status = FakeDriverStatusRepository()
+        ..error = const AppException('Solo un administrador.');
+      final vm = AdminSettingsViewModel(
+        auth: auth,
+        users: FakeManagedUserRepository(),
+        status: status,
+      );
+      addTearDown(vm.dispose);
+      await pumpEventQueue();
+      await vm.activate.execute();
+      expect(vm.activate.result, isA<Error<void>>());
+      expect(vm.canActivate, isTrue);
+    });
   });
 }

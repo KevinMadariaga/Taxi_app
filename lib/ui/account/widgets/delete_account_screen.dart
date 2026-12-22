@@ -7,6 +7,7 @@ import 'package:taxi_app/domain/models/auth_cancelled_exception.dart';
 import 'package:taxi_app/utils/app_exception.dart';
 import 'package:taxi_app/utils/result.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
+import 'package:taxi_app/ui/core/membership_text.dart';
 
 import '../view_models/delete_account_view_model.dart';
 
@@ -23,6 +24,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
     auth: context.read(),
     users: context.read(),
     session: context.read(),
+    status: context.read(),
   );
   final _word = TextEditingController();
 
@@ -125,12 +127,16 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
             color: palette.textPrimary,
           ),
         ),
+        if (_vm.balance > 0) ...[
+          const SizedBox(height: 16),
+          _BalanceWarning(balance: _vm.balance),
+        ],
         const SizedBox(height: 16),
         Text('Qué se borra', style: title),
         const SizedBox(height: 4),
         Text(
           'Tu cuenta y tu perfil: nombre, celular, correo, contactos de '
-          'emergencia y, si eres conductor, tus vehículos y tu membresía. Si '
+          'emergencia y, si eres conductor, tus vehículos y tu saldo. Si '
           'vuelves a entrar, empezarás con una cuenta nueva.',
           style: detail,
         ),
@@ -209,6 +215,61 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Saldo que se pierde al eliminar la cuenta (RF-38).
+class _BalanceWarning extends StatelessWidget {
+  const _BalanceWarning({required this.balance});
+
+  final int balance;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: palette.dangerText, width: 1.5),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
+        children: [
+          Icon(
+            Icons.account_balance_wallet_outlined,
+            color: palette.dangerText,
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 4,
+              children: [
+                Text(
+                  'Pierdes tu saldo de ${pesos(balance)}',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: palette.textPrimary,
+                  ),
+                ),
+                Text(
+                  'El saldo para comisiones de carreras no se retira ni se '
+                  'devuelve. Si eliminas la cuenta, lo pierdes.',
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1.45,
+                    color: palette.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

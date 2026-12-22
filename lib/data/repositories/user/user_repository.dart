@@ -70,9 +70,6 @@ abstract class UserRepository {
   /// Conecta o desconecta al conductor. Sin red devuelve `Error`.
   Future<Result<void>> setDriverAvailable(String uid, bool available);
 
-  /// Desactiva la membresía al vencer el plazo (se puede repetir).
-  Future<Result<void>> expireMembership(String uid);
-
   /// Guarda un vehículo y devuelve la URL de su foto. Con [inUse] queda como
   /// el que ve el pasajero. Sin red devuelve `Error`.
   Future<Result<String>> saveVehicle(
@@ -84,13 +81,6 @@ abstract class UserRepository {
   /// Un cliente se registra como conductor y pide su activación. Sin red
   /// devuelve `Error`.
   Future<Result<void>> registerDriver(String uid, VehicleChanges vehicle);
-
-  /// El conductor quiere activar el servicio: avisa a los administradores.
-  Future<Result<void>> requestActivation(String uid);
-
-  /// Sube el comprobante del pago y pide que lo revisen. Sin red devuelve
-  /// `Error`.
-  Future<Result<void>> sendReceipt(String uid, File receipt);
 
   /// El cliente que ya registró su vehículo entra como conductor. Sin red
   /// devuelve `Error`.

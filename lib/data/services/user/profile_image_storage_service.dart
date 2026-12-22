@@ -51,29 +51,6 @@ class ProfileImageStorageService {
     return task.ref.getDownloadURL();
   }
 
-  /// Comprobante de pago: solo lo leen quien lo sube y los administradores.
-  /// Comprimido sin recortar, que se lea el valor y la fecha.
-  Future<String> uploadReceipt({
-    required String uid,
-    required File file,
-  }) async {
-    final bytes = await FlutterImageCompress.compressWithList(
-      await file.readAsBytes(),
-      format: CompressFormat.webp,
-      quality: 80,
-      minWidth: 1080,
-      minHeight: 1080,
-    );
-    final ref = _storage.ref().child(
-      'comprobantes/$uid/pago_${DateTime.now().millisecondsSinceEpoch}.webp',
-    );
-    final task = await ref.putData(
-      bytes,
-      SettableMetadata(contentType: 'image/webp'),
-    );
-    return task.ref.getDownloadURL();
-  }
-
   Future<void> deleteByUrl(String url) => _storage.refFromURL(url).delete();
 
   /// Prueba calidades y tamaños de mayor a menor hasta quedar bajo el límite.

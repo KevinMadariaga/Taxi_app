@@ -12,6 +12,7 @@ class AccountHeader extends StatelessWidget {
     required this.photoUrl,
     required this.trips,
     required this.rating,
+    this.photoPending = false,
   });
 
   final bool isDriver;
@@ -22,6 +23,10 @@ class AccountHeader extends StatelessWidget {
   final int? trips;
   final double? rating;
 
+  /// Foto que los clientes todavía no ven: falta que la apruebe un
+  /// administrador (002 RF-27).
+  final bool photoPending;
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -30,6 +35,13 @@ class AccountHeader extends StatelessWidget {
       child: Column(
         children: [
           _Avatar(url: photoUrl, size: 96),
+          if (photoPending) ...[
+            const SizedBox(height: 10),
+            const _Chip(
+              icon: Icons.hourglass_top_rounded,
+              text: 'Pendiente de aprobación',
+            ),
+          ],
           const SizedBox(height: 14),
           Text(
             name,
@@ -234,12 +246,15 @@ class _Chip extends StatelessWidget {
         children: [
           Icon(icon, size: 15, color: AppColores.primary),
           const SizedBox(width: 6),
-          Text(
-            text,
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-              color: palette.textPrimary,
+          Flexible(
+            child: Text(
+              text,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: palette.textPrimary,
+              ),
             ),
           ),
         ],

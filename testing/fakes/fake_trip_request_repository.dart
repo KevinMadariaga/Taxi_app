@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
 import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
-import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/open_trip_request.dart';
 import 'package:taxi_app/domain/models/pending_trip.dart';
 import 'package:taxi_app/domain/models/trip_client.dart';
@@ -106,9 +105,9 @@ class FakeTripRequestRepository implements TripRequestRepository {
   void emitAssigned(String? requestId) => _assigned.add(requestId);
   void emitAvailability(RequestAvailability value) => _availability.add(value);
 
-  /// Posición y conductor con los que se aceptó u ofertó por última vez.
+  /// Posición y valor visto con los que se aceptó u ofertó por última vez.
   Coordinates? lastDriverPosition;
-  DriverProfile? lastDriver;
+  double? lastSeenFare;
   ({double average, int count}) tripRating = (average: 0, count: 0);
 
   @override
@@ -126,10 +125,10 @@ class FakeTripRequestRepository implements TripRequestRepository {
   @override
   Future<Result<void>> acceptAsDriver(
     String requestId, {
-    required DriverProfile driver,
+    required double? seenFare,
     Coordinates? position,
   }) {
-    lastDriver = driver;
+    lastSeenFare = seenFare;
     lastDriverPosition = position;
     return _write('conductorAcepta:$requestId');
   }
@@ -138,10 +137,8 @@ class FakeTripRequestRepository implements TripRequestRepository {
   Future<Result<void>> sendCounteroffer(
     String requestId, {
     required double fare,
-    required DriverProfile driver,
     Coordinates? position,
   }) {
-    lastDriver = driver;
     lastDriverPosition = position;
     return _write('contraoferta:$requestId:${fare.toStringAsFixed(0)}');
   }

@@ -3,13 +3,13 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
-import 'package:taxi_app/core/theme/control_colors.dart';
 import 'package:taxi_app/domain/models/managed_user.dart';
 import 'package:taxi_app/ui/admin_driver/view_models/admin_driver_view_model.dart';
 import 'package:taxi_app/ui/admin_home/widgets/admin_navigation.dart';
 import 'package:taxi_app/ui/admin_home/widgets/pending_list.dart'
     show showAdminSheet;
-import 'package:taxi_app/ui/admin_memberships/widgets/payment_tile.dart';
+import 'package:taxi_app/ui/admin_driver/widgets/driver_account_section.dart';
+import 'package:taxi_app/ui/admin_driver/widgets/payment_tile.dart';
 import 'package:taxi_app/ui/admin_users/widgets/client_sheet.dart'
     show confirmDisable;
 import 'package:taxi_app/ui/admin_users/widgets/managed_user_tile.dart';
@@ -43,6 +43,8 @@ class _AdminDriverScreenState extends State<AdminDriverScreen> {
     users: context.read(),
     pauses: context.read(),
     memberships: context.read(),
+    status: context.read(),
+    wallet: context.read(),
     trips: context.read(),
     reports: context.read(),
     externalApps: context.read(),
@@ -81,29 +83,13 @@ class _AdminDriverScreenState extends State<AdminDriverScreen> {
     return true;
   }
 
-  Future<void> _revoke(ManagedUser driver) async {
-    if (!await mostrarConfirmacion(
-      context,
-      titulo: 'Revocar membresía',
-      mensaje:
-          '${driver.name} dejará de recibir viajes enseguida y perderá los '
-          'días que le quedan.',
-      accion: 'Revocar',
-      peligro: true,
-    )) {
-      return;
-    }
-    await _vm.act.execute(DriverAction.revokeMembership);
-    _told(_vm.act, 'Membresía revocada');
-  }
-
   Future<void> _removeDriver(ManagedUser driver) async {
     if (!await mostrarConfirmacion(
       context,
       titulo: 'Quitar como conductor',
       mensaje:
-          '${driver.name} volverá a ser cliente y perderá su membresía. Para '
-          'conducir otra vez tendrá que pedirlo de nuevo.',
+          '${driver.name} volverá a ser cliente. Para conducir otra vez '
+          'tendrá que pedirlo de nuevo.',
       accion: 'Quitar',
       peligro: true,
     )) {
@@ -159,10 +145,7 @@ class _AdminDriverScreenState extends State<AdminDriverScreen> {
     title: 'Pagos de membresía',
     listenable: _vm,
     builder: (_) => Column(
-      children: [
-        for (final payment in _vm.payments)
-          PaymentTile(payment, showDriver: false),
-      ],
+      children: [for (final payment in _vm.payments) PaymentTile(payment)],
     ),
   );
 
@@ -221,14 +204,7 @@ class _AdminDriverScreenState extends State<AdminDriverScreen> {
                       ],
                     ),
                     _Stats(_vm, driver),
-                    _Membership(
-                      driver,
-                      now: _vm.now,
-                      busy: _vm.isBusy,
-                      onRenew: () =>
-                          AdminNavigation.toActivation(context, driver),
-                      onRevoke: () => _revoke(driver),
-                    ),
+                    DriverAccountSection(_vm),
                     _history(driver),
                     _actions(driver),
                   ],
@@ -271,6 +247,11 @@ class _AdminDriverScreenState extends State<AdminDriverScreen> {
     return SeccionAgrupada(
       titulo: 'Acciones',
       children: [
+        FilaOpcion(
+          icono: Icons.badge_outlined,
+          titulo: 'Identidad',
+          onTap: () => AdminNavigation.toIdentityReview(context, driver.id),
+        ),
         if (_vm.pausedUntil == null)
           FilaOpcion(
             icono: Icons.pause_circle_outline_rounded,
@@ -418,122 +399,6 @@ class _Stats extends StatelessWidget {
           stat('${vm.tripCount ?? '–'}', 'Viajes'),
           stat('${vm.cancellations}', 'Canceló hoy'),
           stat('${vm.reportCount ?? '–'}', 'Reportes'),
-        ],
-      ),
-    );
-  }
-}
-
-class _Membership extends StatelessWidget {
-  const _Membership(
-    this.driver, {
-    required this.now,
-    required this.busy,
-    required this.onRenew,
-    required this.onRevoke,
-  });
-
-  final ManagedUser driver;
-  final DateTime now;
-  final bool busy;
-  final VoidCallback onRenew;
-  final VoidCallback onRevoke;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final profile = driver.profile.driver;
-    final active = profile.hasMembershipAt(now);
-    final expires = profile.membershipExpiresAt;
-    final days = profile.membershipDays ?? 0;
-    final left = driver.membershipDaysLeft(now) ?? 0;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: palette.borderSubtle),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
-        children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              Text(
-                'Membresía',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: palette.textPrimary,
-                ),
-              ),
-              StatusTag(
-                membershipText(driver, now),
-                color: !active
-                    ? palette.errorText
-                    : driver.isExpiringAt(now)
-                    ? AppColores.primary
-                    : palette.successText,
-              ),
-            ],
-          ),
-          if (active && days > 0 && expires != null)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(99),
-              child: LinearProgressIndicator(
-                value: (left / days).clamp(0, 1).toDouble(),
-                minHeight: 8,
-                backgroundColor: palette.grey200,
-                color: AppColores.primary,
-                semanticsLabel: 'Días que le quedan',
-              ),
-            ),
-          if (expires != null)
-            Text(
-              '${expires.isAfter(now) ? 'Hasta el' : 'Terminó el'} '
-              '${dateText(expires)}'
-              '${days > 0 ? ' · plan de ${daysText(days)}' : ''}',
-              style: TextStyle(fontSize: 14, color: palette.textSecondary),
-            ),
-          if (driver.statusAt(now) == DriverStatus.pending)
-            Text(
-              driver.receiptUrl.isEmpty
-                  ? 'Pidió activarse y no ha enviado el comprobante.'
-                  : 'Envió un comprobante que falta revisar.',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: palette.textPrimary,
-              ),
-            ),
-          Row(
-            spacing: 10,
-            children: [
-              if (active)
-                Expanded(
-                  child: SizedBox(
-                    height: 48,
-                    child: OutlinedButton(
-                      style: dangerOutlinedStyle(context),
-                      onPressed: busy ? null : onRevoke,
-                      child: const FittedBox(child: Text('Revocar')),
-                    ),
-                  ),
-                ),
-              Expanded(
-                child: AppButton(
-                  label: active ? 'Renovar' : 'Activar',
-                  height: 48,
-                  onPressed: busy ? null : onRenew,
-                ),
-              ),
-            ],
-          ),
         ],
       ),
     );

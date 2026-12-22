@@ -3,16 +3,19 @@ import 'dart:async';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taxi_app/domain/models/account_profile.dart';
-import 'package:taxi_app/domain/models/app_user.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
+import 'package:taxi_app/domain/models/driver_status.dart';
+import 'package:taxi_app/domain/models/wallet_movement.dart';
 import 'package:taxi_app/domain/models/open_trip_request.dart';
 import 'package:taxi_app/ui/driver_home/view_models/driver_home_view_model.dart';
 import 'package:taxi_app/utils/result.dart';
 
 import '../../../../testing/fakes/fake_auth_repository.dart';
 import '../../../../testing/fakes/fake_driver_presence_repository.dart';
+import '../../../../testing/fakes/fake_driver_status_repository.dart';
+import '../../../../testing/fakes/fake_wallet_repository.dart';
 import '../../../../testing/fakes/fake_location_repository.dart';
 import '../../../../testing/fakes/fake_route_repository.dart';
 import '../../../../testing/fakes/fake_session_repository.dart';
@@ -33,6 +36,8 @@ void main() {
   late FakeTripAlertsRepository alerts;
   late FakeSessionRepository session;
   late FakeSupportChatRepository support;
+  late FakeDriverStatusRepository status;
+  late FakeWalletRepository wallet;
   late DriverHomeViewModel vm;
   late List<DriverHomeEvent> events;
 
@@ -72,7 +77,7 @@ void main() {
     fare: 10000,
   );
 
-  void build({bool welcome = false}) {
+  void build() {
     vm = DriverHomeViewModel(
       penalties: FakePenaltyRepository(),
       finishedTrips: FakeTripRepository(),
@@ -85,7 +90,8 @@ void main() {
       routes: routes,
       alerts: alerts,
       session: session,
-      welcomeIfActive: welcome,
+      status: status,
+      wallet: wallet,
     );
     events = [];
     vm.events.listen(events.add);
@@ -104,6 +110,8 @@ void main() {
     alerts = FakeTripAlertsRepository();
     session = FakeSessionRepository();
     support = FakeSupportChatRepository();
+    status = FakeDriverStatusRepository();
+    wallet = FakeWalletRepository();
     build();
   });
 
@@ -422,26 +430,10 @@ void main() {
       expect(vm.toggleConnection.running, isFalse);
     });
 
-    test('pedir la activación avisa a los administradores', () {
-      vm.requestActivation();
-      expect(users.driverCalls, ['activacion']);
-    });
-
-    test('activarla con la app abierta avisa y da la bienvenida', () async {
+    test('la membresía del modo anterior ya no se escribe ni avisa', () async {
       await connected(as: profile(connected: false, member: false));
-      expect(events, isEmpty);
       await connected(as: profile(connected: false));
-      await connected(as: profile(connected: false));
-      expect(events.single, isA<MembershipActivated>());
-      expect(alerts.alerts, ['membresia']);
-    });
-
-    test('ya activa al abrir: bienvenida solo si viene del aviso', () async {
-      await connected();
       expect(events, isEmpty);
-      build(welcome: true);
-      await connected();
-      expect(events.single, isA<MembershipActivated>());
       expect(alerts.alerts, isEmpty);
     });
 
@@ -460,10 +452,7 @@ void main() {
         while (DateTime.now().isBefore(end)) {}
         async.elapse(const Duration(seconds: 1));
         expect(vm.hasMembership, isFalse);
-        expect(
-          users.driverCalls,
-          containsAll(<String>['vencer', 'desconectar']),
-        );
+        expect(users.driverCalls, ['desconectar']);
         // Sale del mapa sin esperar la desconexión. (`isOpenWatched` no
         // sirve aquí: el view model del `setUp` también escucha.)
         expect(presence.removals, 1);
@@ -550,28 +539,6 @@ void main() {
       );
       expect(trips.isOpenWatched, isTrue);
     });
-
-    test(
-      'volver a cliente guarda el rol; si falla no, pero sale del mapa',
-      () async {
-        await connected();
-        users.driverWriteResult = Result.error(Exception('sin red'));
-        await vm.switchToClient.execute();
-        expect(vm.switchToClient.error, isTrue);
-        expect(session.cached.role, isNull);
-        expect(presence.removals, 1);
-        // Mientras se guarda, nada vuelve a ponerlo en el mapa.
-        presence.published.clear();
-        trips.emitOpen([request('a')]);
-        await vm.refreshPosition();
-        await settle();
-        expect(presence.published, isEmpty);
-
-        users.driverWriteResult = const Result.ok(null);
-        await vm.switchToClient.execute();
-        expect(session.cached.role, UserRole.client);
-      },
-    );
   });
 
   group('solicitudes', () {
@@ -758,7 +725,8 @@ void main() {
       await settle();
       expect(trips.calls, contains('conductorAcepta:a'));
       expect(trips.lastDriverPosition, now);
-      expect(trips.lastDriver!.name, 'Ana Ruiz');
+      // El valor que vio: si el cliente lo cambió, el servidor no la asigna.
+      expect(trips.lastSeenFare, 10000);
       expect(events.whereType<TripAssigned>().map((e) => e.requestId), ['a']);
     });
 
@@ -770,12 +738,14 @@ void main() {
     });
 
     test('si no puede aceptar, la tarjeta sigue y no navega', () async {
-      trips.writeResult = const Result.error(MembershipInactiveException());
+      trips.writeResult = const Result.error(
+        DriverNotAllowedException('Tu identidad aún no está validada.'),
+      );
       await vm.accept.execute();
       await settle();
       expect(
         (vm.accept.result as Error).error,
-        isA<MembershipInactiveException>(),
+        isA<DriverNotAllowedException>(),
       );
       expect(vm.selected, isNotNull);
       expect(events, isEmpty);
@@ -854,6 +824,165 @@ void main() {
       await connected(as: profile(connected: false));
       expect(vm.selected, isNull);
       expect(trips.isAvailabilityWatched, isFalse);
+    });
+  });
+
+  group('comisión (spec 001): modo nuevo para este conductor', () {
+    final past = DateTime(2026, 12, 1);
+    const verified = DriverStatus(
+      identity: IdentityState.verified,
+      balance: 10000,
+      firstTripPending: false,
+    );
+
+    Future<void> commission(DriverStatus value) async {
+      status.emitProgram(CommissionProgram(testers: {'c1': past}));
+      status.emit(value);
+      await settle();
+    }
+
+    test('antes de que rija, todo como hoy: membresía y sin avisos', () async {
+      status.emit(DriverStatus.empty);
+      await connected(as: profile(member: false));
+      expect(vm.commissionMode, isFalse);
+      expect(presence.published, isEmpty);
+      expect(vm.showLowBalance, isFalse);
+      expect(vm.firstTripNotice, isFalse);
+    });
+
+    test('publica solo si puede recibir; la membresía no cuenta', () async {
+      await commission(const DriverStatus(identity: IdentityState.inReview));
+      // Membresía vencida: hoy lo desconectaría.
+      await connected(as: profile(expires: DateTime(2026)));
+      expect(presence.published, isEmpty);
+      expect(trips.isOpenWatched, isFalse);
+
+      status.emit(verified);
+      await settle();
+      expect(presence.published, [here]);
+      expect(trips.isOpenWatched, isTrue);
+      // Ni vence la membresía ni lo desconecta por ella.
+      expect(users.driverCalls, isNot(contains('vencer')));
+      expect(users.driverCalls, isNot(contains('desconectar')));
+    });
+
+    test('sin saldo sigue recibiendo y apareciendo (RF-16), con el aviso '
+        'fijo (RF-22)', () async {
+      await commission(
+        const DriverStatus(
+          identity: IdentityState.verified,
+          balance: 1999,
+          firstTripPending: false,
+        ),
+      );
+      await connected(as: profile(member: false));
+      expect(presence.published, [here]);
+      expect(vm.showLowBalance, isTrue);
+      status.emit(verified);
+      await settle();
+      expect(vm.showLowBalance, isFalse);
+    });
+
+    test('primera carrera: avisa que no paga comisión (RF-58)', () async {
+      await commission(const DriverStatus(identity: IdentityState.verified));
+      await connected(as: profile(member: false));
+      expect(vm.firstTripNotice, isTrue);
+      expect(vm.showLowBalance, isFalse);
+    });
+
+    test(
+      'sin saldo para esta: no la toma y la tarjeta sigue (RF-19)',
+      () async {
+        await commission(verified);
+        await connected(as: profile(member: false));
+        trips.emitOpen([request('a')]);
+        await settle();
+        vm.openRequest(vm.requests.single);
+        trips.writeResult = const Result.error(
+          InsufficientBalanceException(2500),
+        );
+        await vm.accept.execute();
+        await settle();
+        expect(
+          (vm.accept.result as Error).error,
+          isA<InsufficientBalanceException>().having(
+            (e) => e.required,
+            'required',
+            2500,
+          ),
+        );
+        expect(vm.selected?.id, 'a');
+        expect(vm.requests, hasLength(1));
+        expect(events, isEmpty);
+      },
+    );
+
+    test('valor cambiado: no se asigna y queda la tarjeta (RF-55)', () async {
+      await commission(verified);
+      await connected(as: profile(member: false));
+      trips.emitOpen([request('a')]);
+      await settle();
+      vm.openRequest(vm.requests.single);
+      trips.writeResult = const Result.error(FareChangedException(12000));
+      await vm.accept.execute();
+      await settle();
+      expect((vm.accept.result as Error).error, isA<FareChangedException>());
+      expect(vm.selected?.id, 'a');
+      expect(events, isEmpty);
+    });
+
+    test('completó la primera y no ha recargado: lo lleva a recargar '
+        '(RF-59)', () async {
+      wallet.movements = const [
+        WalletMovement(
+          id: 'comision_s0',
+          type: WalletMovementType.firstTrip,
+          amount: 0,
+        ),
+      ];
+      await commission(
+        const DriverStatus(
+          identity: IdentityState.verified,
+          firstTripPending: false,
+        ),
+      );
+      await connected(as: profile(member: false));
+      expect(events.whereType<FirstTripCompleted>(), hasLength(1));
+      // Una vez por pantalla.
+      status.emit(
+        const DriverStatus(
+          identity: IdentityState.verified,
+          firstTripPending: false,
+          balance: 100,
+        ),
+      );
+      await settle();
+      expect(events.whereType<FirstTripCompleted>(), hasLength(1));
+    });
+
+    test('ya recargó alguna vez: no repite el aviso de la primera', () async {
+      wallet.movements = const [
+        WalletMovement(
+          id: 'c',
+          type: WalletMovementType.commission,
+          amount: -600,
+        ),
+        WalletMovement(
+          id: 'r',
+          type: WalletMovementType.recharge,
+          amount: 10000,
+        ),
+        WalletMovement(id: 'p', type: WalletMovementType.firstTrip, amount: 0),
+      ];
+      await commission(
+        const DriverStatus(
+          identity: IdentityState.verified,
+          firstTripPending: false,
+          balance: 1500,
+        ),
+      );
+      await connected(as: profile(member: false));
+      expect(events.whereType<FirstTripCompleted>(), isEmpty);
     });
   });
 

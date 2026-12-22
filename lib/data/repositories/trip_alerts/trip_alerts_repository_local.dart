@@ -258,18 +258,6 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
   );
 
   @override
-  Future<void> membershipActivated(String driverId) => _show(
-    () => LocalNotificationsService.instance.showNotification(
-      id: 'membresia_activada'.hashCode,
-      title: '¡Membresía activada!',
-      body:
-          'Tu membresía de conductor está activa. ¡Ya puedes recibir '
-          'solicitudes!',
-      push: AvisoPush('membresia_activada', driverId),
-    ),
-  );
-
-  @override
   Future<void> dismissIncomingRequests(Set<String> clientIds) async {
     if (clientIds.isEmpty) return;
     for (final id in clientIds) {

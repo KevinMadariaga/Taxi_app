@@ -154,6 +154,85 @@ describe('comprobantes/{uid}/... — pago de la membresía', () => {
   });
 });
 
+describe('validaciones/{uid}/{envioId}/... — capturas de identidad (002 RF-34, CA-15)', () => {
+  // Un envío por prueba: ya subida, una captura no se reemplaza.
+  let carpeta;
+  let n = 0;
+  const ADMIN = 'admin-validaciones';
+  const CONDUCTOR_AJENO = 'conductor-ajeno';
+  before(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.doc(`usuarios/${ADMIN}`).set({ rol: 'admin' });
+      await db.doc(`usuarios/${CONDUCTOR_AJENO}`).set({ rol: 'conductor', role: 'admin' });
+    });
+  });
+  beforeEach(() => { carpeta = `validaciones/${DUENO}/envio_${++n}`; });
+  const subir = (uid, archivo = '1.jpg', opciones = { contentType: 'image/jpeg' }) =>
+    como(uid).ref(`${carpeta}/${archivo}`).put(IMG, opciones);
+
+  test('el dueño sube 1, 2 y 3 una vez; no las reemplaza, lee ni borra', async () => {
+    for (const archivo of ['1.jpg', '2.jpg', '3.jpg']) await assertSucceeds(subir(DUENO, archivo));
+    await assertFails(subir(DUENO));
+    await assertFails(como(DUENO).ref(`${carpeta}/1.jpg`).getDownloadURL());
+    await assertFails(como(DUENO).ref(`${carpeta}/1.jpg`).delete());
+  });
+
+  test('solo imágenes de menos de 5 MB, solo 1, 2 y 3, y solo en su carpeta', async () => {
+    await assertFails(subir(DUENO, '1.jpg', { contentType: 'application/pdf' }));
+    await assertFails(
+      como(DUENO).ref(`${carpeta}/1.jpg`)
+        .put(Buffer.alloc(5 * 1024 * 1024 + 1, 1), { contentType: 'image/jpeg' }),
+    );
+    // `referencia.jpg` la copia el servidor.
+    await assertFails(subir(DUENO, 'referencia.jpg'));
+    await assertFails(subir(DUENO, '4.jpg'));
+    await assertFails(subir(OTRO));
+    await assertFails(comoAnonimo().ref(`${carpeta}/1.jpg`).put(IMG, { contentType: 'image/jpeg' }));
+  });
+
+  test('las lee un administrador; cliente y otro conductor no', async () => {
+    await assertSucceeds(subir(DUENO));
+    await assertSucceeds(como(ADMIN).ref(`${carpeta}/1.jpg`).getDownloadURL());
+    await assertFails(como(OTRO).ref(`${carpeta}/1.jpg`).getDownloadURL());
+    await assertFails(como(CONDUCTOR_AJENO).ref(`${carpeta}/1.jpg`).getDownloadURL());
+    await assertFails(comoAnonimo().ref(`${carpeta}/1.jpg`).getDownloadURL());
+    await assertFails(como(ADMIN).ref(`${carpeta}/1.jpg`).delete());
+  });
+
+  test('la copia de referencia del servidor tampoco la lee el dueño', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.storage().ref(`${carpeta}/referencia.jpg`).put(IMG);
+    });
+    await assertFails(como(DUENO).ref(`${carpeta}/referencia.jpg`).getDownloadURL());
+    await assertSucceeds(como(ADMIN).ref(`${carpeta}/referencia.jpg`).getDownloadURL());
+  });
+});
+
+describe('fotos_aprobadas/{uid}/... — foto aprobada del conductor (002 RF-28, CA-13)', () => {
+  const ruta = `fotos_aprobadas/${DUENO}/envio_1.jpg`;
+  before(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.storage().ref(ruta).put(IMG);
+    });
+  });
+
+  test('nadie de la app la escribe ni la borra, ni el dueño', async () => {
+    await assertFails(como(DUENO).ref(ruta).put(IMG, { contentType: 'image/jpeg' }));
+    await assertFails(
+      como(DUENO).ref(`fotos_aprobadas/${DUENO}/nueva.jpg`).put(IMG, { contentType: 'image/jpeg' }),
+    );
+    await assertFails(como(DUENO).ref(ruta).delete());
+    await assertFails(como(OTRO).ref(ruta).delete());
+  });
+
+  test('la lee cualquiera con sesión; un anónimo no', async () => {
+    await assertSucceeds(como(OTRO).ref(ruta).getDownloadURL());
+    await assertSucceeds(como(DUENO).ref(ruta).getDownloadURL());
+    await assertFails(comoAnonimo().ref(ruta).getDownloadURL());
+  });
+});
+
 describe('cualquier otra ruta', () => {
   test('denegada por defecto', async () => {
     await assertFails(

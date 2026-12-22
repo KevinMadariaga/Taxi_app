@@ -26,6 +26,15 @@ import 'package:taxi_app/data/repositories/client_rating/client_rating_repositor
 import 'package:taxi_app/data/repositories/client_rating/client_rating_repository_firebase.dart';
 import 'package:taxi_app/data/repositories/driver_pause/driver_pause_repository.dart';
 import 'package:taxi_app/data/repositories/driver_pause/driver_pause_repository_firebase.dart';
+import 'package:taxi_app/data/repositories/driver_status/driver_status_repository.dart';
+import 'package:taxi_app/data/repositories/driver_status/driver_status_repository_firebase.dart';
+import 'package:taxi_app/data/repositories/identity/identity_repository.dart';
+import 'package:taxi_app/data/repositories/identity/identity_repository_firebase.dart';
+import 'package:taxi_app/data/repositories/wallet/wallet_repository.dart';
+import 'package:taxi_app/data/repositories/wallet/wallet_repository_firebase.dart';
+import 'package:taxi_app/data/services/driver_status/driver_status_firestore_service.dart';
+import 'package:taxi_app/data/services/identity/identity_service.dart';
+import 'package:taxi_app/data/services/wallet/wallet_service.dart';
 import 'package:taxi_app/data/repositories/external_apps/external_apps_repository.dart';
 import 'package:taxi_app/data/repositories/external_apps/external_apps_repository_device.dart';
 import 'package:taxi_app/data/repositories/favorite_places/favorite_places_repository.dart';
@@ -141,6 +150,9 @@ List<SingleChildWidget> buildProviders({
     Provider(create: (_) => ReportFirestoreService()),
     Provider(create: (_) => PenaltyFirestoreService()),
     Provider(create: (_) => DriverPauseFirestoreService()),
+    Provider(create: (_) => DriverStatusFirestoreService()),
+    Provider(create: (_) => WalletService()),
+    Provider(create: (_) => IdentityService()),
     Provider(create: (_) => ClientRatingFirestoreService()),
     Provider(create: (_) => DriverPresenceFirestoreService()),
     Provider(create: (_) => ExternalAppService()),
@@ -257,6 +269,18 @@ List<SingleChildWidget> buildProviders({
 
     Provider<DriverPauseRepository>(
       create: (c) => DriverPauseRepositoryFirebase(service: c.read()),
+    ),
+
+    Provider<DriverStatusRepository>(
+      create: (c) => DriverStatusRepositoryFirebase(service: c.read()),
+    ),
+
+    Provider<WalletRepository>(
+      create: (c) => WalletRepositoryFirebase(service: c.read()),
+    ),
+
+    Provider<IdentityRepository>(
+      create: (c) => IdentityRepositoryFirebase(service: c.read()),
     ),
 
     Provider<ClientRatingRepository>(

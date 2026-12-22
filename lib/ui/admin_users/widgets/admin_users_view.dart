@@ -5,7 +5,6 @@ import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/domain/models/managed_user.dart';
 import 'package:taxi_app/ui/admin_home/widgets/admin_navigation.dart';
 import 'package:taxi_app/ui/admin_users/view_models/admin_users_view_model.dart';
-import 'package:taxi_app/ui/core/membership_text.dart';
 import 'package:taxi_app/ui/core/widgets/completed_trips_body.dart';
 import 'package:taxi_app/ui/core/widgets/load_error.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
@@ -100,18 +99,10 @@ class _Drivers extends StatelessWidget {
 
   final AdminUsersViewModel vm;
 
-  static const _titles = {
-    DriverStatus.pending: 'Quieren activarse',
-    DriverStatus.active: 'Activos',
-    DriverStatus.inactive: 'Sin membresía activa',
-  };
-
   @override
   Widget build(BuildContext context) {
-    final groups = {
-      for (final status in DriverStatus.values) status: vm.driversWith(status),
-    };
-    if (groups.values.every((drivers) => drivers.isEmpty)) {
+    final drivers = vm.drivers;
+    if (drivers.isEmpty) {
       return const _Empty(
         icon: Icons.local_taxi_outlined,
         title: 'No hay conductores',
@@ -119,74 +110,41 @@ class _Drivers extends StatelessWidget {
       );
     }
     // Una sola lista: con cientos de conductores solo se crean los que se ven.
-    final rows = <Object>[
-      for (final MapEntry(key: status, value: drivers) in groups.entries)
-        if (drivers.isNotEmpty) ...[
-          '${_titles[status]} (${drivers.length})',
-          ...drivers,
-        ],
-    ];
     return _UserList(
-      count: rows.length,
-      builder: (context, i) => switch (rows[i]) {
-        final ManagedUser driver => _DriverTile(driver, now: vm.now),
-        final title => Padding(
-          padding: const EdgeInsets.fromLTRB(6, 14, 6, 8),
-          child: Text(
-            '$title',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              color: context.palette.textPrimary,
-            ),
-          ),
-        ),
-      },
+      count: drivers.length + 1,
+      builder: (context, i) => i == 0
+          ? Padding(
+              padding: const EdgeInsets.fromLTRB(6, 14, 6, 8),
+              child: Text(
+                'Conductores (${drivers.length})',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: context.palette.textPrimary,
+                ),
+              ),
+            )
+          : _DriverTile(drivers[i - 1]),
     );
   }
 }
 
 class _DriverTile extends StatelessWidget {
-  const _DriverTile(this.driver, {required this.now});
+  const _DriverTile(this.driver);
 
   final ManagedUser driver;
-  final DateTime now;
 
   @override
-  Widget build(BuildContext context) {
-    final status = driver.statusAt(now);
-    final asked = driver.activationRequestedAt;
-    final isPending = status == DriverStatus.pending;
-    return _Card(
-      child: ManagedUserTile(
-        user: driver,
-        detail: [
-          if (driver.vehicleText.isNotEmpty) driver.vehicleText,
-          if (isPending && asked != null) agoText(asked, now),
-        ].join(' · '),
-        tag: driver.isDisabled
-            ? StatusTag('Deshabilitado', color: context.palette.errorText)
-            : isPending
-            ? StatusTag(
-                driver.receiptUrl.isEmpty
-                    ? 'Sin comprobante'
-                    : 'Comprobante por revisar',
-                color: AppColores.primary,
-              )
-            : StatusTag(
-                membershipText(driver, now),
-                color: driver.isExpiringAt(now)
-                    ? AppColores.primary
-                    : status == DriverStatus.active
-                    ? context.palette.successText
-                    : null,
-              ),
-        onTap: () => isPending && !driver.isDisabled
-            ? AdminNavigation.toActivation(context, driver)
-            : AdminNavigation.toDriver(context, driver.id),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => _Card(
+    child: ManagedUserTile(
+      user: driver,
+      detail: driver.vehicleText,
+      tag: driver.isDisabled
+          ? StatusTag('Deshabilitado', color: context.palette.errorText)
+          : null,
+      onTap: () => AdminNavigation.toDriver(context, driver.id),
+    ),
+  );
 }
 
 class _Clients extends StatelessWidget {

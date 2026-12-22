@@ -7,6 +7,7 @@ import 'package:taxi_app/core/theme/app_theme.dart';
 import 'package:taxi_app/core/theme/theme_controller.dart';
 import 'package:taxi_app/data/repositories/app_info/app_info_repository.dart';
 import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
+import 'package:taxi_app/data/repositories/driver_status/driver_status_repository.dart';
 import 'package:taxi_app/data/repositories/session/session_repository.dart';
 import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
 import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
@@ -14,6 +15,7 @@ import 'package:taxi_app/data/repositories/user/user_repository.dart';
 import 'package:taxi_app/domain/models/account_profile.dart';
 import 'package:taxi_app/domain/models/app_user.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
+import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/domain/models/vehicle.dart';
 import 'package:taxi_app/domain/use_cases/update_profile_use_case.dart';
 import 'package:taxi_app/ui/account/widgets/account_screen.dart';
@@ -21,6 +23,7 @@ import 'package:taxi_app/utils/result.dart';
 
 import '../../../../testing/fakes/fake_app_info_repository.dart';
 import '../../../../testing/fakes/fake_auth_repository.dart';
+import '../../../../testing/fakes/fake_driver_status_repository.dart';
 import '../../../../testing/fakes/fake_session_repository.dart';
 import '../../../../testing/fakes/fake_trip_repository.dart';
 import '../../../../testing/fakes/fake_trip_request_repository.dart';
@@ -49,9 +52,13 @@ void main() {
 
   late FakeUserRepository users;
   late FakeSessionRepository session;
+  late FakeDriverStatusRepository status;
   setUp(() {
     users = FakeUserRepository();
     session = FakeSessionRepository();
+    status = FakeDriverStatusRepository(
+      status: const DriverStatus(balance: 9400, firstTripPending: false),
+    );
   });
 
   Future<void> pump(
@@ -71,6 +78,7 @@ void main() {
           ChangeNotifierProvider(create: (_) => ThemeController()),
           Provider<AuthRepository>.value(value: auth),
           Provider<UserRepository>.value(value: users),
+          Provider<DriverStatusRepository>.value(value: status),
           Provider<SessionRepository>.value(value: session),
           Provider<TripRepository>.value(
             value: FakeTripRepository()..completed = 12,
@@ -181,13 +189,16 @@ void main() {
     }
   }
 
-  testWidgets('cliente: viajes completados y sin membresía', (tester) async {
+  testWidgets('cliente: viajes completados, sin saldo ni membresía', (
+    tester,
+  ) async {
     await pump(tester);
     expect(find.text('12'), findsOneWidget);
     expect(find.textContaining('Membresía'), findsNothing);
+    expect(find.text('Mi saldo'), findsNothing);
   });
 
-  testWidgets('conductor: viajes, calificación, membresía y vehículo', (
+  testWidgets('conductor: viajes, calificación, saldo y vehículo', (
     tester,
   ) async {
     users.account = _driver;
@@ -195,37 +206,46 @@ void main() {
     expect(find.text('Conductor'), findsOneWidget);
     expect(find.text('12'), findsOneWidget);
     expect(find.text('4.9'), findsOneWidget);
-    expect(find.text('Membresía activa'), findsOneWidget);
+    expect(find.text('Mi saldo'), findsOneWidget);
+    expect(find.text('\$9.400'), findsOneWidget);
+    expect(find.textContaining('Membresía'), findsNothing);
     expect(
       find.text('Carro · Chevrolet Spark · Blanco · ABC123'),
       findsOneWidget,
     );
   });
 
-  testWidgets('mi membresía usa el perfil ya cargado', (tester) async {
-    users.account = _driver.copyWith(
-      driver: DriverProfile(
-        id: 'u1',
-        membershipActive: true,
-        membershipDays: 30,
-        membershipStartedAt: DateTime(2026, 12),
-        membershipExpiresAt: DateTime.now().add(
-          const Duration(days: 12, hours: 1),
-        ),
-      ),
-    );
+  testWidgets('Mi saldo abre su pantalla y avisa si falta saldo', (
+    tester,
+  ) async {
+    users.account = _driver;
+    status.status = const DriverStatus(balance: 1500, firstTripPending: false);
     await pump(
       tester,
       isDriver: true,
       size: const Size(320, 568),
       textScale: 1.6,
     );
-    users.account = null;
-    await open(tester, 'Membresía activa');
-    expect(find.textContaining('12 días restantes'), findsOneWidget);
-    expect(find.text('30 días'), findsOneWidget);
-    expect(find.text('01/12/2026'), findsOneWidget);
+    expect(
+      find.text('Recarga saldo para aceptar nuevas solicitudes'),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
+    await open(tester, 'Mi saldo');
+    expect(find.text('ruta ${RutasApp.saldoConductor}'), findsOneWidget);
+  });
+
+  testWidgets('foto sin aprobar marcada "Pendiente de aprobación" (RF-27)', (
+    tester,
+  ) async {
+    users.account = _driver.copyWith(photoUrl: 'https://x/foto.jpg');
+    status.status = const DriverStatus(identity: IdentityState.unverified);
+    await pump(tester, isDriver: true);
+    expect(find.text('Pendiente de aprobación'), findsOneWidget);
+
+    status.emit(const DriverStatus(identity: IdentityState.verified));
+    await tester.pumpAndSettle();
+    expect(find.text('Pendiente de aprobación'), findsNothing);
   });
 
   testWidgets('sin conexión avisa, deja reintentar y llegar a Ajustes', (

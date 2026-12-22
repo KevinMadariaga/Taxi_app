@@ -5,6 +5,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/ui/core/widgets/dialog_actions.dart';
+import 'package:taxi_app/ui/core/membership_text.dart';
 
 Future<bool> _ask(
   BuildContext context, {
@@ -87,20 +88,77 @@ Future<bool> askToOpenLocationSettings(BuildContext context) async =>
     ) ??
     false;
 
-Future<void> showMembershipWelcome(BuildContext context) => showDialog<void>(
-  context: context,
-  barrierDismissible: false,
-  builder: (_) => const _IconDialog(
-    icon: Icons.check_rounded,
-    circleColor: AppColores.success,
-    iconColor: Colors.white,
-    title: '¡Membresía activada!',
-    message:
-        'Bienvenido como conductor activo. Ya puedes conectarte y recibir '
-        'solicitudes de viaje.',
-    action: '¡Comenzar!',
-  ),
+/// RF-19: no le alcanza el saldo para esta solicitud. `true` = ir a recargar.
+Future<bool> showRechargeNeeded(
+  BuildContext context, {
+  required int required,
+}) => _iconChoice(
+  context,
+  icon: Icons.account_balance_wallet_rounded,
+  title: 'Recarga saldo para aceptar nuevas solicitudes',
+  message:
+      'Para esta solicitud necesitas al menos '
+      '${pesos(required)} de saldo. Las solicitudes te siguen '
+      'llegando.',
+  action: 'Recargar',
+  dismiss: 'Ahora no',
 );
+
+/// RF-58: antes de aceptar o contraofertar su primera carrera. `true` =
+/// seguir.
+Future<bool> showFirstTripNotice(BuildContext context) => _iconChoice(
+  context,
+  icon: Icons.star_rounded,
+  title: 'Tu primera carrera',
+  message:
+      'Por ser tu primera carrera no pagas comisión: cobra al cliente el '
+      'valor completo.',
+  note:
+      'El cliente te paga directamente a ti. Después, para aceptar más '
+      'solicitudes, recarga saldo.',
+  action: 'Continuar',
+  dismiss: 'Cancelar',
+);
+
+/// RF-59: terminó su primera carrera. `true` = ir a recargar.
+Future<bool> showFirstTripDone(BuildContext context) => _iconChoice(
+  context,
+  icon: Icons.check_rounded,
+  circleColor: AppColores.success,
+  iconColor: Colors.white,
+  title: '¡Completaste tu primera carrera!',
+  message:
+      'Para aceptar más solicitudes, recarga saldo. Necesitas al menos '
+      '\$2.000 de saldo, o la comisión de la carrera si es mayor.',
+  action: 'Recargar',
+  dismiss: 'Después',
+);
+
+Future<bool> _iconChoice(
+  BuildContext context, {
+  required IconData icon,
+  required String title,
+  required String message,
+  required String action,
+  required String dismiss,
+  String? note,
+  Color circleColor = AppColores.primary,
+  Color iconColor = AppColores.ink900,
+}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (_) => _IconDialog(
+        icon: icon,
+        circleColor: circleColor,
+        iconColor: iconColor,
+        title: title,
+        message: message,
+        note: note,
+        action: action,
+        dismiss: dismiss,
+      ),
+    ) ??
+    false;
 
 class _IconDialog extends StatelessWidget {
   const _IconDialog({

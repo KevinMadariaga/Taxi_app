@@ -4,11 +4,14 @@ import 'package:provider/provider.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
+import 'package:taxi_app/domain/models/driver_status.dart';
+import 'package:taxi_app/domain/models/wallet_movement.dart';
 import 'package:taxi_app/ui/core/widgets/app_button.dart';
 import 'package:taxi_app/ui/core/widgets/dialog_actions.dart';
 import 'package:taxi_app/ui/core/widgets/trip_details_sheet.dart';
 import 'package:taxi_app/ui/trip_summary/view_models/trip_summary_view_model.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
+import 'package:taxi_app/ui/core/membership_text.dart';
 
 import 'app_feedback_sheet.dart';
 import 'star_rating.dart';
@@ -43,6 +46,7 @@ class _TripSummaryScreenState extends State<TripSummaryScreen> {
     alerts: context.read(),
     feedback: context.read(),
     auth: context.read(),
+    wallet: context.read(),
   );
 
   /// Desde que se toca el botón hasta salir: un segundo toque repetía el
@@ -194,6 +198,10 @@ class _TripSummaryScreenState extends State<TripSummaryScreen> {
                             color: palette.textPrimary,
                           ),
                         ),
+                        if (_vm.commission case final commission?) ...[
+                          const SizedBox(height: 12),
+                          _CommissionNote(movement: commission),
+                        ],
                         if (!_vm.alreadyRated) ..._buildRating(context),
                         const SizedBox(height: 20),
                         _DetailsButton(onTap: _openDetails),
@@ -322,6 +330,60 @@ class _LoadFailed extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Comisión que se descontó del saldo por este viaje (RF-15).
+class _CommissionNote extends StatelessWidget {
+  const _CommissionNote({required this.movement});
+
+  final WalletMovement movement;
+
+  String get _text {
+    final m = movement;
+    final after = m.balanceAfter;
+    final balance = after == null ? '' : ' Saldo: ${pesos(after)}';
+    if (m.type == WalletMovementType.firstTrip) {
+      return 'Primera carrera: sin comisión.$balance';
+    }
+    final fare = m.tripFare == null ? '' : ' de ${pesos(m.tripFare!)}';
+    final absorbed = m.absorbedByRide > 0
+        ? ' (Ride asumió ${pesos(m.absorbedByRide)})'
+        : '';
+    return 'Comisión ${m.percentage ?? DriverStatus.commissionPercent} %'
+        '$fare: ${pesos(-m.amount)}$absorbed.$balance';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: palette.borderSubtle),
+      ),
+      child: Row(
+        spacing: 10,
+        children: [
+          const Icon(
+            Icons.account_balance_wallet_outlined,
+            color: AppColores.primary,
+          ),
+          Expanded(
+            child: Text(
+              _text,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: palette.textPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _DetailsButton extends StatelessWidget {

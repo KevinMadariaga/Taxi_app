@@ -3,10 +3,12 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/data/repositories/promotions/promotions_repository.dart';
 import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
 import 'package:taxi_app/data/repositories/driver_pause/driver_pause_repository.dart';
 import 'package:taxi_app/data/repositories/driver_presence/driver_presence_repository.dart';
+import 'package:taxi_app/data/repositories/driver_status/driver_status_repository.dart';
 import 'package:taxi_app/data/repositories/location/location_repository.dart';
 import 'package:taxi_app/data/repositories/penalty/penalty_repository.dart';
 import 'package:taxi_app/data/repositories/route/route_repository.dart';
@@ -15,8 +17,11 @@ import 'package:taxi_app/data/repositories/support_chat/support_chat_repository.
 import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository.dart';
 import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
 import 'package:taxi_app/data/repositories/user/user_repository.dart';
+import 'package:taxi_app/data/repositories/wallet/wallet_repository.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
+import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
+import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/domain/models/open_trip_request.dart';
 import 'package:taxi_app/domain/use_cases/update_profile_use_case.dart';
 import 'package:taxi_app/ui/account/widgets/edit_profile_screen.dart';
@@ -36,6 +41,7 @@ import '../../../../testing/fakes/fake_auth_repository.dart';
 import '../../../../testing/fakes/fake_trip_repository.dart';
 import '../../../../testing/fakes/fake_driver_pause_repository.dart';
 import '../../../../testing/fakes/fake_driver_presence_repository.dart';
+import '../../../../testing/fakes/fake_driver_status_repository.dart';
 import '../../../../testing/fakes/fake_location_repository.dart';
 import '../../../../testing/fakes/fake_route_repository.dart';
 import '../../../../testing/fakes/fake_session_repository.dart';
@@ -43,6 +49,7 @@ import '../../../../testing/fakes/fake_support_chat_repository.dart';
 import '../../../../testing/fakes/fake_trip_alerts_repository.dart';
 import '../../../../testing/fakes/fake_trip_request_repository.dart';
 import '../../../../testing/fakes/fake_user_repository.dart';
+import '../../../../testing/fakes/fake_wallet_repository.dart';
 import '../../../test_helpers/firebase_test_setup.dart';
 import '../../../../testing/fakes/fake_penalty_repository.dart';
 
@@ -57,6 +64,8 @@ void main() {
     FakeDriverPresenceRepository? presence,
     String? unratedTripId,
     FakeSessionRepository? session,
+    FakeDriverStatusRepository? status,
+    FakeWalletRepository? wallet,
   }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -104,6 +113,14 @@ void main() {
             value: FakeTripRepository()..unrated = unratedTripId,
           ),
           Provider<AppInfoRepository>.value(value: FakeAppInfoRepository()),
+          // La pestaña Cuenta muestra el saldo; el inicio, si rige la
+          // comisión.
+          Provider<DriverStatusRepository>.value(
+            value: status ?? FakeDriverStatusRepository(),
+          ),
+          Provider<WalletRepository>.value(
+            value: wallet ?? FakeWalletRepository(),
+          ),
           Provider<PromotionsRepository>.value(
             value: FakePromotionsRepository(),
           ),
@@ -445,5 +462,272 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));
+  });
+
+  group('comisión (spec 001)', () {
+    final testers = CommissionProgram(testers: {'c1': DateTime(2026, 12, 1)});
+
+    // El recorrido de la primera vez ya se vio.
+    setUp(
+      () => SharedPreferences.setMockInitialValues({
+        'tour_visto_inicio_conductor_v1_c1': true,
+      }),
+    );
+
+    Future<FakeTripRequestRepository> openRequest(
+      WidgetTester tester, {
+      required DriverStatus status,
+    }) async {
+      final users = FakeUserRepository();
+      final trips = FakeTripRequestRepository();
+      await pumpHome(
+        tester,
+        users: users,
+        trips: trips,
+        location: FakeLocationRepository(gps: const Coordinates(10, 10)),
+        status: FakeDriverStatusRepository(status: status, program: testers),
+      );
+      await tester.pump();
+      // Sin membresía: con la comisión ya no se pide.
+      users.emitDriver(
+        const DriverProfile(
+          id: 'c1',
+          name: 'Ana',
+          isConnected: true,
+          rating: 5,
+          ratingCount: 1,
+          hasPaymentAccounts: true,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      trips.emitOpen(const [
+        OpenTripRequest(
+          id: 'a',
+          clientId: 'cli',
+          pickup: Coordinates(10.002, 10),
+          pickupAddress: 'Parque Central',
+          fare: 25000,
+        ),
+      ]);
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+      await tester.tap(
+        find.textContaining('Parque Central', findRichText: true),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      return trips;
+    }
+
+    Future<void> tapAccept(WidgetTester tester) async {
+      await tester.tap(find.text('Aceptar'));
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+    }
+
+    Future<void> dispose(WidgetTester tester) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
+    }
+
+    testWidgets('sin saldo: aviso fijo que no dice que dejará de recibir y '
+        'lleva a Mi saldo (RF-22)', (tester) async {
+      final users = FakeUserRepository();
+      final trips = FakeTripRequestRepository();
+      final presence = FakeDriverPresenceRepository();
+      await pumpHome(
+        tester,
+        users: users,
+        trips: trips,
+        presence: presence,
+        location: FakeLocationRepository(gps: const Coordinates(10, 10)),
+        status: FakeDriverStatusRepository(
+          status: const DriverStatus(
+            identity: IdentityState.verified,
+            balance: 1999,
+            firstTripPending: false,
+          ),
+          program: testers,
+        ),
+      );
+      await tester.pump();
+      users.emitDriver(
+        const DriverProfile(
+          id: 'c1',
+          name: 'Ana',
+          isConnected: true,
+          hasPaymentAccounts: true,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      trips.emitOpen(const []);
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+      // Sigue apareciendo en el mapa del cliente (RF-16).
+      expect(presence.published, isNotEmpty);
+      final banner = find.textContaining(
+        'Recarga saldo para aceptar nuevas solicitudes',
+      );
+      expect(banner, findsOneWidget);
+      expect(find.textContaining('recibir'), findsNothing);
+      expect(find.textContaining('membresía'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Recargar'));
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      expect(find.text('/conductor/saldo null'), findsOneWidget);
+      await dispose(tester);
+    });
+
+    testWidgets('aceptar sin saldo: el mensaje con el monto y Recargar '
+        '(RF-19, CA-12)', (tester) async {
+      final trips = await openRequest(
+        tester,
+        status: const DriverStatus(
+          identity: IdentityState.verified,
+          balance: 2000,
+          firstTripPending: false,
+        ),
+      );
+      trips.writeResult = const Result.error(
+        InsufficientBalanceException(2500),
+      );
+      await tapAccept(tester);
+      expect(trips.lastSeenFare, 25000);
+      expect(
+        find.text('Recarga saldo para aceptar nuevas solicitudes'),
+        findsOneWidget,
+      );
+      expect(find.textContaining(r'necesitas al menos $2.500'), findsOneWidget);
+      await tester.tap(find.text('Recargar'));
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      expect(find.text('/conductor/saldo null'), findsOneWidget);
+      await dispose(tester);
+    });
+
+    testWidgets('primera carrera: el aviso sale antes de aceptar (RF-58)', (
+      tester,
+    ) async {
+      final trips = await openRequest(
+        tester,
+        status: const DriverStatus(identity: IdentityState.verified),
+      );
+      await tapAccept(tester);
+      expect(
+        find.textContaining('Por ser tu primera carrera no pagas comisión'),
+        findsOneWidget,
+      );
+      expect(trips.calls, isNot(contains('conductorAcepta:a')));
+      await tester.tap(find.text('Continuar'));
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      expect(trips.calls, contains('conductorAcepta:a'));
+      await dispose(tester);
+    });
+
+    testWidgets('valor cambiado: no la toma y muestra el nuevo (RF-55)', (
+      tester,
+    ) async {
+      final trips = await openRequest(
+        tester,
+        status: const DriverStatus(
+          identity: IdentityState.verified,
+          balance: 10000,
+          firstTripPending: false,
+        ),
+      );
+      trips.writeResult = const Result.error(FareChangedException(28000));
+      await tapAccept(tester);
+      expect(find.textContaining(r'$28.000'), findsOneWidget);
+      expect(find.text('Aceptar'), findsOneWidget);
+      await dispose(tester);
+    });
+  });
+
+  group('validar identidad (spec 002)', () {
+    setUp(
+      () => SharedPreferences.setMockInitialValues({
+        'tour_visto_inicio_conductor_v1_c1': true,
+      }),
+    );
+
+    Future<void> enter(
+      WidgetTester tester, {
+      required DriverStatus status,
+      CommissionProgram? program,
+    }) async {
+      final users = FakeUserRepository();
+      await pumpHome(
+        tester,
+        users: users,
+        location: FakeLocationRepository(gps: const Coordinates(10, 10)),
+        status: FakeDriverStatusRepository(
+          status: status,
+          program:
+              program ??
+              CommissionProgram(testers: {'c1': DateTime(2026, 12, 1)}),
+        ),
+      );
+      await tester.pump();
+      users.emitDriver(
+        const DriverProfile(id: 'c1', name: 'Ana', hasPaymentAccounts: true),
+      );
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+    }
+
+    Future<void> dispose(WidgetTester tester) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
+    }
+
+    testWidgets('sin validar: la alerta y el aviso de saldo a la vez, y la '
+        'alerta lleva a validar (RF-6)', (tester) async {
+      await enter(
+        tester,
+        status: const DriverStatus(balance: 0, firstTripPending: false),
+      );
+      expect(find.text('Validar identidad'), findsOneWidget);
+      expect(
+        find.textContaining('Recarga saldo para aceptar nuevas solicitudes'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Empezar'));
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      expect(find.text('${RutasApp.validarIdentidad} null'), findsOneWidget);
+      await dispose(tester);
+    });
+
+    testWidgets('validado no ve la alerta', (tester) async {
+      await enter(
+        tester,
+        status: const DriverStatus(identity: IdentityState.verified),
+      );
+      expect(find.text('Validar identidad'), findsNothing);
+      await dispose(tester);
+    });
+
+    testWidgets('antes de la entrada en vigor no se pide (RF-40)', (
+      tester,
+    ) async {
+      await enter(
+        tester,
+        status: DriverStatus.empty,
+        program: CommissionProgram.none,
+      );
+      expect(find.text('Validar identidad'), findsNothing);
+      await dispose(tester);
+    });
   });
 }

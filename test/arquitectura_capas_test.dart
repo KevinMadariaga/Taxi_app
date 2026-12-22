@@ -117,21 +117,18 @@ void main() {
       expect((ruta.builder(ctx) as AdminInboxScreen).initialTab, 2);
     });
 
-    testWidgets('conductorInicio pasa mostrarBienvenida', (tester) async {
+    testWidgets('conductorInicio abre el inicio del conductor', (tester) async {
       await tester.pumpWidget(const SizedBox());
       final ctx = tester.element(find.byType(SizedBox));
 
       final ruta =
           AppRoutes.onGenerateRoute(
-                const RouteSettings(
-                  name: RutasApp.conductorInicio,
-                  arguments: {'mostrarBienvenida': true},
-                ),
+                const RouteSettings(name: RutasApp.conductorInicio),
               )
               as MaterialPageRoute;
 
       expect(ruta.settings.name, RutasApp.conductorInicio);
-      expect((ruta.builder(ctx) as DriverHomeScreen).showWelcome, isTrue);
+      expect(ruta.builder(ctx), isA<DriverHomeScreen>());
     });
   });
 

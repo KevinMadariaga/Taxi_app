@@ -192,9 +192,6 @@ class FakeUserRepository implements UserRepository {
   Future<Result<void>> setDriverAvailable(String uid, bool available) =>
       _driverWrite(available ? 'conectar' : 'desconectar');
 
-  @override
-  Future<Result<void>> expireMembership(String uid) => _driverWrite('vencer');
-
   /// Vehículos guardados con [saveVehicle] y [registerDriver], en orden.
   final savedVehicles = <({VehicleChanges vehicle, bool inUse})>[];
 
@@ -217,14 +214,6 @@ class FakeUserRepository implements UserRepository {
     savedVehicles.add((vehicle: vehicle, inUse: true));
     return _driverWrite('registro');
   }
-
-  @override
-  Future<Result<void>> requestActivation(String uid) =>
-      _driverWrite('activacion');
-
-  @override
-  Future<Result<void>> sendReceipt(String uid, File receipt) =>
-      _driverWrite('comprobante');
 
   @override
   Future<Result<void>> switchToDriver(String uid) => _driverWrite('conductor');

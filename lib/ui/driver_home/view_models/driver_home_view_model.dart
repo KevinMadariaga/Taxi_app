@@ -5,6 +5,7 @@ import 'package:taxi_app/core/utils/direccion_format.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
 import 'package:taxi_app/data/repositories/driver_presence/driver_presence_repository.dart';
+import 'package:taxi_app/data/repositories/driver_status/driver_status_repository.dart';
 import 'package:taxi_app/data/repositories/location/location_repository.dart';
 import 'package:taxi_app/data/repositories/penalty/penalty_repository.dart';
 import 'package:taxi_app/data/repositories/route/route_repository.dart';
@@ -14,13 +15,15 @@ import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
 import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository.dart';
 import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
 import 'package:taxi_app/data/repositories/user/user_repository.dart';
-import 'package:taxi_app/domain/models/app_user.dart';
+import 'package:taxi_app/data/repositories/wallet/wallet_repository.dart';
 import 'package:taxi_app/domain/models/connected_driver.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/account_profile.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
+import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/domain/models/open_trip_request.dart';
+import 'package:taxi_app/domain/models/wallet_movement.dart';
 import 'package:taxi_app/utils/app_exception.dart';
 import 'package:taxi_app/utils/command.dart';
 import 'package:taxi_app/utils/result.dart';
@@ -45,8 +48,10 @@ class RequestClosed extends DriverHomeEvent {
   final bool cancelledByClient;
 }
 
-class MembershipActivated extends DriverHomeEvent {
-  const MembershipActivated();
+/// Completó su primera carrera sin comisión y aún no recarga: para aceptar
+/// más, recarga saldo (spec 001 RF-59).
+class FirstTripCompleted extends DriverHomeEvent {
+  const FirstTripCompleted();
 }
 
 /// Uno de los dos trazados de una solicitud: al cliente o al destino.
@@ -67,7 +72,8 @@ class DriverHomeViewModel extends ChangeNotifier {
     required PenaltyRepository penalties,
     required TripRepository finishedTrips,
     required SupportChatRepository support,
-    this.welcomeIfActive = false,
+    required DriverStatusRepository status,
+    required WalletRepository wallet,
   }) : _auth = auth,
        _users = users,
        _trips = trips,
@@ -78,11 +84,12 @@ class DriverHomeViewModel extends ChangeNotifier {
        _session = session,
        _penalties = penalties,
        _finishedTrips = finishedTrips,
-       _support = support {
+       _support = support,
+       _driverStatus = status,
+       _wallet = wallet {
     toggleConnection = Command0(_toggleConnection)..addListener(_notify);
     accept = Command0(_accept)..addListener(_notify);
     sendCounteroffer = Command1(_sendCounteroffer)..addListener(_notify);
-    switchToClient = Command0(_switchToClient)..addListener(_notify);
   }
 
   final AuthRepository _auth;
@@ -96,10 +103,8 @@ class DriverHomeViewModel extends ChangeNotifier {
   final PenaltyRepository _penalties;
   final TripRepository _finishedTrips;
   final SupportChatRepository _support;
-
-  /// Dar la bienvenida si la membresía ya está activa al abrir (llegó desde
-  /// la notificación de activación).
-  final bool welcomeIfActive;
+  final DriverStatusRepository _driverStatus;
+  final WalletRepository _wallet;
 
   /// Fresco para el radio de 4 km del reparto, sin castigar la batería.
   static const Duration presenceInterval = Duration(minutes: 2);
@@ -130,7 +135,6 @@ class DriverHomeViewModel extends ChangeNotifier {
 
   /// Propone otro valor para la solicitud abierta.
   late final Command1<void, double> sendCounteroffer;
-  late final Command0<void> switchToClient;
 
   final _events = StreamController<DriverHomeEvent>();
 
@@ -143,6 +147,8 @@ class DriverHomeViewModel extends ChangeNotifier {
   StreamSubscription<RequestAvailability>? _availabilitySub;
   StreamSubscription<String>? _nameSub;
   StreamSubscription<bool>? _penaltySub;
+  StreamSubscription<DriverStatus>? _statusSub;
+  StreamSubscription<CommissionProgram>? _programSub;
   bool _owesPenalty = false;
   Timer? _presenceTimer;
   Timer? _liveTimer;
@@ -156,6 +162,14 @@ class DriverHomeViewModel extends ChangeNotifier {
   bool _disposed = false;
 
   DriverProfile? _profile;
+
+  /// `conductores_estado/{uid}` y `config/comision` (spec 001). Hasta que
+  /// llega el programa no se sabe si rige la comisión.
+  DriverStatus _status = DriverStatus.empty;
+  bool _statusLoaded = false;
+  CommissionProgram _program = CommissionProgram.none;
+  bool _programLoaded = false;
+  bool _firstTripChecked = false;
   String? _cachedName;
   ({double average, int count})? _tripRating;
   Coordinates? _position;
@@ -169,7 +183,6 @@ class DriverHomeViewModel extends ChangeNotifier {
   bool _owesPosition = true;
   bool _readingLive = false;
   bool? _wasActive;
-  bool _expiring = false;
 
   List<OpenTripRequest> _allRequests = const [];
   List<OpenTripRequest> _requests = const [];
@@ -225,7 +238,7 @@ class DriverHomeViewModel extends ChangeNotifier {
   bool get isReady => _ready.isCompleted;
   Future<void> get ready => _ready.future;
 
-  /// Antes no se sabe si está conectado ni si tiene membresía.
+  /// Antes no se sabe si está conectado.
   bool get isProfileLoaded => _profile != null;
 
   /// No llegó el perfil (sin red ni caché, o sin permiso): sin él la entrada
@@ -285,15 +298,41 @@ class DriverHomeViewModel extends ChangeNotifier {
   }
 
   bool get isConnected => _profile?.isConnected ?? false;
+
+  /// Solo antes de la entrada en vigor: el plan del modo anterior a la
+  /// comisión, que esta versión ya no activa ni muestra (spec 001 RF-3,
+  /// RF-41).
   bool get hasMembership => _wasActive ?? false;
 
-  /// Conectado y con membresía: solo así se publica la posición y se reciben
-  /// solicitudes. Si venció, el perfil dice "conectado" hasta que llega la
-  /// desconexión, y en ese rato no debe aparecer en el mapa.
-  bool get _online => !_leaving && isConnected && hasMembership;
+  /// Rige la comisión para este conductor (entrada en vigor o grupo de
+  /// prueba): el plan anterior ya no cuenta.
+  bool get commissionMode => _program.activeFor(userId ?? '', DateTime.now());
 
-  /// Pasó a cliente: ya no publica aunque el perfil aún diga conectado.
-  bool _leaving = false;
+  /// Aviso fijo del inicio (RF-22): sin saldo no podrá aceptar.
+  bool get showLowBalance =>
+      commissionMode && _statusLoaded && _status.lowBalance;
+
+  /// Alerta "Validar identidad" (002 RF-6): con la comisión, mientras no
+  /// esté validado; `null` si no hay que mostrarla.
+  IdentityState? get identityAlert =>
+      commissionMode &&
+          _statusLoaded &&
+          _status.identity != IdentityState.verified
+      ? _status.identity
+      : null;
+
+  /// Su primera carrera no paga comisión (RF-58): se le dice antes de
+  /// aceptar o contraofertar.
+  bool get firstTripNotice =>
+      commissionMode && _statusLoaded && _status.firstTripPending;
+
+  /// Conectado y habilitado (con la comisión, el nivel "puede recibir"; el
+  /// saldo no cuenta, RF-16; antes de la entrada en vigor, el plan
+  /// anterior): solo así se publica la posición y se reciben solicitudes. Si venció, el perfil dice "conectado" hasta que
+  /// llega la desconexión, y en ese rato no debe aparecer en el mapa.
+  bool get _online =>
+      isConnected &&
+      (commissionMode ? _status.canReceive(DateTime.now()) : hasMembership);
 
   Coordinates? get position => _position;
 
@@ -330,6 +369,16 @@ class DriverHomeViewModel extends ChangeNotifier {
       _owesPenalty = pending;
       _notify();
     });
+    _programSub = _driverStatus.watchProgram().listen(
+      _onProgram,
+      onError: (Object e, StackTrace st) {
+        _report('programa de comisión')(e, st);
+        _onProgram(_program);
+      },
+    );
+    _statusSub = _driverStatus
+        .watch(uid)
+        .listen(_onStatus, onError: _report('estado del conductor'));
     _profileSub = _watchProfile(uid);
     _assignedSub = _trips
         .watchAssigned(uid)
@@ -348,10 +397,10 @@ class DriverHomeViewModel extends ChangeNotifier {
   void Function(Object, StackTrace) _report(String what) =>
       (e, st) => ErrorReporter.report(e, st, reason: 'driver_home: $what');
 
-  // ── Perfil, conexión y membresía ────────────────────────────────────────
+  // ── Perfil y conexión ───────────────────────────────────────────────────
 
   void _onProfile(DriverProfile profile) {
-    // En línea = conectado y con membresía: renovarla estando "Conectado"
+    // En línea = conectado y habilitado: habilitarse estando "Conectado"
     // también debe empezar a recibir.
     final wasOnline = _online;
     final vehicleChanged = _profile?.vehicleType != profile.vehicleType;
@@ -362,7 +411,35 @@ class DriverHomeViewModel extends ChangeNotifier {
     }
 
     // Antes de publicar: si venció con la app cerrada, no debe aparecer.
-    _checkMembership();
+    if (_programLoaded && !commissionMode) _checkMembership();
+    _applyOnline(wasOnline, vehicleChanged: vehicleChanged);
+  }
+
+  void _onProgram(CommissionProgram program) {
+    final wasOnline = _online;
+    final first = !_programLoaded;
+    _program = program;
+    _programLoaded = true;
+    if (commissionMode) {
+      _membershipTimer?.cancel();
+    } else if (first && _profile != null) {
+      // Llegó el perfil antes: el plan anterior se revisa recién ahora.
+      _checkMembership();
+    }
+    _checkFirstTripDone();
+    _applyOnline(wasOnline);
+  }
+
+  void _onStatus(DriverStatus status) {
+    final wasOnline = _online;
+    _status = status;
+    _statusLoaded = true;
+    _checkFirstTripDone();
+    _applyOnline(wasOnline);
+  }
+
+  void _applyOnline(bool wasOnline, {bool vehicleChanged = false}) {
+    if (_profile == null) return _notify();
     if (_online && !wasOnline) {
       _startReceiving();
     } else if (!_online && wasOnline) {
@@ -371,6 +448,29 @@ class DriverHomeViewModel extends ChangeNotifier {
       _refreshRequests();
     }
     _notify();
+  }
+
+  /// RF-59: completó la primera y su único movimiento es esa carrera (no ha
+  /// recargado). Una vez por pantalla; sale cada vez que abre el inicio
+  /// hasta que recarga.
+  void _checkFirstTripDone() {
+    final uid = userId;
+    if (_firstTripChecked ||
+        uid == null ||
+        !_statusLoaded ||
+        !commissionMode ||
+        !_status.lowBalance) {
+      return;
+    }
+    _firstTripChecked = true;
+    unawaited(
+      _wallet.watchMovements(uid, limit: 2).first.then((movements) {
+        if (_disposed || movements.isEmpty) return;
+        if (movements.every((m) => m.type == WalletMovementType.firstTrip)) {
+          _events.add(const FirstTripCompleted());
+        }
+      }, onError: _report('movimientos')),
+    );
   }
 
   Future<void> _loadRatingFromTrips() async {
@@ -394,8 +494,6 @@ class DriverHomeViewModel extends ChangeNotifier {
         _notify();
       });
     }
-    if (profile.membershipActive && !active) unawaited(_expireMembership());
-
     final before = _wasActive;
     _wasActive = active;
     if (!active) {
@@ -410,9 +508,6 @@ class DriverHomeViewModel extends ChangeNotifier {
         // Al abrir ya no se publica (`_online`), pero no se desconecta aún.
         unawaited(_confirmExpired(profile.id));
       }
-    } else if (before == false || (before == null && welcomeIfActive)) {
-      if (before == false) unawaited(_alerts.membershipActivated(profile.id));
-      _events.add(const MembershipActivated());
     }
   }
 
@@ -433,13 +528,6 @@ class DriverHomeViewModel extends ChangeNotifier {
     if (expired) unawaited(_users.setDriverAvailable(uid, false));
   }
 
-  Future<void> _expireMembership() async {
-    if (_expiring) return;
-    _expiring = true;
-    await _users.expireMembership(_profile!.id);
-    _expiring = false;
-  }
-
   Future<Result<void>> _toggleConnection() async {
     final uid = userId;
     if (uid == null) return const Result.error(_offlineError);
@@ -453,30 +541,6 @@ class DriverHomeViewModel extends ChangeNotifier {
     ),
     _ => result,
   };
-
-  /// No se espera: sin red sale después, y los datos de pago se abren ya.
-  void requestActivation() {
-    if (userId case final uid?) unawaited(_users.requestActivation(uid));
-  }
-
-  Future<Result<void>> _switchToClient() async {
-    final uid = userId;
-    // Sin esto, el cambio de perfil reabriría la bienvenida al salir.
-    await _profileSub?.cancel();
-    _membershipTimer?.cancel();
-    if (uid == null) return const Result.ok(null);
-    // Aunque falle se navega al inicio del cliente: no debe quedar visible
-    // como conductor. Sin red, el borrado sale al volver la conexión. Se
-    // corta también lo que aún podía publicar mientras se guarda el cambio
-    // (solicitudes que llegan, una lectura del GPS en curso).
-    _leaving = true;
-    _stopReceiving();
-    final result = await _users.switchToClient(uid);
-    if (result is Ok) {
-      await _session.remember(role: UserRole.client);
-    }
-    return result;
-  }
 
   // ── Posición ────────────────────────────────────────────────────────────
 
@@ -868,13 +932,6 @@ class DriverHomeViewModel extends ChangeNotifier {
     });
   }
 
-  /// El conductor tal como queda copiado en la solicitud.
-  DriverProfile? get _signature => _profile?.copyWith(
-    name: displayName,
-    rating: rating,
-    ratingCount: ratingCount,
-  );
-
   /// Posición fresca para guardar en la solicitud: con ella se calcula la
   /// primera ruta de recogida.
   Future<Coordinates?> _freshPosition() async {
@@ -889,11 +946,12 @@ class DriverHomeViewModel extends ChangeNotifier {
       return const Result.error(RequestUnavailableException());
     }
     final position = await _freshPosition();
-    final driver = _signature;
-    if (driver == null) return const Result.error(_offlineError);
+    if (_profile == null) return const Result.error(_offlineError);
+    // Si el cliente cambió el valor, el servidor no la asigna y la tarjeta
+    // muestra el nuevo al llegar de Firestore (RF-55).
     final result = await _trips.acceptAsDriver(
       request.id,
-      driver: driver,
+      seenFare: request.fare,
       position: position,
     );
     switch (result) {
@@ -912,12 +970,10 @@ class DriverHomeViewModel extends ChangeNotifier {
       return const Result.error(RequestUnavailableException());
     }
     final position = await _freshPosition();
-    final driver = _signature;
-    if (driver == null) return const Result.error(_offlineError);
+    if (_profile == null) return const Result.error(_offlineError);
     final result = await _trips.sendCounteroffer(
       request.id,
       fare: fare,
-      driver: driver,
       position: position,
     );
     // Si ya no es la abierta, el aviso de que se perdió ya salió.
@@ -979,17 +1035,14 @@ class DriverHomeViewModel extends ChangeNotifier {
     _entryTimer?.cancel();
     unawaited(_nameSub?.cancel());
     unawaited(_penaltySub?.cancel());
+    unawaited(_statusSub?.cancel());
+    unawaited(_programSub?.cancel());
     unawaited(_profileSub?.cancel());
     unawaited(_assignedSub?.cancel());
     unawaited(_requestsSub?.cancel());
     unawaited(_availabilitySub?.cancel());
     unawaited(_events.close());
-    for (final command in [
-      toggleConnection,
-      accept,
-      sendCounteroffer,
-      switchToClient,
-    ]) {
+    for (final command in [toggleConnection, accept, sendCounteroffer]) {
       command.removeListener(_notify);
     }
     super.dispose();

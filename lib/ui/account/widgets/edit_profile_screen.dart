@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:taxi_app/core/app_colores.dart';
+import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/domain/models/account_profile.dart';
 import 'package:taxi_app/domain/models/payment_accounts.dart';
+import 'package:taxi_app/ui/core/widgets/dialog_actions.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
 import 'package:taxi_app/widgets/elegir_origen_imagen_sheet.dart';
 import 'package:taxi_app/widgets/flip_preview_view.dart';
@@ -39,6 +41,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     profile: widget.profile,
     isDriver: widget.isDriver,
     updateProfile: context.read(),
+    status: context.read(),
   );
 
   late final _initial = _vm.initialForm;
@@ -59,6 +62,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Future<void> _pickPhoto() async {
+    if (_vm.photoNeedsApproval && !await _confirmPhotoChange()) return;
+    if (!mounted) return;
     final source = await mostrarElegirOrigenImagen(context);
     if (source == null) return;
     final problem = await _vm.pickPhoto(
@@ -73,6 +78,34 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         mensaje: problem,
       );
     }
+  }
+
+  /// RF-25: antes de elegir la foto, para no hacerle tomar una que no quiere.
+  Future<bool> _confirmPhotoChange() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text(
+          '¿Cambiar tu foto de perfil?',
+          textAlign: TextAlign.center,
+        ),
+        content: const Text(
+          'Si cambias tu foto, dejarás de recibir solicitudes hasta que un '
+          'administrador apruebe la nueva y tendrás que validar tu identidad '
+          'otra vez. Mientras tanto, los clientes seguirán viendo tu foto '
+          'aprobada.',
+          textAlign: TextAlign.center,
+        ),
+        actions: [
+          DialogActions(
+            action: 'Continuar',
+            onCancel: () => Navigator.of(ctx).pop(false),
+            onAction: () => Navigator.of(ctx).pop(true),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true;
   }
 
   Future<void> _save() async {
@@ -97,7 +130,17 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         titulo: 'Perfil actualizado',
         mensaje: 'Tus cambios quedaron guardados.',
       );
-      Navigator.pop(context, true);
+      if (_vm.mustValidate) {
+        // RF-26: la foto nueva se valida ya; quien abrió esta pantalla
+        // igual recibe `true` para recargar.
+        Navigator.pushReplacementNamed(
+          context,
+          RutasApp.validarIdentidad,
+          result: true,
+        );
+      } else {
+        Navigator.pop(context, true);
+      }
     } else if (_vm.save.error) {
       mostrarAvisoAdvertencia(
         context,
@@ -117,6 +160,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final palette = context.palette;
     const avatar = 104.0;
     final busy = _vm.busy;
+    final lockReason = _vm.photoLockReason;
+    final canPick = !busy && lockReason == null;
     final dpr = MediaQuery.devicePixelRatioOf(context);
 
     return Scaffold(
@@ -140,7 +185,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 children: [
                   Center(
                     child: GestureDetector(
-                      onTap: busy ? null : _pickPhoto,
+                      onTap: canPick ? _pickPhoto : null,
                       child: Container(
                         padding: const EdgeInsets.all(3),
                         decoration: const BoxDecoration(
@@ -201,7 +246,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   const SizedBox(height: 8),
                   Center(
                     child: TextButton.icon(
-                      onPressed: busy ? null : _pickPhoto,
+                      onPressed: canPick ? _pickPhoto : null,
                       icon: const Icon(Icons.edit_rounded, size: 16),
                       label: Text(
                         _vm.checkingFace
@@ -215,6 +260,36 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       ),
                     ),
                   ),
+                  if (lockReason != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(top: 1),
+                            child: Icon(
+                              Icons.lock_outline_rounded,
+                              size: 16,
+                              color: palette.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              lockReason,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13,
+                                height: 1.35,
+                                color: palette.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   const SizedBox(height: 18),
                   _group('Datos personales', [
                     _Field(

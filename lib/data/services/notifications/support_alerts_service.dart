@@ -385,55 +385,45 @@ class SupportAlertsService {
         );
   }
 
-  /// Escucha nuevas solicitudes de registro de conductor.
-  /// Notifica al admin cuando un conductor completa su registro y espera activación.
+  /// Conductores que acaban de enviar sus fotos para validar su identidad
+  /// (spec 002): `conductores_estado` en revisión. Sin fotos ni enlaces en el
+  /// aviso (RF-39); con la misma clave que el push del servidor, para no
+  /// avisar dos veces.
   void _escucharConductores() {
     _conductoresSub?.cancel();
     _conductoresListenerStarted = DateTime.now();
 
     _conductoresSub = FirebaseFirestore.instance
-        .collection('usuarios')
-        .where('solicitudConductor', isEqualTo: true)
+        .collection('conductores_estado')
+        .where('identidad', isEqualTo: 'en_revision')
         .snapshots()
         .listen(
           (snap) {
             for (final change in snap.docChanges) {
-              // added = doc recién entró al query (solicitudConductor acaba de ser true).
               if (change.type != DocumentChangeType.added) continue;
+              final envio = change.doc.data()?['envio'];
+              if (envio is! Map) continue;
 
-              final data = change.doc.data();
-              if (data == null) continue;
-
-              // Ignorar docs que ya existían cuando arrancó el listener.
-              final ts = data['updatedAt'] as Timestamp?;
-              final msgTime = ts?.toDate();
+              // Los que ya esperaban al abrir el panel están en la lista.
+              final ts = envio['enviadoEn'];
               final started = _conductoresListenerStarted;
-              if (msgTime != null &&
+              if (ts is Timestamp &&
                   started != null &&
-                  msgTime.isBefore(
+                  ts.toDate().isBefore(
                     started.subtract(const Duration(seconds: 2)),
                   )) {
                 continue;
               }
-              if (_yaNotificado(_claveConductores, change.doc.id)) continue;
+              // Por envío: si lo rechazan y envía de nuevo, se avisa otra vez.
+              final marca = '${change.doc.id}:${envio['id'] ?? ''}';
+              if (_yaNotificado(_claveConductores, marca)) continue;
 
-              // No notificar si ya tiene membresía activa.
-              final membresia = (data['membresia'] ?? '')
-                  .toString()
-                  .toLowerCase();
-              if (membresia == 'activa') continue;
-
-              final nombre =
-                  (data['nombre'] ?? data['displayName'] ?? 'Un conductor')
-                      .toString();
               LocalNotificationsService.instance.showNotification(
-                id: change.doc.id.hashCode & 0x7fffffff,
-                title: 'Nuevo conductor registrado',
-                body: '$nombre quiere activar el servicio, revisa.',
-                channelId: 'taxi_admin_channel',
-                channelName: 'Notificaciones del Administrador',
-                payload: 'admin_conductores',
-                push: AvisoPush('solicitud_conductor', change.doc.id),
+                id: idNotificacionDe('identidad_por_revisar', change.doc.id),
+                title: 'Nuevo conductor por validar',
+                body: 'Un conductor envió sus fotos para validar su identidad.',
+                payload: 'identidad_por_revisar',
+                push: AvisoPush('identidad_por_revisar', change.doc.id),
               );
             }
           },

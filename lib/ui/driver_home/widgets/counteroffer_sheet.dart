@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/utils/moneda_format.dart';
 import 'package:taxi_app/core/theme/control_colors.dart';
+import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
 import 'package:taxi_app/ui/core/widgets/app_button.dart';
 import 'package:taxi_app/ui/core/widgets/fare_field.dart';
 import 'package:taxi_app/ui/core/widgets/penalty_notice.dart';
@@ -101,6 +102,10 @@ class _CounterofferSheetState extends State<_CounterofferSheet> {
       case Ok():
         _closing = true;
         Navigator.of(context).pop(fare);
+      // Sin saldo: se cierra y el inicio ofrece recargar (RF-19).
+      case Error(error: InsufficientBalanceException()):
+        _closing = true;
+        Navigator.of(context).pop();
       case Error(:final error):
         setState(() => _error = '$error');
       case null:

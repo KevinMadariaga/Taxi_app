@@ -1,23 +1,31 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:taxi_app/core/constants/estado_contraoferta.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/core/utils/calificacion_conductor.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
-import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
 import 'package:taxi_app/domain/models/open_trip_request.dart';
-import 'package:taxi_app/domain/models/payment_accounts.dart';
+import 'package:taxi_app/domain/models/driver_status.dart';
+import 'package:taxi_app/data/services/functions/callable.dart';
+import 'package:taxi_app/utils/app_exception.dart';
 
 /// `solicitudes` desde el lado del conductor: las que buscan, aceptar y
-/// contraofertar.
+/// contraofertar. Aceptar y contraofertar los escribe el servidor (spec 001
+/// D-1): la app solo lee.
 ///
 /// Claves y valores idénticos a los de la app publicada: los leen versiones
 /// viejas, las reglas y las Cloud Functions.
 class DriverRequestFirestoreService {
-  DriverRequestFirestoreService({FirebaseFirestore? firestore})
-    : _db = firestore ?? FirebaseFirestore.instance;
+  DriverRequestFirestoreService({
+    FirebaseFirestore? firestore,
+    CallFunction? call,
+  }) : _db = firestore ?? FirebaseFirestore.instance,
+       _call = call;
 
   final FirebaseFirestore _db;
+  final CallFunction? _call;
 
   CollectionReference<Map<String, dynamic>> get _requests =>
       _db.collection('solicitudes');
@@ -86,85 +94,77 @@ class DriverRequestFirestoreService {
             : RequestAvailability.unavailable;
       });
 
-  /// Acepta en una sola transacción: revalida membresía y estado contra el
-  /// servidor, asigna el viaje y saca al conductor de los disponibles.
-  Future<void> accept(
-    String id, {
-    required DriverProfile driver,
-    Coordinates? position,
-  }) {
-    final ref = _requests.doc(id);
-    final driverRef = _db.collection('usuarios').doc(driver.id);
-    return _guard(
-      () => _db.runTransaction((tx) async {
-        final driverData = (await tx.get(driverRef)).data() ?? const {};
-        // La membresía pudo vencer con la pantalla abierta.
-        final expires = driverData['membresiaVence'];
-        final active =
-            '${driverData['membresia'] ?? ''}'.toLowerCase() == 'activa' &&
-            !(expires is Timestamp &&
-                expires.toDate().isBefore(DateTime.now()));
-        if (!active) throw const MembershipInactiveException();
+  /// Toma el viaje al valor que vio ([seenFare]). Lo decide y lo escribe el
+  /// servidor (`aceptarSolicitud`): revisa saldo o membresía, que siga
+  /// buscando y que el valor no haya cambiado (RF-55), copia el conductor en
+  /// la solicitud y lo saca de los disponibles.
+  Future<void> accept(String id, {double? seenFare, Coordinates? position}) =>
+      invoke(_call, 'aceptarSolicitud', {
+        'solicitudId': id,
+        'valorVisto': ?seenFare,
+        if (position != null)
+          'posicion': {'lat': position.latitude, 'lng': position.longitude},
+      });
 
-        final snap = await tx.get(ref);
-        _requireSearching(snap);
-        tx.update(ref, {
-          'estado': SolicitudEstado.asignado,
-          'conductor': _driverPayload(driver, driverData, position),
-          'estadoContraoferta': EstadoContraoferta.sinContraoferta,
-          'contraoferta': {
-            'estado': EstadoContraoferta.sinContraoferta,
-            'updatedAt': FieldValue.serverTimestamp(),
-          },
-          'fecha de aceptacion conductor': FieldValue.serverTimestamp(),
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-        // Se borra la posición publicada en vez de poner `disponible: false`:
-        // `disponible` es la intención del conductor y apagarla lo dejaría
-        // desconectado después de cada viaje. El inicio la vuelve a publicar.
-        tx.delete(_db.collection('conductores_conectados').doc(driver.id));
-      }),
-    );
-  }
-
+  /// Propone [fare] al cliente; lo escribe el servidor (`enviarContraoferta`).
   Future<void> sendCounteroffer(
     String id, {
     required double fare,
-    required DriverProfile driver,
     Coordinates? position,
-  }) async {
-    // Perfil fresco: el nombre y la placa se congelan en la solicitud. Sin
-    // él se sigue con lo que hay en memoria.
-    Map<String, dynamic> driverData = const {};
-    try {
-      driverData =
-          (await _db.collection('usuarios').doc(driver.id).get()).data() ??
-          const {};
-    } catch (_) {}
+  }) => invoke(_call, 'enviarContraoferta', {
+    'solicitudId': id,
+    'valor': fare,
+    if (position != null)
+      'posicion': {'lat': position.latitude, 'lng': position.longitude},
+  });
 
-    final ref = _requests.doc(id);
-    final offer = {
-      'estado': EstadoContraoferta.pendienteCliente,
-      'valor': fare,
-      'conductor': _driverPayload(driver, driverData, position),
-      'createdAt': FieldValue.serverTimestamp(),
-      'updatedAt': FieldValue.serverTimestamp(),
+  /// Llama a una de las funciones que asignan conductor
+  /// (`functions/asignacion.js`) y traduce sus rechazos (`details.motivo`).
+  static Future<Object?> invoke(
+    CallFunction? call,
+    String name,
+    Map<String, Object?> data,
+  ) => invokeFunction(
+    call,
+    name,
+    data,
+    // assignmentError traduce todos los códigos.
+    fallback: _fallback,
+    mapError: assignmentError,
+  );
+
+  static const _fallback =
+      'No se pudo completar. Revisa tu conexión e intenta de nuevo.';
+
+  static Exception assignmentError(FirebaseFunctionsException e) {
+    final details = e.details is Map ? e.details as Map : const {};
+    final message = (e.message ?? '').trim();
+    num? number(String key) => details[key] is num ? details[key] as num : null;
+    if (e.code == 'failed-precondition') {
+      switch (details['motivo']) {
+        case 'saldo':
+          return InsufficientBalanceException(
+            number('saldoExigido')?.toInt() ?? DriverStatus.minBalance,
+          );
+        case 'valor_cambio':
+          return FareChangedException(number('valorNuevo')?.toDouble() ?? 0);
+        case 'no_disponible':
+          return const RequestUnavailableException();
+        case 'no_habilitado' || 'carrera_activa' when message.isNotEmpty:
+          return DriverNotAllowedException(message);
+      }
+    }
+    return switch (e.code) {
+      'not-found' => const RequestUnavailableException(),
+      'unavailable' => const NoConnectionException(),
+      'unauthenticated' => const AppException(
+        'Tu sesión expiró. Vuelve a iniciar sesión.',
+      ),
+      'failed-precondition' ||
+      'invalid-argument' ||
+      'permission-denied' when message.isNotEmpty => AppException(message),
+      _ => const AppException(_fallback),
     };
-    await _guard(
-      () => _db.runTransaction((tx) async {
-        // Solo en `buscando`: una oferta sobre un viaje ya en camino lo
-        // devolvía a la búsqueda.
-        _requireSearching(await tx.get(ref));
-        tx.set(ref, {
-          'estado': SolicitudEstado.buscando,
-          'estadoContraoferta': EstadoContraoferta.pendienteCliente,
-          'updatedAt': FieldValue.serverTimestamp(),
-          // Campo único legacy, para versiones viejas.
-          'contraoferta': offer,
-          'contraofertas': {driver.id: offer},
-        }, SetOptions(merge: true));
-      }),
-    );
   }
 
   /// "N conductores vieron tu solicitud". Las reglas exigen sumar de a uno.
@@ -187,13 +187,6 @@ class DriverRequestFirestoreService {
     return (average: rating.promedio, count: rating.total);
   }
 
-  static void _requireSearching(DocumentSnapshot<Map<String, dynamic>> snap) {
-    if (!snap.exists ||
-        _status(snap.data() ?? const {}) != SolicitudEstado.buscando) {
-      throw const RequestUnavailableException();
-    }
-  }
-
   /// Si la solicitud ya salió de "buscando", las reglas cortan el acceso con
   /// `permission-denied` en vez de devolver el documento; si la borraron,
   /// `not-found`.
@@ -206,44 +199,6 @@ class DriverRequestFirestoreService {
       }
       rethrow;
     }
-  }
-
-  /// Copia del conductor que queda en la solicitud. Manda [fresh] (recién
-  /// leído de `usuarios/{uid}`): el cliente veía nombres viejos cuando se
-  /// usaba el estado en memoria.
-  static Map<String, dynamic> _driverPayload(
-    DriverProfile driver,
-    Map<String, dynamic> fresh,
-    Coordinates? position,
-  ) {
-    String? text(List<String> keys) =>
-        _firstText([for (final k in keys) fresh[k]]);
-    final firstName = text(['nombre']);
-    final name = firstName == null
-        ? driver.name
-        : [
-            firstName,
-            ?text(['apellido']),
-          ].join(' ');
-    final photo = text(['foto', 'fotoUrl', 'photoUrl']) ?? driver.photoUrl;
-    final vehiclePhoto =
-        text(['fotoVehiculo', 'vehiclePhotoUrl']) ?? driver.vehiclePhotoUrl;
-    // Al pagar por Nequi o transferencia, el cliente ve el número aquí.
-    final payments = PaymentAccounts.fromMap(fresh['pagos']);
-    return {
-      'id': driver.id,
-      'nombre': name,
-      if ((photo ?? '').isNotEmpty) 'foto': photo,
-      'placa': text(['placa']) ?? driver.plate ?? '',
-      'modeloVehiculo': text(['modeloVehiculo']) ?? '',
-      'colorVehiculo': text(['colorVehiculo']) ?? '',
-      if (position != null) 'lat': position.latitude,
-      if (position != null) 'lng': position.longitude,
-      if ((vehiclePhoto ?? '').isNotEmpty) 'fotoVehiculo': vehiclePhoto,
-      'calificacionPromedio': driver.rating,
-      'totalCalificaciones': driver.ratingCount,
-      if (!payments.isEmpty) 'pagos': payments.toMap(),
-    };
   }
 
   /// Lee el documento con todas las variantes de claves que existen en

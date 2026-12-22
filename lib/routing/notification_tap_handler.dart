@@ -8,13 +8,14 @@ import 'package:taxi_app/data/repositories/session/session_repository.dart';
 import 'package:taxi_app/data/services/notifications/push_service.dart';
 import 'package:taxi_app/data/services/notifications/support_alerts_service.dart';
 import 'package:taxi_app/ui/admin_inbox/widgets/admin_inbox_screen.dart';
-import 'package:taxi_app/ui/driver_activation/widgets/driver_activation_screen.dart';
 import 'package:taxi_app/ui/trip_chat/widgets/trip_chat_screen.dart';
 
 /// Al tocar una notificación local abre su pantalla. Payload:
 ///   'admin_hub:N'       → AdminInboxScreen con pestaña N
 ///   'admin_conductores' → pop al root (AdminHomeScreen, con los pendientes)
 ///   'soporte_chat'      → SupportChatScreen (usuario)
+///   'recarga_acreditada' → "Mi saldo" del conductor
+///   'identidad_*'       → como el push del mismo tipo (`handlePushTap`)
 ///   'viaje_chat:`viajeId`:`currentUserId`:`otherPartyLabel`' → TripChatScreen
 ///     del viaje (ver `TripAlertsRepositoryLocal.chatMessage`)
 void handleNotificationTap(String? payload) {
@@ -36,11 +37,17 @@ void handleNotificationTap(String? payload) {
     // y llega acá. Sin esta rama, tocarla no hacía nada.
     unawaited(_driverHomeUnlessOnTrip(nav));
   } else if (payload == 'membresia_por_vencer') {
-    unawaited(_activationUnlessOnTrip(nav));
+    // Avisos viejos del modo anterior a la comisión (spec 001 RF-3).
+    unawaited(_driverHomeUnlessOnTrip(nav));
   } else if (payload.startsWith('promo:')) {
     PushService.instance.openPromotion(payload.substring('promo:'.length));
   } else if (payload == 'soporte_chat') {
     _openSupportChat(nav);
+  } else if (payload == 'recarga_acreditada') {
+    nav.pushNamed(RutasApp.saldoConductor);
+  } else if (payload.startsWith('identidad_')) {
+    // Mismo destino que el push tocado (spec 002).
+    handlePushTap({'type': payload});
   } else if (payload.startsWith('viaje_chat:')) {
     final parts = payload.split(':');
     if (parts.length < 4) return;
@@ -84,14 +91,17 @@ void handlePushTap(Map<String, dynamic> data) {
       PushService.instance.openPromotion('${data['promocionId'] ?? ''}');
     case 'soporte_chat_respuesta':
       _openSupportChat(nav);
-    case 'membresia_activada':
-      nav.pushNamedAndRemoveUntil(
-        RutasApp.conductorInicio,
-        (route) => false,
-        arguments: {'mostrarBienvenida': true},
-      );
-    case 'membresia_por_vencer':
-      unawaited(_activationUnlessOnTrip(nav));
+    case 'membresia_activada' || 'membresia_por_vencer':
+      // Avisos viejos del modo anterior a la comisión (spec 001 RF-3).
+      unawaited(_driverHomeUnlessOnTrip(nav));
+    case 'recarga_acreditada':
+      nav.pushNamed(RutasApp.saldoConductor);
+    case 'identidad_rechazada' || 'identidad_desbloqueada':
+      nav.pushNamed(RutasApp.validarIdentidad);
+    case 'identidad_aprobada':
+      unawaited(_driverHomeUnlessOnTrip(nav));
+    case 'identidad_por_revisar':
+      nav.pushNamed(RutasApp.adminIdentidad);
     case 'reporte' || 'emergencia':
       openHub(0);
     case 'soporte_chat':
@@ -112,13 +122,4 @@ void _openSupportChat(NavigatorState nav) {
 Future<void> _driverHomeUnlessOnTrip(NavigatorState nav) async {
   if (await nav.context.read<SessionRepository>().hasActiveTrip()) return;
   if (nav.mounted) nav.popUntil((route) => route.isFirst);
-}
-
-/// A pagar la renovación, si no va en un viaje.
-Future<void> _activationUnlessOnTrip(NavigatorState nav) async {
-  if (await nav.context.read<SessionRepository>().hasActiveTrip()) return;
-  if (!nav.mounted) return;
-  nav.push(
-    MaterialPageRoute<void>(builder: (_) => const DriverActivationScreen()),
-  );
 }

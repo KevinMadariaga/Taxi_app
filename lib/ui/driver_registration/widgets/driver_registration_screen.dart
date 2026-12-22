@@ -84,11 +84,10 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
     await _vm.submit.execute(form);
     if (!mounted) return;
     if (_vm.submit.completed) {
-      Navigator.of(context, rootNavigator: true).pushNamedAndRemoveUntil(
-        RutasApp.conductorInicio,
-        (_) => false,
-        arguments: const {'mostrarBienvenida': true},
-      );
+      Navigator.of(
+        context,
+        rootNavigator: true,
+      ).pushNamedAndRemoveUntil(RutasApp.conductorInicio, (_) => false);
     } else if (_vm.submit.error) {
       mostrarAvisoAdvertencia(
         context,
@@ -135,8 +134,8 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Un administrador revisará tus datos y activará tu '
-                  'membresía para que empieces a recibir viajes.',
+                  'Después valida tu identidad: cuando un administrador la '
+                  'apruebe, empiezas a recibir viajes.',
                   style: TextStyle(
                     fontSize: 14.5,
                     height: 1.4,

@@ -24,12 +24,6 @@ class _Images implements ProfileImageStorageService {
   }) async => fail ? throw Exception('sin red') : 'nueva_$kind';
 
   @override
-  Future<String> uploadReceipt({
-    required String uid,
-    required File file,
-  }) async => fail ? throw Exception('sin red') : 'comprobante';
-
-  @override
   Future<void> deleteByUrl(String url) async => deleted.add(url);
 }
 

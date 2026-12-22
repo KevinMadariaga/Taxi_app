@@ -1,3 +1,5 @@
+import 'app_exception.dart';
+
 /// Resultado de una operación que puede fallar: [Ok] con el valor o [Error]
 /// con la excepción.
 ///
@@ -30,4 +32,19 @@ final class Error<T> extends Result<T> {
 
   @override
   String toString() => 'Result<$T>.error($error)';
+}
+
+/// Corre [run] y devuelve su valor en un [Ok]. Un [AppException] (mensaje
+/// para mostrar) vuelve tal cual; cualquier otro error, con un mensaje
+/// genérico.
+Future<Result<T>> guardResult<T>(Future<T> Function() run) async {
+  try {
+    return Result.ok(await run());
+  } on AppException catch (e) {
+    return Result.error(e);
+  } catch (_) {
+    return const Result.error(
+      AppException('Algo salió mal. Intenta de nuevo.'),
+    );
+  }
 }

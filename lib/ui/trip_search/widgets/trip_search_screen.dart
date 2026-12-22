@@ -250,7 +250,7 @@ class _TripSearchScreenState extends State<TripSearchScreen>
     if (_vm.acceptOffer.error) {
       _responding.remove(driverId);
       _goingToTrip = false;
-      return _snack('No se pudo aceptar la oferta.');
+      return _snack(_vm.acceptOfferError ?? 'No se pudo aceptar la oferta.');
     }
     await _onAssigned();
   }

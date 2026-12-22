@@ -4,22 +4,28 @@ import 'package:flutter/foundation.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
 import 'package:taxi_app/data/repositories/driver_pause/driver_pause_repository.dart';
+import 'package:taxi_app/data/repositories/driver_status/driver_status_repository.dart';
 import 'package:taxi_app/data/repositories/external_apps/external_apps_repository.dart';
 import 'package:taxi_app/data/repositories/managed_user/managed_user_repository.dart';
 import 'package:taxi_app/data/repositories/membership/membership_repository.dart';
 import 'package:taxi_app/data/repositories/report/report_repository.dart';
 import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
+import 'package:taxi_app/data/repositories/wallet/wallet_repository.dart';
 import 'package:taxi_app/domain/models/driver_pause.dart';
+import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/domain/models/managed_user.dart';
 import 'package:taxi_app/domain/models/membership_payment.dart';
+import 'package:taxi_app/domain/models/recharge.dart';
+import 'package:taxi_app/domain/models/wallet_movement.dart';
+import 'package:taxi_app/utils/app_exception.dart';
 import 'package:taxi_app/utils/command.dart';
 import 'package:taxi_app/utils/phone.dart';
 import 'package:taxi_app/utils/result.dart';
 
-enum DriverAction { revokeMembership, removeDriver, disable, enable }
+enum DriverAction { removeDriver, disable, enable }
 
-/// Todo lo de un conductor en un solo lugar: datos, membresía, pagos y las
-/// acciones del administrador.
+/// Todo lo de un conductor en un solo lugar: datos, saldo y comisión, pagos
+/// del modo anterior (RF-45) y las acciones del administrador.
 class AdminDriverViewModel extends ChangeNotifier {
   AdminDriverViewModel({
     required this.driverId,
@@ -27,6 +33,8 @@ class AdminDriverViewModel extends ChangeNotifier {
     required ManagedUserRepository users,
     required DriverPauseRepository pauses,
     required MembershipRepository memberships,
+    required DriverStatusRepository status,
+    required WalletRepository wallet,
     required TripRepository trips,
     required ReportRepository reports,
     required ExternalAppsRepository externalApps,
@@ -37,7 +45,6 @@ class AdminDriverViewModel extends ChangeNotifier {
     final adminId = auth.currentUserId ?? '';
     act = Command1(
       (action) => switch (action) {
-        DriverAction.revokeMembership => memberships.revoke(driverId),
         DriverAction.removeDriver => users.removeDriver(driverId),
         DriverAction.disable => users.setDisabled(
           driverId,
@@ -55,8 +62,26 @@ class AdminDriverViewModel extends ChangeNotifier {
       (duration) =>
           pauses.pauseUntil(driverId, _now().add(duration), adminId: adminId),
     )..addListener(notifyListeners);
+    adjust = Command0(() async {
+      final amount = _adjustAmount;
+      if (!canApplyAdjust || amount == null) {
+        return const Result.error(AppException('Falta el valor o el motivo.'));
+      }
+      final result = await wallet.adjust(
+        driverId: driverId,
+        amount: _subtract ? -amount : amount,
+        reason: _adjustReason.trim(),
+        resolveReview: _resolving,
+      );
+      if (result is Ok) _resetAdjust();
+      return result;
+    })..addListener(notifyListeners);
 
     _listen(users.watch(driverId), _onDriver);
+    _listen(status.watch(driverId), (value) => _status = value);
+    _listen(status.watchProgram(), (value) => _program = value);
+    _listen(wallet.watchMovements(driverId), (value) => _movements = value);
+    _listen(wallet.watchRecharges(driverId), (value) => _recharges = value);
     _listen(pauses.watch(driverId), (pause) => _pause = pause);
     _listen(
       memberships.watchPaymentsOf(driverId),
@@ -76,7 +101,80 @@ class AdminDriverViewModel extends ChangeNotifier {
   /// [Duration.zero] quita la pausa.
   late final Command1<void, Duration> pauseFor;
 
-  bool get isBusy => act.running || pauseFor.running;
+  bool get isBusy => act.running || pauseFor.running || adjust.running;
+
+  // ── Saldo y comisión (spec 001 RF-32, RF-33) ──────────────────────────
+
+  DriverStatus _status = DriverStatus.empty;
+  DriverStatus get status => _status;
+  CommissionProgram _program = CommissionProgram.none;
+
+  /// La comisión ya rige para él (entrada en vigor o grupo de prueba).
+  bool get commissionActive => _program.activeFor(driverId, now);
+
+  List<WalletMovement> _movements = const [];
+  List<WalletMovement> get movements => _movements;
+  List<Recharge> _recharges = const [];
+  List<Recharge> get recharges => _recharges;
+
+  /// Nivel "puede recibir" de RF-2; quien decide es el servidor.
+  bool get canReceive => _status.canReceive(now);
+
+  /// Puede aceptar una carrera normal: la primera no pide saldo; después,
+  /// al menos $2.000 (si la comisión de la carrera es mayor, el servidor pide
+  /// esa al aceptar).
+  bool get canAccept => canReceive && !_status.lowBalance;
+
+  late final Command0<void> adjust;
+  String _adjustText = '';
+  String _adjustReason = '';
+  bool _subtract = false;
+  bool _resolveReview = false;
+
+  int? get _adjustAmount =>
+      int.tryParse(_adjustText.replaceAll(RegExp('[^0-9]'), ''));
+
+  bool get _resolving => _resolveReview && _status.pendingReview;
+
+  bool get subtract => _subtract;
+  bool get resolveReview => _resolveReview;
+  String get adjustReason => _adjustReason;
+
+  /// Valor mayor que $0 y motivo (RF-33, CA-22). $0 solo al resolver la
+  /// revisión: la cierra sin cobrar.
+  bool get canApplyAdjust {
+    final amount = _adjustAmount;
+    return amount != null &&
+        (amount > 0 || _resolving) &&
+        _adjustReason.trim().isNotEmpty;
+  }
+
+  void writeAdjustAmount(String text) {
+    _adjustText = text;
+    notifyListeners();
+  }
+
+  void writeAdjustReason(String text) {
+    _adjustReason = text;
+    notifyListeners();
+  }
+
+  void chooseSubtract(bool value) {
+    _subtract = value;
+    notifyListeners();
+  }
+
+  void chooseResolveReview(bool value) {
+    _resolveReview = value;
+    notifyListeners();
+  }
+
+  void _resetAdjust() {
+    _adjustText = '';
+    _adjustReason = '';
+    _subtract = false;
+    _resolveReview = false;
+  }
 
   final _subscriptions = <StreamSubscription<void>>[];
   bool _disposed = false;
@@ -155,6 +253,7 @@ class AdminDriverViewModel extends ChangeNotifier {
     _disposed = true;
     act.removeListener(notifyListeners);
     pauseFor.removeListener(notifyListeners);
+    adjust.removeListener(notifyListeners);
     for (final subscription in _subscriptions) {
       subscription.cancel();
     }

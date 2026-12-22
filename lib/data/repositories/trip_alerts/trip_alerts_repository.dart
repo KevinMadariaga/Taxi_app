@@ -66,9 +66,6 @@ abstract class TripAlertsRepository {
   Future<void> clientNoResponse(String tripId);
   Future<void> cancelledByClient(String tripId);
 
-  /// Al conductor: un admin le activó la membresía con la app abierta.
-  Future<void> membershipActivated(String driverId);
-
   /// Borra de la bandeja del conductor el "Solicitud entrante" de estos
   /// clientes, que ya no tienen ninguna disponible.
   Future<void> dismissIncomingRequests(Set<String> clientIds);

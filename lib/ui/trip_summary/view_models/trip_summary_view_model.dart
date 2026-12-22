@@ -5,7 +5,9 @@ import 'package:taxi_app/data/repositories/app_feedback/app_feedback_repository.
 import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
 import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
 import 'package:taxi_app/data/repositories/trip_alerts/trip_alerts_repository.dart';
+import 'package:taxi_app/data/repositories/wallet/wallet_repository.dart';
 import 'package:taxi_app/domain/models/trip.dart';
+import 'package:taxi_app/domain/models/wallet_movement.dart';
 import 'package:taxi_app/utils/command.dart';
 import 'package:taxi_app/utils/result.dart';
 
@@ -20,10 +22,12 @@ class TripSummaryViewModel extends ChangeNotifier {
     required TripAlertsRepository alerts,
     required AppFeedbackRepository feedback,
     required AuthRepository auth,
+    required WalletRepository wallet,
   }) : _trips = trips,
        _alerts = alerts,
        _feedback = feedback,
-       _auth = auth {
+       _auth = auth,
+       _wallet = wallet {
     submit = Command0(_submit)..addListener(_notify);
     sendFeedback = Command1(_sendFeedback);
   }
@@ -37,18 +41,24 @@ class TripSummaryViewModel extends ChangeNotifier {
   final TripAlertsRepository _alerts;
   final AppFeedbackRepository _feedback;
   final AuthRepository _auth;
+  final WalletRepository _wallet;
 
   /// Guarda la calificación. Antes, [validate].
   late final Command0<void> submit;
   late final Command1<void, ({int stars, String message})> sendFeedback;
 
   StreamSubscription<Trip>? _sub;
+  StreamSubscription<WalletMovement?>? _commissionSub;
   bool _disposed = false;
   bool _edited = false;
 
   /// `null` mientras carga o si no se pudo leer.
   Trip? trip;
   bool loadFailed = false;
+
+  /// Lo que se cobró al conductor por este viaje (RF-15); `null` hasta que el
+  /// servidor lo cobra, y siempre para el cliente.
+  WalletMovement? commission;
 
   /// 0 = sin elegir.
   int stars = 0;
@@ -70,6 +80,13 @@ class TripSummaryViewModel extends ChangeNotifier {
       unawaited(_alerts.tripFinished(tripId, asDriver: asDriver));
     }
     load();
+    final uid = _auth.currentUserId;
+    if (asDriver && uid != null) {
+      _commissionSub = _wallet.watchCommission(uid, tripId).listen((value) {
+        commission = value;
+        _notify();
+      }, onError: (Object _) {});
+    }
   }
 
   void load() {
@@ -152,6 +169,7 @@ class TripSummaryViewModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _sub?.cancel();
+    _commissionSub?.cancel();
     submit.removeListener(_notify);
     super.dispose();
   }

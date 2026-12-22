@@ -1,3 +1,4 @@
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taxi_app/core/constants/estado_contraoferta.dart';
@@ -68,25 +69,47 @@ void main() {
     expect(await service.watch('nada').first, isNull);
   });
 
-  test('aceptar asigna con el valor y conductor del documento', () async {
-    await seed(offers: {'c1': offer(8000)});
-    await service.acceptOffer('s1', 'c1');
-    final d = await doc();
-    expect(d['estado'], SolicitudEstado.asignado);
-    expect(d['valorServicioPropuesto'], 8000);
-    expect(d['tarifa']['total'], 8000);
-    expect(d['conductor']['nombre'], 'Ana');
-    expect(d['estadoContraoferta'], EstadoContraoferta.aceptadaCliente);
-    expect(d.containsKey('contraofertas'), isFalse);
-  });
+  group('aceptar una contraoferta con la función del servidor', () {
+    late List<(String, Map<String, Object?>)> calls;
+    FirebaseFunctionsException? failure;
 
-  test('aceptar una oferta retirada falla y no toca el documento', () async {
-    await seed(offers: {});
-    await expectLater(
-      service.acceptOffer('s1', 'c1'),
-      throwsA(isA<AppException>()),
-    );
-    expect((await doc())['estado'], SolicitudEstado.buscando);
+    setUp(() {
+      calls = [];
+      failure = null;
+      service = TripRequestFirestoreService(
+        firestore: db,
+        call: (name, data) async {
+          calls.add((name, data));
+          if (failure case final e?) throw e;
+          return {'ok': true};
+        },
+      );
+    });
+
+    test('manda la solicitud y el conductor', () async {
+      await service.acceptOffer('s1', 'c1');
+      expect(calls.single.$1, 'aceptarContraoferta');
+      expect(calls.single.$2, {'solicitudId': 's1', 'conductorId': 'c1'});
+    });
+
+    test('ese conductor ya no puede: lo dice claro', () async {
+      failure = FirebaseFunctionsException(
+        code: 'failed-precondition',
+        message: 'La solicitud ya no está disponible.',
+        details: {'motivo': 'no_disponible'},
+      );
+      await expectLater(
+        service.acceptOffer('s1', 'c1'),
+        throwsA(
+          isA<AppException>().having(
+            (e) => e.message,
+            'message',
+            'Esa oferta ya no está disponible. Elige otra o espera más '
+                'ofertas.',
+          ),
+        ),
+      );
+    });
   });
 
   test('cambiar el valor ya asignada no reabre el viaje', () async {
@@ -132,6 +155,10 @@ void main() {
     await service.enableNotify('s1');
     expect((await doc())['avisarAlEncontrar'], isTrue);
     await service.cancel('s1');
-    expect((await doc())['estado'], SolicitudEstado.cancelado);
+    final d = await doc();
+    expect(d['estado'], SolicitudEstado.cancelado);
+    // Desde la comisión, las reglas solo dejan cancelar un viaje ya
+    // asignado si dice quién lo cancela.
+    expect(d['cancelledBy'], 'cliente');
   });
 }

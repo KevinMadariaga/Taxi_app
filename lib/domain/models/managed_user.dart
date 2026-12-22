@@ -1,7 +1,5 @@
 import 'account_profile.dart';
 
-enum DriverStatus { pending, active, inactive }
-
 /// Usuario visto por el administrador: su perfil y en qué va su registro.
 class ManagedUser {
   const ManagedUser({
@@ -11,7 +9,6 @@ class ManagedUser {
     this.registeredAt,
     this.activationRequested = false,
     this.activationRequestedAt,
-    this.receiptUrl = '',
     this.isDisabled = false,
   });
 
@@ -23,11 +20,10 @@ class ManagedUser {
   /// Los clientes que no lo terminaron solo se cuentan.
   final bool isRegistrationComplete;
   final DateTime? registeredAt;
+
+  /// Pidió ser conductor (`solicitudConductor`) y cuándo.
   final bool activationRequested;
   final DateTime? activationRequestedAt;
-
-  /// Comprobante sin revisar; al aprobarlo pasa al registro de pagos.
-  final String receiptUrl;
   final bool isDisabled;
 
   String get id => profile.driver.id;
@@ -39,7 +35,6 @@ class ManagedUser {
     registeredAt: registeredAt,
     activationRequested: activationRequested,
     activationRequestedAt: activationRequestedAt,
-    receiptUrl: receiptUrl,
     isDisabled: isDisabled ?? this.isDisabled,
   );
 
@@ -57,33 +52,12 @@ class ManagedUser {
     ].where((part) => part.isNotEmpty).join(' · ');
   }
 
-  /// Uno activo vuelve a pendiente si manda el comprobante para renovar.
-  DriverStatus statusAt(DateTime now) {
-    final active = profile.driver.hasMembershipAt(now);
-    if (activationRequested && (!active || receiptUrl.isNotEmpty)) {
-      return DriverStatus.pending;
-    }
-    return active ? DriverStatus.active : DriverStatus.inactive;
-  }
-
   static const newFor = Duration(days: 7);
 
   bool isNewAt(DateTime now) {
     final since = registeredAt;
     return since != null && now.difference(since) <= newFor;
   }
-
-  /// Con cuántos días de anticipación se avisa que vence.
-  static const expiringDays = 7;
-
-  bool isExpiringAt(DateTime now) =>
-      profile.driver.hasMembershipAt(now) &&
-      (membershipDaysLeft(now) ?? expiringDays + 1) <= expiringDays;
-
-  /// Días de calendario en Colombia: 0 = vence hoy, negativo = ya venció.
-  /// `null` si nunca ha tenido membresía o no tiene fecha de fin.
-  int? membershipDaysLeft(DateTime now) =>
-      profile.driver.membershipDaysLeft(now);
 
   /// Por nombre (en cualquier parte, sin acentos), teléfono o placa.
   bool matches(String query) {

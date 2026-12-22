@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:taxi_app/core/app_navigator.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/data/repositories/session/session_repository.dart';
+import 'package:taxi_app/data/services/notifications/push_service.dart';
 import 'package:taxi_app/ui/admin_inbox/widgets/admin_inbox_screen.dart';
 import 'package:taxi_app/routing/notification_tap_handler.dart';
 import 'package:taxi_app/ui/trip_chat/widgets/trip_chat_screen.dart';
@@ -95,18 +96,77 @@ void main() {
       await tap({'type': type});
       expect(find.text('viaje'), findsOne, reason: '$type');
     }
-    for (final type in ['nueva_solicitud', 'membresia_por_vencer']) {
+    for (final type in [
+      'nueva_solicitud',
+      'membresia_por_vencer',
+      'membresia_activada',
+    ]) {
       await tap({'type': type});
       expect(find.text('viaje'), findsOne, reason: type);
     }
     session.activeTrip = null;
-    await tap({'type': 'nueva_solicitud'});
-    expect(find.text('inicio'), findsOne);
+    // Los avisos viejos de membresía llevan al inicio, sin pantalla de
+    // membresía (spec 001 RF-3).
+    for (final type in [
+      'nueva_solicitud',
+      'membresia_por_vencer',
+      'membresia_activada',
+    ]) {
+      await tap({'type': type});
+      expect(find.text('inicio'), findsOne, reason: type);
+    }
 
-    await tap({'type': 'membresia_activada'});
-    expect(
-      find.text('${RutasApp.conductorInicio} {mostrarBienvenida: true}'),
-      findsOne,
-    );
+    // Recarga acreditada: a "Mi saldo", por push o por el aviso local.
+    await tap({'type': 'recarga_acreditada', 'referencia': 'r1'});
+    expect(find.text('${RutasApp.saldoConductor} null'), findsOne);
+    nav.pop();
+    await tester.pumpAndSettle();
+    final payload = payloadFor({'type': 'recarga_acreditada'});
+    expect(payload, 'recarga_acreditada');
+    handleNotificationTap(payload);
+    await tester.pumpAndSettle();
+    expect(find.text('${RutasApp.saldoConductor} null'), findsOne);
+    nav.pop();
+    await tester.pumpAndSettle();
+
+    // Identidad rechazada o desbloqueada: a "Validar identidad" (spec 002).
+    for (final type in ['identidad_rechazada', 'identidad_desbloqueada']) {
+      await tap({'type': type, 'entidad': 'c1'});
+      expect(find.text('${RutasApp.validarIdentidad} null'), findsOne);
+      nav.pop();
+      await tester.pumpAndSettle();
+    }
+
+    // Con la app abierta el aviso lo dibuja la app: el payload lleva al
+    // mismo lugar que el push.
+    for (final type in ['identidad_rechazada', 'identidad_desbloqueada']) {
+      final payload = payloadFor({'type': type, 'entidad': 'c1'});
+      expect(payload, type);
+      handleNotificationTap(payload);
+      await tester.pumpAndSettle();
+      expect(find.text('${RutasApp.validarIdentidad} null'), findsOne);
+      nav.pop();
+      await tester.pumpAndSettle();
+    }
+    // Nuevo conductor por validar: a la lista del administrador, por push o
+    // por el aviso con la app abierta.
+    await tap({'type': 'identidad_por_revisar', 'entidad': 'c1'});
+    expect(find.text('${RutasApp.adminIdentidad} null'), findsOne);
+    nav.pop();
+    await tester.pumpAndSettle();
+    handleNotificationTap(payloadFor({'type': 'identidad_por_revisar'}));
+    await tester.pumpAndSettle();
+    expect(find.text('${RutasApp.adminIdentidad} null'), findsOne);
+    nav.pop();
+    await tester.pumpAndSettle();
+
+    final approved = payloadFor({'type': 'identidad_aprobada'});
+    expect(approved, 'identidad_aprobada');
+    nav.push(MaterialPageRoute<void>(builder: (_) => const Text('otra')));
+    await tester.pumpAndSettle();
+    handleNotificationTap(approved);
+    await tester.pumpAndSettle();
+    // Aprobada: al inicio del conductor (la raíz).
+    expect(find.text('otra'), findsNothing);
   });
 }

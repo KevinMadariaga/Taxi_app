@@ -69,6 +69,7 @@ const Set<String> tiposPushDeEventoUnico = {
   'conductor_cerca',
   'payment_method_change',
   'membresia_activada',
+  'recarga_acreditada',
 };
 
 /// El evento del backend al que corresponde un aviso, para no mostrar dos

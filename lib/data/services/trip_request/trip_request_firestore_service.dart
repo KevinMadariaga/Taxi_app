@@ -2,6 +2,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:taxi_app/core/constants/estado_contraoferta.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
+import 'package:taxi_app/data/services/trip_request/driver_request_firestore_service.dart';
+import 'package:taxi_app/data/services/functions/callable.dart';
+import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/pending_trip.dart';
 import 'package:taxi_app/domain/models/trip_client.dart';
@@ -17,10 +20,14 @@ import 'package:taxi_app/utils/app_exception.dart';
 /// Claves y valores idénticos a los de la app publicada: los leen versiones
 /// viejas y las Cloud Functions.
 class TripRequestFirestoreService {
-  TripRequestFirestoreService({FirebaseFirestore? firestore})
-    : _db = firestore ?? FirebaseFirestore.instance;
+  TripRequestFirestoreService({
+    FirebaseFirestore? firestore,
+    CallFunction? call,
+  }) : _db = firestore ?? FirebaseFirestore.instance,
+       _call = call;
 
   final FirebaseFirestore _db;
+  final CallFunction? _call;
 
   DocumentReference<Map<String, dynamic>> _ref(String id) =>
       _db.collection('solicitudes').doc(id);
@@ -240,59 +247,19 @@ class TripRequestFirestoreService {
     'contraofertas': FieldValue.delete(),
   });
 
-  /// Acepta la oferta de [driverId] revalidándola contra el documento
-  /// fresco: el conductor pudo retirarla o cambiarla un instante antes.
-  Future<void> acceptOffer(String id, String driverId) {
-    final ref = _ref(id);
-    return _db.runTransaction((tx) async {
-      final snap = await tx.get(ref);
-      if (!snap.exists) {
-        throw const AppException('La solicitud ya no está disponible.');
-      }
-      final data = snap.data() ?? <String, dynamic>{};
-      final status = _status(data);
-      if (status == SolicitudEstado.asignado ||
-          status == SolicitudEstado.cancelado) {
-        throw const AppException('La solicitud ya no está disponible.');
-      }
-      final offers = data['contraofertas'];
-      final raw = offers is Map ? offers[driverId] : null;
-      if (raw is! Map ||
-          raw['estado']?.toString() != EstadoContraoferta.pendienteCliente) {
-        throw const AppException(
-          'Esa oferta ya no está disponible, el conductor la retiró.',
-        );
-      }
-      final fare = _double(raw['valor']);
-      if (fare == null) {
-        throw const AppException('Esa oferta ya no es válida.');
-      }
-      final driver = raw['conductor'] is Map
-          ? Map<String, dynamic>.from(raw['conductor'] as Map)
-          : <String, dynamic>{'id': driverId};
-
-      tx.set(ref, {
-        'estado': SolicitudEstado.asignado,
-        'conductor': driver,
-        'valorServicioPropuesto': fare,
-        'estadoContraoferta': EstadoContraoferta.aceptadaCliente,
-        'updatedAt': FieldValue.serverTimestamp(),
-        'fechaAceptacionContraoferta': FieldValue.serverTimestamp(),
-        'tarifa': {
-          'total': fare,
-          'propuestaCliente': fare,
-          'updatedAt': FieldValue.serverTimestamp(),
-        },
-        'contraoferta': {
-          'estado': EstadoContraoferta.aceptadaCliente,
-          'valor': fare,
-          'conductor': driver,
-          'respondedAt': FieldValue.serverTimestamp(),
-          'updatedAt': FieldValue.serverTimestamp(),
-        },
-        'contraofertas': FieldValue.delete(),
-      }, SetOptions(merge: true));
-    });
+  /// Acepta la oferta de [driverId]. Lo decide y lo escribe el servidor
+  /// (`aceptarContraoferta`, spec 001 D-1): revisa que la oferta siga en pie
+  /// y que el conductor todavía pueda tomar el viaje (saldo, pausa, otra
+  /// carrera). Al cliente no se le dice por qué: solo que ya no está.
+  Future<void> acceptOffer(String id, String driverId) async {
+    try {
+      await DriverRequestFirestoreService.invoke(_call, 'aceptarContraoferta', {
+        'solicitudId': id,
+        'conductorId': driverId,
+      });
+    } on RequestUnavailableException {
+      throw const OfferUnavailableException();
+    }
   }
 
   /// Rechaza la oferta de [driverId]. En transacción: un rechazo que llegara
@@ -316,9 +283,13 @@ class TripRequestFirestoreService {
 
   /// Cancelación del cliente. El documento no se borra: las reglas lo
   /// prohíben y sin Point-in-Time Recovery un borrado no se recupera.
+  ///
+  /// Con `cancelledBy`: si un conductor aceptó un instante antes, desde la
+  /// comisión las reglas solo dejan cancelar un viaje asignado si lo dice.
   Future<void> cancel(String id) => _ref(id).update({
     'estado': SolicitudEstado.cancelado,
     'cancelledAt': FieldValue.serverTimestamp(),
+    'cancelledBy': 'cliente',
   });
 
   /// Cancela por inactividad solo si sigue en `buscando`. Devuelve `null` si

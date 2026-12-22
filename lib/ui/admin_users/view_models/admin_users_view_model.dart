@@ -101,19 +101,15 @@ class AdminUsersViewModel extends ChangeNotifier {
         (user) => user.isDriver == drivers && user.matches(_query),
       );
 
-  /// Los pendientes, por el pedido más reciente; los demás, como llegan.
-  List<ManagedUser> driversWith(DriverStatus status) {
-    final found = [
-      for (final user in _found(drivers: true))
-        if (user.statusAt(now) == status) user,
-    ];
-    if (status == DriverStatus.pending) {
-      found.sort(
-        (a, b) => newestFirst(a.activationRequestedAt, b.activationRequestedAt),
+  /// El que pidió ser conductor más reciente primero; sin fecha, por nombre.
+  List<ManagedUser> get drivers => [..._found(drivers: true)]
+    ..sort((a, b) {
+      final byDate = newestFirst(
+        a.activationRequestedAt,
+        b.activationRequestedAt,
       );
-    }
-    return found;
-  }
+      return byDate != 0 ? byDate : a.name.compareTo(b.name);
+    });
 
   /// Del más nuevo al más viejo.
   List<ManagedUser> get clients => [

@@ -78,7 +78,6 @@ class ManagedUserFirestoreService {
       registeredAt: date(['perfilCompletadoAt', 'createdAt', 'fechaRegistro']),
       activationRequested: requested,
       activationRequestedAt: date(['solicitudConductorAt', 'updatedAt']),
-      receiptUrl: text('comprobanteUrl'),
       isDisabled: data['deshabilitado'] == true,
     );
   }

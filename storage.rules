@@ -6,11 +6,19 @@ rules_version = '2';
 // Firebase (plantilla por defecto: cualquier autenticado lee y escribe
 // cualquier ruta), sin versionar ni testear.
 //
-// Lo que sube la app va a `usuarios/{uid}/...` (fotos de perfil y de vehículo)
-// y a `comprobantes/{uid}/...` (pago de la membresía). Se prueban en
-// `rules-tests/storage.test.js`.
+// Lo que sube la app va a `usuarios/{uid}/...` (fotos de perfil y de vehículo),
+// a `comprobantes/{uid}/...` (pago de la membresía) y a `validaciones/` (spec
+// 002). Se prueban en `rules-tests/storage.test.js`.
 service firebase.storage {
   match /b/{bucket}/o {
+    // Solo `rol`, como `isAdminRole()` en firestore.rules: `role` lo puede
+    // escribir el propio usuario.
+    function esAdmin() {
+      return firestore.get(
+        /databases/(default)/documents/usuarios/$(request.auth.uid)
+      ).data.get('rol', '').lower() in ['admin', 'administrador'];
+    }
+
     match /usuarios/{uid}/{fileName} {
       // Las fotos se muestran entre roles (el cliente ve la foto y la foto
       // del vehículo del conductor asignado, el admin ve fotos de
@@ -36,17 +44,9 @@ service firebase.storage {
     }
 
     // Comprobantes de pago de la membresía. En carpeta aparte porque la de
-    // arriba la lee cualquier usuario: estos, solo quien lo subió y un admin
-    // (solo `rol`, como `isAdminRole()` en firestore.rules: `role` lo puede
-    // escribir el propio usuario). Son la prueba del pago: no se reemplazan ni
-    // se borran.
+    // arriba la lee cualquier usuario: estos, solo quien lo subió y un admin.
+    // Son la prueba del pago: no se reemplazan ni se borran.
     match /comprobantes/{uid}/{fileName} {
-      function esAdmin() {
-        return firestore.get(
-          /databases/(default)/documents/usuarios/$(request.auth.uid)
-        ).data.get('rol', '').lower() in ['admin', 'administrador'];
-      }
-
       allow read: if request.auth != null &&
         (request.auth.uid == uid || esAdmin());
       // `resource == null`: subir encima de un archivo también cuenta como
@@ -57,6 +57,29 @@ service firebase.storage {
         request.resource.size < 5 * 1024 * 1024 &&
         request.resource.contentType.matches('image/.*');
       allow update, delete: if false;
+    }
+
+    // Capturas de la validación de identidad (spec 002, RF-34). Solo las lee
+    // un administrador, ni siquiera el dueño. El dueño sube `1.jpg`, `2.jpg`
+    // y `3.jpg` una sola vez; `referencia.jpg` la copia el servidor. Desde la
+    // app nadie las reemplaza ni las borra: lo hace el servidor al decidir o
+    // al retirar la autorización.
+    match /validaciones/{uid}/{envioId}/{fileName} {
+      allow read: if request.auth != null && esAdmin();
+      allow create: if request.auth != null &&
+        request.auth.uid == uid &&
+        resource == null &&
+        fileName in ['1.jpg', '2.jpg', '3.jpg'] &&
+        request.resource.size < 5 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/.*');
+      allow update, delete: if false;
+    }
+
+    // Foto aprobada del conductor: la que ve el cliente (spec 002, RF-28). La
+    // escribe solo el servidor; la lee cualquiera con sesión.
+    match /fotos_aprobadas/{uid}/{fileName} {
+      allow read: if request.auth != null;
+      allow write: if false;
     }
 
     // Todo lo demás, denegado por defecto.

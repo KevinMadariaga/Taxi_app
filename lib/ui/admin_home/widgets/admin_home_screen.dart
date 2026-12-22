@@ -4,7 +4,6 @@ import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/ui/admin_inbox/widgets/admin_inbox_screen.dart';
 import 'package:taxi_app/ui/admin_home/view_models/admin_home_view_model.dart';
-import 'package:taxi_app/ui/admin_memberships/widgets/admin_memberships_view.dart';
 import 'package:taxi_app/ui/admin_users/widgets/admin_users_view.dart';
 
 import 'admin_live_view.dart';
@@ -24,17 +23,11 @@ class AdminHomeScreen extends StatefulWidget {
 class _AdminHomeScreenState extends State<AdminHomeScreen> {
   static const _home = 0;
   static const _users = 1;
-  static const _memberships = 2;
-  static const _messages = 3;
+  static const _messages = 2;
 
   static const _sections = [
     (Icons.map_outlined, Icons.map_rounded, 'Inicio'),
     (Icons.people_outline_rounded, Icons.people_rounded, 'Usuarios'),
-    (
-      Icons.workspace_premium_outlined,
-      Icons.workspace_premium_rounded,
-      'Membresías',
-    ),
     (Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded, 'Mensajes'),
     (Icons.more_horiz_rounded, Icons.more_horiz_rounded, 'Más'),
   ];
@@ -44,6 +37,9 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     presence: context.read(),
     trips: context.read(),
     inbox: context.read(),
+    identity: context.read(),
+    wallet: context.read(),
+    status: context.read(),
   );
   late final AppLifecycleListener _lifecycle;
 
@@ -80,17 +76,24 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     switch (kind) {
       case PendingKind.waitingTrips:
         showWaitingTrips(context, _vm);
-      case PendingKind.activations:
-        // Con varias, la lista: las pendientes salen arriba.
-        _vm.activations.length == 1
-            ? AdminNavigation.toActivation(context, _vm.activations.single)
-            : _select(_users);
+      case PendingKind.identity:
+        AdminNavigation.toIdentityReviews(context);
+      case PendingKind.payments || PendingKind.charges:
+        final payments = kind == PendingKind.payments;
+        final drivers = payments ? _vm.paymentDrivers : _vm.chargeDrivers;
+        // Con uno solo, directo a su ficha.
+        drivers.length == 1
+            ? AdminNavigation.toDriver(context, drivers.single)
+            : showDriversToReview(
+                context,
+                _vm,
+                payments: payments,
+                onOpen: (id) => AdminNavigation.toDriver(context, id),
+              );
       case PendingKind.reports:
         AdminNavigation.toInbox(context, 0);
       case PendingKind.messages:
         _select(_messages);
-      case PendingKind.expiring:
-        _select(_memberships);
       case PendingKind.suggestions:
         AdminNavigation.toInbox(context, 2);
     }
@@ -106,7 +109,6 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       ),
     ),
     _users => const AdminUsersView(),
-    _memberships => const AdminMembershipsView(),
     _messages => const AdminInboxScreen(initialTab: 1),
     _ => const AdminMoreView(),
   };

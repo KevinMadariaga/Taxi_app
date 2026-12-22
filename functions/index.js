@@ -15,6 +15,8 @@ const { onDocumentUpdated, onDocumentCreated, onDocumentWritten } = require("fir
 const { initializeApp } = require("firebase-admin/app");
 const { getFirestore, Timestamp, FieldValue } = require("firebase-admin/firestore");
 const { getMessaging } = require("firebase-admin/messaging");
+const { getStorage } = require("firebase-admin/storage");
+const functionsV1 = require("firebase-functions/v1");
 const { onRequest, onCall, HttpsError } = require("firebase-functions/v2/https");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const {
@@ -33,9 +35,29 @@ const {
 } = require("./busqueda");
 const { calificacionNueva, acumular } = require("./calificaciones");
 const { rolDe, esRegistroDeClienteCompletado } = require("./usuarios");
-const { MAX_RECORDATORIOS, esConductor, enviaComprobante, textoRecordatorio } = require("./membresias");
+const {
+  MAX_RECORDATORIOS,
+  enviaComprobante,
+  avisaMembresiaActivada,
+  avisoActivacionConductor,
+  recordatorioPara,
+  siguenMembresias,
+} = require("./membresias");
 const { canceladoPorConductor, registrarCancelacion } = require("./sanciones");
 const { procesarPenalizacion, seConservaCancelada } = require("./penalizaciones");
+const asignacion = require("./asignacion");
+const { ms, fallo, desde, modoNuevo, puedeRecibir } = require("./condicion_conductor");
+const {
+  liquidar,
+  debeSalir,
+  pierdeRecibir,
+  presenciaAnterior,
+  acreditarRecarga,
+  cobroVencido,
+} = require("./comisiones");
+const wompi = require("./wompi");
+const identidad = require("./identidad");
+const { randomUUID } = require("node:crypto");
 const {
   etapa: etapaEnVivo,
   debeActualizar: debeActualizarEnVivo,
@@ -74,7 +96,21 @@ const googleDirectionsKey = defineSecret("GOOGLE_DIRECTIONS_KEY");
 // (mismo valor que CancelSolicitudWorker.kt:SHARED_SECRET).
 const cancelWorkerSecret = defineSecret("CANCEL_WORKER_SHARED_SECRET");
 
+// Wompi (spec 001 RF-52, RF-53, D-8): las cuatro llaves solo en Secret
+// Manager. Pasar de pruebas a producción = cambiar estos valores y volver a
+// publicar las funciones, no la app. Configurar cada una con:
+// firebase functions:secrets:set WOMPI_PUBLIC_KEY (y las otras tres).
+const wompiPublicKey = defineSecret("WOMPI_PUBLIC_KEY");
+const wompiPrivateKey = defineSecret("WOMPI_PRIVATE_KEY");
+const wompiIntegritySecret = defineSecret("WOMPI_INTEGRITY_SECRET");
+const wompiEventsSecret = defineSecret("WOMPI_EVENTS_SECRET");
+
 initializeApp();
+
+/** `config/comision` (entrada en vigor, grupo de prueba, tarifa de Wompi). */
+async function leerConfigComision(db) {
+  return (await db.collection("config").doc("comision").get()).data() || null;
+}
 
 /**
  * Distancia en metros entre dos coordenadas (fórmula haversine).
@@ -347,6 +383,74 @@ async function sumarCancelacionConductor(event, conductorId) {
   }
 }
 
+/**
+ * Cobro de la carrera [solicitudId] al terminar (spec 001 RF-7 a RF-13,
+ * RF-44, D-5, D-6): en una transacción lee `conductores_estado/{uid}`, la
+ * solicitud y `movimientos/comision_{id}`, y aplica `comisiones.liquidar`.
+ * Crear ese movimiento es la marca de cobrada (RF-9), así que repetir el
+ * evento no cobra dos veces; por eso no usa `unaVez`, que deja pasar el
+ * evento si no puede marcarlo. Cancelada o sin respuesta: suelta la carrera.
+ * La usa también la tarea programada (reintento de RF-13, 001-T6).
+ */
+async function liquidarCarrera(db, conductorId, solicitudId, { config, ahora } = {}) {
+  const estadoRef = db.collection("conductores_estado").doc(conductorId);
+  const movRef = estadoRef.collection("movimientos").doc(`comision_${solicitudId}`);
+  return db.runTransaction(async (tx) => {
+    const estado = (await tx.get(estadoRef)).data();
+    // Lo normal antes de la entrada en vigor: una lectura y nada más.
+    if (!estado || !estado.carreraActiva || estado.carreraActiva.id !== solicitudId) return null;
+    // [config]: la ya leída por la tarea programada; si no, se lee aquí.
+    const conConfig = config === undefined;
+    const [solSnap, movSnap, configSnap] = await tx.getAll(
+      db.collection("solicitudes").doc(solicitudId),
+      movRef,
+      ...(conConfig ? [db.collection("config").doc("comision")] : []),
+    );
+    const r = liquidar(estado, { id: solicitudId, ...(solSnap.data() || {}) }, {
+      estadoSolicitud: solSnap.exists ? asignacion.normalizarEstado(solSnap.get("estado") ?? solSnap.get("status")) : null,
+      cobrado: movSnap.exists,
+      desde: desde(conConfig ? configSnap.data() : config, conductorId),
+    });
+    if (!r) {
+      // Reintento de la tarea con [ahora]: a las 72 h, a revisión en esta misma transacción.
+      if (ahora != null) marcarSiVencido(tx, estadoRef, estado, solicitudId, ahora);
+      return null;
+    }
+    if (r.movimiento) tx.create(movRef, { ...r.movimiento.datos, creadoEn: FieldValue.serverTimestamp() });
+    tx.update(estadoRef, r.cambios);
+    return r;
+  });
+}
+
+/**
+ * Si la `carreraActiva` sigue siendo [solicitudId] y lleva 72 h sin
+ * liquidarse, queda `porRevisar` y la tarea deja de reintentarla (RF-13).
+ */
+function marcarSiVencido(tx, estadoRef, estado, solicitudId, ahora) {
+  if (!estado || !estado.carreraActiva || estado.carreraActiva.id !== solicitudId) return;
+  if (!cobroVencido(estado, ahora)) return;
+  tx.update(estadoRef, { porRevisar: true, "carreraActiva.revisar": true });
+  console.warn(`⚠️ Cobro de ${solicitudId} (conductor ${estadoRef.id}) sin aplicar en 72 h: queda para revisión.`);
+}
+
+/** RF-13: cada fallo del cobro queda contado en `carreraActiva.fallos`. */
+async function contarFalloCobro(db, conductorId, solicitudId, err) {
+  console.error(`❌ Cobro de ${solicitudId} (conductor ${conductorId}) sin aplicar: ${err.message}`);
+  const ref = db.collection("conductores_estado").doc(conductorId);
+  try {
+    await db.runTransaction(async (tx) => {
+      const activa = (await tx.get(ref)).get("carreraActiva");
+      if (activa && activa.id === solicitudId) {
+        tx.update(ref, { "carreraActiva.fallos": FieldValue.increment(1) });
+      }
+    });
+  } catch (e) {
+    console.error(`❌ No se pudo contar el fallo del cobro de ${solicitudId}: ${e.message}`);
+  }
+}
+
+const ESTADOS_TERMINALES = ["completado", "cancelado", "sin respuesta"];
+
 exports.onSolicitudEstadoChangeConductor = onDocumentUpdated(
   {
     document: "solicitudes/{solicitudId}",
@@ -361,10 +465,15 @@ exports.onSolicitudEstadoChangeConductor = onDocumentUpdated(
     const estadoNuevo = normalizeEstado(afterData.estado || afterData.status || "");
     if (estadoAnterior === estadoNuevo) return null;
 
+    const conductorId = extractConductorId(afterData);
+    if (conductorId && ESTADOS_TERMINALES.includes(estadoNuevo)) {
+      const db = getFirestore();
+      await liquidarCarrera(db, conductorId, event.params.solicitudId)
+        .catch((err) => contarFalloCobro(db, conductorId, event.params.solicitudId, err));
+    }
+
     const mensaje = ESTADO_MENSAJES_CONDUCTOR[estadoNuevo];
     if (!mensaje) return null;
-
-    const conductorId = extractConductorId(afterData);
     if (!conductorId) return null;
 
     // Canceló el propio conductor: no se le manda push de su propia acción
@@ -712,6 +821,19 @@ async function registrarNotificados(db, solicitudId, cantidad) {
     );
 }
 
+/** `getAll` de [uids] en [coleccion], de a 100; un lote que falla se salta. */
+async function leerPorLotes(db, coleccion, uids) {
+  const docs = [];
+  for (let i = 0; i < uids.length; i += 100) {
+    try {
+      docs.push(...(await db.getAll(...uids.slice(i, i + 100).map((uid) => db.collection(coleccion).doc(uid)))));
+    } catch (err) {
+      console.error(`Error leyendo ${coleccion}:`, err);
+    }
+  }
+  return docs;
+}
+
 /** Avisa a los conductores conectados, disponibles y cercanos a [data]. */
 async function repartirSolicitud(event, data, nombreEvento) {
     const pickup = extractPickupPoint(data);
@@ -757,48 +879,26 @@ async function repartirSolicitud(event, data, nombreEvento) {
     // para TODOS los conductores y esta función terminaba siempre en
     // "Ningún conductor conectado está dentro del radio de 3 km": ningún
     // conductor recibía jamás un aviso de solicitud nueva.
-    const ubicacionesPorUid = new Map();
     const uids = [...candidatos.keys()];
-    for (let i = 0; i < uids.length; i += 100) {
-      const refs = uids
-        .slice(i, i + 100)
-        .map((uid) => db.collection("conductores_conectados").doc(uid));
-      try {
-        const docs = await db.getAll(...refs);
-        docs.forEach((doc) => {
-          if (!doc.exists) return;
-          const pos = extractLatLng((doc.data() || {}).ubicacion);
-          if (pos) ubicacionesPorUid.set(doc.id, pos);
-        });
-      } catch (err) {
-        console.error("Error leyendo conductores_conectados:", err);
-      }
-    }
-
-    // Conductores en pausa por cancelaciones (`sanciones_conductores`): no se
-    // les avisa mientras dure. Las reglas además les impiden aceptar.
-    const enPausa = new Set();
     const ahoraMs = Date.now();
-    for (let i = 0; i < uids.length; i += 100) {
-      const refs = uids
-        .slice(i, i + 100)
-        .map((uid) => db.collection("sanciones_conductores").doc(uid));
-      try {
-        const docs = await db.getAll(...refs);
-        docs.forEach((doc) => {
-          const hasta = doc.exists ? doc.data().bloqueadoHasta : null;
-          if (hasta && typeof hasta.toMillis === "function" && hasta.toMillis() > ahoraMs) {
-            enPausa.add(doc.id);
-          }
-        });
-      } catch (err) {
-        console.error("Error leyendo sanciones_conductores:", err);
-      }
+    const [conectados, config] = await Promise.all([
+      leerPorLotes(db, "conductores_conectados", uids),
+      // Sin la configuración se avisa igual (como antes de la entrada en vigor).
+      leerConfigComision(db).catch((err) => {
+        console.error("Error leyendo config/comision:", err);
+        return null;
+      }),
+    ]);
+    const ubicacionesPorUid = new Map();
+    for (const doc of conectados) {
+      if (!doc.exists) continue;
+      const pos = extractLatLng((doc.data() || {}).ubicacion);
+      if (pos) ubicacionesPorUid.set(doc.id, pos);
     }
 
-    const cercanos = [];
+    // Primero lo que no cuesta lecturas: tipo de vehículo, token y radio.
+    const enRadio = [];
     for (const [uid, conductorData] of candidatos) {
-      if (enPausa.has(uid)) continue;
       const tipoConductor = (conductorData.tipoVehiculo || "").toString().toLowerCase().trim();
       if (tipoVehiculoSolicitado && tipoConductor && tipoConductor !== tipoVehiculoSolicitado) {
         continue;
@@ -809,9 +909,30 @@ async function repartirSolicitud(event, data, nombreEvento) {
       const distancia = haversineMeters(pickup.lat, pickup.lng, ubicacion.lat, ubicacion.lng);
       // Mismo radio que la lista visible en la app del conductor.
       if (distancia <= RADIO_REPARTO_METROS) {
-        cercanos.push({ uid, token: conductorData.fcmToken, distancia });
+        enRadio.push({ uid, token: conductorData.fcmToken, distancia });
       }
     }
+
+    // De esos, fuera los que están en pausa por cancelaciones
+    // (`sanciones_conductores`; las reglas además les impiden aceptar) y, en
+    // modo nuevo (spec 001 RF-16, RF-66; 002 RF-2), los que no pueden recibir
+    // según `conductores_estado` (el saldo no cuenta). Si una lectura falla,
+    // se avisa igual: el aviso no dice nada del cliente y las reglas no le
+    // dejan leer ni aceptar la solicitud a quien no puede recibir.
+    const porRevisar = enRadio.map((c) => c.uid);
+    const [sanciones, estados] = await Promise.all([
+      leerPorLotes(db, "sanciones_conductores", porRevisar),
+      leerPorLotes(db, "conductores_estado", porRevisar.filter((uid) => modoNuevo(config, uid, ahoraMs))),
+    ]);
+    const fuera = new Set();
+    for (const doc of sanciones) {
+      const hasta = doc.exists ? doc.data().bloqueadoHasta : null;
+      if (hasta && typeof hasta.toMillis === "function" && hasta.toMillis() > ahoraMs) fuera.add(doc.id);
+    }
+    for (const doc of estados) {
+      if (debeSalir(config, doc.id, doc.data(), ahoraMs)) fuera.add(doc.id);
+    }
+    const cercanos = enRadio.filter((c) => !fuera.has(c.uid));
 
     if (cercanos.length === 0) {
       console.log(
@@ -1652,24 +1773,21 @@ exports.onSolicitudActivacionConductor = onDocumentWritten(
     const after = event.data.after.exists ? event.data.after.data() : null;
     if (!after) return null;
 
-    // Al registrarse ya queda `solicitudConductor: true`: sin mirar el
-    // comprobante, al admin no le llegaba nada cuando por fin paga.
-    const conComprobante = enviaComprobante(before, after);
-    const eraSolicitud = before ? before.solicitudConductor === true : false;
-    const pideActivar = !eraSolicitud && after.solicitudConductor === true;
-    if (!conComprobante && !pideActivar) return null;
-
+    // D3: el registro avisa "Nuevo conductor por validar"; el comprobante de
+    // la membresía solo antes de la entrada en vigor (RF-57). La
+    // configuración se lee solo si hay comprobante nuevo.
     const db = getFirestore();
+    const modo = { config: null, uid: event.params.uid, ahora: Date.now() };
+    if (enviaComprobante(before, after)) modo.config = await leerConfigComision(db);
+    const aviso = avisoActivacionConductor(before, after, modo);
+    if (!aviso) return null;
+
     const tokens = await getAdminTokens(db);
     if (tokens.length === 0) return null;
 
-    const nombre = (after.nombre || "Conductor").toString();
     const message = buildFcmMessage({
       tokens,
-      title: conComprobante ? "Comprobante recibido" : "Nuevo conductor registrado",
-      body: conComprobante
-        ? `${nombre} envió el comprobante de su membresía, revisa.`
-        : `${nombre} quiere activar el servicio, revisa.`,
+      ...aviso,
       type: "solicitud_conductor",
       entidad: event.params.uid,
       extraData: { uid: event.params.uid },
@@ -1763,10 +1881,12 @@ exports.onMembresiaActivada = onDocumentWritten(
     if (!after) return null;
 
     const yaActiva = before ? before.membresia === "activa" : false;
-    if (yaActiva || after.membresia !== "activa") return null;
-
+    if (yaActiva || after.membresia !== "activa" || !after.fcmToken) return null;
+    // Desde la entrada en vigor no hay membresía (RF-57): una versión vieja
+    // que escriba `membresia: 'activa'` no dispara el aviso.
+    const config = await leerConfigComision(getFirestore());
+    if (!avisaMembresiaActivada(before, after, { config, uid: event.params.uid, ahora: Date.now() })) return null;
     const fcmToken = after.fcmToken;
-    if (!fcmToken) return null;
 
     const nombre = (after.nombre || "Conductor").toString();
     const dias = after.membresiaDias;
@@ -2366,56 +2486,118 @@ exports.purgarSolicitudesCanceladas = onSchedule(
   }
 );
 
-// Corte server-side de membresías de conductor vencidas. Antes de esto, el
-// único mecanismo era un Timer en InicioConductorView.dart que solo corre si
-// el conductor tiene la app abierta: si el proceso muere en background (común
-// en gama baja), `membresia` quedaba en 'activa' indefinidamente y
-// `aceptarSolicitud()` no revalidaba vencimiento, dejando aceptar viajes gratis.
-// Mismos campos que revoca el admin manualmente (`admin_home_screen.dart`) y
-// que el propio corte local (`_expirarMembresia` en InicioConductorView.dart),
-// para que cualquiera de los tres caminos deje al conductor en el mismo estado.
-exports.expirarMembresiasVencidas = onSchedule(
+// Membresías vencidas (hasta la entrada en vigor). Antes era la tarea
+// `expirarMembresiasVencidas`: el Timer de la app del conductor solo corre
+// con la app abierta, así que sin esto `membresia` quedaba 'activa' para
+// siempre. Mismos campos que revoca el admin a mano.
+async function expirarMembresias(db) {
+  const snap = await db
+    .collection("usuarios")
+    .where("membresia", "==", "activa")
+    .where("membresiaVence", "<=", Timestamp.now())
+    .get();
+  if (snap.empty) return;
+  await commitEnLotes(db, snap.docs, (batch, doc) => {
+    batch.update(doc.ref, {
+      membresia: "",
+      servicioActivo: false,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+  });
+  console.log(`🛑 ${snap.size} membresía(s) de conductor expiradas por vencimiento.`);
+}
+
+/**
+ * Reintento de cobros (RF-13): cada `carreraActiva` asignada hace más de
+ * 30 min se vuelve a liquidar (lo normal es que ya la haya liquidado el
+ * disparador; esto cubre los que fallaron). A las 72 h sin liquidar queda
+ * `porRevisar` y no se reintenta más: lo corrige un ajuste (RF-33).
+ */
+async function reintentarCobros(db, config) {
+  const ahora = Date.now();
+  const query = db
+    .collection("conductores_estado")
+    .where("carreraActiva.asignadaEn", "<=", Timestamp.fromMillis(ahora - 30 * 60 * 1000));
+  await porPaginas(query, async (doc) => {
+    const activa = doc.get("carreraActiva");
+    // Ya en revisión: ni se reintenta ni se abre transacción.
+    if (!activa || !activa.id || activa.revisar) return;
+    try {
+      await liquidarCarrera(db, doc.id, activa.id, { config, ahora });
+    } catch (err) {
+      await contarFalloCobro(db, doc.id, activa.id, err);
+      // El fallo no cuenta para el plazo: a las 72 h, a revisión igual.
+      await db.runTransaction(async (tx) => marcarSiVencido(tx, doc.ref, (await tx.get(doc.ref)).data(), activa.id, ahora))
+        .catch((e) => console.error(`❌ Revisión del cobro de ${activa.id}: ${e.message}`));
+    }
+  });
+}
+
+/**
+ * Conciliación de recargas (RF-51): cada pendiente se consulta a Wompi, por
+ * si el evento se perdió. A las 72 h sin aprobación queda `vencida`; si
+ * después llega la aprobación, `wompiEventos` la acredita igual (RF-28).
+ */
+async function conciliarRecargas(db, llavePrivada) {
+  await porPaginas(db.collection("recargas").where("estado", "==", "pendiente"), async (doc) => {
+    try {
+      const recarga = doc.data();
+      const txs = await wompi.buscarTransacciones(llavePrivada, doc.id, Object.keys(recarga.transacciones || {}));
+      for (const t of wompi.porProcesar(recarga, txs)) await procesarTransaccion(db, t);
+      if (!wompi.vence(recarga, Date.now())) return;
+      await db.runTransaction(async (tx) => {
+        const actual = await tx.get(doc.ref);
+        if (wompi.vence(actual.data() || {}, Date.now())) tx.update(doc.ref, { estado: "vencida" });
+      });
+    } catch (err) {
+      console.error(`❌ Conciliando la recarga ${doc.id}: ${err.message}`);
+    }
+  });
+}
+
+/**
+ * Recorre [query] de a [pagina] documentos y llama [fn] con [paralelo] a la
+ * vez. [fn] maneja sus propios errores. Pagina con cursor y no con un
+ * `limit` fijo: los que se saltan (en revisión) no tapan a los demás.
+ */
+async function porPaginas(query, fn, { pagina = 200, paralelo = 10 } = {}) {
+  let ultimo = null;
+  do {
+    const snap = await (ultimo ? query.startAfter(ultimo) : query).limit(pagina).get();
+    for (let i = 0; i < snap.docs.length; i += paralelo) {
+      await Promise.all(snap.docs.slice(i, i + paralelo).map(fn));
+    }
+    ultimo = snap.size === pagina ? snap.docs[pagina - 1] : null;
+  } while (ultimo);
+}
+
+/**
+ * Única tarea cada 30 min (D-10; reemplaza a `expirarMembresiasVencidas`,
+ * así siguen siendo 3 tareas programadas, las gratis de Cloud Scheduler).
+ * Cada parte va por su cuenta: si una falla, las otras corren igual.
+ */
+exports.tareasCada30Min = onSchedule(
   {
     schedule: "every 30 minutes",
     region: "us-central1",
-    timeoutSeconds: 60,
+    timeoutSeconds: 300,
+    secrets: [wompiPrivateKey],
   },
   async () => {
     const db = getFirestore();
-    const ahora = Timestamp.now();
-
-    let snap;
-    try {
-      snap = await db
-        .collection("usuarios")
-        .where("membresia", "==", "activa")
-        .where("membresiaVence", "<=", ahora)
-        .get();
-    } catch (err) {
-      console.error(
-        "❌ Error consultando membresías vencidas:",
-        err.message
-      );
-      return null;
+    const config = await leerConfigComision(db);
+    const partes = [
+      ["membresías", () => (siguenMembresias(config, Date.now()) ? expirarMembresias(db) : null)],
+      ["recargas", () => conciliarRecargas(db, wompiPrivateKey.value())],
+      ["cobros", () => reintentarCobros(db, config)],
+    ];
+    for (const [nombre, parte] of partes) {
+      try {
+        await parte();
+      } catch (err) {
+        console.error(`❌ tareasCada30Min (${nombre}): ${err.message}`);
+      }
     }
-
-    if (snap.empty) return null;
-
-    try {
-      await commitEnLotes(db, snap.docs, (batch, doc) => {
-        batch.update(doc.ref, {
-          membresia: "",
-          servicioActivo: false,
-          updatedAt: FieldValue.serverTimestamp(),
-        });
-      });
-      console.log(
-        `🛑 ${snap.size} membresía(s) de conductor expiradas por vencimiento.`
-      );
-    } catch (err) {
-      console.error("❌ Error expirando membresías vencidas:", err.message);
-    }
-
     return null;
   }
 );
@@ -2570,10 +2752,12 @@ exports.recordarMembresias = onCall(
       ...[...new Set(uids)].map((id) => db.collection("usuarios").doc(id))
     );
     const ahora = Date.now();
+    const config = await leerConfigComision(db);
     const mensajes = [];
     for (const doc of docs) {
       const data = doc.data();
-      const texto = esConductor(data) ? textoRecordatorio(data, ahora) : null;
+      // En modo nuevo no hay membresía que recordar (RF-57).
+      const texto = recordatorioPara(data, doc.id, config, ahora);
       if (!texto || !data.fcmToken) continue;
       mensajes.push(
         buildFcmMessage({
@@ -2870,3 +3054,621 @@ exports.getPlaceDetails = onCall(
     };
   }
 );
+
+// ---------------------------------------------------------------------------
+// Asignación desde el servidor (spec 001 D-1). Desde la entrada en vigor (o
+// para el grupo de prueba `config/comision.pruebas`) solo estas funciones
+// asignan conductor y escriben contraofertas; antes, revisan lo mismo que
+// las reglas de hoy (membresía y pausa). Los rechazos llevan
+// `details.motivo`: `saldo` (+`saldoExigido`), `valor_cambio` (+`valorNuevo`),
+// `no_disponible`, `no_habilitado`, `carrera_activa` o `membresia`.
+// ---------------------------------------------------------------------------
+
+function sesion(request) {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Se requiere sesión iniciada.");
+  return uid;
+}
+
+exports.aceptarSolicitud = onCall(
+  { region: "us-central1", timeoutSeconds: 15 },
+  (request) => asignacion.aceptar(getFirestore(), sesion(request), request.data)
+);
+
+exports.enviarContraoferta = onCall(
+  { region: "us-central1", timeoutSeconds: 15 },
+  (request) => asignacion.contraofertar(getFirestore(), sesion(request), request.data)
+);
+
+exports.aceptarContraoferta = onCall(
+  { region: "us-central1", timeoutSeconds: 15 },
+  (request) => asignacion.aceptarOferta(getFirestore(), sesion(request), request.data)
+);
+
+// ---------------------------------------------------------------------------
+// Copias en `conductores_estado/{uid}` y presencia (spec 001 RF-2, RF-65).
+// Las reglas y las funciones leen la condición solo de ese documento; estas
+// copias tardan unos segundos (riesgo aceptado en el plan, sección 12).
+// ---------------------------------------------------------------------------
+
+/**
+ * Copia `usuarios/{uid}.deshabilitado` y aplica el cambio de foto (002 RF-26,
+ * RF-31, RF-32). Solo cuando cambian: un perfil se escribe a menudo (token,
+ * conectado) y esto no debe gastar una lectura ni una escritura cada vez. Va
+ * para cualquier rol: un cliente deshabilitado puede pasar a conductor, y la
+ * foto se cambia también desde el modo cliente.
+ */
+exports.onUsuarioConductorCambiado = onDocumentWritten(
+  { document: "usuarios/{uid}", region: "us-central1" },
+  async (event) => {
+    const uid = event.params.uid;
+    const antes = event.data.before.exists ? event.data.before.data() : null;
+    const despues = event.data.after.exists ? event.data.after.data() : null;
+    if (!despues) return null;
+    const db = getFirestore();
+    const ref = db.collection("conductores_estado").doc(uid);
+
+    const deshabilitado = despues.deshabilitado === true;
+    if ((antes?.deshabilitado === true) !== deshabilitado) {
+      await ref.set({ deshabilitado }, { merge: true });
+    }
+
+    const foto = identidad.fotoDePerfil(despues);
+    if (identidad.fotoDePerfil(antes) === foto) return null;
+    const cambios = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const c = identidad.cambioDeFoto(snap.exists ? snap.data() : null, foto);
+      if (c) tx.set(ref, c, { merge: true });
+      return c;
+    });
+    if (!cambios) return null;
+    console.log(`🪪 ${uid} cambió la foto: identidad sin validar.`);
+    if (cambios.envio === null) await borrarCarpetas("cambio_foto", uid);
+    return null;
+  }
+);
+
+/** Copia `sanciones_conductores/{uid}.bloqueadoHasta` en `pausadoHasta`. */
+exports.onSancionCambiada = onDocumentWritten(
+  { document: "sanciones_conductores/{uid}", region: "us-central1" },
+  async (event) => {
+    const hasta = (snap) => (snap.exists ? snap.get("bloqueadoHasta") ?? null : null);
+    const despues = hasta(event.data.after);
+    if (ms(hasta(event.data.before)) === ms(despues)) return null;
+    await getFirestore()
+      .collection("conductores_estado")
+      .doc(event.params.uid)
+      .set({ pausadoHasta: despues ?? FieldValue.delete() }, { merge: true });
+    return null;
+  }
+);
+
+/**
+ * RF-65: quien deja de poder recibir (pausa, deshabilitado, identidad o foto
+ * sin aprobar) sale del mapa del cliente y del reparto en ese momento, sin
+ * esperar los 30 min de la presencia. Quedarse sin saldo no lo quita (RF-16).
+ */
+exports.onConductorEstadoCambiado = onDocumentWritten(
+  { document: "conductores_estado/{uid}", region: "us-central1" },
+  async (event) => {
+    const uid = event.params.uid;
+    const antes = event.data.before.exists ? event.data.before.data() : null;
+    const despues = event.data.after.exists ? event.data.after.data() : null;
+    const ahora = Date.now();
+    const db = getFirestore();
+    // Filtro barato antes de leer la configuración: casi todos los cambios
+    // (cobros, recargas) no tocan el nivel de recibir.
+    if (!puedeRecibir(antes, ahora) || puedeRecibir(despues, ahora)) return null;
+    const config = await leerConfigComision(db);
+    if (!pierdeRecibir(config, uid, antes, despues, ahora)) return null;
+    await db.collection("conductores_conectados").doc(uid).delete();
+    console.log(`📍 Presencia de ${uid} borrada: ya no puede recibir solicitudes.`);
+    return null;
+  }
+);
+
+// ---------------------------------------------------------------------------
+// Saldo y entrada en vigor, del administrador (spec 001 RF-33, RF-41, RF-64).
+// ---------------------------------------------------------------------------
+
+/**
+ * Suma o resta saldo con motivo obligatorio; el saldo no baja de $0 y el
+ * movimiento guarda quién y cuándo (CA-38). `resolverRevision: true` cierra
+ * la revisión (RF-13): quita `porRevisar` y suelta la carrera en revisión.
+ */
+exports.ajustarSaldo = onCall(
+  { region: "us-central1", timeoutSeconds: 15 },
+  (request) => asignacion.ajustarSaldo(getFirestore(), sesion(request), request.data || {})
+);
+
+/**
+ * Entrada en vigor (RF-64): un solo instante, con la hora del servidor, que
+ * no se cambia una vez escrito. Después borra las presencias publicadas antes
+ * de ese instante (D-9): nadie cumple todavía el nivel de recibir. Volver a
+ * llamarla no mueve el instante y solo repite ese borrado (por si se cortó).
+ */
+exports.activarEntradaEnVigor = onCall(
+  { region: "us-central1", timeoutSeconds: 120 },
+  async (request) => {
+    const uid = sesion(request);
+    const db = getFirestore();
+    await exigirAdmin(db, uid);
+    const ref = db.collection("config").doc("comision");
+    const yaActiva = await db.runTransaction(async (tx) => {
+      if ((await tx.get(ref)).get("entradaEnVigor") != null) return true;
+      tx.set(ref, { entradaEnVigor: FieldValue.serverTimestamp() }, { merge: true });
+      return false;
+    });
+    const vigor = ms((await ref.get()).get("entradaEnVigor"));
+    if (!yaActiva) console.log(`🚦 Entrada en vigor activada por ${uid}: ${new Date(vigor).toISOString()}`);
+
+    const presencias = await db.collection("conductores_conectados").get();
+    const viejas = presencias.docs.filter((d) => presenciaAnterior(d.data(), vigor));
+    await commitEnLotes(db, viejas, (batch, doc) => batch.delete(doc.ref));
+    console.log(`📍 ${viejas.length} presencia(s) anteriores a la entrada en vigor borradas.`);
+    return { yaActiva, entradaEnVigor: vigor, presenciasBorradas: viejas.length };
+  }
+);
+
+// ---------------------------------------------------------------------------
+// Recargas de saldo para comisiones de carreras con Wompi (spec 001 RF-24 a
+// RF-30, RF-47 a RF-54, RF-61, RF-62). El servidor crea la referencia y la
+// firma; la app solo abre el enlace en el navegador. Se acredita una sola
+// vez por referencia, después de verificar la firma del evento y consultar
+// la transacción con la llave privada; nunca por la dirección de regreso.
+// ---------------------------------------------------------------------------
+
+const urlFuncion = (nombre) =>
+  `https://us-central1-${process.env.GCLOUD_PROJECT}.cloudfunctions.net/${nombre}`;
+
+/**
+ * Aplica la transacción [t] (consultada a Wompi con la llave privada) a su
+ * recarga `recargas/{t.reference}`, en una transacción de Firestore: guarda
+ * su estado en `transacciones`, y acredita (RF-25, RF-26), marca (RF-26,
+ * RF-29, RF-30, RF-54) o cambia el estado según `wompi.resolverTransaccion`.
+ * Avisa al conductor si se acreditó (CA-36).
+ */
+async function procesarTransaccion(db, t) {
+  if (!t || typeof t.reference !== "string" || !t.reference || t.reference.includes("/")) return null;
+  if (!wompi.idTransaccionValido(t.id)) return null;
+  const recRef = db.collection("recargas").doc(t.reference);
+  const r = await db.runTransaction(async (tx) => {
+    const rec = await tx.get(recRef);
+    if (!rec.exists) return null;
+    const recarga = rec.data();
+    const estadoRef = db.collection("conductores_estado").doc(recarga.conductorId);
+    const [estado, perfil] = await tx.getAll(estadoRef, db.collection("usuarios").doc(recarga.conductorId));
+    const decision = wompi.resolverTransaccion(recarga, t, { cuentaEliminada: !perfil.exists });
+
+    const cambios = { transacciones: { [t.id]: String(t.status || "") } };
+    if (decision.estado) cambios.estado = decision.estado;
+    if (decision.accion === "marcar") cambios.marcas = FieldValue.arrayUnion(decision.motivo);
+
+    let saldo = null;
+    if (decision.accion === "acreditar") {
+      const a = acreditarRecarga(estado.data(), {
+        referencia: t.reference,
+        saldo: recarga.saldo,
+        bono: recarga.bono || 0,
+      });
+      for (const { id, ...mov } of a.movimientos) {
+        tx.create(estadoRef.collection("movimientos").doc(id), { ...mov, creadoEn: FieldValue.serverTimestamp() });
+      }
+      tx.set(estadoRef, { saldo: a.saldo }, { merge: true });
+      saldo = a.saldo;
+      Object.assign(cambios, {
+        estado: "aprobada",
+        transaccionAcreditada: t.id,
+        acreditadoEn: FieldValue.serverTimestamp(),
+      });
+      if (decision.marcas.length) cambios.marcas = FieldValue.arrayUnion(...decision.marcas);
+    }
+    tx.set(recRef, cambios, { merge: true });
+    return { ...decision, conductorId: recarga.conductorId, saldo, token: perfil.get("fcmToken") || null };
+  });
+  if (!r) {
+    console.warn(`Wompi: transacción ${t.id} con referencia desconocida ${t.reference}.`);
+    return null;
+  }
+  if (r.accion === "marcar") {
+    console.warn(`⚠️ Recarga ${t.reference} marcada (${r.motivo}) por la transacción ${t.id}.`);
+  }
+  if (r.accion === "acreditar") {
+    console.log(`💳 Recarga ${t.reference} acreditada a ${r.conductorId} (tx ${t.id}).`);
+    await avisarConductor(db, r.conductorId, {
+      title: "Recarga acreditada",
+      body: `Tu saldo para comisiones de carreras es $${r.saldo.toLocaleString("es-CO")}.`,
+      type: "recarga_acreditada",
+      entidad: t.reference,
+      extraData: { referencia: t.reference },
+    }, { token: r.token });
+  }
+  return r;
+}
+
+/** Desglose de las cinco recargas con la tarifa del servidor (RF-24, RF-61, RF-62). */
+exports.cotizarRecargas = onCall(
+  { region: "us-central1", timeoutSeconds: 10 },
+  async (request) => {
+    sesion(request);
+    try {
+      return { recargas: wompi.cotizar(await leerConfigComision(getFirestore())) };
+    } catch (e) {
+      throw new HttpsError(e.code || "internal", e.message);
+    }
+  }
+);
+
+/**
+ * Crea `recargas/{referencia}` y devuelve el enlace del Web Checkout, que
+ * vence en 1 h (RF-47, RF-48). Solo un conductor activado y no deshabilitado
+ * (RF-54). El monto y la firma los pone el servidor: la app solo elige
+ * cuál de las cinco recargas (CA-39).
+ */
+exports.crearRecarga = onCall(
+  {
+    region: "us-central1",
+    timeoutSeconds: 15,
+    secrets: [wompiPublicKey, wompiIntegritySecret],
+  },
+  async (request) => {
+    const uid = sesion(request);
+    const db = getFirestore();
+    const [estado, perfil, config] = await Promise.all([
+      db.collection("conductores_estado").doc(uid).get(),
+      db.collection("usuarios").doc(uid).get(),
+      leerConfigComision(db),
+    ]);
+    if (!wompi.puedeRecargar(estado.data(), perfil.data())) {
+      throw new HttpsError("failed-precondition", "Tu cuenta todavía no puede recargar saldo.", {
+        motivo: "no_habilitado",
+      });
+    }
+    let datos;
+    try {
+      datos = wompi.nuevaRecarga({ conductorId: uid, saldo: request.data?.saldo, config });
+    } catch (e) {
+      throw new HttpsError(e.code || "invalid-argument", e.message);
+    }
+    const referencia = randomUUID();
+    const expiraEn = new Date(Date.now() + 60 * 60 * 1000);
+    await db.collection("recargas").doc(referencia).create({
+      ...datos,
+      creadoEn: FieldValue.serverTimestamp(),
+      expiraEn: Timestamp.fromDate(expiraEn),
+      acreditadoEn: null,
+    });
+    const url = wompi.urlCheckout({
+      llavePublica: wompiPublicKey.value(),
+      secretoIntegridad: wompiIntegritySecret.value(),
+      referencia,
+      montoCentavos: datos.montoCentavos,
+      moneda: datos.moneda,
+      redirectUrl: urlFuncion("wompiRegreso"),
+      expiraEn,
+    });
+    console.log(`💳 Recarga ${referencia} de ${uid}: saldo ${datos.saldo}, paga ${datos.montoPagar}.`);
+    return { referencia, url, saldo: datos.saldo, bono: datos.bono, montoPagar: datos.montoPagar };
+  }
+);
+
+/**
+ * URL de eventos del panel de Wompi (RF-49). Firma inválida: no cambia nada
+ * y queda en el registro. Responde 200 salvo error interno (entonces Wompi
+ * reintenta: 30 min, 3 h y 24 h); lo que se pierda lo recupera
+ * `tareasCada30Min` (RF-51).
+ */
+exports.wompiEventos = onRequest(
+  {
+    region: "us-central1",
+    timeoutSeconds: 30,
+    secrets: [wompiEventsSecret, wompiPrivateKey],
+  },
+  async (req, res) => {
+    if (req.method !== "POST") {
+      res.status(405).send("método no permitido");
+      return;
+    }
+    const body = req.body;
+    if (!wompi.verificarEvento(body, wompiEventsSecret.value())) {
+      console.warn(`⚠️ Evento de Wompi con firma inválida (ip ${req.ip}, evento ${body && body.event}).`);
+      res.status(200).send("ok");
+      return;
+    }
+    const id = body.data && body.data.transaction && body.data.transaction.id;
+    if (body.event !== "transaction.updated" || !wompi.idTransaccionValido(id)) {
+      res.status(200).send("ok");
+      return;
+    }
+    try {
+      const t = await wompi.consultarTransaccion(wompiPrivateKey.value(), id);
+      await procesarTransaccion(getFirestore(), t);
+      res.status(200).send("ok");
+    } catch (err) {
+      console.error(`❌ Evento de Wompi ${id}: ${err.message}`);
+      // 404: la transacción no es de este ambiente; reintentar no sirve.
+      res.status(err.status === 404 ? 200 : 500).send(err.status === 404 ? "ok" : "error");
+    }
+  }
+);
+
+const PAGINA_REGRESO = `<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ride</title>
+<style>body{font-family:system-ui,sans-serif;background:#101418;color:#F2F3F5;margin:0;
+min-height:100vh;display:flex;align-items:center;justify-content:center;text-align:center}
+main{max-width:360px;padding:24px}h1{font-weight:800;font-size:22px}p{line-height:1.5;color:#C9CED6}</style>
+</head><body><main><h1>Vuelve a Ride</h1>
+<p>Ya puedes cerrar esta página y volver a la app. Allí verás el estado de tu recarga de saldo
+para comisiones de carreras.</p></main></body></html>`;
+
+/**
+ * Dirección de regreso del Web Checkout (RF-50). Si llega `?id=`, procesa esa
+ * transacción igual que un evento, consultándola a Wompi: nunca acredita por
+ * el regreso en sí. Siempre muestra "Vuelve a Ride", sin decir el resultado.
+ */
+exports.wompiRegreso = onRequest(
+  { region: "us-central1", timeoutSeconds: 30, secrets: [wompiPrivateKey] },
+  async (req, res) => {
+    const id = req.query && req.query.id;
+    if (wompi.idTransaccionValido(id)) {
+      try {
+        const t = await wompi.consultarTransaccion(wompiPrivateKey.value(), id);
+        await procesarTransaccion(getFirestore(), t);
+      } catch (err) {
+        console.error(`❌ Regreso de Wompi ${id}: ${err.message}`);
+      }
+    }
+    res.set("Cache-Control", "no-store").status(200).type("html").send(PAGINA_REGRESO);
+  }
+);
+
+// ---------------------------------------------------------------------------
+// Validación de identidad del conductor (spec 002 RF-8, RF-13, RF-18 a RF-24,
+// RF-37 a RF-39). Las transiciones son las de `identidad.js`; aquí, Storage,
+// las transacciones y los avisos. Ni los avisos ni los registros llevan
+// capturas, rutas ni enlaces (RF-39).
+// ---------------------------------------------------------------------------
+
+const MENSAJES_IDENTIDAD = {
+  argumento: "Faltan datos o no son válidos.",
+  sin_autorizacion: "Primero autoriza el uso de tus fotos.",
+  bloqueada: "Escríbenos por el chat de soporte para continuar.",
+  ya_validada: "Tu identidad ya está validada.",
+  en_revision: "Ya tienes fotos en revisión.",
+  ya_resuelto: "Otro administrador ya resolvió esta revisión.",
+  foto_cambio: "El conductor cambió su foto de perfil: esta revisión ya no vale.",
+  no_bloqueada: "Este conductor no está bloqueado.",
+  incompleto: "Faltan fotos. Tómalas de nuevo.",
+  sin_foto: "Sube una foto de perfil tomada con la app antes de validar.",
+  no_conductor: "Solo una cuenta de conductor puede validar su identidad.",
+};
+
+/** Ejecuta [fn] y pasa los errores con `codigo` de `identidad.js` a la app. */
+async function conCodigo(fn) {
+  try {
+    return await fn();
+  } catch (e) {
+    if (!e.codigo) throw e;
+    const tipo = e.codigo === "argumento" ? "invalid-argument" : "failed-precondition";
+    throw new HttpsError(tipo, MENSAJES_IDENTIDAD[e.codigo] || e.codigo, { motivo: e.codigo });
+  }
+}
+
+/** [accion] solo va al registro; al eliminar la cuenta se borra además la foto aprobada. */
+async function borrarCarpetas(accion, uid) {
+  const bucket = getStorage().bucket();
+  const carpetas = identidad.carpetasABorrar(uid, { conFotoAprobada: accion === "cuenta_eliminada" });
+  await Promise.all(carpetas.map((prefix) => bucket.deleteFiles({ prefix }).catch((err) =>
+    console.error(`❌ No se pudieron borrar archivos de identidad de ${uid} (${accion}): ${err.message}`))));
+}
+
+/**
+ * Push al conductor [uid] con [mensaje] (`title`, `body`, `type`, `entidad`,
+ * `extraData` de `buildFcmMessage`). [token]: el de su perfil si ya se leyó
+ * (`null` = no tiene); sin él, se lee. Un fallo solo queda en el registro.
+ */
+async function avisarConductor(db, uid, mensaje, { token } = {}) {
+  const t = token !== undefined ? token : await getConductorFcmToken(db, uid);
+  if (!t) return;
+  try {
+    await getMessaging().send(buildFcmMessage({ token: t, ...mensaje }));
+  } catch (err) {
+    console.error(`❌ Aviso ${mensaje.type} a ${uid}: ${err.message}`);
+  }
+}
+
+const avisoIdentidad = (uid, tipo, datos) => ({ ...identidad.aviso(tipo, datos), type: tipo, entidad: uid });
+
+/** RF-8: autorización expresa, con la versión del texto y la hora del servidor. */
+exports.identidadAutorizar = onCall(
+  { region: "us-central1", timeoutSeconds: 15 },
+  (request) => conCodigo(async () => {
+    const uid = sesion(request);
+    const cambios = identidad.autorizar(request.data?.version, FieldValue.serverTimestamp());
+    const db = getFirestore();
+    identidad.revisarEsConductor((await db.collection("usuarios").doc(uid).get()).data());
+    await db.collection("conductores_estado").doc(uid).set(cambios, { merge: true });
+    return { ok: true };
+  })
+);
+
+/**
+ * RF-13, RF-24: la app ya subió `1.jpg`, `2.jpg` y `3.jpg` a
+ * `validaciones/{uid}/{envioId}/`. Comprueba que estén, copia la foto de
+ * perfil como `referencia.jpg` y deja "En revisión" en una transacción: el
+ * mismo `envioId` dos veces o desde dos teléfonos deja un solo envío.
+ */
+exports.identidadEnviar = onCall(
+  { region: "us-central1", timeoutSeconds: 30 },
+  (request) => conCodigo(async () => {
+    const uid = sesion(request);
+    const envioId = request.data?.envioId;
+    const db = getFirestore();
+    const bucket = getStorage().bucket();
+    const rutas = identidad.rutasEnvio(uid, envioId);
+    const ref = db.collection("conductores_estado").doc(uid);
+    const [perfilSnap, previo] = await Promise.all([db.collection("usuarios").doc(uid).get(), ref.get()]);
+    const perfil = perfilSnap.data();
+    identidad.revisarEsConductor(perfil);
+    const foto = identidad.fotoDePerfil(perfil);
+    // Antes de tocar Storage: id válido, autorización, sin bloqueo ni otro envío.
+    if (identidad.enviar(previo.data(), { envioId, ...rutas, fotoPerfil: foto }, null) === null) return { ok: true };
+    const origen = identidad.rutaEnStorage(foto, uid);
+    if (!origen) throw fallo("sin_foto");
+
+    const [archivos] = await bucket.getFiles({ prefix: `validaciones/${uid}/` });
+    const nombres = archivos.map((f) => f.name);
+    identidad.revisarCapturas(rutas.capturas, nombres);
+    await bucket.file(origen).copy(bucket.file(rutas.referencia));
+
+    const cambios = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const c = identidad.enviar(snap.data(), { envioId, ...rutas, fotoPerfil: foto }, FieldValue.serverTimestamp());
+      if (c) tx.set(ref, c, { merge: true });
+      return c;
+    });
+    if (!cambios) return { ok: true };
+
+    await Promise.all(identidad.sobrantes(uid, envioId, nombres).map((n) => bucket.file(n).delete().catch(() => null)));
+    console.log(`🪪 ${uid} envió su identidad a revisión (${envioId}).`);
+
+    const tokens = await getAdminTokens(db);
+    if (tokens.length > 0) {
+      const nombre = [perfil?.nombre, perfil?.apellido].filter(Boolean).join(" ");
+      await getMessaging()
+        .sendEachForMulticast(buildFcmMessage({
+          tokens,
+          ...identidad.aviso("identidad_por_revisar", { nombre }),
+          type: "identidad_por_revisar",
+          entidad: uid,
+          extraData: { uid },
+        }))
+        .catch((err) => console.error(`❌ Aviso identidad_por_revisar: ${err.message}`));
+    }
+    return { ok: true };
+  })
+);
+
+/** RF-37: sin autorización, sin envío y sin capturas; no quita un bloqueo. */
+exports.identidadRetirarAutorizacion = onCall(
+  { region: "us-central1", timeoutSeconds: 30 },
+  (request) => conCodigo(async () => {
+    const uid = sesion(request);
+    const db = getFirestore();
+    const ref = db.collection("conductores_estado").doc(uid);
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      tx.set(ref, identidad.retirarAutorizacion(snap.data()), { merge: true });
+    });
+    await borrarCarpetas("retirar", uid);
+    return { ok: true };
+  })
+);
+
+/**
+ * RF-18 a RF-24, RF-38: decide el `envioId` que vio el administrador. Al
+ * aprobar copia `referencia.jpg` (la foto que comparó) a `fotos_aprobadas/`
+ * con un token de descarga, valida y activa. Después borra las capturas.
+ */
+exports.identidadDecidir = onCall(
+  { region: "us-central1", timeoutSeconds: 30 },
+  (request) => conCodigo(async () => {
+    const adminUid = sesion(request);
+    const datos = request.data || {};
+    const conductorId = asignacion.idDe(datos.conductorId, "el conductor");
+    const db = getFirestore();
+    await exigirAdmin(db, adminUid);
+    const ref = db.collection("conductores_estado").doc(conductorId);
+    const perfilRef = db.collection("usuarios").doc(conductorId);
+    const sancionRef = db.collection("sanciones_conductores").doc(conductorId);
+    const decidir = (estado, perfil, sancion, foto, ahora) => identidad.decidir(
+      estado,
+      { envioId: datos.envioId, decision: datos.decision, tipo: datos.tipo, motivo: datos.motivo, foto, por: adminUid, perfil, sancion },
+      ahora,
+    );
+
+    let foto = null;
+    if (datos.decision === "aprobar") {
+      const previo = (await ref.get()).data();
+      const path = identidad.rutaAprobada(conductorId, datos.envioId);
+      // Revisa antes de copiar (la transacción lo repite con la URL real).
+      decidir(previo, null, null, { url: "-", path }, null);
+      const bucket = getStorage().bucket();
+      const origen = bucket.file(previo.envio.referencia);
+      const [meta] = await origen.getMetadata();
+      const token = randomUUID();
+      await origen.copy(bucket.file(path), {
+        contentType: meta.contentType,
+        metadata: { firebaseStorageDownloadTokens: token },
+      });
+      foto = { url: identidad.urlDescarga(bucket.name, path, token), path };
+    }
+
+    let r;
+    try {
+      r = await db.runTransaction(async (tx) => {
+        const [estado, perfil, sancion] = await tx.getAll(ref, perfilRef, sancionRef);
+        const res = decidir(estado.data(), perfil.data() || {}, sancion.data(), foto, FieldValue.serverTimestamp());
+        tx.set(ref, res.cambios, { merge: true });
+        tx.set(ref.collection("decisiones").doc(), res.decision);
+        return { ...res, token: perfil.get("fcmToken") || null };
+      });
+    } catch (e) {
+      // Otro administrador decidió primero: la copia sobra, salvo que sea la suya.
+      if (foto && (await ref.get()).get("fotoAprobadaPath") !== foto.path) {
+        await getStorage().bucket().file(foto.path).delete().catch(() => null);
+      }
+      throw e;
+    }
+
+    await borrarCarpetas(datos.decision, conductorId);
+    console.log(`🪪 Identidad de ${conductorId}: ${datos.decision} por ${adminUid} → ${r.cambios.identidad}.`);
+    const tipo = r.cambios.identidad === "validada" ? "identidad_aprobada" : "identidad_rechazada";
+    const intentosRestantes = identidad.intentosRestantes(r.cambios);
+    await avisarConductor(db, conductorId, avisoIdentidad(conductorId, tipo, { intentosRestantes }), { token: r.token });
+    return { identidad: r.cambios.identidad, intentosRestantes };
+  })
+);
+
+/** RF-22: desde soporte, 3 intentos nuevos; no aprueba. Queda registrado (RF-23). */
+exports.identidadDesbloquear = onCall(
+  { region: "us-central1", timeoutSeconds: 15 },
+  (request) => conCodigo(async () => {
+    const adminUid = sesion(request);
+    const conductorId = asignacion.idDe(request.data?.conductorId, "el conductor");
+    const db = getFirestore();
+    await exigirAdmin(db, adminUid);
+    const ref = db.collection("conductores_estado").doc(conductorId);
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      tx.set(ref, identidad.desbloquear(snap.data()), { merge: true });
+      tx.set(ref.collection("decisiones").doc(), {
+        envioId: null, decision: "desbloquear", tipo: null, motivo: null, por: adminUid, en: FieldValue.serverTimestamp(),
+      });
+    });
+    await avisarConductor(db, conductorId, avisoIdentidad(conductorId, "identidad_desbloqueada", {}));
+    return { ok: true };
+  })
+);
+
+/**
+ * RF-37, RF-38: al eliminar la cuenta de Auth se borran capturas y foto
+ * aprobada y se limpia el envío. Saldo, movimientos e intentos se conservan
+ * (001 RF-39). Auth `onDelete` solo existe en la API v1.
+ */
+exports.onCuentaEliminada = functionsV1
+  .region("us-central1")
+  .auth.user()
+  .onDelete(async (user) => {
+    const db = getFirestore();
+    const ref = db.collection("conductores_estado").doc(user.uid);
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (snap.exists) tx.set(ref, identidad.cuentaEliminada(snap.data()), { merge: true });
+    });
+    await borrarCarpetas("cuenta_eliminada", user.uid);
+    console.log(`🪪 Cuenta ${user.uid} eliminada: archivos de identidad borrados.`);
+    return null;
+  });

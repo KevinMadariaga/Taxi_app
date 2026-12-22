@@ -5,7 +5,6 @@ import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/data/services/trip_request/driver_request_firestore_service.dart';
 import 'package:taxi_app/data/services/trip_request/trip_request_firestore_service.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
-import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/open_trip_request.dart';
 import 'package:taxi_app/domain/models/pending_trip.dart';
 import 'package:taxi_app/domain/models/trip_client.dart';
@@ -126,27 +125,21 @@ class TripRequestRepositoryFirebase implements TripRequestRepository {
   @override
   Future<Result<void>> acceptAsDriver(
     String requestId, {
-    required DriverProfile driver,
+    required double? seenFare,
     Coordinates? position,
   }) => _run(
     'conductor acepta',
-    () => _driver.accept(requestId, driver: driver, position: position),
+    () => _driver.accept(requestId, seenFare: seenFare, position: position),
   );
 
   @override
   Future<Result<void>> sendCounteroffer(
     String requestId, {
     required double fare,
-    required DriverProfile driver,
     Coordinates? position,
   }) => _run(
     'contraoferta',
-    () => _driver.sendCounteroffer(
-      requestId,
-      fare: fare,
-      driver: driver,
-      position: position,
-    ),
+    () => _driver.sendCounteroffer(requestId, fare: fare, position: position),
   );
 
   @override

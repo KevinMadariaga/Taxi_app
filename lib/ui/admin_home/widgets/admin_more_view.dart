@@ -61,7 +61,7 @@ class AdminMoreView extends StatelessWidget {
                   option(
                     Icons.settings_outlined,
                     'Configuración',
-                    'Tu cuenta y cerrar sesión',
+                    'Tu cuenta, la comisión y cerrar sesión',
                     const AdminSettingsScreen(),
                   ),
                 ],

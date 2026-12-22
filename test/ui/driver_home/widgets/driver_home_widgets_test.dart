@@ -14,6 +14,8 @@ import 'package:taxi_app/utils/result.dart';
 
 import '../../../../testing/fakes/fake_auth_repository.dart';
 import '../../../../testing/fakes/fake_driver_presence_repository.dart';
+import '../../../../testing/fakes/fake_driver_status_repository.dart';
+import '../../../../testing/fakes/fake_wallet_repository.dart';
 import '../../../../testing/fakes/fake_location_repository.dart';
 import '../../../../testing/fakes/fake_route_repository.dart';
 import '../../../../testing/fakes/fake_session_repository.dart';
@@ -161,6 +163,76 @@ void main() {
     });
   }
 
+  // Teléfono pequeño, grande y tablet, con letra grande del sistema.
+  for (final size in [
+    const Size(320, 568),
+    const Size(430, 932),
+    const Size(800, 1280),
+  ]) {
+    Future<BuildContext> pumpLarge(WidgetTester tester) => pump(
+      tester,
+      MediaQuery(
+        data: MediaQueryData(
+          size: size,
+          textScaler: const TextScaler.linear(1.3),
+        ),
+        child: const SizedBox(),
+      ),
+      size: size,
+    );
+
+    testWidgets('sin saldo: mensaje aprobado, monto y Recargar en '
+        '${size.width} (RF-19)', (tester) async {
+      final ctx = await pumpLarge(tester);
+      final answer = showRechargeNeeded(ctx, required: 2500);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(
+        find.text('Recarga saldo para aceptar nuevas solicitudes'),
+        findsOneWidget,
+      );
+      expect(find.textContaining(r'$2.500'), findsOneWidget);
+      await tester.tap(find.text('Recargar'));
+      await tester.pumpAndSettle();
+      expect(await answer, isTrue);
+    });
+
+    testWidgets('primera carrera: sin comisión, valor completo en '
+        '${size.width} (RF-58)', (tester) async {
+      final ctx = await pumpLarge(tester);
+      final answer = showFirstTripNotice(ctx);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(
+        find.text(
+          'Por ser tu primera carrera no pagas comisión: cobra al cliente '
+          'el valor completo.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(await answer, isFalse);
+    });
+
+    testWidgets('primera completada: recargar, con el mínimo, en '
+        '${size.width} (RF-59)', (tester) async {
+      final ctx = await pumpLarge(tester);
+      final answer = showFirstTripDone(ctx);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(
+        find.textContaining('Para aceptar más solicitudes, recarga saldo'),
+        findsOneWidget,
+      );
+      expect(find.textContaining(r'$2.000'), findsOneWidget);
+      expect(find.textContaining('créditos'), findsNothing);
+      await tester.tap(find.text('Recargar'));
+      await tester.pumpAndSettle();
+      expect(await answer, isTrue);
+    });
+  }
+
   group('contraoferta', () {
     late FakeTripRequestRepository trips;
     late DriverHomeViewModel vm;
@@ -180,6 +252,8 @@ void main() {
         routes: FakeRouteRepository(),
         alerts: FakeTripAlertsRepository(),
         session: FakeSessionRepository(),
+        status: FakeDriverStatusRepository(),
+        wallet: FakeWalletRepository(),
       )..start();
       users.emitDriver(
         const DriverProfile(
@@ -258,6 +332,26 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.textContaining('Revisa tu conexión'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('sin saldo, la hoja se cierra y queda el motivo', (
+      tester,
+    ) async {
+      await open(tester);
+      trips.writeResult = const Result.error(
+        InsufficientBalanceException(2500),
+      );
+      await tester.tap(
+        find.widgetWithText(ElevatedButton, 'Enviar contraoferta'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Tu contraoferta'), findsNothing);
+      expect(find.text('Contraoferta enviada'), findsNothing);
+      expect(
+        (vm.sendCounteroffer.result as Error).error,
+        isA<InsufficientBalanceException>(),
+      );
       await close(tester);
     });
 

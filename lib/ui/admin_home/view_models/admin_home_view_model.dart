@@ -4,11 +4,15 @@ import 'package:flutter/foundation.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/data/repositories/admin_inbox/admin_inbox_repository.dart';
 import 'package:taxi_app/data/repositories/driver_presence/driver_presence_repository.dart';
+import 'package:taxi_app/data/repositories/driver_status/driver_status_repository.dart';
+import 'package:taxi_app/data/repositories/identity/identity_repository.dart';
 import 'package:taxi_app/data/repositories/managed_user/managed_user_repository.dart';
 import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
+import 'package:taxi_app/data/repositories/wallet/wallet_repository.dart';
 import 'package:taxi_app/domain/models/connected_driver.dart';
 import 'package:taxi_app/domain/models/live_trip.dart';
 import 'package:taxi_app/domain/models/managed_user.dart';
+import 'package:taxi_app/domain/models/recharge.dart';
 import 'package:taxi_app/utils/result.dart';
 
 enum MapFilter { all, free, onTrip }
@@ -16,10 +20,15 @@ enum MapFilter { all, free, onTrip }
 /// Lo que espera al administrador, de lo más a lo menos urgente.
 enum PendingKind {
   waitingTrips,
-  activations,
+  identity,
+
+  /// Recargas de Wompi por revisar, con segundo pago o revertidas.
+  payments,
+
+  /// Cobros de comisión que quedaron sin aplicar (RF-13).
+  charges,
   reports,
   messages,
-  expiring,
   suggestions,
 }
 
@@ -31,6 +40,9 @@ class AdminHomeViewModel extends ChangeNotifier {
     required DriverPresenceRepository presence,
     required TripRepository trips,
     required AdminInboxRepository inbox,
+    required IdentityRepository identity,
+    required WalletRepository wallet,
+    required DriverStatusRepository status,
     DateTime Function()? now,
   }) : _trips = trips,
        _inbox = inbox,
@@ -43,6 +55,9 @@ class AdminHomeViewModel extends ChangeNotifier {
     for (final kind in InboxKind.values) {
       _listen(inbox.watch(kind), (count) => _counts[kind] = count);
     }
+    _listen(identity.watchPending(), (value) => _identity = value.length);
+    _listen(wallet.watchFlagged(), (value) => _flagged = value);
+    _listen(status.watchPendingReview(), (value) => _charges = value);
     inbox.startAlerts();
     _loadTrips();
   }
@@ -65,6 +80,11 @@ class AdminHomeViewModel extends ChangeNotifier {
   List<ConnectedDriver> _connected = const [];
   List<LiveTrip> _live = const [];
   final _counts = <InboxKind, int>{};
+
+  /// Conductores por validar; `null` hasta que llegan.
+  int? _identity;
+  List<Recharge>? _flagged;
+  List<String>? _charges;
 
   DateTime get now => _now();
 
@@ -156,34 +176,38 @@ class AdminHomeViewModel extends ChangeNotifier {
 
   // ── Pendientes ────────────────────────────────────────────────────────
 
-  /// Los pedidos más recientes primero.
-  List<ManagedUser> get activations =>
-      [
-        for (final user in _users)
-          if (user.isDriver && user.statusAt(now) == DriverStatus.pending) user,
-      ]..sort(
-        (a, b) => newestFirst(a.activationRequestedAt, b.activationRequestedAt),
-      );
+  /// Como pendiente solo cuentan las recientes: el servidor no marca una
+  /// recarga como revisada. Todas siguen en la ficha del conductor.
+  // ponytail: ventana fija de 30 días; una marca de "revisada" del servidor
+  // si hace falta cerrarlas una por una.
+  static const _flaggedWindow = Duration(days: 30);
 
-  /// La que vence antes, primero.
-  List<ManagedUser> get expiring =>
-      [
-        for (final user in _users)
-          if (user.isExpiringAt(now) && !user.isDisabled) user,
-      ]..sort(
-        (a, b) => a.profile.driver.membershipExpiresAt!.compareTo(
-          b.profile.driver.membershipExpiresAt!,
-        ),
-      );
+  List<Recharge> get flaggedRecharges => [
+    for (final r in _flagged ?? const <Recharge>[])
+      if (r.createdAt == null || now.difference(r.createdAt!) <= _flaggedWindow)
+        r,
+  ];
+
+  /// Conductores con pagos por revisar, del más reciente al más viejo.
+  List<String> get paymentDrivers =>
+      {for (final r in flaggedRecharges) r.driverId}.toList();
+
+  /// Conductores con un cobro por revisar.
+  List<String> get chargeDrivers => _charges ?? const [];
+
+  /// Nombre para la lista; los ids que no están entre los conductores, así.
+  String nameOf(String driverId) =>
+      _users.where((u) => u.id == driverId).firstOrNull?.name ?? 'Conductor';
 
   int get messages => _counts[InboxKind.messages] ?? 0;
 
   int countOf(PendingKind kind) => switch (kind) {
     PendingKind.waitingTrips => waitingTrips.length,
-    PendingKind.activations => activations.length,
+    PendingKind.identity => _identity ?? 0,
+    PendingKind.payments => flaggedRecharges.length,
+    PendingKind.charges => chargeDrivers.length,
     PendingKind.reports => _counts[InboxKind.reports] ?? 0,
     PendingKind.messages => messages,
-    PendingKind.expiring => expiring.length,
     PendingKind.suggestions => _counts[InboxKind.suggestions] ?? 0,
   };
 
@@ -194,6 +218,9 @@ class AdminHomeViewModel extends ChangeNotifier {
   bool get isLoading =>
       !_usersLoaded ||
       !_tripsLoaded ||
+      _identity == null ||
+      _flagged == null ||
+      _charges == null ||
       _counts.length < InboxKind.values.length;
 
   List<PendingKind> get pending => [

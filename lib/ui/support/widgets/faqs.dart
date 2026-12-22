@@ -31,8 +31,9 @@ const List<Faq> driverFaqs = [
   (
     question: '¿Cómo activo mi cuenta de conductor?',
     answer:
-        'Completa tu registro de conductor. Un administrador revisa tus '
-        'datos y activa tu membresía para que empieces a recibir viajes.',
+        'Completa tu registro de conductor y valida tu identidad desde el '
+        'inicio. Cuando un administrador la apruebe, empiezas a recibir '
+        'viajes.',
   ),
   (
     question: '¿Cómo acepto una solicitud de viaje?',
@@ -44,7 +45,7 @@ const List<Faq> driverFaqs = [
     question: '¿Qué hago si no recibo solicitudes?',
     answer:
         'Verifica que estés conectado, que el GPS esté activo, que tengas '
-        'internet y que tu membresía esté vigente.',
+        'internet y que tu identidad esté validada.',
   ),
   (
     question: '¿Cómo actualizo los datos de mi vehículo?',

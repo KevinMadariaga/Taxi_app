@@ -12,7 +12,6 @@ class AccountProfile {
     this.email = '',
     this.photoUrl = '',
     this.vehicles = const [],
-    this.isReceiptInReview = false,
     this.payments = const PaymentAccounts(),
   });
 
@@ -22,15 +21,12 @@ class AccountProfile {
   final String email;
   final String photoUrl;
 
-  /// Vehículo en uso, membresía y calificación como conductor.
+  /// Vehículo en uso y calificación como conductor.
   final DriverProfile driver;
   final List<Vehicle> vehicles;
 
   /// Dónde le pagan al conductor por Nequi o transferencia.
   final PaymentAccounts payments;
-
-  /// Mandó el comprobante de pago y ningún administrador lo ha aprobado.
-  final bool isReceiptInReview;
 
   String get displayName {
     final name = '$firstName $lastName'.trim();
@@ -55,7 +51,6 @@ class AccountProfile {
     email: email ?? this.email,
     photoUrl: photoUrl ?? this.photoUrl,
     vehicles: vehicles,
-    isReceiptInReview: isReceiptInReview,
     payments: payments,
   );
 }

@@ -2,22 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:taxi_app/ui/core/client_ratings.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
+import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/validators/vehiculo_validator.dart';
 import 'package:taxi_app/domain/models/account_profile.dart';
 import 'package:taxi_app/ui/core/widgets/load_error.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
+import 'package:taxi_app/ui/core/membership_text.dart';
 
 import '../view_models/account_view_model.dart';
 import 'account_header.dart';
 import 'account_navigation.dart';
 import 'account_options.dart';
-import 'membership_card.dart';
 import 'profile_info_screen.dart';
 import 'settings_screen.dart';
 
 /// Pestaña "Cuenta" del cliente y del conductor: mismo diseño; el
-/// conductor suma membresía y vehículo.
+/// conductor suma su saldo y su vehículo.
 class AccountScreen extends StatefulWidget {
   const AccountScreen({super.key, required this.isDriver});
 
@@ -36,6 +37,7 @@ class _AccountScreenState extends State<AccountScreen> {
     trips: context.read(),
     requests: context.read(),
     appInfo: context.read(),
+    status: context.read(),
   );
 
   @override
@@ -135,15 +137,17 @@ class _AccountScreenState extends State<AccountScreen> {
                     isDriver: isDriver,
                     name: profile.displayName,
                     photoUrl: profile.photoUrl,
+                    photoPending: _vm.photoPending,
                     trips: _vm.completedTrips,
                     rating: isDriver
                         ? _driverRating(profile)
                         : _clientRating(context),
                   ),
                   if (isDriver)
-                    MembershipCard(
-                      driver: profile.driver,
-                      onTap: () => AccountNavigation.toMembership(context, _vm),
+                    _BalanceCard(
+                      balance: _vm.balance,
+                      low: _vm.lowBalance,
+                      onTap: () => AccountNavigation.toWallet(context),
                     ),
                   AccountGroup([
                     AccountOption(
@@ -233,6 +237,98 @@ class _AccountScreenState extends State<AccountScreen> {
                   ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Mi saldo": el saldo para comisiones de carreras, con aviso si le falta
+/// para aceptar.
+class _BalanceCard extends StatelessWidget {
+  const _BalanceCard({
+    required this.balance,
+    required this.low,
+    required this.onTap,
+  });
+
+  /// `null` mientras carga.
+  final int? balance;
+  final bool low;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final amount = balance;
+    return Material(
+      color: palette.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: low
+            ? const BorderSide(color: AppColores.error, width: 1.4)
+            : BorderSide(color: palette.borderSubtle),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+          child: Row(
+            spacing: 12,
+            children: [
+              Icon(
+                low
+                    ? Icons.error_rounded
+                    : Icons.account_balance_wallet_outlined,
+                size: 26,
+                color: low ? AppColores.error : AppColores.primary,
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 2,
+                  children: [
+                    // Con letra grande el monto baja a otra línea.
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      spacing: 12,
+                      children: [
+                        Text(
+                          'Mi saldo',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: palette.textPrimary,
+                          ),
+                        ),
+                        if (amount != null)
+                          Text(
+                            pesos(amount),
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              color: palette.textPrimary,
+                            ),
+                          ),
+                      ],
+                    ),
+                    Text(
+                      low
+                          ? 'Recarga saldo para aceptar nuevas solicitudes'
+                          : 'Saldo para comisiones de carreras',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: palette.textSecondary),
+            ],
           ),
         ),
       ),

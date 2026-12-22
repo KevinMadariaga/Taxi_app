@@ -72,7 +72,6 @@ class UserFirestoreService {
       email: email.isEmpty ? text('email') : email,
       photoUrl: driver.photoUrl ?? '',
       vehicles: _vehicles(data, driver),
-      isReceiptInReview: text('comprobanteUrl').isNotEmpty,
       payments: PaymentAccounts.fromMap(data['pagos']),
     );
   }
@@ -162,22 +161,6 @@ class UserFirestoreService {
     'solicitudConductor': true,
     'solicitudConductorAt': FieldValue.serverTimestamp(),
     'servicioActivo': false,
-    'updatedAt': FieldValue.serverTimestamp(),
-  }, SetOptions(merge: true));
-
-  /// Avisa a los administradores si no lo había pedido ya.
-  Future<void> requestActivation(String uid) => _doc(uid).set({
-    'solicitudConductor': true,
-    'updatedAt': FieldValue.serverTimestamp(),
-  }, SetOptions(merge: true));
-
-  /// Pagó la activación o la renovación. Avisa a los administradores
-  /// (`onSolicitudActivacionConductor`).
-  Future<void> saveReceipt(String uid, String url) => _doc(uid).set({
-    'comprobanteUrl': url,
-    'comprobanteAt': FieldValue.serverTimestamp(),
-    'solicitudConductor': true,
-    'solicitudConductorAt': FieldValue.serverTimestamp(),
     'updatedAt': FieldValue.serverTimestamp(),
   }, SetOptions(merge: true));
 
@@ -419,7 +402,6 @@ class UserFirestoreService {
     }
 
     final expires = data['membresiaVence'];
-    final started = data['membresiaInicio'];
     final rating = resolverCalificacionConductor(data, const []);
     final firstName = text(['nombre']);
     return DriverProfile(
@@ -439,8 +421,6 @@ class UserFirestoreService {
       isConnected: data['disponible'] == true || data['conectado'] == true,
       membershipActive: text(['membresia'])?.toLowerCase() == 'activa',
       membershipExpiresAt: expires is Timestamp ? expires.toDate() : null,
-      membershipStartedAt: started is Timestamp ? started.toDate() : null,
-      membershipDays: int.tryParse('${data['membresiaDias'] ?? ''}'),
       rating: rating.promedio,
       ratingCount: rating.total,
       hasPaymentAccounts: !PaymentAccounts.fromMap(data['pagos']).isEmpty,
@@ -461,13 +441,6 @@ class UserFirestoreService {
         };
         exists ? tx.update(ref, changes) : tx.set(ref, changes);
       });
-
-  /// Igual que una revocación del admin: queda inactivo de inmediato.
-  Future<void> expireMembership(String uid) => _doc(uid).set({
-    'membresia': '',
-    'servicioActivo': false,
-    'updatedAt': FieldValue.serverTimestamp(),
-  }, SetOptions(merge: true));
 
   /// No toca `solicitudConductor`: si pidió activar el servicio, el admin la
   /// tiene que seguir viendo.

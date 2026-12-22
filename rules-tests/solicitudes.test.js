@@ -50,6 +50,36 @@ describe('solicitudes — crear', () => {
   test('un anónimo no puede crear', async () => {
     await assertFails(comoAnonimo(env).collection('solicitudes').add(solicitud()));
   });
+
+  // `TripRequestFirestoreService.create` (y todas las versiones publicadas):
+  // la única clave de negociación que escribe es `contraoferta` vacía.
+  test('la solicitud que escribe la app, con contraoferta vacía, se crea', async () => {
+    const db = como(env, CLIENTE);
+    await assertSucceeds(db.collection('solicitudes').add({
+      ...solicitud(),
+      estadoContraoferta: 'sin_contraoferta',
+      contraoferta: { estado: 'sin_contraoferta', valor: null },
+    }));
+  });
+
+  // Con una oferta puesta al crear, `aceptarContraoferta` asignaría a un
+  // conductor que nunca ofertó, al precio del cliente.
+  const oferta = { estado: 'pendiente_cliente', valor: 1, conductor: { id: CONDUCTOR } };
+  for (const [clave, valor] of [
+    ['contraofertas', { [CONDUCTOR]: oferta }],
+    ['contraofertas', {}],
+    ['contraoferta', oferta],
+    ['contraoferta', { estado: 'sin_contraoferta', valor: 1 }],
+    ['conductor', { id: CONDUCTOR }],
+    ['conductor', null],
+    ['fecha de aceptacion conductor', new Date()],
+    ['fechaAceptacionContraoferta', new Date()],
+  ]) {
+    test(`no se puede crear con ${clave} = ${JSON.stringify(valor)}`, async () => {
+      const db = como(env, CLIENTE);
+      await assertFails(db.collection('solicitudes').add({ ...solicitud(), [clave]: valor }));
+    });
+  }
 });
 
 describe('solicitudes — leer', () => {

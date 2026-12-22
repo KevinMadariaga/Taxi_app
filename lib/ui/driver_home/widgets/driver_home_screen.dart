@@ -12,16 +12,17 @@ import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
+import 'package:taxi_app/ui/core/widgets/app_button.dart';
 import 'package:taxi_app/ui/driver_comments/widgets/driver_comments_screen.dart';
 import 'package:taxi_app/ui/trip_history/widgets/trip_history_screen.dart';
 import 'package:taxi_app/ui/account/widgets/account_screen.dart';
-import 'package:taxi_app/ui/driver_activation/widgets/activation_dialog.dart';
-import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
+import 'package:taxi_app/ui/identity_validation/widgets/identity_status_banner.dart';
 import 'package:taxi_app/ui/core/widgets/hint_balloon.dart';
 import 'package:taxi_app/ui/core/widgets/pending_rating_dialog.dart';
 import 'package:taxi_app/ui/driver_home/view_models/driver_home_view_model.dart';
 import 'package:taxi_app/utils/result.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
+import 'package:taxi_app/ui/core/membership_text.dart';
 
 import 'counteroffer_sheet.dart';
 import 'driver_bottom_bar.dart';
@@ -37,10 +38,7 @@ import 'request_preview_card.dart';
 /// Inicio del conductor: conectarse, ver las solicitudes cercanas y
 /// aceptarlas o contraofertar.
 class DriverHomeScreen extends StatelessWidget {
-  const DriverHomeScreen({super.key, this.showWelcome = false});
-
-  /// Llegó desde la notificación "Membresía activada".
-  final bool showWelcome;
+  const DriverHomeScreen({super.key});
 
   @override
   Widget build(BuildContext context) => ChangeNotifierProvider(
@@ -56,7 +54,8 @@ class DriverHomeScreen extends StatelessWidget {
       penalties: c.read(),
       finishedTrips: c.read(),
       support: c.read(),
-      welcomeIfActive: showWelcome,
+      status: c.read(),
+      wallet: c.read(),
     ),
     child: const _DriverHomeView(),
   );
@@ -76,11 +75,13 @@ class _DriverHomeViewState extends State<_DriverHomeView>
 
   bool _gpsPromptShown = false;
 
+  /// La entrada (permisos, ubicación, calificar, recorrido) en curso.
+  Future<void>? _entering;
+
   /// El aviso del GPS abierto: al volver de Ajustes se cierra ese, no el que
   /// le haya quedado encima.
   Route<dynamic>? _gpsDialog;
   bool _requestingPermissions = false;
-  bool _membershipDialogOpen = false;
   bool _enteringTrip = false;
 
   /// Cubre también la pregunta del permiso, antes de que [_vm] acepte.
@@ -117,7 +118,7 @@ class _DriverHomeViewState extends State<_DriverHomeView>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _vm.start();
-      _enter();
+      _entering = _enter();
     });
   }
 
@@ -193,10 +194,7 @@ class _DriverHomeViewState extends State<_DriverHomeView>
           objetivo: _tourConnect,
           icono: Icons.power_settings_new_rounded,
           titulo: 'Conéctate para recibir viajes',
-          descripcion:
-              'Desde aquí empiezas y dejas de recibir solicitudes. '
-              'Necesitas la membresía activa; si no la tienes, te mostramos '
-              'cómo activarla.',
+          descripcion: 'Desde aquí empiezas y dejas de recibir solicitudes.',
           radio: 16,
         ),
         PasoTour(
@@ -341,10 +339,20 @@ class _DriverHomeViewState extends State<_DriverHomeView>
                     'el cliente la canceló.',
           color: AppColores.error,
         );
-      case MembershipActivated():
-        _welcomeMember();
+      case FirstTripCompleted():
+        unawaited(_offerRechargeAfterFirstTrip());
     }
   }
+
+  /// Después de la entrada (calificar el viaje, permisos): no se apila
+  /// encima de esos avisos.
+  Future<void> _offerRechargeAfterFirstTrip() async {
+    await _entering;
+    if (!mounted || _enteringTrip) return;
+    if (await showFirstTripDone(context) && mounted) _toWallet();
+  }
+
+  void _toWallet() => Navigator.of(context).pushNamed(RutasApp.saldoConductor);
 
   /// Cierra lo que haya encima del inicio (hojas, diálogos, otra pantalla).
   void _popToHome() {
@@ -364,64 +372,19 @@ class _DriverHomeViewState extends State<_DriverHomeView>
     await DriverHomeNavigation.toTrip(context, requestId);
   }
 
-  Future<void> _welcomeMember() async {
-    // Estaba en la modal de activación, o en la de pago encima de ella.
-    if (_membershipDialogOpen) _popToHome();
-    await showMembershipWelcome(context);
-    if (!mounted || await _vm.hasBackgroundPermission()) return;
-    if (await _ensureLocation()) await _vm.prepareLocation();
-  }
-
   // ── Acciones ─────────────────────────────────────────────────────────────
 
   Future<void> _toggleConnection() async {
-    // Desconectarse nunca pide membresía.
-    if (!_vm.hasMembership && !_vm.isConnected) {
-      if (_membershipDialogOpen) return;
-      _membershipDialogOpen = true;
-      await showActivationDialog(
-        context,
-        onActivate: () {
-          _vm.requestActivation();
-          DriverHomeNavigation.toActivation(context);
-        },
-        onSwitchToClient: _switchToClient,
-      );
-      _membershipDialogOpen = false;
-      return;
-    }
     await _vm.toggleConnection.execute();
     if (_vm.toggleConnection.result case Error(:final error)) _snack('$error');
-  }
-
-  /// Navega aunque no se pueda guardar: quedarse en una pantalla de conductor
-  /// sin membresía es peor, y el próximo arranque lo reconcilia.
-  Future<void> _switchToClient() async {
-    final navigator = Navigator.of(context, rootNavigator: true);
-    final messenger = ScaffoldMessenger.of(context);
-    await _vm.switchToClient.execute();
-    if (!mounted) return;
-    final saved = _vm.switchToClient.completed;
-    navigator.pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const ClientHomeScreen()),
-      (_) => false,
-    );
-    if (!saved) {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text(
-            'No se pudo guardar el cambio de modo. Al reiniciar la app '
-            'podrías volver a entrar como conductor.',
-          ),
-        ),
-      );
-    }
   }
 
   Future<void> _accept() async {
     if (_accepting || _enteringTrip) return;
     setState(() => _accepting = true);
     try {
+      if (_vm.firstTripNotice && !await showFirstTripNotice(context)) return;
+      if (!mounted || _enteringTrip) return;
       final allowed = await _ensureBackgroundLocation();
       // Mientras se preguntaba pudo entrar otro viaje: el aviso caería encima.
       if (!mounted || _enteringTrip) return;
@@ -443,20 +406,47 @@ class _DriverHomeViewState extends State<_DriverHomeView>
     }
   }
 
+  Future<void> _counteroffer() async {
+    if (_enteringTrip) return;
+    if (_vm.firstTripNotice && !await showFirstTripNotice(context)) return;
+    if (!mounted || _enteringTrip) return;
+    await showCounterofferSheet(context, _vm);
+    if (!mounted) return;
+    if (_vm.sendCounteroffer.result case Error(
+      error: InsufficientBalanceException(:final required),
+    )) {
+      _vm.sendCounteroffer.clearResult();
+      await _offerRecharge(required);
+    }
+  }
+
+  Future<void> _offerRecharge(int required) async {
+    if (await showRechargeNeeded(context, required: required) && mounted) {
+      _toWallet();
+    }
+  }
+
   void _explainRejection(Exception error) {
-    final needsMembership = error is MembershipInactiveException;
+    switch (error) {
+      case InsufficientBalanceException(:final required):
+        unawaited(_offerRecharge(required));
+        return;
+      case FareChangedException(:final newFare):
+        return mostrarAvisoAdvertencia(
+          context,
+          titulo: 'El valor cambió',
+          mensaje:
+              'El cliente cambió el valor a ${pesos(newFare)}. '
+              'Revísalo y decide de nuevo.',
+        );
+      default:
+    }
     mostrarAvisoAdvertencia(
       context,
-      titulo: switch (error) {
-        MembershipInactiveException() => 'Activa tu membresía',
-        RequestUnavailableException() => 'Solicitud no disponible',
-        _ => 'No se pudo aceptar',
-      },
+      titulo: error is RequestUnavailableException
+          ? 'Solicitud no disponible'
+          : 'No se pudo aceptar',
       mensaje: '$error',
-      accion: needsMembership ? 'Activar' : null,
-      onAccion: needsMembership
-          ? () => DriverHomeNavigation.toActivation(context)
-          : null,
     );
   }
 
@@ -559,11 +549,7 @@ class _DriverHomeViewState extends State<_DriverHomeView>
                           isAcceptLoading: _accepting,
                           onClose: _closeRequest,
                           onAccept: _accept,
-                          onCounterOffer: () {
-                            if (!_enteringTrip) {
-                              showCounterofferSheet(context, vm);
-                            }
-                          },
+                          onCounterOffer: _counteroffer,
                         ),
                 ),
               ),
@@ -665,7 +651,9 @@ class _DriverHomeViewState extends State<_DriverHomeView>
                         ),
                       ),
                     ),
-                    if (vm.showPaymentsHint)
+                    if (vm.showPaymentsHint ||
+                        vm.showLowBalance ||
+                        vm.identityAlert != null)
                       Positioned(
                         top: headerTop + headerHeight + 12,
                         left: 16,
@@ -674,13 +662,31 @@ class _DriverHomeViewState extends State<_DriverHomeView>
                           heightFactor: 1,
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 640),
-                            child: HintBalloon(
-                              message:
-                                  'Configura tus medios de pago: registra tu '
-                                  'Nequi o tu cuenta para que el cliente sepa '
-                                  'a dónde transferirte. Toca aquí.',
-                              onTap: _openPayments,
-                              onClose: _vm.dismissPaymentsHint,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              spacing: 12,
+                              children: [
+                                if (vm.identityAlert case final state?)
+                                  IdentityStatusBanner(
+                                    state: state,
+                                    onTap: () => Navigator.of(
+                                      context,
+                                    ).pushNamed(RutasApp.validarIdentidad),
+                                  ),
+                                if (vm.showLowBalance)
+                                  _LowBalanceBanner(onRecharge: _toWallet),
+                                if (vm.showPaymentsHint)
+                                  HintBalloon(
+                                    message:
+                                        'Configura tus medios de pago: '
+                                        'registra tu Nequi o tu cuenta para '
+                                        'que el cliente sepa a dónde '
+                                        'transferirte. Toca aquí.',
+                                    onTap: _openPayments,
+                                    onClose: _vm.dismissPaymentsHint,
+                                  ),
+                              ],
                             ),
                           ),
                         ),
@@ -702,6 +708,57 @@ class _DriverHomeViewState extends State<_DriverHomeView>
           ],
         );
       },
+    );
+  }
+}
+
+/// Aviso fijo de RF-22: sin saldo no podrá aceptar. No dice que dejará de
+/// recibir solicitudes: le siguen llegando (RF-16).
+class _LowBalanceBanner extends StatelessWidget {
+  const _LowBalanceBanner({required this.onRecharge});
+
+  final VoidCallback onRecharge;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Material(
+      color: palette.surface,
+      elevation: 3,
+      shadowColor: Colors.black26,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: palette.borderSubtle),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+        child: Row(
+          spacing: 12,
+          children: [
+            const Icon(
+              Icons.account_balance_wallet_rounded,
+              color: AppColores.primary,
+            ),
+            Expanded(
+              child: Text(
+                'Recarga saldo para aceptar nuevas solicitudes. Necesitas al '
+                'menos \$2.000.',
+                style: TextStyle(
+                  color: palette.textPrimary,
+                  fontWeight: FontWeight.w700,
+                  height: 1.3,
+                ),
+              ),
+            ),
+            AppButton(
+              label: 'Recargar',
+              onPressed: onRecharge,
+              expand: false,
+              height: 44,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
