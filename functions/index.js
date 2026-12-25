@@ -32,7 +32,7 @@ const {
   debeRepartirDeNuevo,
   motivoDeVencimiento,
 } = require("./busqueda");
-const { calificacionNueva, acumular } = require("./calificaciones");
+const { calificacionNueva, esCalificable, acumular } = require("./calificaciones");
 const { rolDe, esRegistroDeClienteCompletado } = require("./usuarios");
 const {
   MAX_RECORDATORIOS,
@@ -301,14 +301,11 @@ function extractClienteId(data) {
 }
 
 /**
- * Extrae el ID del conductor asignado desde el documento de la solicitud.
+ * ID del conductor asignado: solo `conductor.id`, el que protegen las reglas.
+ * Con otras claves, el cliente podía poner de conductor a cualquiera.
  */
 function extractConductorId(data) {
-  if (data.conductor && typeof data.conductor === "object") {
-    const id = data.conductor.id || data.conductor.uid || data.conductor.conductorId;
-    if (id) return id;
-  }
-  return data.conductorId || null;
+  return (data.conductor && data.conductor.id) || null;
 }
 
 /**
@@ -1968,7 +1965,7 @@ exports.onCalificacionRegistrada = onDocumentUpdated(
   async (event) => {
     const beforeData = event.data.before.data();
     const afterData = event.data.after.data();
-    if (!beforeData || !afterData) return null;
+    if (!beforeData || !afterData || !esCalificable(beforeData)) return null;
 
     const db = getFirestore();
     const solicitudId = event.params.solicitudId;

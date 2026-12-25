@@ -212,15 +212,6 @@ class UserRepositoryFirebase implements UserRepository {
   );
 
   @override
-  Future<Result<void>> saveDriverRating(
-    String uid, {
-    required double average,
-    required int count,
-  }) => _guard(
-    () => _users.saveDriverRating(uid, average: average, count: count),
-  );
-
-  @override
   Stream<DriverProfile> watchDriver(String uid) => _users.watchDriver(uid);
 
   @override

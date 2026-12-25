@@ -1,9 +1,5 @@
-import 'dart:async';
-
 import 'package:taxi_app/data/repositories/location/location_repository.dart';
-import 'package:taxi_app/data/repositories/user/user_repository.dart';
 import 'package:taxi_app/domain/models/trip.dart';
-import 'package:taxi_app/domain/models/trip_history.dart';
 import 'package:taxi_app/ui/core/completed_trips_view_model.dart';
 import 'package:taxi_app/utils/colombia_time.dart';
 
@@ -26,15 +22,12 @@ class TripHistoryViewModel extends CompletedTripsViewModel {
     required super.trips,
     required super.asDriver,
     super.userId,
-    required UserRepository users,
     required LocationRepository location,
     DateTime Function()? now,
-  }) : _users = users,
-       _location = location,
+  }) : _location = location,
        _isOwn = userId == null,
        _now = now ?? DateTime.now;
 
-  final UserRepository _users;
   final LocationRepository _location;
   final DateTime Function() _now;
 
@@ -88,23 +81,4 @@ class TripHistoryViewModel extends CompletedTripsViewModel {
 
   @override
   bool get includesCancelledOnRoute => true;
-
-  bool _ratingSaved = false;
-
-  @override
-  void onHistory(TripHistory history) {
-    // Una vez por pantalla, y solo con todos los viajes: con los que tenga el
-    // teléfono sin red quedaría un promedio falso en su perfil.
-    if (!asDriver || !_isOwn || _ratingSaved || !history.isComplete) return;
-    _ratingSaved = true;
-    final rating = averageStars(history.trips);
-    if (rating.count == 0) return;
-    unawaited(
-      _users.saveDriverRating(
-        userId,
-        average: double.parse(rating.average.toStringAsFixed(2)),
-        count: rating.count,
-      ),
-    );
-  }
 }

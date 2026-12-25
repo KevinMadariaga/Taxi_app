@@ -7,12 +7,11 @@ import 'package:taxi_app/ui/trip_history/view_models/trip_history_view_model.dar
 import '../../../testing/fakes/fake_auth_repository.dart';
 import '../../../testing/fakes/fake_location_repository.dart';
 import '../../../testing/fakes/fake_trip_repository.dart';
-import '../../../testing/fakes/fake_user_repository.dart';
 
 /// Miércoles 16 de diciembre, 11:30 p. m. en Colombia (ya es 17 en UTC).
 final _now = DateTime.utc(2026, 12, 17, 4, 30);
 
-Trip _trip(String id, DateTime? colombia, {double stars = 0}) => Trip(
+Trip _trip(String id, DateTime? colombia) => Trip(
   id: id,
   status: 'completado',
   finishedAt: colombia == null
@@ -23,16 +22,13 @@ Trip _trip(String id, DateTime? colombia, {double stars = 0}) => Trip(
           colombia.day,
           colombia.hour + 5,
         ),
-  ratingByClient: stars > 0 ? TripRating(stars) : null,
 );
 
 void main() {
   late FakeTripRepository trips;
-  late FakeUserRepository users;
 
   setUp(() {
     trips = FakeTripRepository();
-    users = FakeUserRepository();
   });
 
   Future<TripHistoryViewModel> open({
@@ -42,7 +38,6 @@ void main() {
     final vm = TripHistoryViewModel(
       auth: FakeAuthRepository(currentUserId: userId),
       trips: trips,
-      users: users,
       location: FakeLocationRepository(address: 'Calle 9'),
       asDriver: asDriver,
       now: () => _now,
@@ -80,22 +75,6 @@ void main() {
     trips.history = TripHistory([_trip('v', null)], isComplete: true);
     final vm = await open(asDriver: false);
     expect(vm.visibleTrips, hasLength(1));
-    expect(users.driverRatings, isEmpty);
-  });
-
-  test('guarda el promedio del conductor solo con todos sus viajes', () async {
-    final rated = [
-      _trip('a', null, stars: 5),
-      _trip('b', null, stars: 4),
-      _trip('c', null),
-    ];
-    trips.history = TripHistory(rated, isComplete: false);
-    await open();
-    expect(users.driverRatings, isEmpty, reason: 'solo la copia del teléfono');
-
-    trips.history = TripHistory(rated, isComplete: true);
-    await open();
-    expect(users.driverRatings, [(average: 4.5, count: 2)]);
   });
 
   test('sin red y sin copia, o sin sesión: error y no "sin viajes"', () async {

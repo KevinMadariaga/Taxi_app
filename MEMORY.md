@@ -63,6 +63,8 @@ validación a clientes" y "Terminar membresías"; "Activar comisión" queda para
   arriba. "¿Qué opinas de Ride?" cada 5 viajes. La conciliación mira también las recargas rechazadas de 72 h.
 - Contraoferta sin `pagos` (la solicitud abierta la leen otros conductores): entran al aceptarla, con el vehículo del
   perfil. Con "Exigir tarjeta" o la comisión, las reglas no dejan cambiar placa, foto ni modelo en el viaje.
+- Calificaciones: solo sobre un viaje `completado`, una vez. El promedio del conductor lo escribe solo
+  `onCalificacionRegistrada`; las reglas cierran el perfil y la copia del viaje, y solo el asignado termina el viaje.
 - Remote Config en el legacy `core/services/`. Calificar es obligatorio. GPS en segundo plano solo hasta recoger.
 
 ## Aprendizajes y errores a evitar

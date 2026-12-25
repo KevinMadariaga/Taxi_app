@@ -3,8 +3,9 @@
 // promedio agregado en `calificaciones_clientes/{uid}`.
 
 import { test, describe, before, after, beforeEach } from 'node:test';
+import firebase from 'firebase/compat/app';
 import {
-  crearEntorno, sembrarActores, sembrar, como, solicitud,
+  crearEntorno, sembrarActores, sembrar, sembrarComision, como, solicitud,
   assertFails, assertSucceeds,
   CLIENTE, OTRO_CLIENTE, CONDUCTOR, OTRO_CONDUCTOR, ADMIN,
 } from './helpers.js';
@@ -79,6 +80,93 @@ describe('solicitudes — el conductor califica al cliente', () => {
     await assertSucceeds(
       como(env, CLIENTE).doc('solicitudes/s1').update({ calificacion: 5 }),
     );
+  });
+});
+
+describe('solicitudes — el cliente califica al conductor', () => {
+  const s1 = (uid) => como(env, uid).doc('solicitudes/s1');
+  const calificarConductor = (puntaje = 1) => s1(CLIENTE).update({
+    calificacion: puntaje, comentarioCalificacion: 'x', fechaCalificacion: new Date(),
+  });
+
+  test('solo un viaje completado', async () => {
+    for (const estado of ['buscando', 'asignado', 'en espera', 'en camino', 'en ruta', 'cancelado', 'sin respuesta']) {
+      await sembrar(env, 'solicitudes/s1',
+        solicitud({ estado, conductorId: estado === 'buscando' ? undefined : CONDUCTOR }));
+      await assertFails(calificarConductor());
+      await assertFails(s1(CLIENTE).update({ calificacion_cliente: 1 }));
+    }
+    await sembrar(env, 'solicitudes/s1', solicitud({ estado: 'completado', conductorId: CONDUCTOR }));
+    await assertFails(como(env, OTRO_CLIENTE).doc('solicitudes/s1').update({ calificacion: 1 }));
+    await assertSucceeds(calificarConductor());
+  });
+
+  test('una sola vez; repetir la misma por un reintento sí', async () => {
+    await sembrar(env, 'solicitudes/s1', solicitud({ estado: 'completado', conductorId: CONDUCTOR }));
+    for (const malo of [0, 6, '5', null]) await assertFails(calificarConductor(malo));
+    await assertSucceeds(calificarConductor(4));
+    await assertSucceeds(calificarConductor(4));
+    await assertFails(calificarConductor(1));
+    await assertFails(s1(CLIENTE).update({ calificacion: firebase.firestore.FieldValue.delete() }));
+  });
+
+  test('no se crea una solicitud ya calificada', async () => {
+    const nueva = como(env, CLIENTE).doc('solicitudes/nueva');
+    await assertFails(nueva.set({ ...solicitud(), calificacion: 1 }));
+    await assertFails(nueva.set({ ...solicitud(), calificacionCliente: 5 }));
+    await assertSucceeds(nueva.set(solicitud()));
+  });
+
+  for (const [fase, config] of [
+    ['hoy', { entradaEnVigor: null }],
+    ['tras terminar membresías', { entradaEnVigor: null, finMembresia: new Date(Date.now() - 3600e3) }],
+    ['desde la entrada en vigor', {}],
+  ]) {
+    test(`${fase}: el dueño no pone conductor, ni termina el viaje, ni cancela como conductor`, async () => {
+      await sembrarComision(env, config);
+      await sembrar(env, 'solicitudes/s1', solicitud());
+      const conductor = { id: CONDUCTOR };
+      for (const estado of ['buscando', 'en ruta', 'completado', 'cancelado']) {
+        await assertFails(s1(CLIENTE).update({ conductor, estado }));
+      }
+      await assertFails(s1(CLIENTE).update({ estado: 'completado' }));
+      await assertFails(s1(CLIENTE).update({ cancelledBy: 'Conductor ' }));
+      await assertSucceeds(s1(CLIENTE).update({ estado: 'cancelado', cancelledBy: 'cliente' }));
+
+      await sembrar(env, 'solicitudes/s1', solicitud({ estado: 'en ruta', conductorId: CONDUCTOR }));
+      await assertFails(s1(CLIENTE).update({ estado: 'completado' }));
+      await assertFails(s1(CLIENTE).update({ estado: 'cancelado', cancelledBy: 'conductor' }));
+      await assertSucceeds(s1(CONDUCTOR).update({ estado: 'completado' }));
+    });
+  }
+});
+
+describe('promedio del conductor: solo lo escribe el servidor', () => {
+  const CLAVES = ['calificacionConductor', 'calificacionPromedio', 'ratingPromedio', 'rating',
+    'calificacion', 'totalCalificaciones', 'ratingCount', 'totalRatings'];
+
+  test('en su perfil', async () => {
+    const perfil = como(env, CONDUCTOR).doc(`usuarios/${CONDUCTOR}`);
+    for (const clave of CLAVES) await assertFails(perfil.set({ [clave]: 5 }, { merge: true }));
+    await assertSucceeds(perfil.set({ nombre: 'Ana' }, { merge: true }));
+    // Con un promedio ya puesto, lo demás se sigue guardando; borrarlo no.
+    await sembrar(env, `usuarios/${CONDUCTOR}`, { rol: 'conductor', calificacionPromedio: 3, totalCalificaciones: 9 });
+    await assertSucceeds(perfil.set({ nombre: 'Ana' }, { merge: true }));
+    await assertFails(perfil.update({ calificacionPromedio: firebase.firestore.FieldValue.delete() }));
+    // Ni borrando el perfil y naciendo con otro.
+    await assertSucceeds(perfil.delete());
+    await assertFails(perfil.set({ rol: 'conductor', calificacionPromedio: 5 }));
+    await assertSucceeds(perfil.set({ rol: 'conductor' }));
+  });
+
+  test('en el viaje en curso', async () => {
+    await sembrar(env, 'solicitudes/s1', solicitud({ estado: 'en ruta', conductorId: CONDUCTOR }));
+    for (const uid of [CONDUCTOR, CLIENTE]) {
+      for (const clave of CLAVES) {
+        await assertFails(como(env, uid).doc('solicitudes/s1').update({ [`conductor.${clave}`]: 5 }));
+      }
+    }
+    await assertSucceeds(como(env, CONDUCTOR).doc('solicitudes/s1').update({ 'conductor.lat': 8.2, 'conductor.lng': -73.3 }));
   });
 });
 

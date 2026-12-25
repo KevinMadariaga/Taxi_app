@@ -33,7 +33,6 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
   late final _vm = TripHistoryViewModel(
     auth: context.read(),
     trips: context.read(),
-    users: context.read(),
     location: context.read(),
     asDriver: widget.asDriver,
     userId: widget.driverId,

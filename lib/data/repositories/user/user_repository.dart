@@ -57,14 +57,6 @@ abstract class UserRepository {
     String? email,
   });
 
-  /// Promedio y cantidad de calificaciones del conductor, sacados de todos sus
-  /// viajes. También los lleva el servidor al recibir cada una.
-  Future<Result<void>> saveDriverRating(
-    String uid, {
-    required double average,
-    required int count,
-  });
-
   /// Perfil del conductor en vivo.
   Stream<DriverProfile> watchDriver(String uid);
 

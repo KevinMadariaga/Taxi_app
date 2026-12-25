@@ -400,16 +400,6 @@ class UserFirestoreService {
     }, SetOptions(merge: true));
   }
 
-  Future<void> saveDriverRating(
-    String uid, {
-    required double average,
-    required int count,
-  }) => _doc(uid).set({
-    'calificacionPromedio': average,
-    'totalCalificaciones': count,
-    'ultimaActualizacionCalificacion': FieldValue.serverTimestamp(),
-  }, SetOptions(merge: true));
-
   /// Perfil del conductor en vivo. Salta el documento que solo trae el token
   /// FCM (ver [hasProfile]): leído como perfil, parecía un conductor sin
   /// membresía que la activaba un instante después.

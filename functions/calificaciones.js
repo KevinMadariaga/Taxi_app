@@ -16,6 +16,16 @@ function calificacionNueva(before, after, campo) {
   return puntaje;
 }
 
+/**
+ * Solo se califica un viaje ya terminado, y nadie a sí mismo. Las reglas ya lo
+ * impiden; esto cubre lo que se haya escrito antes de ellas.
+ */
+function esCalificable(before) {
+  const conductor = before && before.conductor && before.conductor.id;
+  const cliente = before && before.cliente && before.cliente.id;
+  return !!before && before.estado === "completado" && !!conductor && conductor !== cliente;
+}
+
 /** Promedio acumulado tras sumar [nuevo] a [total] calificaciones previas. */
 function acumular(promedio, total, nuevo) {
   const t = Number.isFinite(total) && total > 0 ? total : 0;
@@ -24,4 +34,4 @@ function acumular(promedio, total, nuevo) {
   return { promedio: (p * t + nuevo) / nuevoTotal, total: nuevoTotal };
 }
 
-module.exports = { calificacionNueva, acumular };
+module.exports = { calificacionNueva, esCalificable, acumular };

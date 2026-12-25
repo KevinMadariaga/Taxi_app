@@ -139,6 +139,13 @@ service cloud.firestore {
       return !exigeIdentidadClientes() || identidadValidada(request.auth.uid);
     }
 
+    // Con las que la app lee el promedio del conductor, en su perfil y en la
+    // copia del viaje. Solo lo escribe el servidor (`onCalificacionRegistrada`).
+    function camposPromedioConductor() {
+      return ['calificacionConductor', 'calificacionPromedio', 'ratingPromedio', 'rating',
+        'calificacion', 'totalCalificaciones', 'ratingCount', 'totalRatings'];
+    }
+
     // ---------------------------------------------------------------
     // solicitudes: doc autogenerado. cliente.id = dueño; conductor.id =
     // asignado (ausente hasta que alguien acepta). Un conductor necesita
@@ -176,9 +183,16 @@ service cloud.firestore {
       // claves (+ el `updatedAt` que el resto de escrituras ya manda de
       // paso) sobre un doc en 'completado'. Nada de `tarifa`, `estado` ni
       // `conductor` puede colarse en ese mismo update.
+      // Solo un viaje 'completado', con puntaje 1–5 y sin cambiar uno ya
+      // puesto (repetir el mismo sí: reintento sin red).
       function soloCambiaCalificacion() {
-        return request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['calificacion', 'comentarioCalificacion', 'fechaCalificacion', 'updatedAt']);
+        let antes = resource.data.get('calificacion', null);
+        let puntaje = request.resource.data.get('calificacion', null);
+        return resource.data.estado == 'completado' &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['calificacion', 'comentarioCalificacion', 'fechaCalificacion', 'updatedAt']) &&
+          puntaje is number && puntaje >= 1 && puntaje <= 5 &&
+          (antes == null || antes == puntaje);
       }
 
       // Calificación que el CONDUCTOR le da al cliente: el espejo de
@@ -200,12 +214,28 @@ service cloud.firestore {
           puntaje is number && puntaje >= 1 && puntaje <= 5;
       }
 
-      // Mientras el viaje no terminó, nadie escribe la calificación del
-      // cliente: si no, un conductor podía ponerla en pleno viaje (o una
-      // cuenta conductor cualquiera sobre una solicitud en 'buscando').
-      function noTocaCalificacionCliente() {
+      function camposCalificacion() {
+        return camposCalificacionCliente().concat(['calificacion', 'calificacion_cliente',
+          'comentarioCalificacion', 'fechaCalificacion']);
+      }
+
+      // Mientras el viaje no terminó, nadie escribe ninguna calificación: ni
+      // la del cliente, ni la del conductor, ni el promedio de este que ya
+      // quedó copiado en el viaje.
+      function noTocaCalificaciones() {
         return !request.resource.data.diff(resource.data).affectedKeys()
-          .hasAny(camposCalificacionCliente());
+            .hasAny(camposCalificacion()) &&
+          (idConductor(resource.data) == null ||
+            !cambiaDelConductor(camposPromedioConductor()));
+      }
+
+      // Terminar el viaje y cancelar "como conductor" (cuenta para su pausa)
+      // son solo del asignado. Si no, el dueño ponía a cualquier conductor en
+      // su solicitud, la daba por completada y lo calificaba.
+      function sinHacerseElConductor() {
+        return isAssignedConductor() ||
+          (request.resource.data.get('estado', '') != 'completado' &&
+            request.resource.data.get('cancelledBy', null) in [null, '', 'cliente']);
       }
 
       // Verdadero solo en el instante en que el documento pasa a tener
@@ -546,6 +576,7 @@ service cloud.firestore {
       allow create: if isSignedIn() &&
         request.resource.data.cliente.id == request.auth.uid &&
         !request.resource.data.keys().hasAny(['ajustePenalizacion', 'avisoPenalizacion', 'canceladaEnRuta']) &&
+        !request.resource.data.keys().hasAny(camposCalificacion()) &&
         creaSinAsignacion() &&
         (request.resource.data.estado == 'buscando' ||
           (request.resource.data.estado == 'programada' &&
@@ -576,15 +607,15 @@ service cloud.firestore {
       function actualizaAbierta(c) {
         return (isOwner() || isAssignedConductor() ||
             (isSignedIn() && conductorAjenoPuedeEscribir(c))) &&
-          sinReasignar() && noTocaCalificacionCliente() &&
+          sinReasignar() && noTocaCalificaciones() && sinHacerseElConductor() &&
           noTocaElValor() && penalizacionANombrePropio() && vehiculoIntacto(c) &&
           (vigente(c)
             ? transicionPermitida() && sinTocarAsignacion() &&
               fotoConductorIntacta()
             : membresiaTerminada(c)
               ? trasFinDeMembresia(c)
-              : !esNuevaAsignacion() ||
-                (membresiaVigente(request.resource.data.conductor.id) &&
+              : !ponOCambiaConductor() ||
+                (esNuevaAsignacion() && membresiaVigente(request.resource.data.conductor.id) &&
                   sinPausaPorCancelaciones(request.resource.data.conductor.id)));
       }
 
@@ -749,6 +780,7 @@ service cloud.firestore {
             request.resource.data.get('rol', 'cliente').lower() in ['cliente', 'conductor'] &&
             !request.resource.data.keys().hasAny(['membresia', 'membresiaVence',
               'membresiaDias', 'membresiaInicio', 'deshabilitado']) &&
+            !request.resource.data.keys().hasAny(camposPromedioConductor()) &&
             request.resource.data.get('servicioActivo', false) == false) ||
           isAdminRole());
 
@@ -816,7 +848,9 @@ service cloud.firestore {
             request.resource.data.get('membresiaVence', null) ==
               resource.data.get('membresiaVence', null) &&
             request.resource.data.get('deshabilitado', false) ==
-              resource.data.get('deshabilitado', false)) ||
+              resource.data.get('deshabilitado', false) &&
+            !request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(camposPromedioConductor())) ||
           isAdminRole());
 
       // El propio usuario puede eliminar su cuenta (`EliminarCuentaScreen`,

@@ -71,7 +71,6 @@ abstract class CompletedTripsViewModel extends ChangeNotifier {
           ];
     _isPartial = !history.isComplete;
     _failed = false;
-    onHistory(history);
     notifyListeners();
   }
 
@@ -81,9 +80,6 @@ abstract class CompletedTripsViewModel extends ChangeNotifier {
     _failed = true;
     notifyListeners();
   }
-
-  @protected
-  void onHistory(TripHistory history) {}
 
   /// Solo el historial muestra los cancelados en ruta; ganancias y
   /// comentarios cuentan los completados.

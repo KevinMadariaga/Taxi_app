@@ -563,10 +563,11 @@ describe('rama vieja antes del fin de la membresía: exactamente como hoy (CA-47
     await assertSucceeds(asignarse(CONDUCTOR));
   });
 
-  test('sin validar todavía contraoferta, y un cliente todavía pone a uno sin validar en `en ruta`', async () => {
+  test('sin validar todavía contraoferta; el cliente ya no lo pone directo en `en ruta`', async () => {
     await sembrarComision(env, { entradaEnVigor: null });
     await assertSucceeds(contraofertar(CONDUCTOR));
-    await assertSucceeds(como(env, CLIENTE).doc('solicitudes/s1').update({
+    // Ninguna versión lo hace: servía para calificar sin viaje.
+    await assertFails(como(env, CLIENTE).doc('solicitudes/s1').update({
       estado: 'en ruta', conductor: { id: CONDUCTOR },
     }));
   });
