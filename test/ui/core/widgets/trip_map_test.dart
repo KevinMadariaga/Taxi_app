@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:taxi_app/core/utils/proyeccion_mercator.dart';
+import 'package:taxi_app/ui/core/widgets/leg_camera.dart';
 import 'package:taxi_app/ui/core/widgets/trip_map.dart';
 
 void main() {
@@ -109,6 +111,81 @@ void main() {
       expect(TripMap.facesRight(90, 0, current: side), isTrue);
       expect(TripMap.facesRight(270, 0, current: side), isFalse);
     }
+  });
+
+  test(
+    'para el cliente la recogida queda en el centro y el conductor cabe',
+    () {
+      const size = Size(390, 500);
+      // El conductor llega dando un rodeo por un costado.
+      for (final driver in const [start, LatLng(8.2600, -73.3420)]) {
+        final camera = legCamera(
+          [driver, target],
+          from: driver,
+          to: target,
+          size: size,
+          bearing: 0,
+          centerTarget: true,
+        );
+        expect(camera.target, target);
+        final offset = ProyeccionMercator.pixelOffset(
+          center: target,
+          point: driver,
+          zoom: camera.zoom,
+        );
+        expect(offset.dx.abs(), lessThan(size.width / 2));
+        expect(offset.dy.abs(), lessThan(size.height / 2));
+      }
+    },
+  );
+
+  test('el mapa del cliente no se aleja cuando el conductor llega', () {
+    double zoom(LatLng driver) => legCamera(
+      [driver, target],
+      from: driver,
+      to: target,
+      size: const Size(390, 500),
+      bearing: 180,
+      centerTarget: true,
+    ).zoom;
+    final near = zoom(LatLng(target.latitude - 0.00002, target.longitude));
+    expect(TripMap.needsZoom(near, zoom(target)), isFalse);
+  });
+
+  testWidgets('el cliente ve venir al conductor desde arriba', (tester) async {
+    // El conductor está al sur: para el cliente, el sur queda arriba.
+    for (final (client, up) in [(true, 180.0), (false, 0.0)]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TripMap(
+            key: ValueKey(client),
+            vehicle: start,
+            target: target,
+            route: route,
+            centerTarget: client,
+          ),
+        ),
+      );
+      final camera = map(tester).initialCameraPosition;
+      expect(camera.bearing, closeTo(up, 0.01));
+      expect(camera.target, client ? target : start);
+    }
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  test('el mapa del cliente espera quieto mientras el conductor avanza', () {
+    expect(TripMap.needsZoom(15, 15.6), isFalse);
+    expect(TripMap.needsZoom(15, 16.1), isTrue);
+    // Se va a salir de la vista.
+    expect(TripMap.needsZoom(15, 14.7), isTrue);
+  });
+
+  test('la cámara sigue más de cerca al llegar', () {
+    LatLng south(double meters) =>
+        LatLng(target.latitude - meters / 111320, target.longitude);
+    expect(TripMap.followMeters(south(2000), target), 80);
+    expect(TripMap.followMeters(south(90), target), closeTo(30, 1));
+    expect(TripMap.followMeters(target, target), 15);
   });
 
   testWidgets('un salto grande o sin animaciones aparece en su sitio', (

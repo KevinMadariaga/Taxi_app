@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/theme/control_colors.dart';
+import 'package:taxi_app/data/repositories/session/session_repository.dart';
+import 'package:taxi_app/domain/models/app_user.dart';
 import 'package:taxi_app/domain/models/vehicle_card.dart';
 import 'package:taxi_app/ui/core/vehicle_form.dart';
 import 'package:taxi_app/ui/core/widgets/app_button.dart';
@@ -16,6 +18,16 @@ import 'package:taxi_app/widgets/ajustes_ui.dart';
 import 'package:taxi_app/widgets/elegir_origen_imagen_sheet.dart';
 
 import '../view_models/driver_registration_view_model.dart';
+
+/// Abre "Ser conductor" desde un aviso, que puede ser viejo: a quien ya es
+/// conductor no, porque enviarlo otra vez devuelve su tarjeta a revisión.
+Future<void> openDriverRegistration(NavigatorState navigator) async {
+  final session = await navigator.context.read<SessionRepository>().read();
+  if (session.role == UserRole.driver || !navigator.mounted) return;
+  await navigator.push(
+    MaterialPageRoute<void>(builder: (_) => const DriverRegistrationScreen()),
+  );
+}
 
 /// "Ser conductor": registra el vehículo y entra al inicio del conductor con
 /// la bienvenida.

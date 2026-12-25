@@ -9,6 +9,7 @@ const { initializeApp, getApps } = require("firebase-admin/app");
 const { getFirestore, Timestamp } = require("firebase-admin/firestore");
 
 const { aceptar, aceptarOferta, contraofertar, ajustarSaldo } = require("./asignacion");
+const { porConciliar } = require("./wompi");
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error("Solo contra el emulador (npm run test:emulador).");
 
@@ -86,7 +87,7 @@ async function limpiar() {
   archivos.clear();
   pushes.length = 0;
   alMarcar = null;
-  for (const col of ["solicitudes", "conductores_estado", "usuarios", "conductores_conectados", "config", "sanciones_conductores", "administradores", "eventos_procesados", "limites"]) {
+  for (const col of ["solicitudes", "conductores_estado", "usuarios", "conductores_conectados", "config", "sanciones_conductores", "administradores", "eventos_procesados", "limites", "recargas"]) {
     const snap = await db.collection(col).get();
     await Promise.all(snap.docs.map((d) => db.recursiveDelete(d.ref)));
   }
@@ -300,17 +301,34 @@ test("fase previa: validado con $0 y sin membresía acepta, contraoferta y le ac
   // Terminada la primera, contraoferta y el cliente la acepta.
   await db.doc("solicitudes/a").update({ estado: "completado" });
   await solicitud("b");
+  await db.doc("conductores_conectados/vie").set({ ubicacion: { lat: 8, lng: -73 } });
   await contraofertar(db, "vie", { solicitudId: "b", valor: 8000 });
   await aceptarOferta(db, "cli", { solicitudId: "b", conductorId: "vie" });
   const b = (await db.doc("solicitudes/b").get()).data();
   assert.equal(b.estado, "asignado");
   assert.equal(b.tarifa.total, 8000);
+  assert.equal((await db.doc("conductores_conectados/vie").get()).exists, false, "ya no sale disponible");
   const despues = (await db.doc("conductores_estado/vie").get()).data();
   assert.equal(despues.carreraActiva.id, "b");
   assert.equal(despues.carreraActiva.previa, true);
   assert.equal(despues.saldo, 0);
   assert.equal(despues.primeraCarreraUsada, "s0");
   assert.equal((await db.doc("conductores_estado/vie/movimientos/comision_a").get()).exists, false);
+});
+
+test("conciliación: las pendientes y las rechazadas de hasta 72 h, que se pueden pagar en otro intento", async () => {
+  const ahora = Date.now();
+  const hace = (horas) => Timestamp.fromMillis(ahora - horas * 60 * 60 * 1000);
+  const recargas = {
+    pendiente: ["pendiente", 1], pendienteVieja: ["pendiente", 100],
+    rechazada: ["rechazada", 71], rechazadaVieja: ["rechazada", 73],
+    aprobada: ["aprobada", 1], vencida: ["vencida", 80],
+  };
+  for (const [id, [estado, horas]] of Object.entries(recargas)) {
+    await db.doc(`recargas/${id}`).set({ estado, creadoEn: hace(horas) });
+  }
+  const snaps = await Promise.all(porConciliar(db, ahora).map((q) => q.get()));
+  assert.deepEqual(snaps.flatMap((s) => s.docs.map((d) => d.id)).sort(), ["pendiente", "pendienteVieja", "rechazada"]);
 });
 
 test("fase previa: sin la identidad validada se rechaza con identidad y su estado, con o sin membresía (002 CA-25)", async () => {

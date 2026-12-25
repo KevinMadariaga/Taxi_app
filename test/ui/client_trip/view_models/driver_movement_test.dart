@@ -16,6 +16,39 @@ import 'package:taxi_app/ui/core/trip_route_math.dart';
 const _math = TripRouteMath();
 
 void main() {
+  test('detenido, mira hacia la ruta apenas se traza', () {
+    // Hacia el este.
+    const from = LatLng(4.6, -74.08), pickup = LatLng(4.6, -74.0795);
+    final route = _math.densifyPolyline([from, pickup]);
+    for (final positionFirst in [true, false]) {
+      final sim = DriverMovement();
+      if (positionFirst) sim.enqueueTarget(from);
+      sim.setFullRoute(route);
+      sim.publishRemainingRoute(from, force: true);
+      if (!positionFirst) sim.enqueueTarget(from);
+      expect(sim.headingNotifier.value, closeTo(90, 5));
+      sim.dispose();
+    }
+  });
+
+  test('al llegar el vehículo queda mirando como venía, no al norte', () {
+    fakeAsync((async) {
+      final sim = DriverMovement(now: async.getClock(DateTime(2026, 1, 1)).now);
+      addTearDown(sim.dispose);
+      // Hacia el este.
+      const from = LatLng(4.6, -74.08), pickup = LatLng(4.6, -74.0795);
+      sim.setFullRoute(_math.densifyPolyline([from, pickup]));
+      sim.publishRemainingRoute(from, force: true);
+      sim.enqueueTarget(from);
+      async.elapse(const Duration(seconds: 5));
+      sim.enqueueTarget(pickup);
+      async.elapse(const Duration(seconds: 20));
+      expect(_math.haversineMeters(sim.currentPosition!, pickup), lessThan(2));
+      expect(sim.headingNotifier.value, closeTo(90, 5));
+      expect(sim.remainingRoutePointsNotifier.value, isNotEmpty);
+    });
+  });
+
   group('DriverMovement — velocidad de crucero', () {
     test('ruta con giro: llega al target dentro de la MISMA ventana de tiempo '
         'real que separó los dos pings — antes calibraba la velocidad contra '

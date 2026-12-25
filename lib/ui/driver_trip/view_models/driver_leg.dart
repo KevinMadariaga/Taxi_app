@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 import 'package:taxi_app/core/helpers/map_helper.dart';
 import 'package:taxi_app/ui/core/trip_metrics.dart';
@@ -60,14 +62,24 @@ class DriverLeg {
     _startDistance = null;
   }
 
-  void applyRoute(List<LatLng> points, LatLng from, LatLng to) {
+  /// [start], de dónde salió el tramo si se sabe: al reabrir la app a mitad de
+  /// camino, contar desde [from] dejaba el avance en cero.
+  void applyRoute(
+    List<LatLng> points,
+    LatLng from,
+    LatLng to, {
+    LatLng? start,
+  }) {
     _full = _math.densifyPolyline(points);
     _index = 0;
     _from = from;
     _to = to;
     // En línea recta, igual que [measure]: en metros de ruta, una calle con
     // vueltas contaba como avance.
-    final straight = _math.haversineMeters(from, to);
+    final straight = math.max(
+      _math.haversineMeters(from, to),
+      start == null ? 0.0 : _math.haversineMeters(start, to),
+    );
     if (straight > 0) _startDistance ??= straight;
     measure(from, to);
   }

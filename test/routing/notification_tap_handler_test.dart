@@ -11,6 +11,11 @@ import 'package:taxi_app/ui/admin_inbox/widgets/admin_inbox_screen.dart';
 import 'package:taxi_app/routing/notification_tap_handler.dart';
 import 'package:taxi_app/ui/trip_chat/widgets/trip_chat_screen.dart';
 
+import 'package:taxi_app/data/services/notifications/notification_inbox_service.dart';
+import 'package:taxi_app/domain/models/app_user.dart';
+import 'package:taxi_app/domain/models/inbox_notification.dart';
+import 'package:taxi_app/widgets/campana_notificaciones.dart';
+
 import '../../testing/fakes/fake_session_repository.dart';
 import '../test_helpers/firebase_test_setup.dart';
 
@@ -226,6 +231,54 @@ void main() {
     await tester.pumpAndSettle();
     await tap({'type': 'identidad_tarjeta_rechazada'});
     expect(find.text('viaje'), findsOne);
+  });
+
+  testWidgets('el aviso viejo de "Ser conductor" no abre el formulario a un '
+      'conductor', (tester) async {
+    final session = FakeSessionRepository();
+    final pushed = _Pushed();
+    await tester.pumpWidget(
+      Provider<SessionRepository>.value(
+        value: session,
+        child: MaterialApp(
+          navigatorKey: appNavigatorKey,
+          navigatorObservers: [pushed],
+          home: const Scaffold(body: CampanaNotificaciones()),
+        ),
+      ),
+    );
+    pushed.routes.clear();
+
+    session.cached = const CachedSession(role: UserRole.driver);
+    handlePushTap({'type': 'completar_conductor'});
+    await tester.pumpAndSettle();
+    expect(pushed.routes, isEmpty);
+
+    // Desde la campana: solo se cierra la lista.
+    NotificationInboxService.instance.items.value = [
+      InboxNotification(
+        id: 'n1',
+        title: 'Termina tu registro de conductor',
+        body: '',
+        type: 'completar_conductor',
+        date: DateTime(2026, 12, 25),
+      ),
+    ];
+    addTearDown(() => NotificationInboxService.instance.items.value = const []);
+    await tester.tap(find.byType(CampanaNotificaciones));
+    await tester.pumpAndSettle();
+    pushed.routes.clear();
+    await tester.tap(find.text('Termina tu registro de conductor'));
+    await tester.pumpAndSettle();
+    expect(pushed.routes, isEmpty);
+    expect(find.text('Notificaciones'), findsNothing);
+
+    // A un cliente sí. Sin `pump`: basta con saber que se abre.
+    session.cached = const CachedSession(role: UserRole.client);
+    handlePushTap({'type': 'completar_conductor'});
+    await tester.idle();
+    expect(pushed.routes, hasLength(1));
+    appNavigatorKey.currentState!.pop();
   });
 
   testWidgets(

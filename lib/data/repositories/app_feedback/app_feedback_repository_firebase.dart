@@ -14,8 +14,7 @@ class AppFeedbackRepositoryFirebase implements AppFeedbackRepository {
   @override
   Future<bool> takeTurn({required bool asDriver}) async {
     try {
-      final count = await _service.countTrip(asDriver: asDriver);
-      return count == 1 || count % 3 == 0;
+      return await _service.countTrip(asDriver: asDriver) % 5 == 0;
     } catch (e, st) {
       ErrorReporter.report(e, st, reason: 'app_feedback: contar');
       return false;

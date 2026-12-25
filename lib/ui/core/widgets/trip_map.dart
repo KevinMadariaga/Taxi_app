@@ -16,7 +16,8 @@ import 'map_button_colors.dart';
 /// Mapa en vivo del viaje, el mismo para el cliente y el conductor: el
 /// vehículo, hacia dónde va ahora y el camino que le falta. La cámara mira
 /// del vehículo hacia su destino y lo sigue hasta que el usuario mueve el
-/// mapa; "Centrar mapa" la retoma.
+/// mapa; "Centrar mapa" la retoma. Con [centerTarget], el destino se queda
+/// quieto en el centro y se ve al vehículo acercarse.
 class TripMap extends StatefulWidget {
   const TripMap({
     super.key,
@@ -27,6 +28,7 @@ class TripMap extends StatefulWidget {
     this.isMoto = false,
     this.vehicle3d = false,
     this.targetIsDestination = false,
+    this.centerTarget = false,
     this.covered = EdgeInsets.zero,
   });
 
@@ -36,6 +38,10 @@ class TripMap extends StatefulWidget {
   /// Punto de recogida o, con el pasajero a bordo, el destino.
   final LatLng target;
   final bool targetIsDestination;
+
+  /// El cliente que espera: [target] fijo en el centro y el mapa mirando hacia
+  /// el vehículo, que viene desde arriba.
+  final bool centerTarget;
 
   /// Camino que falta, del vehículo a [target]. Vacío mientras se traza.
   final List<LatLng> route;
@@ -64,6 +70,20 @@ class TripMap extends StatefulWidget {
     return side.abs() < 0.2 ? current : side > 0;
   }
 
+  /// Cuánto avanza el vehículo antes de reacomodar la cámara: no en cada punto
+  /// del GPS, y más seguido al acercarse, para que el punto de recogida quede
+  /// centrado cuando llegue.
+  @visibleForTesting
+  static double followMeters(LatLng vehicle, LatLng target) =>
+      (MapHelper.distanceMeters(vehicle, target) / 3).clamp(15.0, 80.0);
+
+  /// Con [centerTarget], cuándo cambiar el acercamiento: si el vehículo se va
+  /// a salir de la vista, o si ya recorrió la mitad de lo que se veía. Entre
+  /// uno y otro el mapa no se mueve y se nota que se acerca.
+  @visibleForTesting
+  static bool needsZoom(double framed, double needed) =>
+      needed < framed - 0.2 || needed > framed + 1;
+
   @override
   State<TripMap> createState() => _TripMapState();
 }
@@ -80,9 +100,6 @@ class _TripMapState extends State<TripMap> {
 
   /// Más lejos no venía moviéndose a la vista: aparece en su sitio.
   static const double _maxGlideMeters = 1000;
-
-  /// La cámara se reacomoda cada tantos metros, no en cada punto del GPS.
-  static const double _followMeters = 80;
 
   /// Más cerca, el rumbo entre los dos puntos es ruido del GPS.
   static const double _minBearingMeters = 40;
@@ -109,6 +126,9 @@ class _TripMapState extends State<TripMap> {
   Offset? _touchStart;
   LatLng? _framedVehicle;
   double? _bearing;
+  LatLng? _bearingTarget;
+  Size? _framedSize;
+  double? _framedZoom;
   int _fitGeneration = 0;
 
   double get _heading {
@@ -131,10 +151,14 @@ class _TripMapState extends State<TripMap> {
 
   double get _initialBearing {
     final vehicle = widget.vehicle;
-    return vehicle == null
-        ? 0
-        : ProyeccionMercator.bearingDegrees(vehicle, widget.target);
+    return vehicle == null ? 0 : _bearingFrom(vehicle);
   }
+
+  /// Qué queda arriba en la pantalla: el destino o, para el cliente que
+  /// espera, el vehículo que viene.
+  double _bearingFrom(LatLng vehicle) => widget.centerTarget
+      ? ProyeccionMercator.bearingDegrees(widget.target, vehicle)
+      : ProyeccionMercator.bearingDegrees(vehicle, widget.target);
 
   void _updateSide() => _facesRight = TripMap.facesRight(
     _shownHeading,
@@ -177,9 +201,29 @@ class _TripMapState extends State<TripMap> {
             (old.route.isEmpty || old.route.last != widget.route.last)) ||
         (vehicle != null &&
             (framed == null ||
-                MapHelper.distanceMeters(framed, vehicle) > _followMeters));
+                (widget.centerTarget
+                    ? _needsZoom(vehicle)
+                    : MapHelper.distanceMeters(framed, vehicle) >
+                          TripMap.followMeters(vehicle, widget.target))));
     if (changed) _fit();
   }
+
+  bool _needsZoom(LatLng vehicle) {
+    final size = _framedSize;
+    final zoom = _framedZoom;
+    return size == null ||
+        zoom == null ||
+        TripMap.needsZoom(zoom, _camera(vehicle, size).zoom);
+  }
+
+  CameraPosition _camera(LatLng from, Size size) => legCamera(
+    [from, ...widget.route, widget.target],
+    from: from,
+    to: widget.target,
+    size: size,
+    bearing: _bearing,
+    centerTarget: widget.centerTarget,
+  );
 
   // ── Vehículo ─────────────────────────────────────────────────────────────
 
@@ -289,17 +333,19 @@ class _TripMapState extends State<TripMap> {
     // Antes de animar: si no, cada punto del GPS reiniciaría el movimiento.
     _framedVehicle = vehicle;
     final from = vehicle ?? target;
-    if (_bearing == null ||
-        MapHelper.distanceMeters(from, target) > _minBearingMeters) {
-      _bearing = ProyeccionMercator.bearingDegrees(from, target);
+    // Con el objetivo fijo, el giro se decide una vez por tramo.
+    final turn = widget.centerTarget
+        ? vehicle != null && _bearingTarget != target
+        : _bearing == null ||
+              MapHelper.distanceMeters(from, target) > _minBearingMeters;
+    if (turn) {
+      _bearing = _bearingFrom(from);
+      _bearingTarget = target;
     }
-    final camera = legCamera(
-      [from, ...widget.route, target],
-      from: from,
-      to: target,
-      size: widget.covered.deflateSize(box.size),
-      bearing: _bearing,
-    );
+    final size = widget.covered.deflateSize(box.size);
+    final camera = _camera(from, size);
+    _framedSize = size;
+    _framedZoom = camera.zoom;
     try {
       await controller.animateCamera(
         CameraUpdate.newCameraPosition(camera),
@@ -354,7 +400,9 @@ class _TripMapState extends State<TripMap> {
           child: GoogleMap(
             // Ya girado: al abrir solo se acerca, sin dar la vuelta.
             initialCameraPosition: CameraPosition(
-              target: shown ?? widget.target,
+              target: widget.centerTarget
+                  ? widget.target
+                  : shown ?? widget.target,
               zoom: 15,
               bearing: _initialBearing,
             ),

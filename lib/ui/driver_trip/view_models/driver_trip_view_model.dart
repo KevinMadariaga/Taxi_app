@@ -381,7 +381,12 @@ class DriverTripViewModel extends ChangeNotifier {
         target != to) {
       return;
     }
-    leg.applyRoute([for (final p in traced.value) p.latLng], from, to);
+    leg.applyRoute(
+      [for (final p in traced.value) p.latLng],
+      from,
+      to,
+      start: onBoard ? trip?.client.position?.latLng : null,
+    );
     _notify();
   }
 

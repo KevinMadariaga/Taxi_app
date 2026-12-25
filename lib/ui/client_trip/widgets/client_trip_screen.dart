@@ -290,9 +290,13 @@ class _ClientTripScreenState extends State<ClientTripScreen>
                   else
                     TripMap(
                       vehicle: _vm.driverPosition.value,
-                      heading: _vm.driverHeading.value,
+                      // Sin ruta aún no hay rumbo: mira hacia el objetivo.
+                      heading: _vm.remainingRoute.value.isEmpty
+                          ? null
+                          : _vm.driverHeading.value,
                       target: target,
                       targetIsDestination: _vm.onBoard,
+                      centerTarget: !_vm.onBoard,
                       route: _vm.remainingRoute.value,
                       isMoto: _vm.trip?.isMoto ?? false,
                       vehicle3d: true,

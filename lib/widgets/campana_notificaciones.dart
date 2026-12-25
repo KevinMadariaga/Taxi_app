@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
@@ -188,11 +190,7 @@ class _FilaAviso extends StatelessWidget {
     final nav = Navigator.of(context);
     nav.pop(); // cierra la lista
     if (_abreRegistro) {
-      nav.push(
-        MaterialPageRoute<void>(
-          builder: (_) => const DriverRegistrationScreen(),
-        ),
-      );
+      unawaited(openDriverRegistration(nav));
     } else if (_abreIdentidad) {
       nav.pushNamed(RutasApp.validarIdentidad);
     } else {

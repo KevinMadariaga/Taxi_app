@@ -26,12 +26,16 @@ class AppFeedbackService {
     required bool asDriver,
     required int stars,
     required String message,
-  }) => _db.collection('sugerencias').add({
-    'userId': userId,
-    'tipo': asDriver ? 'conductor' : 'cliente',
-    'mensaje': message,
-    'estrellas': stars,
-    'creadoEn': FieldValue.serverTimestamp(),
-    'visto': false,
-  });
+  }) async {
+    // Con `await`: devolver el futuro de `add` (que trae un documento) hacía
+    // fallar el `timeout` de quien llama.
+    await _db.collection('sugerencias').add({
+      'userId': userId,
+      'tipo': asDriver ? 'conductor' : 'cliente',
+      'mensaje': message,
+      'estrellas': stars,
+      'creadoEn': FieldValue.serverTimestamp(),
+      'visto': false,
+    });
+  }
 }

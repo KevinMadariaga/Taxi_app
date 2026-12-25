@@ -35,6 +35,14 @@ void main() {
     expect(leg.isAtDestination(beside, target), isTrue);
   });
 
+  test('al reabrir la app cerca del destino ya cuenta lo recorrido', () {
+    const pickup = LatLng(4.67, -74.05), near = LatLng(4.6511, -74.05);
+    final leg = DriverLeg()
+      ..applyRoute([near, target], near, target, start: pickup);
+    expect(leg.progress, greaterThan(0.9));
+    expect(leg.isAtDestination(near, target), isTrue);
+  });
+
   test('avanza con el GPS y al cambiar de tramo no queda nada', () {
     const from = LatLng(4.66, -74.05);
     final leg = DriverLeg();

@@ -185,6 +185,19 @@ function vence(recarga, ahora) {
 }
 
 /**
+ * Recargas que la conciliación consulta a Wompi: las pendientes y las
+ * rechazadas de las últimas 72 h, porque el conductor puede pagar en un segundo
+ * intento con la misma referencia y perderse ese evento.
+ */
+function porConciliar(db, ahora) {
+  const recargas = db.collection("recargas");
+  return [
+    recargas.where("estado", "==", "pendiente"),
+    recargas.where("estado", "==", "rechazada").where("creadoEn", ">", new Date(ahora - PLAZO_PENDIENTE_MS)),
+  ];
+}
+
+/**
  * Transacciones de [txs] con un estado distinto del guardado en
  * `recarga.transacciones`: con el mismo estado, `procesarTransaccion` no
  * cambiaría nada de una recarga pendiente (la conciliación las salta).
@@ -248,6 +261,7 @@ module.exports = {
   puedeRecargar,
   nuevaRecarga,
   vence,
+  porConciliar,
   porProcesar,
   idTransaccionValido,
   consultarTransaccion,

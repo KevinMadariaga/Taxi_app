@@ -59,11 +59,15 @@ validación a clientes" y "Terminar membresías"; "Activar comisión" queda para
   hasta 3 avisos (`functions/recordatorios.js`, en `tareasCada30Min`; `usuarios.registroConductorIniciadoAt`).
   Mensajes libres del admin: `enviarMensaje` (push sin ventana, a un tema o hasta 500 elegidos). Fijos, solo los
   de registro a medias. `usuarios.promos: false` = apagó las promociones; no recibe ninguno de los dos.
+- Mapa del cliente mientras espera (`TripMap.centerTarget`): recogida fija en el centro y el conductor viene desde
+  arriba. "¿Qué opinas de Ride?" cada 5 viajes. La conciliación mira también las recargas rechazadas de 72 h.
 - Remote Config en el legacy `core/services/`. Calificar es obligatorio. GPS en segundo plano solo hasta recoger.
 
 ## Aprendizajes y errores a evitar
 - Casos de uso dependen de repositorios, nunca de services ni de UI (`arquitectura_capas_test`).
 - No llamar `dispose()` de un `Command` en el `dispose()` del ViewModel: solo `removeListener`.
 - `resumed` llega también tras un `inactive` corto: refrescar solo si antes hubo `paused`.
+- `Future<void>` que devuelve directo un `add()`: `.timeout(onTimeout: () {})` falla siempre. Usar `async`/`await`.
+- `request.resource.metadata` es `null` en producción sin metadatos propios (el emulador no lo reproduce).
 - Un `set()` con `await` sin red no termina hasta que vuelve la conexión: ponerle `timeout`.
 - Desconectado, el conductor no publica posición: el cliente lo vería disponible.

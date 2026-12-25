@@ -608,8 +608,6 @@ exports.onSolicitudEstadoChange = onDocumentUpdated(
       return null;
     }
 
-    console.log("DEBUG: Datos del documento actual:", JSON.stringify(afterData));
-
     // Obtener estados normalizados
     const estadoAnterior = normalizeEstado(
       beforeData.estado || beforeData.status || ""
@@ -2581,12 +2579,12 @@ async function reintentarCobros(db, config) {
 }
 
 /**
- * Conciliación de recargas (RF-51): cada pendiente se consulta a Wompi, por
- * si el evento se perdió. A las 72 h sin aprobación queda `vencida`; si
+ * Conciliación de recargas (RF-51): las de `wompi.porConciliar` se consultan a
+ * Wompi, por si el evento se perdió. A las 72 h sin aprobación queda `vencida`; si
  * después llega la aprobación, `wompiEventos` la acredita igual (RF-28).
  */
 async function conciliarRecargas(db, llavePrivada) {
-  await porPaginas(db.collection("recargas").where("estado", "==", "pendiente"), async (doc) => {
+  const conciliar = async (doc) => {
     try {
       const recarga = doc.data();
       const txs = await wompi.buscarTransacciones(llavePrivada, doc.id, Object.keys(recarga.transacciones || {}));
@@ -2599,7 +2597,8 @@ async function conciliarRecargas(db, llavePrivada) {
     } catch (err) {
       console.error(`❌ Conciliando la recarga ${doc.id}: ${err.message}`);
     }
-  });
+  };
+  for (const query of wompi.porConciliar(db, Date.now())) await porPaginas(query, conciliar);
 }
 
 /**

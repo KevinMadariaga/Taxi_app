@@ -460,6 +460,8 @@ async function aceptarOferta(db, uid, datos, ahora = Date.now()) {
     const copia = copiaDeOferta(conductorId, conductor, { nuevo, estado: leido.estado });
     tx.set(ref, cambiosAceptarContraoferta(valor, copia), { merge: true });
     escribirEstado(tx, leido.estadoRef, r);
+    // Con su app cerrada nadie más la borra y seguiría saliendo disponible.
+    tx.delete(db.collection("conductores_conectados").doc(conductorId));
     return { ok: true };
   });
 }

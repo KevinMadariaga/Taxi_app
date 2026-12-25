@@ -85,7 +85,7 @@ class DriverMovement {
 
   /// Reemplaza la ruta completa (densificada) usada como referencia para
   /// heading y snap-to-route. No dispara recálculo de ruta restante ni
-  /// heading — para eso ver [publishRemainingRoute] y el recálculo
+  /// heading: lo hacen [publishRemainingRoute] y el recálculo
   /// automático dentro de cada tick.
   void setFullRoute(List<LatLng> denseRoutePoints) {
     _fullRoutePoints = denseRoutePoints;
@@ -97,6 +97,8 @@ class DriverMovement {
   /// sin `force`, respeta el throttle (usado dentro de cada tick).
   void publishRemainingRoute(LatLng current, {bool force = false}) {
     _rebuildRemainingRoute(current, force: force);
+    // Con el conductor detenido no hay paso que lo calcule.
+    _computeHeading();
   }
 
   /// Distancia mínima (m) de [point] a la polilínea completa conocida
@@ -136,6 +138,7 @@ class DriverMovement {
     if (_smoothed == null) {
       _smoothed = target;
       positionNotifier.value = target;
+      _computeHeading();
       return;
     }
 
@@ -435,7 +438,9 @@ class DriverMovement {
       } else if (nearest > 0) {
         target = headingPoints[nearest];
       }
-      if (target != null) {
+      // Al llegar no queda camino adelante: tan cerca el rumbo es ruido, y sobre
+      // el mismo punto da norte. Se queda mirando como venía.
+      if (target != null && _math.haversineMeters(current, target) > 3) {
         headingNotifier.value = _math.bearingBetween(current, target);
       }
     } catch (_) {

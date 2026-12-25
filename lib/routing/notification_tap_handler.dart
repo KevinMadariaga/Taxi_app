@@ -105,12 +105,7 @@ void handlePushTap(Map<String, dynamic> data) {
       nav.pushNamed(RutasApp.saldoConductor);
     case 'completar_conductor':
       unawaited(
-        _pushUnlessOnTrip(
-          nav,
-          () => nav.push(
-            MaterialPageRoute(builder: (_) => const DriverRegistrationScreen()),
-          ),
-        ),
+        _pushUnlessOnTrip(nav, () => unawaited(openDriverRegistration(nav))),
       );
     case 'completar_fotos':
       unawaited(
