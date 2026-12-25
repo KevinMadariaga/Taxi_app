@@ -52,6 +52,44 @@ void main() {
     expect(answers, [false, true]);
   });
 
+  testWidgets('terminar lejos: dice a qué distancia y exige el motivo', (
+    tester,
+  ) async {
+    final answers = <String?>[];
+    void show(BuildContext context) => showFinishElsewhereSheet(
+      context,
+      meters: 812.4,
+      fare: 11000,
+      method: 'Efectivo',
+    ).then(answers.add);
+    Future<void> tap(String text) async {
+      await tester.ensureVisible(find.text(text));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(text));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    await open(tester, show);
+    expect(find.textContaining('Estás a 812 m del destino.'), findsOneWidget);
+    expect(find.textContaining(r'Cobra $11.000 en efectivo.'), findsOneWidget);
+    await tap('Terminar viaje');
+    expect(answers, isEmpty, reason: 'falta el motivo');
+    await tap('El cliente pidió bajarse antes');
+    await tap('Terminar viaje');
+
+    await open(tester, show);
+    await tap('Otro motivo');
+    await tap('Terminar viaje');
+    expect(answers, hasLength(1), reason: 'falta escribirlo');
+    await tester.enterText(find.byType(TextField), ' Vía cerrada ');
+    await tester.pump();
+    await tap('Terminar viaje');
+    await open(tester, show);
+    await tap('Todavía no');
+    expect(answers, ['El cliente pidió bajarse antes', 'Vía cerrada', null]);
+  });
+
   testWidgets('terminar un viaje ajustado explica la diferencia', (
     tester,
   ) async {

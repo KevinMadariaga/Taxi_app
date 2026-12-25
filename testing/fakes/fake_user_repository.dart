@@ -246,6 +246,15 @@ class FakeUserRepository implements UserRepository {
     return result;
   }
 
+  /// Veces que se abrió "Ser conductor".
+  int registrationsStarted = 0;
+
+  @override
+  Future<Result<void>> markDriverRegistrationStarted(String uid) async {
+    registrationsStarted++;
+    return const Result.ok(null);
+  }
+
   @override
   Future<Result<void>> switchToDriver(String uid) => _driverWrite('conductor');
 

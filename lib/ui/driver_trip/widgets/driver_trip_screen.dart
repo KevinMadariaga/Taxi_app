@@ -210,13 +210,30 @@ class _DriverTripScreenState extends State<DriverTripScreen>
   }
 
   Future<void> _finish() async {
+    if (!_vm.isAtDestination) {
+      await _vm.refreshPosition();
+      if (!mounted || _vm.shouldExit) return;
+    }
+    if (!_vm.isAtDestination) {
+      final reason = await showFinishElsewhereSheet(
+        context,
+        meters: _vm.metersToTarget,
+        fare: _vm.trip?.fare ?? 0,
+        method: _vm.trip?.paymentMethod ?? '',
+        adjustment: _vm.trip?.fareAdjustment ?? 0,
+      );
+      if (reason != null && mounted) {
+        await _vm.finish.execute((reason: reason, meters: _vm.metersToTarget));
+      }
+      return;
+    }
     final confirmed = await showFinishSheet(
       context,
       fare: _vm.trip?.fare ?? 0,
       method: _vm.trip?.paymentMethod ?? '',
       adjustment: _vm.trip?.fareAdjustment ?? 0,
     );
-    if (confirmed == true && mounted) await _vm.finish.execute();
+    if (confirmed == true && mounted) await _vm.finish.execute(null);
   }
 
   /// Motivo → confirmación → cancelar. La salida llega con el cambio de estado.

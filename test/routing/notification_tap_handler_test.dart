@@ -94,7 +94,14 @@ void main() {
 
     nav.push(MaterialPageRoute<void>(builder: (_) => const Text('viaje')));
     await tester.pumpAndSettle();
-    for (final type in ['trip_status_change', 'contraoferta', null]) {
+    for (final type in [
+      'trip_status_change',
+      'contraoferta',
+      'completar_perfil',
+      'completar_fotos',
+      'completar_conductor',
+      null,
+    ]) {
       await tap({'type': type});
       expect(find.text('viaje'), findsOne, reason: '$type');
     }
@@ -117,6 +124,12 @@ void main() {
       await tap({'type': type});
       expect(find.text('inicio'), findsOne, reason: type);
     }
+
+    // Registro a medias: a las fotos que faltan.
+    await tap({'type': 'completar_fotos'});
+    expect(find.text('${RutasApp.validarIdentidad} null'), findsOne);
+    nav.pop();
+    await tester.pumpAndSettle();
 
     // Recarga acreditada: a "Mi saldo", por push o por el aviso local.
     await tap({'type': 'recarga_acreditada', 'referencia': 'r1'});

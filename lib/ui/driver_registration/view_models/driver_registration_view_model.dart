@@ -183,6 +183,7 @@ class DriverRegistrationViewModel extends ChangeNotifier {
       case Error(:final error):
         return Result.error(error);
       case Ok(:final value):
+        unawaited(_users.markDriverRegistrationStarted(uid));
         final driver = value.driver;
         _registeredPhoto = driver.vehiclePhotoUrl ?? '';
         _registeredType = driver.isMoto ? VehicleType.moto : VehicleType.carro;

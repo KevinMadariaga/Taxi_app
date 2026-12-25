@@ -7,7 +7,7 @@ void main() {
 
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  Future<void> guardar(String id, {String type = 'promo'}) =>
+  Future<void> guardar(String id, {String type = 'reporte'}) =>
       NotificationInboxService.save(
         id: id,
         title: 'Título $id',
@@ -39,7 +39,7 @@ void main() {
       id: 'v',
       title: ' ',
       body: '',
-      type: 'promo',
+      type: 'reporte',
     );
     for (var i = 0; i < 55; i++) {
       await guardar('$i');
@@ -51,7 +51,8 @@ void main() {
   });
 
   test(
-    'solo guarda soporte, reportes, promociones y decisiones de identidad',
+    'guarda soporte, reportes, registro sin terminar y decisiones de identidad; '
+    'lo que publica el administrador no',
     () async {
       final bandeja = NotificationInboxService.instance;
       for (final type in [
@@ -61,6 +62,7 @@ void main() {
         'conductor_cerca',
         'membresia_activada',
         'identidad_por_revisar',
+        'promo',
       ]) {
         await guardar(type, type: type);
       }
@@ -68,7 +70,9 @@ void main() {
         'soporte_chat_respuesta',
         'soporte_chat',
         'reporte',
-        'promo',
+        'completar_perfil',
+        'completar_conductor',
+        'completar_fotos',
         'identidad_aprobada',
         'identidad_rechazada',
         'identidad_registro_aprobado',
@@ -81,7 +85,9 @@ void main() {
         'soporte_chat_respuesta',
         'soporte_chat',
         'reporte',
-        'promo',
+        'completar_perfil',
+        'completar_conductor',
+        'completar_fotos',
         'identidad_aprobada',
         'identidad_rechazada',
         'identidad_registro_aprobado',
@@ -94,7 +100,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'bandeja_notificaciones':
           '[{"id":"x","titulo":"Viaje","cuerpo":"c","tipo":"trip_status_change",'
-          '"fecha":0},{"id":"p","titulo":"Promo","cuerpo":"c","tipo":"promo",'
+          '"fecha":0},{"id":"p","titulo":"Soporte","cuerpo":"c","tipo":"soporte_chat",'
           '"fecha":0}]',
     });
     final bandeja = NotificationInboxService.instance;

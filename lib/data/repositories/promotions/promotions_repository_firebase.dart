@@ -14,13 +14,9 @@ class PromotionsRepositoryFirebase implements PromotionsRepository {
 
   final PromotionsFirestoreService _service;
 
-  Future<Result<void>> _run(
-    String action,
-    Future<void> Function() write,
-  ) async {
+  Future<Result<T>> _run<T>(String action, Future<T> Function() write) async {
     try {
-      await write();
-      return const Result.ok(null);
+      return Result.ok(await write());
     } catch (e, st) {
       ErrorReporter.report(e, st, reason: 'promociones: $action');
       return Result.error(AppException(adminActionError(e, action: action)));
@@ -56,6 +52,22 @@ class PromotionsRepositoryFirebase implements PromotionsRepository {
       audience: audience,
       days: days,
       image: image,
+    ),
+  );
+
+  @override
+  Future<Result<int?>> sendMessage({
+    required String title,
+    required String body,
+    required PromotionAudience? audience,
+    List<String> userIds = const [],
+  }) => _run(
+    'enviar',
+    () => _service.sendMessage(
+      title: title,
+      body: body,
+      audience: audience,
+      userIds: userIds,
     ),
   );
 

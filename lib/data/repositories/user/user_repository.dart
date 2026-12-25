@@ -96,6 +96,9 @@ abstract class UserRepository {
   /// Tarjeta del vehículo [type] que ya tiene (004 RF-41).
   Future<Result<void>> submitCard(String uid, String type, CardPhotos card);
 
+  /// Abrió "Ser conductor": si no lo envía, se le recuerda con un aviso.
+  Future<Result<void>> markDriverRegistrationStarted(String uid);
+
   /// El cliente que ya registró su vehículo entra como conductor. Sin red
   /// devuelve `Error`.
   Future<Result<void>> switchToDriver(String uid);

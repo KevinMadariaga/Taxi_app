@@ -29,6 +29,9 @@ import 'driver_leg.dart';
 import 'pickup_wait.dart';
 import 'trip_simulation.dart';
 
+/// Por qué terminó lejos del destino y a cuántos metros (`null` sin medir).
+typedef FinishElsewhere = ({String reason, double? meters});
+
 /// El viaje del lado del conductor, de `asignado` a `completado`: recoger al
 /// cliente, pedirle el código y llevarlo, enviando su posición.
 class DriverTripViewModel extends ChangeNotifier {
@@ -57,7 +60,7 @@ class DriverTripViewModel extends ChangeNotifier {
        _penalties = penalties,
        _now = now ?? DateTime.now {
     reportArrival = Command0(_reportArrival)..addListener(_notify);
-    finish = Command0(_finish)..addListener(_notify);
+    finish = Command1(_finish)..addListener(_notify);
     cancel = Command1(_cancel)..addListener(_notify);
     extendWait = Command0(() => _trips.extendWait(tripId, asClient: false))
       ..addListener(_notify);
@@ -85,7 +88,9 @@ class DriverTripViewModel extends ChangeNotifier {
   final TripChatViewModel chat;
 
   late final Command0<void> reportArrival;
-  late final Command0<void> finish;
+
+  /// Lejos del destino recibe por qué y a cuántos metros; en él, `null`.
+  late final Command1<void, FinishElsewhere?> finish;
 
   /// Recibe el motivo.
   late final Command1<void, String> cancel;
@@ -143,7 +148,27 @@ class DriverTripViewModel extends ChangeNotifier {
   String get etaText => leg.eta == null ? '--' : formatEta(leg.eta!);
 
   bool get canReportArrival => leg.canReportArrival(driverPosition, target);
-  bool get canFinish => leg.canFinish(driverPosition, target);
+  bool get isAtDestination => leg.isAtDestination(driverPosition, target);
+
+  /// En línea recta; `null` si no se puede medir.
+  double? get metersToTarget => leg.metersBetween(driverPosition, target);
+
+  bool _locating = false;
+
+  /// Antes de terminar: con otra app de mapas al frente no se envía la
+  /// posición, y la última puede ser de hace varios kilómetros.
+  Future<void> refreshPosition() async {
+    if (_locating) return;
+    _locating = true;
+    _notify();
+    // Sin red el envío no termina: se sigue con lo que haya.
+    await _tracking.sendCurrent().timeout(
+      const Duration(seconds: 6),
+      onTimeout: () {},
+    );
+    _locating = false;
+    _notify();
+  }
 
   /// Cancelar por [reason] le costará en el siguiente viaje.
   bool cancelHasPenalty(String reason) =>
@@ -163,7 +188,11 @@ class DriverTripViewModel extends ChangeNotifier {
       status != null && SolicitudEstado.isSesionActiva(status!) && !shouldExit;
 
   bool get busy =>
-      reportArrival.running || finish.running || cancel.running || _validating;
+      _locating ||
+      reportArrival.running ||
+      finish.running ||
+      cancel.running ||
+      _validating;
 
   /// Error por mostrar; se entrega una sola vez.
   String? takeError() {
@@ -378,10 +407,14 @@ class DriverTripViewModel extends ChangeNotifier {
     return _orFail(result, 'No se pudo reportar la llegada.');
   }
 
-  Future<Result<void>> _finish() async {
+  Future<Result<void>> _finish(FinishElsewhere? elsewhere) async {
     if (shouldExit) return const Result.ok(null);
     return _orFail(
-      await _trips.finish(tripId),
+      await _trips.finish(
+        tripId,
+        reason: elsewhere?.reason,
+        metersFromDestination: elsewhere?.meters,
+      ),
       'No se pudo terminar el viaje.',
     );
   }

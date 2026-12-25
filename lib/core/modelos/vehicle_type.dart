@@ -9,13 +9,13 @@ enum VehicleType {
 
   // Precio base en horario diurno
   int get basePriceDia => switch (this) {
-    VehicleType.carro => 7000,
-    VehicleType.moto => 3000,
+    VehicleType.carro => 8000,
+    VehicleType.moto => 4000,
   };
 
   // Precio base en horario nocturno (18:00 – 06:00)
   int get basePriceNoche => switch (this) {
-    VehicleType.carro => 10000,
+    VehicleType.carro => 10500,
     VehicleType.moto => 5000,
   };
 
@@ -24,8 +24,8 @@ enum VehicleType {
   // con la distancia real del viaje en vez de quedar fijo sin importar qué
   // tan lejos sea el destino.
   int get costoPorKm => switch (this) {
-    VehicleType.carro => 600,
-    VehicleType.moto => 500,
+    VehicleType.carro => 650,
+    VehicleType.moto => 550,
   };
 
   // Valor a usar como string para Firestore

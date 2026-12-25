@@ -45,6 +45,13 @@ void main() {
     });
   }
 
+  testWidgets('al abrirlo queda anotado, para recordarle que lo termine', (
+    tester,
+  ) async {
+    await fakes.pump(tester, const DriverRegistrationScreen());
+    expect(fakes.users.registrationsStarted, 1);
+  });
+
   testWidgets('dice que validar la identidad hace falta para aceptar, válido '
       'en las dos fases (002 RF-47)', (tester) async {
     await fakes.pump(tester, const DriverRegistrationScreen());

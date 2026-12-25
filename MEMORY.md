@@ -54,6 +54,11 @@ validación a clientes" y "Terminar membresías"; "Activar comisión" queda para
 - Panel del admin (2026-12-25, sin probar en teléfono): "Por validar" con pestañas, listas de 10 en 10 (se
   bajan enteras), solicitudes en el mapa. Push por cada validación y solicitud (`functions/avisos_admin.js`);
   `usuarios/{admin}.avisarSolicitudes: false` deja solo las que nadie acepta (llega a los 3-5 min).
+- 2026-12-25: tarifas carro 8.000/10.500/650 km, moto 4.000/5.000/550. "Ya llegué" hasta a 100 m. Terminar
+  a más de 150 m del destino pide motivo (`motivoTerminacion`, `distanciaDestinoMetros`). Registros a medias:
+  hasta 3 avisos (`functions/recordatorios.js`, en `tareasCada30Min`; `usuarios.registroConductorIniciadoAt`).
+  Mensajes libres del admin: `enviarMensaje` (push sin ventana, a un tema o hasta 500 elegidos). Fijos, solo los
+  de registro a medias. `usuarios.promos: false` = apagó las promociones; no recibe ninguno de los dos.
 - Remote Config en el legacy `core/services/`. Calificar es obligatorio. GPS en segundo plano solo hasta recoger.
 
 ## Aprendizajes y errores a evitar

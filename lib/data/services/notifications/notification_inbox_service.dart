@@ -28,12 +28,16 @@ class NotificationInboxService {
 
   /// Lo único que llega a la campana: lo que el usuario querría revisar
   /// después. Solicitudes, estados del viaje, chat del viaje y demás ya se
-  /// atendieron en su pantalla y solo llenaban la lista.
+  /// atendieron en su pantalla y solo llenaban la lista. Lo que publica el
+  /// administrador (`promo`: promociones y mensajes) tampoco.
   static const Set<String> visibleTypes = {
     'soporte_chat_respuesta', // soporte le respondió (quejas, reportes)
     'soporte_chat', // admin: mensaje nuevo de un usuario a soporte
     'reporte', // admin: reporte o queja nueva
-    'promo',
+    // Le falta terminar su registro (`functions/recordatorios.js`).
+    'completar_perfil',
+    'completar_conductor',
+    'completar_fotos',
     // Lo que decidió el administrador, en modo cliente o conductor.
     'identidad_aprobada',
     'identidad_rechazada',

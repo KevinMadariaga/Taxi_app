@@ -79,7 +79,12 @@ abstract class TripRepository {
   /// Con el código correcto empieza el tramo al destino.
   Future<Result<PickupCodeResult>> startRide(String tripId, String code);
 
-  Future<Result<void>> finish(String tripId);
+  /// [reason] y [metersFromDestination]: si lo terminó lejos del destino.
+  Future<Result<void>> finish(
+    String tripId, {
+    String? reason,
+    double? metersFromDestination,
+  });
 
   /// Se acabó la espera que empezó en [waitingSince]. No hace nada si el
   /// cliente alcanzó a confirmar o si se dio más tiempo.

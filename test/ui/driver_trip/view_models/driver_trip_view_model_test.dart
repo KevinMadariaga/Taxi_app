@@ -256,14 +256,36 @@ void main() {
       await emit(_trip(SolicitudEstado.enRuta));
       expect(vm.target, _destination.latLng);
       expect(vm.leg.route.last, _destination.latLng);
-      expect(vm.canFinish, isFalse, reason: 'recién arranca');
+      expect(vm.isAtDestination, isFalse, reason: 'recién arranca');
     });
 
     test('junto al destino se puede terminar, una sola vez', () async {
       await emit(_trip(SolicitudEstado.enRuta, driver: _destination));
-      expect(vm.canFinish, isTrue);
-      await Future.wait([vm.finish.execute(), vm.finish.execute()]);
+      expect(vm.isAtDestination, isTrue);
+      await Future.wait([vm.finish.execute(null), vm.finish.execute(null)]);
       expect(trips.statuses, [SolicitudEstado.completado]);
+      expect(trips.finishedElsewhere, (reason: null, meters: null));
+    });
+
+    test('al volver de otra app se lee el GPS antes de decidir', () async {
+      await emit(_trip(SolicitudEstado.enRuta));
+      expect(vm.isAtDestination, isFalse);
+      tracking.onSendCurrent = () =>
+          trips.emit(_trip(SolicitudEstado.enRuta, driver: _destination));
+      final refreshed = vm.refreshPosition();
+      expect(vm.busy, isTrue);
+      await refreshed;
+      await pumpEventQueue();
+      expect(vm.busy, isFalse);
+      expect(vm.isAtDestination, isTrue);
+    });
+
+    test('lejos del destino termina con el motivo y la distancia', () async {
+      await emit(_trip(SolicitudEstado.enRuta));
+      final meters = vm.metersToTarget;
+      expect(meters, greaterThan(150));
+      await vm.finish.execute((reason: 'Vía cerrada', meters: meters));
+      expect(trips.finishedElsewhere, (reason: 'Vía cerrada', meters: meters));
     });
 
     test('avanzar por la ruta no pide otra; desviarse sí, con pausa', () async {
@@ -291,7 +313,7 @@ void main() {
       () async {
         await emit(_trip(SolicitudEstado.enRuta, destination: null));
         expect(vm.mapTarget, _pickup.latLng);
-        expect(vm.canFinish, isTrue);
+        expect(vm.isAtDestination, isTrue);
         await vm.openNavigation();
         expect(apps.navigations, isEmpty);
         expect(vm.takeError(), contains('Guíate por la dirección'));
@@ -308,7 +330,7 @@ void main() {
     test('si no se pudo terminar, lo dice', () async {
       await emit(_trip(SolicitudEstado.enRuta));
       trips.fail = true;
-      await vm.finish.execute();
+      await vm.finish.execute(null);
       expect(vm.takeError(), contains('No se pudo terminar el viaje'));
       expect(vm.busy, isFalse);
     });

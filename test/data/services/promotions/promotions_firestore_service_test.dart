@@ -26,6 +26,34 @@ void main() {
     });
   });
 
+  test('un mensaje va al público o a los elegidos', () async {
+    final sent = <Map<String, Object?>>[];
+    final service = PromotionsFirestoreService(
+      firestore: FakeFirebaseFirestore(),
+      callMessage: (data) async {
+        sent.add(data);
+        return {'ok': true, 'enviados': data.containsKey('uids') ? 1 : null};
+      },
+    );
+    Future<int?> send(PromotionAudience? audience) => service.sendMessage(
+      title: 'Hola',
+      body: 'Texto',
+      audience: audience,
+      userIds: ['a', 'b'],
+    );
+    expect(await send(null), 1);
+    expect(await send(PromotionAudience.clients), isNull);
+    expect(sent, [
+      {
+        'titulo': 'Hola',
+        'cuerpo': 'Texto',
+        'audiencia': 'usuarios',
+        'uids': ['a', 'b'],
+      },
+      {'titulo': 'Hola', 'cuerpo': 'Texto', 'audiencia': 'clientes'},
+    ]);
+  });
+
   test('vistas en el teléfono: misma clave, solo las últimas 30', () async {
     SharedPreferences.setMockInitialValues({
       'promociones_vistas': [for (var i = 0; i < 30; i++) 'p$i'],

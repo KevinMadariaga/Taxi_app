@@ -71,6 +71,7 @@ const {
   identidadDecidir,
   onConfigComisionEscrita,
   tareasCada30Min,
+  enviarMensaje,
   onCuentaEliminada,
   onNuevaSolicitudCreada,
   cancelarSolicitudesBuscandoInactivas,
@@ -85,7 +86,7 @@ async function limpiar() {
   archivos.clear();
   pushes.length = 0;
   alMarcar = null;
-  for (const col of ["solicitudes", "conductores_estado", "usuarios", "conductores_conectados", "config", "sanciones_conductores", "administradores", "eventos_procesados"]) {
+  for (const col of ["solicitudes", "conductores_estado", "usuarios", "conductores_conectados", "config", "sanciones_conductores", "administradores", "eventos_procesados", "limites"]) {
     const snap = await db.collection(col).get();
     await Promise.all(snap.docs.map((d) => db.recursiveDelete(d.ref)));
   }
@@ -1365,4 +1366,50 @@ test("una tarjeta suelta avisa a los administradores; con el registro no, ya avi
   subir("tarjetas/u/t1/reverso.jpg");
   await llamar(tarjetaEnviar, "u", { envioId: "t1", tipo: "moto" });
   assert.deepEqual(pushA("tok-adm"), ["Alirio envió la tarjeta de su vehículo."]);
+});
+
+test("enviarMensaje: solo un administrador, a los elegidos que reciben avisos", async () => {
+  await sembrarRoles();
+  await db.doc("usuarios/a").set({ rol: "cliente", fcmToken: "t-a" });
+  await db.doc("usuarios/b").set({ rol: "conductor", fcmToken: "t-b" });
+  await db.doc("usuarios/apagado").set({ rol: "cliente", fcmToken: "t-apagado", promos: false });
+  await db.doc("usuarios/otro").set({ rol: "cliente", fcmToken: "t-otro" });
+  const datos = { titulo: "¿Fiesta?", cuerpo: "Vuelve con Ride.", audiencia: "usuarios", uids: ["a", "b", "apagado", "noexiste", "a"] };
+  pushes.length = 0;
+  for (const uid of [null, "cli", "con", "falso"]) await assert.rejects(llamar(enviarMensaje, uid, datos));
+  for (const malo of [{ uids: [] }, { uids: ["a/b"] }, { uids: [1] }, { audiencia: "toString" }, { cuerpo: " " }]) {
+    await assert.rejects(llamar(enviarMensaje, "adm", { ...datos, ...malo }), { code: "invalid-argument" });
+  }
+  assert.equal(pushes.length, 0);
+
+  assert.deepEqual(await llamar(enviarMensaje, "adm", datos), { ok: true, enviados: 2 });
+  assert.deepEqual(pushes.map((m) => m.token).sort(), ["t-a", "t-b"]);
+  assert.deepEqual([pushes[0].data.type, pushes[0].notification.title], ["promo", "¿Fiesta?"]);
+
+  pushes.length = 0;
+  assert.deepEqual(await llamar(enviarMensaje, "adm", { ...datos, audiencia: "clientes" }), { ok: true, enviados: null });
+  assert.equal(pushes[0].condition, "'promos_clientes' in topics");
+});
+
+test("recordatorios: perfil, 'Ser conductor' y fotos a medias, una vez por espera", async () => {
+  const { enviarRecordatorios } = require("./recordatorios");
+  const hace2h = Timestamp.fromMillis(Date.now() - 2 * 60 * 60 * 1000);
+  await db.doc("usuarios/perfil").set({ rol: "cliente", isProfileComplete: false, createdAt: hace2h, fcmToken: "t-perfil" });
+  await db.doc("usuarios/completo").set({ rol: "cliente", isProfileComplete: true, createdAt: hace2h, fcmToken: "t-completo" });
+  await db.doc("usuarios/reciente").set({ rol: "cliente", isProfileComplete: false, createdAt: Timestamp.now(), fcmToken: "t-reciente" });
+  await db.doc("usuarios/form").set({ rol: "cliente", isProfileComplete: true, registroConductorIniciadoAt: hace2h, fcmToken: "t-form" });
+  await db.doc("usuarios/envio").set({ rol: "conductor", isProfileComplete: true, solicitudConductor: true, registroConductorIniciadoAt: hace2h, fcmToken: "t-envio" });
+  await db.doc("conductores_estado/envio").set(require("./registro_conductor").cambiosPorEnvio(null, hace2h, "app", "moto"));
+  const enviados = [];
+  const enviar = async (m) => enviados.push(...m);
+
+  assert.equal(await enviarRecordatorios(db, enviar), 3);
+  assert.deepEqual(enviados.map((m) => [m.token, m.data.type]).sort(),
+    [["t-envio", "completar_fotos"], ["t-form", "completar_conductor"], ["t-perfil", "completar_perfil"]]);
+  assert.equal((await db.doc("usuarios/perfil").get()).get("recordatorios.perfil.n"), 1);
+  assert.equal((await db.doc("usuarios/envio").get()).get("registroConductorIniciadoAt"), undefined);
+
+  // Enseguida no se repite; al día siguiente, el segundo.
+  assert.equal(await enviarRecordatorios(db, enviar), 0);
+  assert.equal(await enviarRecordatorios(db, enviar, Date.now() + 24 * 60 * 60 * 1000), 4);
 });

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/data/services/notifications/notification_inbox_service.dart';
-import 'package:taxi_app/data/services/notifications/push_service.dart';
+import 'package:taxi_app/ui/driver_registration/widgets/driver_registration_screen.dart';
 import 'package:taxi_app/domain/models/inbox_notification.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 
@@ -156,7 +156,7 @@ class _FilaAviso extends StatelessWidget {
       return Icons.chat_bubble_rounded;
     }
     if (tipo.startsWith('identidad_')) return Icons.verified_user_rounded;
-    if (tipo == 'promo') return Icons.local_offer_rounded;
+    if (tipo.startsWith('completar_')) return Icons.assignment_ind_rounded;
     if (tipo == 'membresia_activada') return Icons.verified_rounded;
     if (tipo == 'nueva_solicitud' || tipo.startsWith('trip')) {
       return Icons.local_taxi_rounded;
@@ -174,20 +174,25 @@ class _FilaAviso extends StatelessWidget {
         '${fecha.month.toString().padLeft(2, '0')}';
   }
 
-  /// Soporte abre el chat en vivo; una promoción, su ventana; la identidad por
-  /// corregir, su validación.
+  /// Soporte abre el chat en vivo; la identidad por corregir o las fotos
+  /// que faltan, su validación; el registro de conductor, su formulario.
   bool get _abreChatSoporte => aviso.type == 'soporte_chat_respuesta';
-  bool get _abrePromocion => aviso.type == 'promo' && aviso.entity.isNotEmpty;
+  bool get _abreRegistro => aviso.type == 'completar_conductor';
   bool get _abreIdentidad =>
+      aviso.type == 'completar_fotos' ||
       aviso.type == 'identidad_rechazada' ||
       aviso.type == 'identidad_desbloqueada';
-  bool get _tocable => _abreChatSoporte || _abrePromocion || _abreIdentidad;
+  bool get _tocable => _abreChatSoporte || _abreRegistro || _abreIdentidad;
 
   void _abrir(BuildContext context) {
     final nav = Navigator.of(context);
     nav.pop(); // cierra la lista
-    if (_abrePromocion) {
-      PushService.instance.openPromotion(aviso.entity, evenIfSeen: true);
+    if (_abreRegistro) {
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const DriverRegistrationScreen(),
+        ),
+      );
     } else if (_abreIdentidad) {
       nav.pushNamed(RutasApp.validarIdentidad);
     } else {

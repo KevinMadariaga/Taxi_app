@@ -172,6 +172,7 @@ lib/
 │   ├── core/widgets/waiting_sheet.dart       # espera en la recogida, cliente y conductor
 │   ├── core/widgets/payment_method_sheet.dart # con qué se paga, al pedir y durante el viaje
 │   ├── core/widgets/party_avatar.dart        # foto o iniciales del cliente o conductor
+│   ├── core/widgets/reason_tile.dart         # motivo que se marca (reporte, terminar en otro lugar)
 │   ├── core/widgets/cancel_trip_sheet.dart   # motivo y confirmación de cancelar el viaje
 │   ├── core/widgets/pending_rating_dialog.dart # no olvides calificar tu última carrera
 │   ├── core/widgets/penalty_notice.dart      # aviso y nota de la penalización
@@ -257,6 +258,9 @@ lib/
 │   ├── admin_promotions/                     # promociones: enviadas, detalle y crear
 │   │   ├── view_models/{admin_promotions,promotion_editor}_view_model.dart
 │   │   └── widgets/{admin_promotions_screen,promotion_editor_screen}.dart
+│   ├── admin_message/                        # mensaje libre a todos, a un grupo o a los elegidos
+│   │   ├── view_models/admin_message_view_model.dart
+│   │   └── widgets/{admin_message_screen,message_recipients_screen}.dart
 │   ├── vehicles/                             # Mis vehículos del conductor
 │   │   ├── view_models/vehicles_view_model.dart
 │   │   └── widgets/vehicles_screen.dart

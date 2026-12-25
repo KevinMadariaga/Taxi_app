@@ -131,8 +131,17 @@ class FakeTripRepository implements TripRepository {
       });
 
   @override
-  Future<Result<void>> finish(String tripId) =>
-      _run(() => statuses.add(SolicitudEstado.completado));
+  Future<Result<void>> finish(
+    String tripId, {
+    String? reason,
+    double? metersFromDestination,
+  }) => _run(() {
+    statuses.add(SolicitudEstado.completado);
+    finishedElsewhere = (reason: reason, meters: metersFromDestination);
+  });
+
+  /// Con qué se terminó el último viaje.
+  ({String? reason, double? meters})? finishedElsewhere;
 
   @override
   Future<Result<void>> markNoResponse(

@@ -209,7 +209,26 @@ class TripFirestoreService {
         'fechaCalificacionCliente': FieldValue.serverTimestamp(),
       });
 
-  Future<void> setStatus(String tripId, String status) {
+  /// Termina el viaje. Lejos del destino guarda además por qué y a cuántos
+  /// metros (`motivoTerminacion`, `distanciaDestinoMetros`).
+  Future<void> finish(
+    String tripId, {
+    String? reason,
+    double? metersFromDestination,
+  }) => setStatus(
+    tripId,
+    SolicitudEstado.completado,
+    extra: {
+      'motivoTerminacion': ?reason,
+      'distanciaDestinoMetros': ?metersFromDestination?.round(),
+    },
+  );
+
+  Future<void> setStatus(
+    String tripId,
+    String status, {
+    Map<String, dynamic> extra = const {},
+  }) {
     final normalized = SolicitudEstado.normalize(status);
     return _trip(tripId).set({
       'estado': normalized,
@@ -223,6 +242,7 @@ class TripFirestoreService {
       // completos. Después solo lo mueve [extendWait].
       if (normalized == SolicitudEstado.enEspera)
         'esperaIniciadaEn': FieldValue.serverTimestamp(),
+      ...extra,
     }, SetOptions(merge: true));
   }
 

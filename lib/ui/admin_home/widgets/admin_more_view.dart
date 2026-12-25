@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:taxi_app/ui/admin_ads/widgets/admin_ads_screen.dart';
+import 'package:taxi_app/ui/admin_message/widgets/admin_message_screen.dart';
 import 'package:taxi_app/ui/admin_promotions/widgets/admin_promotions_screen.dart';
 import 'package:taxi_app/ui/admin_stats/widgets/admin_stats_screen.dart';
 import 'package:taxi_app/core/app_colores.dart';
@@ -80,6 +81,12 @@ class AdminMoreView extends StatelessWidget {
                 titulo: 'Publicar',
                 children: [
                   option(
+                    Icons.send_outlined,
+                    'Enviar mensaje',
+                    'Notificación a todos, a un grupo o a quienes elijas',
+                    const AdminMessageScreen(),
+                  ),
+                  option(
                     Icons.view_carousel_outlined,
                     'Anuncios',
                     'Los que ven los clientes al abrir la app',
@@ -88,7 +95,7 @@ class AdminMoreView extends StatelessWidget {
                   option(
                     Icons.campaign_outlined,
                     'Promoción',
-                    'Aviso a clientes o conductores',
+                    'Notificación y ventana con imagen en el inicio',
                     const AdminPromotionsScreen(),
                   ),
                 ],

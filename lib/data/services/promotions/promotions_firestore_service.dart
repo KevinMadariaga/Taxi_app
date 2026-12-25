@@ -15,13 +15,16 @@ class PromotionsFirestoreService {
   PromotionsFirestoreService({
     FirebaseFirestore? firestore,
     Future<void> Function(Map<String, Object?> data)? callSend,
+    Future<Object?> Function(Map<String, Object?> data)? callMessage,
     String? Function()? currentUid,
   }) : _db = firestore ?? FirebaseFirestore.instance,
        _callSend = callSend,
+       _callMessage = callMessage,
        _uid = currentUid ?? (() => FirebaseAuth.instance.currentUser?.uid);
 
   final FirebaseFirestore _db;
   final Future<void> Function(Map<String, Object?>)? _callSend;
+  final Future<Object?> Function(Map<String, Object?>)? _callMessage;
   final String? Function() _uid;
 
   // Perezoso: Storage se toca solo al subir o borrar una imagen.
@@ -88,6 +91,29 @@ class PromotionsFirestoreService {
     await FirebaseFunctions.instance
         .httpsCallable('enviarPromocion')
         .call(data);
+  }
+
+  /// Solo notificación (`enviarMensaje`). [audience] `null`: a [userIds].
+  Future<int?> sendMessage({
+    required String title,
+    required String body,
+    required PromotionAudience? audience,
+    required List<String> userIds,
+  }) async {
+    final data = <String, Object?>{
+      'titulo': title,
+      'cuerpo': body,
+      'audiencia': audience?.value ?? 'usuarios',
+      if (audience == null) 'uids': userIds,
+    };
+    final call = _callMessage;
+    final answer = call != null
+        ? await call(data)
+        : (await FirebaseFunctions.instance
+                  .httpsCallable('enviarMensaje')
+                  .call<Object?>(data))
+              .data;
+    return answer is Map ? (answer['enviados'] as num?)?.toInt() : null;
   }
 
   /// Corrige una ya enviada (no vuelve a notificar). [newImage] reemplaza la

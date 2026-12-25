@@ -30,7 +30,13 @@ class FakeDriverTrackingRepository
   }
 
   @override
-  Future<void> sendCurrent() async => currentSent++;
+  Future<void> sendCurrent() async {
+    currentSent++;
+    onSendCurrent?.call();
+  }
+
+  /// Lo que pasa al leer el GPS, como mover el viaje a la posición nueva.
+  void Function()? onSendCurrent;
 
   @override
   Future<void> stop() async => active = false;

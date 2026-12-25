@@ -7,24 +7,24 @@ void main() {
   final noche = DateTime(2026, 9, 19, 20);
 
   test('el sugerido suma los kilómetros y redondea a la centena', () {
-    expect(suggestedFare(VehicleType.carro, now: dia), 7000);
-    // 7000 + 2,89 × 600 = 8734.
-    expect(suggestedFare(VehicleType.carro, distanceKm: 2.89, now: dia), 8700);
-    expect(suggestedFare(VehicleType.moto, distanceKm: 4, now: noche), 7000);
+    expect(suggestedFare(VehicleType.carro, now: dia), 8000);
+    // 8000 + 2,89 × 650 = 9878.
+    expect(suggestedFare(VehicleType.carro, distanceKm: 2.89, now: dia), 9900);
+    expect(suggestedFare(VehicleType.moto, distanceKm: 4, now: noche), 7200);
   });
 
   group('minFare', () {
     test('usa la tarifa base diurna entre 06:00 y 18:00', () {
-      expect(minFare(VehicleType.carro, now: dia), 7000);
-      expect(minFare(VehicleType.moto, now: dia), 3000);
+      expect(minFare(VehicleType.carro, now: dia), 8000);
+      expect(minFare(VehicleType.moto, now: dia), 4000);
     });
 
     test('usa la nocturna desde las 18:00 y hasta las 06:00', () {
-      expect(minFare(VehicleType.carro, now: noche), 10000);
+      expect(minFare(VehicleType.carro, now: noche), 10500);
       expect(minFare(VehicleType.moto, now: noche), 5000);
       expect(
         minFare(VehicleType.carro, now: DateTime(2026, 9, 19, 5, 59)),
-        10000,
+        10500,
       );
     });
   });
@@ -36,11 +36,11 @@ void main() {
       // crear la solicitud (viaje largo en moto). El techo es anti
       // fat-finger, no un recorte retroactivo.
       expect(
-        validateFare('70000', type: VehicleType.moto, now: dia),
+        validateFare('90000', type: VehicleType.moto, now: dia),
         contains('máximo'),
       );
       expect(
-        validateFare('70000', type: VehicleType.moto, now: dia, floor: 70000),
+        validateFare('90000', type: VehicleType.moto, now: dia, floor: 90000),
         isNull,
       );
     });
@@ -48,7 +48,7 @@ void main() {
     test('es 20x el sugerido y crece con la distancia', () {
       final corto = maxFare(VehicleType.carro, distanceKm: 0, now: dia);
       final largo = maxFare(VehicleType.carro, distanceKm: 10, now: dia);
-      expect(corto, 7000 * 20);
+      expect(corto, 8000 * 20);
       expect(largo, greaterThan(corto));
     });
   });
@@ -65,15 +65,15 @@ void main() {
 
     test('rechaza por debajo del mínimo del vehículo', () {
       expect(validar('1'), contains('mínimo'));
-      expect(validar('6999'), contains('carro'));
-      expect(validar('2999', type: VehicleType.moto), contains('moto'));
+      expect(validar('7999'), contains('carro'));
+      expect(validar('3999', type: VehicleType.moto), contains('moto'));
       // Lo que para moto es válido, para carro no.
-      expect(validar('3000', type: VehicleType.moto), isNull);
-      expect(validar('3000'), isNotNull);
+      expect(validar('4000', type: VehicleType.moto), isNull);
+      expect(validar('4000'), isNotNull);
     });
 
     test('rechaza por encima del techo anti fat-finger', () {
-      expect(validar('140001'), contains('máximo'));
+      expect(validar('160001'), contains('máximo'));
     });
 
     test('acepta un valor en rango, con o sin separadores', () {
@@ -84,12 +84,12 @@ void main() {
 
     test('el mismo monto pasa de día y falla de noche', () {
       expect(
-        validateFare('7000', type: VehicleType.carro, distanceKm: 0, now: dia),
+        validateFare('8000', type: VehicleType.carro, distanceKm: 0, now: dia),
         isNull,
       );
       expect(
         validateFare(
-          '7000',
+          '8000',
           type: VehicleType.carro,
           distanceKm: 0,
           now: noche,

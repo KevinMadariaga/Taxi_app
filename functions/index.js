@@ -60,6 +60,7 @@ const { SIN_ACEPTAR_MS, avisoSolicitud, avisoSinAceptar, tokensDeAdministradores
 const identidad = require("./identidad");
 const registro = require("./registro_conductor");
 const tarjetas = require("./tarjetas");
+const recordatorios = require("./recordatorios");
 const { randomUUID } = require("node:crypto");
 const {
   etapa: etapaEnVivo,
@@ -2659,6 +2660,8 @@ exports.tareasCada30Min = onSchedule(
       ["recargas", () => conciliarRecargas(db, wompiPrivateKey.value())],
       ["cobros", () => reintentarCobros(db, config)],
       ["tarjetas", barrerTarjetas],
+      ["recordatorios", () => (recordatorios.tocaRevisar(Date.now())
+        ? recordatorios.enviarRecordatorios(db, (mensajes) => getMessaging().sendEach(mensajes)) : null)],
     ];
     for (const [nombre, parte] of partes) {
       try {
@@ -2690,6 +2693,7 @@ exports.tareasCada30Min = onSchedule(
 // que no hace falta recorrer tokens. Solo un admin puede mandarla: el rol se
 // lee de `usuarios/{uid}.rol`, igual que `isAdminRole()` en las reglas.
 const PROMOCIONES_POR_HORA = 5;
+const MENSAJES_POR_HORA = 10;
 
 const TEMAS_PROMO = {
   clientes: "'promos_clientes' in topics",
@@ -2778,6 +2782,68 @@ exports.enviarPromocion = onCall(
       `📣 Promoción ${ref.id} (${audiencia}) enviada por ${uid}: "${titulo}" (${messageId})`
     );
     return { ok: true, id: ref.id };
+  }
+);
+
+/**
+ * Mensaje libre del administrador: solo notificación, sin ventana en el
+ * inicio. A un público (por su tema) o a los de `uids`. De tipo `promo` sin
+ * `promocionId`, para que las versiones ya instaladas lo muestren. Devuelve a cuántos les llegó, o `null` si fue a un público.
+ */
+exports.enviarMensaje = onCall(
+  { region: "us-central1", timeoutSeconds: 30 },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) {
+      throw new HttpsError("unauthenticated", "Se requiere sesión iniciada.");
+    }
+    const db = getFirestore();
+    await exigirAdmin(db, uid);
+
+    const titulo = String(request.data?.titulo ?? "").trim().slice(0, 80);
+    const cuerpo = String(request.data?.cuerpo ?? "").trim().slice(0, 300);
+    const audiencia = String(request.data?.audiencia ?? "");
+    const pedidos = request.data?.uids;
+    const uids = Array.isArray(pedidos) ? [...new Set(pedidos)] : [];
+    if (!titulo || !cuerpo) {
+      throw new HttpsError("invalid-argument", "Faltan título o mensaje.");
+    }
+    if (audiencia === "usuarios") {
+      if (!uids.length || uids.length > 500 || !uids.every((u) => typeof u === "string" && u && !u.includes("/"))) {
+        throw new HttpsError("invalid-argument", "Elige entre 1 y 500 usuarios.");
+      }
+    } else if (!Object.hasOwn(TEMAS_PROMO, audiencia)) {
+      throw new HttpsError("invalid-argument", "Público inválido.");
+    }
+
+    const cupo = await consumirCupo(`enviarMensaje:${uid}`, { max: MENSAJES_POR_HORA, ventanaMs: 60 * 60 * 1000 });
+    if (!cupo.permitido) {
+      const minutos = Math.max(1, Math.ceil(cupo.reintentarEnMs / 60000));
+      throw new HttpsError(
+        "resource-exhausted",
+        `Llegaste al límite de ${MENSAJES_POR_HORA} mensajes por hora. Podrás enviar otro en ${minutos} min.`
+      );
+    }
+
+    const { token, ...mensaje } = buildFcmMessage({
+      title: titulo,
+      body: cuerpo,
+      type: "promo",
+      // Uno nuevo no reemplaza al anterior en la bandeja.
+      entidad: `mensaje_${Date.now()}`,
+      channelId: "taxi_system_channel",
+    });
+    if (audiencia !== "usuarios") {
+      await getMessaging().send({ ...mensaje, condition: TEMAS_PROMO[audiencia] });
+      console.log(`📣 Mensaje (${audiencia}) enviado por ${uid}: "${titulo}"`);
+      return { ok: true, enviados: null };
+    }
+    const perfiles = await db.getAll(...uids.map((u) => db.collection("usuarios").doc(u)));
+    const tokens = [...new Set(perfiles.filter((d) => recordatorios.recibe(d.data())).map((d) => d.get("fcmToken")))];
+    const enviados = tokens.length
+      ? (await getMessaging().sendEachForMulticast({ ...mensaje, tokens })).successCount : 0;
+    console.log(`📣 Mensaje a ${enviados} de ${uids.length} usuarios enviado por ${uid}: "${titulo}"`);
+    return { ok: true, enviados };
   }
 );
 

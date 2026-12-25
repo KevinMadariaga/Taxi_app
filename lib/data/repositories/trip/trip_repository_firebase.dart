@@ -133,9 +133,17 @@ class TripRepositoryFirebase implements TripRepository {
       });
 
   @override
-  Future<Result<void>> finish(String tripId) => _run(
+  Future<Result<void>> finish(
+    String tripId, {
+    String? reason,
+    double? metersFromDestination,
+  }) => _run(
     'terminar',
-    () => _service.setStatus(tripId, SolicitudEstado.completado),
+    () => _service.finish(
+      tripId,
+      reason: reason,
+      metersFromDestination: metersFromDestination,
+    ),
   );
 
   @override

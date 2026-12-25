@@ -9,6 +9,7 @@ import 'package:taxi_app/data/services/notifications/push_service.dart';
 import 'package:taxi_app/data/services/notifications/support_alerts_service.dart';
 import 'package:taxi_app/ui/admin_inbox/widgets/admin_inbox_screen.dart';
 import 'package:taxi_app/ui/app_update/widgets/mandatory_update_screen.dart';
+import 'package:taxi_app/ui/driver_registration/widgets/driver_registration_screen.dart';
 import 'package:taxi_app/ui/trip_chat/widgets/trip_chat_screen.dart';
 
 /// Al tocar una notificación local abre su pantalla. Payload:
@@ -102,6 +103,20 @@ void handlePushTap(Map<String, dynamic> data) {
       unawaited(_driverHomeUnlessOnTrip(nav));
     case 'recarga_acreditada':
       nav.pushNamed(RutasApp.saldoConductor);
+    case 'completar_conductor':
+      unawaited(
+        _pushUnlessOnTrip(
+          nav,
+          () => nav.push(
+            MaterialPageRoute(builder: (_) => const DriverRegistrationScreen()),
+          ),
+        ),
+      );
+    case 'completar_fotos':
+      unawaited(
+        _pushUnlessOnTrip(nav, () => nav.pushNamed(RutasApp.validarIdentidad)),
+      );
+    // `completar_perfil` no navega: la app abre en esa pantalla.
     case 'identidad_rechazada' || 'identidad_desbloqueada':
       nav.pushNamed(RutasApp.validarIdentidad);
     case 'identidad_aprobada' ||
@@ -135,6 +150,12 @@ NavigatorState? _navigator() =>
 void _openSupportChat(NavigatorState nav) {
   if (SupportAlertsService.instance.isChatOpen) return;
   nav.pushNamed(RutasApp.soporteChat);
+}
+
+/// [push], salvo durante un viaje: taparía su pantalla.
+Future<void> _pushUnlessOnTrip(NavigatorState nav, VoidCallback push) async {
+  if (await nav.context.read<SessionRepository>().hasActiveTrip()) return;
+  if (nav.mounted && !MandatoryUpdateScreen.isOpen) push();
 }
 
 /// A la lista de solicitudes, pero nunca durante un viaje: su pantalla está

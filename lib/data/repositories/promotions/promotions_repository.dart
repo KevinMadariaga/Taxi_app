@@ -20,6 +20,15 @@ abstract class PromotionsRepository {
     Uint8List? image,
   });
 
+  /// Solo notificación, sin ventana en el inicio: a [audience] o, si es `null`,
+  /// a los de [userIds]. Devuelve a cuántos de [userIds] les llegó.
+  Future<Result<int?>> sendMessage({
+    required String title,
+    required String body,
+    required PromotionAudience? audience,
+    List<String> userIds = const [],
+  });
+
   /// No vuelve a notificar. [days] `null` deja la vigencia como estaba.
   Future<Result<void>> update(
     Promotion promo, {

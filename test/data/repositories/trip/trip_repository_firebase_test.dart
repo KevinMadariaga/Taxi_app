@@ -26,9 +26,13 @@ class _SpyService extends TripFirestoreService {
   }
 
   @override
-  Future<void> setStatus(String tripId, String status) {
+  Future<void> setStatus(
+    String tripId,
+    String status, {
+    Map<String, dynamic> extra = const {},
+  }) {
     writes.add(status);
-    return super.setStatus(tripId, status);
+    return super.setStatus(tripId, status, extra: extra);
   }
 }
 
@@ -222,7 +226,24 @@ void main() {
     expect(data['estado'], SolicitudEstado.completado);
     expect(data['completedAt'], isA<Timestamp>());
     expect(data['fecha de terminacion'], isA<Timestamp>());
+    expect(data.containsKey('motivoTerminacion'), isFalse);
   });
+
+  test(
+    'terminar lejos del destino guarda por qué y a cuántos metros',
+    () async {
+      await seed(SolicitudEstado.enRuta);
+      await repo.finish(
+        'v1',
+        reason: 'Vía cerrada',
+        metersFromDestination: 812.4,
+      );
+      final data = await saved();
+      expect(data['estado'], SolicitudEstado.completado);
+      expect(data['motivoTerminacion'], 'Vía cerrada');
+      expect(data['distanciaDestinoMetros'], 812);
+    },
+  );
 
   test('los datos del conductor no borran los demás', () async {
     await db.collection('solicitudes').doc('v1').set({

@@ -75,11 +75,9 @@ class DriverTripCard extends StatelessWidget {
     }
     if (status == SolicitudEstado.enRuta) {
       return (
-        label: vm.canFinish
-            ? 'Terminar viaje'
-            : 'Acércate para terminar el viaje',
+        label: 'Terminar viaje',
         icon: Icons.flag_rounded,
-        onTap: vm.canFinish ? onFinish : null,
+        onTap: onFinish,
       );
     }
     // Mientras la pantalla sale: no se puede reportar la llegada a un viaje

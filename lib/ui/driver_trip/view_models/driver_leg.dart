@@ -4,21 +4,20 @@ import 'package:taxi_app/ui/core/trip_metrics.dart';
 import 'package:taxi_app/ui/core/trip_route_math.dart';
 
 /// Tramo que maneja el conductor, hasta el cliente o hasta el destino: su ruta,
-/// cuánto lleva recorrido y si ya puede cerrarlo.
+/// cuánto lleva recorrido y si ya llegó.
 class DriverLeg {
   static const _math = TripRouteMath();
 
-  /// Para reportar la llegada: evita reportarla desde lejos.
-  static const _arrivalRadius = 50.0;
+  /// Para reportar la llegada: la esquina o la otra acera valen, desde lejos no.
+  static const _arrivalRadius = 100.0;
 
-  /// Para terminar: cubre parar en la portería, la esquina o la otra acera.
-  static const _finishRadius = 60.0;
-  static const _finishEta = Duration(minutes: 5);
-  static const _finishProgress = 0.6;
+  /// Hasta aquí es el destino; más lejos se termina diciendo por qué.
+  static const _destinationRadius = 150.0;
 
-  /// Con un tramo más corto el porcentaje no dice nada: pasa al reabrir la app
-  /// ya cerca del destino.
-  static const _minMeasurable = 200.0;
+  /// A más de [_besideRadius] solo vale si recorrió buena parte del tramo: en
+  /// un viaje corto se está a 150 m del destino sin haberse movido.
+  static const _besideRadius = 60.0;
+  static const _doneProgress = 0.6;
 
   /// Más lejos del camino ya es un desvío, no ruido del GPS.
   static const _offRouteMeters = 40.0;
@@ -47,8 +46,7 @@ class DriverLeg {
   bool needsRoute(LatLng to) =>
       _full.length < 2 || _math.haversineMeters(_to!, to) > 20;
 
-  /// Al cambiar de tramo no queda nada del anterior: su tiempo, casi cero,
-  /// dejaba terminar el viaje al arrancar.
+  /// Al cambiar de tramo no queda nada del anterior.
   void reset() {
     route = const [];
     distanceMeters = null;
@@ -102,37 +100,23 @@ class DriverLeg {
     }
   }
 
+  /// En línea recta; `null` sin una de las dos ubicaciones.
+  double? metersBetween(LatLng? driver, LatLng? target) =>
+      driver == null || target == null
+      ? null
+      : _math.haversineMeters(driver, target);
+
   bool canReportArrival(LatLng? driver, LatLng? target) =>
-      driver != null &&
-      target != null &&
-      _math.haversineMeters(driver, target) <= _arrivalRadius;
+      (metersBetween(driver, target) ?? double.infinity) <= _arrivalRadius;
 
-  bool canFinish(LatLng? driver, LatLng? target) {
-    // Sin coordenadas del destino no van a llegar nunca: se deja terminar,
-    // o el conductor tendría que cancelar un viaje que sí hizo.
+  /// Termina en el destino. Sin las coordenadas del destino no hay con qué
+  /// comparar; sin las del conductor, tendrá que decir por qué termina.
+  bool isAtDestination(LatLng? driver, LatLng? target) {
     if (target == null) return true;
-    // Sin la del conductor se espera al próximo punto del GPS: terminar es
-    // cobrar.
-    if (driver == null) return false;
-    return canFinishWith(
-      distance: _math.haversineMeters(driver, target),
-      eta: eta,
-      progress: progress,
-      measurable: (_startDistance ?? 0) > _minMeasurable,
-    );
-  }
-
-  /// Estar cerca no basta: en un viaje corto se cumple sin haberse movido. Por
-  /// eso además se exige haber recorrido buena parte del tramo.
-  static bool canFinishWith({
-    required double distance,
-    required Duration? eta,
-    required double progress,
-    required bool measurable,
-  }) {
-    final inRadius = distance <= _finishRadius;
-    if (!measurable) return inRadius;
-    final near = inRadius || (eta != null && eta <= _finishEta);
-    return near && progress >= _finishProgress;
+    final meters = metersBetween(driver, target);
+    if (meters == null || meters > _destinationRadius) return false;
+    return meters <= _besideRadius ||
+        _startDistance == null ||
+        progress >= _doneProgress;
   }
 }

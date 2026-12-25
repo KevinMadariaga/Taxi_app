@@ -530,19 +530,53 @@ class PushService {
   static const String _clientPromosTopic = 'promos_clientes';
   static const String _driverPromosTopic = 'promos_conductores';
 
+  /// Qué vale entre lo guardado en la cuenta ([server]) y en el teléfono
+  /// ([local]), y si hay que guardarlo en la cuenta. Manda la cuenta, salvo que
+  /// lo acabe de cambiar ([changed]) o que lo apagara en una versión que solo lo
+  /// guardaba en el teléfono.
+  static ({bool enabled, bool save}) promosChoice({
+    required bool? server,
+    required bool? local,
+    required bool changed,
+  }) {
+    final enabled = changed ? local ?? true : server ?? local ?? true;
+    return (enabled: enabled, save: enabled != (server ?? true));
+  }
+
   /// Suscribe al tema de promos del rol actual (y saca del otro) según la
-  /// preferencia. Se repite en cada login y al cambiar de rol:
+  /// preferencia; [changed]: el usuario la acaba de cambiar. Se repite en cada login y al cambiar de rol:
   /// `deleteToken()` al cerrar sesión borra las suscripciones.
-  Future<void> syncPromos() async {
+  Future<void> syncPromos({bool changed = false}) async {
     try {
       final uid = FirebaseAuth.instance.currentUser?.uid;
       if (uid == null) return;
       final prefs = await SharedPreferences.getInstance();
-      final activadas = prefs.getBool(promosKey) ?? true;
       final doc = await FirebaseFirestore.instance
           .collection('usuarios')
           .doc(uid)
           .get();
+      final server = doc.data()?['promos'];
+      final (enabled: activadas, :save) = promosChoice(
+        server: server is bool ? server : null,
+        local: prefs.getBool(promosKey),
+        changed: changed,
+      );
+      await prefs.setBool(promosKey, activadas);
+      // Para lo que se envía a una cuenta y no a un tema (`enviarMensaje`). Sin
+      // esperarla: sin red no termina y no dejaría cambiar el tema.
+      if (doc.exists && save) {
+        unawaited(
+          doc.reference
+              .update({'promos': activadas})
+              .catchError(
+                (Object e, StackTrace st) => ErrorReporter.report(
+                  e,
+                  st,
+                  reason: 'PushService: guardar promos',
+                ),
+              ),
+        );
+      }
       final esConductor =
           '${doc.data()?['rol'] ?? ''}'.toLowerCase() == 'conductor';
       final propio = esConductor ? _driverPromosTopic : _clientPromosTopic;
@@ -587,7 +621,10 @@ class PushService {
     const limit = Duration(seconds: 3);
     // Al volver a entrar hay que guardarlo otra vez.
     try {
-      await (await SharedPreferences.getInstance()).remove(_savedTokenKey);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_savedTokenKey);
+      // Es de la cuenta: la siguiente en este teléfono no la hereda.
+      await prefs.remove(promosKey);
     } catch (_) {}
     final user = FirebaseAuth.instance.currentUser;
     final uid = user?.uid;
@@ -798,6 +835,9 @@ class PushService {
     if (typesWithOwnAlert.contains(type)) {
       return;
     }
+
+    // "Completa tu registro" es para quien se fue; con la app abierta, sobra.
+    if (type.startsWith('completar_')) return;
 
     // El usuario está leyendo ese chat: no notificar lo que ya ve.
     if (type == 'trip_chat_message' && _openChats.containsKey(solicitudId)) {

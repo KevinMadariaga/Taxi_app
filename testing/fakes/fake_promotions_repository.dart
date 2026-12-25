@@ -52,6 +52,24 @@ class FakePromotionsRepository implements PromotionsRepository {
     return const Result.ok(null);
   }
 
+  final messages =
+      <({String title, PromotionAudience? audience, List<String> userIds})>[];
+
+  /// A cuántos les llegó el siguiente mensaje.
+  int? reached;
+
+  @override
+  Future<Result<int?>> sendMessage({
+    required String title,
+    required String body,
+    required PromotionAudience? audience,
+    List<String> userIds = const [],
+  }) async {
+    if (fail) return const Result.error(_error);
+    messages.add((title: title, audience: audience, userIds: userIds));
+    return Result.ok(reached);
+  }
+
   @override
   Future<Result<void>> update(
     Promotion promo, {

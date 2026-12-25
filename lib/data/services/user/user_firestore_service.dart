@@ -472,6 +472,12 @@ class UserFirestoreService {
     'updatedAt': FieldValue.serverTimestamp(),
   }, SetOptions(merge: true));
 
+  /// Para recordarle que lo termine (`functions/recordatorios.js`); el servidor
+  /// lo borra cuando lo envía.
+  Future<void> markDriverRegistrationStarted(String uid) => _doc(uid).set({
+    'registroConductorIniciadoAt': FieldValue.serverTimestamp(),
+  }, SetOptions(merge: true));
+
   Future<void> switchToDriver(String uid) => _doc(uid).set({
     'rol': UserRole.driver.value,
     'updatedAt': FieldValue.serverTimestamp(),

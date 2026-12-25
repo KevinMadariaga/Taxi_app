@@ -229,6 +229,11 @@ class UserRepositoryFirebase implements UserRepository {
   );
 
   @override
+  Future<Result<void>> markDriverRegistrationStarted(String uid) => _guard(
+    () => _users.markDriverRegistrationStarted(uid).timeout(_writeTimeout),
+  );
+
+  @override
   Future<Result<void>> switchToDriver(String uid) => _guard(() async {
     await _users.switchToDriver(uid).timeout(_writeTimeout);
     unawaited((_syncPromos ?? PushService.instance.syncPromos)());
