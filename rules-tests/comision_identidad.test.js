@@ -299,6 +299,44 @@ describe('foto del conductor en la solicitud (002 RF-28, RF-45, CA-13)', () => {
   });
 });
 
+describe('vehículo del conductor en la solicitud (004)', () => {
+  const CLAVES = ['placa', 'placaVehiculo', 'vehiclePlate', 'placa_auto', 'fotoVehiculo', 'foto_carro',
+    'vehiclePhotoUrl', 'fotoAuto', 'modeloVehiculo'];
+  const cambiar = (uid, cambios) => como(env, uid).doc('solicitudes/s2').update({
+    ...cambios, updatedAt: FieldValue.serverTimestamp(),
+  });
+  beforeEach(async () => {
+    await sembrarEstado(env, CONDUCTOR, { ...VALIDADO, tarjetaEnUso: true });
+    await sembrar(env, 'solicitudes/s2', {
+      ...solicitud({ estado: 'en ruta' }),
+      conductor: { id: CONDUCTOR, nombre: 'Ana', placa: 'ABC123', fotoVehiculo: 'https://carro.jpg', modeloVehiculo: 'Spark' },
+    });
+  });
+
+  for (const [fase, config] of [
+    ['con la tarjeta exigida, antes de terminar membresías', { entradaEnVigor: null, exigirTarjeta: true }],
+    ['con la tarjeta exigida, tras terminar membresías',
+      { entradaEnVigor: null, finMembresia: new Date(Date.now() - HORA), exigirTarjeta: true }],
+    ['desde la entrada en vigor', {}],
+  ]) {
+    test(`${fase}: el asignado no cambia placa, foto ni modelo; lo demás sí`, async () => {
+      await sembrarComision(env, config);
+      for (const clave of CLAVES) await assertFails(cambiar(CONDUCTOR, { [`conductor.${clave}`]: 'XYZ999' }));
+      await assertFails(cambiar(CONDUCTOR, { 'conductor.placa': FieldValue.delete() }));
+      await assertFails(cambiar(CLIENTE, { 'conductor.placa': 'XYZ999' }));
+      await assertSucceeds(cambiar(CONDUCTOR, {
+        'conductor.nombre': 'Ana Díaz', 'conductor.colorVehiculo': 'Rojo', 'conductor.lat': 8.2, 'conductor.lng': -73.3,
+      }));
+      await assertSucceeds(cambiar(CONDUCTOR, { estado: 'completado' }));
+    });
+  }
+
+  test('sin ninguna de las dos, como hoy', async () => {
+    await sembrarComision(env, { entradaEnVigor: null });
+    await assertSucceeds(cambiar(CONDUCTOR, { 'conductor.placa': 'XYZ999' }));
+  });
+});
+
 describe('transiciones de estado (RF-37, CA-24)', () => {
   beforeEach(async () => {
     await sembrarComision(env);
@@ -454,9 +492,9 @@ describe('colecciones del servidor (RF-34, RF-36; 002 RF-33)', () => {
 const FIN = { entradaEnVigor: null, finMembresia: new Date(Date.now() - HORA) };
 
 /** `aceptarSolicitud` de la versión vieja del conductor. */
-const asignarse = (uid) => como(env, uid).doc('solicitudes/s1').update({
+const asignarse = (uid, vehiculo = {}) => como(env, uid).doc('solicitudes/s1').update({
   estado: 'asignado',
-  conductor: { id: uid, nombre: 'Conductor' },
+  conductor: { id: uid, nombre: 'Conductor', ...vehiculo },
   estadoContraoferta: 'sin_contraoferta',
   contraoferta: { estado: 'sin_contraoferta', updatedAt: FieldValue.serverTimestamp() },
   'fecha de aceptacion conductor': FieldValue.serverTimestamp(),
@@ -846,6 +884,17 @@ describe('tarjeta del vehículo en uso (004 D-22)', () => {
     await sembrarEstado(env, OTRO_CONDUCTOR, CON_TARJETA);
     await assertSucceeds(contraofertar(OTRO_CONDUCTOR));
     await assertSucceeds(asignarse(OTRO_CONDUCTOR));
+  });
+
+  test('fase previa con la exigencia: quien se asigna lleva el vehículo de su perfil', async () => {
+    const vehiculo = { placa: 'ABC123', fotoVehiculo: 'https://carro.jpg', modeloVehiculo: 'Spark' };
+    await sembrarComision(env, { ...FIN, ...EXIGE });
+    await sembrarEstado(env, OTRO_CONDUCTOR, CON_TARJETA);
+    await sembrar(env, `usuarios/${OTRO_CONDUCTOR}`, { rol: 'conductor', ...vehiculo });
+    await assertFails(asignarse(OTRO_CONDUCTOR));
+    await assertFails(asignarse(OTRO_CONDUCTOR, { ...vehiculo, placa: 'XYZ999' }));
+    await assertFails(asignarse(OTRO_CONDUCTOR, { ...vehiculo, foto_carro: 'https://otra.jpg' }));
+    await assertSucceeds(asignarse(OTRO_CONDUCTOR, vehiculo));
   });
 
   test('fase previa, antes del fin de la membresía: la tarjeta no cuenta (rama de hoy)', async () => {

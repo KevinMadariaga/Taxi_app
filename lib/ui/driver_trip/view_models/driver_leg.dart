@@ -78,7 +78,7 @@ class DriverLeg {
     // vueltas contaba como avance.
     final straight = math.max(
       _math.haversineMeters(from, to),
-      start == null ? 0.0 : _math.haversineMeters(start, to),
+      metersBetween(start, to) ?? 0,
     );
     if (straight > 0) _startDistance ??= straight;
     measure(from, to);

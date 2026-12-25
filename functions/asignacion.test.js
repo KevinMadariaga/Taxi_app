@@ -335,6 +335,21 @@ test("copia del conductor: mismas claves que la app; en modo nuevo, la foto apro
   });
 });
 
+test("las cuentas del conductor no van en la oferta: entran al asignarlo, con el vehículo de su perfil", () => {
+  const conductor = copiaConductor("con", perfil, { nuevo: false });
+  assert.ok(conductor.pagos);
+  const c = cambiosContraoferta("con", 8000, conductor);
+  assert.equal(c.contraoferta.conductor.pagos, undefined);
+  assert.equal(c.contraofertas.con.conductor.pagos, undefined);
+  assert.equal(c.contraofertas.con.conductor.placa, "ABC123");
+
+  const falsa = { id: "con", nombre: "Ana", placa: "XYZ999", foto_carro: "https://otra.jpg", pagos: { nequi: "1" } };
+  assert.deepEqual(copiaDeOferta("con", falsa, { nuevo: false, perfil }), {
+    id: "con", nombre: "Ana", placa: "ABC123", modeloVehiculo: "Spark", colorVehiculo: "Rojo",
+    fotoVehiculo: "https://usuarios/carro.jpg", pagos: { nequi: "3001234567", banco: "", cuenta: "" },
+  });
+});
+
 test("sin promedio en el perfil, el de sus viajes completados (como la app)", () => {
   const viajes = [
     { estado: "completado", calificacion: 5 },

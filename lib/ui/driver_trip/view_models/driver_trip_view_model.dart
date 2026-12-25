@@ -249,7 +249,7 @@ class DriverTripViewModel extends ChangeNotifier {
   }
 
   /// El cliente solo puede leer la copia de la solicitud: si el conductor
-  /// corrige su nombre o su placa a mitad del viaje, hay que actualizarla.
+  /// corrige su nombre a mitad del viaje, hay que actualizarla.
   void _onProfile(DriverProfile profile) {
     final before = _profile;
     _profile = profile;

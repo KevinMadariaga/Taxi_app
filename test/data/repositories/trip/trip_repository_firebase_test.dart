@@ -268,11 +268,16 @@ void main() {
   });
 
   test(
-    'la foto del conductor no se copia: la del viaje es la aprobada',
+    'la foto y el vehículo no se copian: los del viaje son los aprobados',
     () async {
       await db.collection('solicitudes').doc('v1').set({
         'estado': SolicitudEstado.asignado,
-        'conductor': {'id': 'c1', 'nombre': 'Juan', 'foto': 'aprobada.jpg'},
+        'conductor': {
+          'id': 'c1',
+          'nombre': 'Juan',
+          'foto': 'aprobada.jpg',
+          'placa': 'ABC123',
+        },
       });
       await repo.updateDriver(
         'v1',
@@ -281,11 +286,17 @@ void main() {
           id: 'c1',
           name: 'Juan Pérez',
           photoUrl: 'nueva.jpg',
+          plate: 'XYZ999',
+          vehiclePhotoUrl: 'otro.jpg',
+          vehicleModel: 'Logan',
         ),
       );
       final conductor = (await saved())['conductor'] as Map;
       expect(conductor['nombre'], 'Juan Pérez');
       expect(conductor['foto'], 'aprobada.jpg');
+      expect(conductor['placa'], 'ABC123');
+      expect(conductor.keys, isNot(contains('fotoVehiculo')));
+      expect(conductor.keys, isNot(contains('modeloVehiculo')));
     },
   );
 

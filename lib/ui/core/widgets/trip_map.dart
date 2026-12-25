@@ -193,27 +193,26 @@ class _TripMapState extends State<TripMap> {
       return;
     }
     final vehicle = widget.vehicle;
-    final framed = _framedVehicle;
     final changed =
         old.target != widget.target ||
         // Se compara el final: el principio se va gastando al avanzar.
         (widget.route.isNotEmpty &&
             (old.route.isEmpty || old.route.last != widget.route.last)) ||
-        (vehicle != null &&
-            (framed == null ||
-                (widget.centerTarget
-                    ? _needsZoom(vehicle)
-                    : MapHelper.distanceMeters(framed, vehicle) >
-                          TripMap.followMeters(vehicle, widget.target))));
+        (vehicle != null && _outOfFrame(vehicle));
     if (changed) _fit();
   }
 
-  bool _needsZoom(LatLng vehicle) {
-    final size = _framedSize;
-    final zoom = _framedZoom;
-    return size == null ||
-        zoom == null ||
-        TripMap.needsZoom(zoom, _camera(vehicle, size).zoom);
+  /// El vehículo ya se movió lo suficiente para reacomodar la cámara.
+  bool _outOfFrame(LatLng vehicle) {
+    final framed = _framedVehicle;
+    if (framed == null) return true;
+    if (widget.centerTarget) {
+      // Se guardan junto con [_framedVehicle], en [_tryFit].
+      final needed = _camera(vehicle, _framedSize!).zoom;
+      return TripMap.needsZoom(_framedZoom!, needed);
+    }
+    return MapHelper.distanceMeters(framed, vehicle) >
+        TripMap.followMeters(vehicle, widget.target);
   }
 
   CameraPosition _camera(LatLng from, Size size) => legCamera(

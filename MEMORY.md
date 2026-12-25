@@ -61,6 +61,8 @@ validación a clientes" y "Terminar membresías"; "Activar comisión" queda para
   de registro a medias. `usuarios.promos: false` = apagó las promociones; no recibe ninguno de los dos.
 - Mapa del cliente mientras espera (`TripMap.centerTarget`): recogida fija en el centro y el conductor viene desde
   arriba. "¿Qué opinas de Ride?" cada 5 viajes. La conciliación mira también las recargas rechazadas de 72 h.
+- Contraoferta sin `pagos` (la solicitud abierta la leen otros conductores): entran al aceptarla, con el vehículo del
+  perfil. Con "Exigir tarjeta" o la comisión, las reglas no dejan cambiar placa, foto ni modelo en el viaje.
 - Remote Config en el legacy `core/services/`. Calificar es obligatorio. GPS en segundo plano solo hasta recoger.
 
 ## Aprendizajes y errores a evitar

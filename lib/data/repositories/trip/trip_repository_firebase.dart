@@ -69,11 +69,8 @@ class TripRepositoryFirebase implements TripRepository {
     }
 
     compare('nombre', before.name, after.name);
-    // La foto no: el cliente ve la aprobada (spec 002 RF-28) y, desde la
-    // comisión, las reglas rechazan cambiarla y con ella todo lo demás.
-    compare('placa', before.plate, after.plate);
-    compare('fotoVehiculo', before.vehiclePhotoUrl, after.vehiclePhotoUrl);
-    compare('modeloVehiculo', before.vehicleModel, after.vehicleModel);
+    // Ni su foto ni la placa, la foto y el modelo del vehículo: el cliente ve
+    // lo aprobado (specs 002 RF-28 y 004) y las reglas rechazarían todo.
     compare('colorVehiculo', before.vehicleColor, after.vehicleColor);
     if (changes.isEmpty) return const Result.ok(null);
     return _run(

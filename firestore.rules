@@ -373,7 +373,25 @@ service cloud.firestore {
           ((id == request.auth.uid &&
               aceptaParaSiMismo(request.resource.data.diff(resource.data).affectedKeys())) ||
             (isOwner() && aceptaOfertaVigente(id))) &&
-          puedeRecibir(id, c);
+          puedeRecibir(id, c) &&
+          (id != request.auth.uid || vehiculoDeSuPerfil(c));
+      }
+
+      // Con `exigirTarjeta`, quien se asigna escribiendo la solicitud lleva la
+      // placa, la foto y el modelo de su perfil: cambiarlos allí le quita
+      // `tarjetaEnUso` (004 D-18).
+      function vehiculoDeSuPerfil(c) {
+        return c.get('exigirTarjeta', false) != true ||
+          mismoVehiculo(request.resource.data.conductor,
+            get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data);
+      }
+
+      function mismoVehiculo(copia, perfil) {
+        return copia.get('placa', '') == perfil.get('placa', '') &&
+          copia.get('fotoVehiculo', '') == perfil.get('fotoVehiculo', '') &&
+          copia.get('modeloVehiculo', '') == perfil.get('modeloVehiculo', '') &&
+          !copia.keys().hasAny(['placaVehiculo', 'vehiclePlate', 'placa_auto',
+            'foto_carro', 'vehiclePhotoUrl', 'fotoAuto']);
       }
 
       // Lo que escriben 1.0.7 a 1.0.12 (`aceptarContraofertaDeConductor`): la
@@ -477,10 +495,24 @@ service cloud.firestore {
       // de las claves con que se lee; el resto de `conductor` (posición,
       // nombre) sí.
       function fotoConductorIntacta() {
+        return !cambiaDelConductor(['foto', 'fotoUrl', 'photoUrl', 'photo', 'imagen']);
+      }
+
+      // Ya asignado, el vehículo que ve el cliente es el que se revisó al
+      // aceptar (004). Rige con la tarjeta exigida, aunque la comisión no haya
+      // empezado. El color no se revisa.
+      function vehiculoIntacto(c) {
+        return (!vigente(c) && c.get('exigirTarjeta', false) != true) ||
+          idConductor(resource.data) == null ||
+          !cambiaDelConductor(['placa', 'placaVehiculo', 'vehiclePlate', 'placa_auto',
+            'fotoVehiculo', 'foto_carro', 'vehiclePhotoUrl', 'fotoAuto', 'modeloVehiculo']);
+      }
+
+      function cambiaDelConductor(claves) {
         let antes = resource.data.get('conductor', {});
         let despues = request.resource.data.get('conductor', {});
-        return !(despues is map ? despues : {}).diff(antes is map ? antes : {})
-          .affectedKeys().hasAny(['foto', 'fotoUrl', 'photoUrl', 'photo', 'imagen']);
+        return (despues is map ? despues : {}).diff(antes is map ? antes : {})
+          .affectedKeys().hasAny(claves);
       }
 
       // El admin solo lee: viajes en curso y ficha del conductor en el panel.
@@ -545,7 +577,7 @@ service cloud.firestore {
         return (isOwner() || isAssignedConductor() ||
             (isSignedIn() && conductorAjenoPuedeEscribir(c))) &&
           sinReasignar() && noTocaCalificacionCliente() &&
-          noTocaElValor() && penalizacionANombrePropio() &&
+          noTocaElValor() && penalizacionANombrePropio() && vehiculoIntacto(c) &&
           (vigente(c)
             ? transicionPermitida() && sinTocarAsignacion() &&
               fotoConductorIntacta()

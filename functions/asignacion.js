@@ -208,6 +208,24 @@ function calificacionUnaVez(db, uid) {
   };
 }
 
+/** Vehículo del perfil: el que se compara con la tarjeta aprobada al aceptar. */
+function vehiculoDe(p) {
+  const fotoVehiculo = texto(p.fotoVehiculo, p.vehiclePhotoUrl);
+  return {
+    placa: texto(p.placa) ?? "",
+    modeloVehiculo: texto(p.modeloVehiculo) ?? "",
+    colorVehiculo: texto(p.colorVehiculo) ?? "",
+    ...(fotoVehiculo ? { fotoVehiculo } : {}),
+  };
+}
+
+/** Cuentas para pagarle, si registró alguna. */
+function pagosDe(p) {
+  if (!p.pagos || typeof p.pagos !== "object") return {};
+  const pagos = { nequi: texto(p.pagos.nequi) ?? "", banco: texto(p.pagos.banco) ?? "", cuenta: texto(p.pagos.cuenta) ?? "" };
+  return pagos.nequi || pagos.cuenta ? { pagos } : {};
+}
+
 /**
  * Copia del conductor que queda en la solicitud (`_driverPayload` de la app).
  * [calificacion]: la de sus viajes, si el perfil no tiene promedio.
@@ -218,32 +236,37 @@ function copiaConductor(uid, perfil, { nuevo, estado, posicion, calificacion: de
   const p = perfil || {};
   const nombre = texto(p.nombre);
   const foto = nuevo ? texto(estado && estado.fotoAprobadaUrl) : fotoDePerfil(p);
-  const fotoVehiculo = texto(p.fotoVehiculo, p.vehiclePhotoUrl);
   const delPerfil = calificacion(p);
   const { promedio, total } = delPerfil.total > 0 || !deViajes ? delPerfil : deViajes;
-  const pagos = p.pagos && typeof p.pagos === "object"
-    ? { nequi: texto(p.pagos.nequi) ?? "", banco: texto(p.pagos.banco) ?? "", cuenta: texto(p.pagos.cuenta) ?? "" }
-    : null;
   return {
     id: uid,
     nombre: nombre ? [nombre, texto(p.apellido)].filter(Boolean).join(" ") : "",
     ...(foto ? { foto } : {}),
-    placa: texto(p.placa) ?? "",
-    modeloVehiculo: texto(p.modeloVehiculo) ?? "",
-    colorVehiculo: texto(p.colorVehiculo) ?? "",
+    ...vehiculoDe(p),
     ...(posicion ? { lat: posicion.lat, lng: posicion.lng } : {}),
-    ...(fotoVehiculo ? { fotoVehiculo } : {}),
     calificacionPromedio: promedio,
     totalCalificaciones: total,
-    ...(pagos && (pagos.nequi || pagos.cuenta) ? { pagos } : {}),
+    ...pagosDe(p),
   };
 }
 
 const CLAVES_FOTO = ["foto", "fotoUrl", "photoUrl", "photo", "imagen"];
 
-/** Conductor congelado en la oferta; en modo nuevo, con la foto aprobada. */
-function copiaDeOferta(uid, conductor, { nuevo, estado } = {}) {
+// Con las que la app lee el vehículo y las cuentas.
+const CLAVES_DEL_PERFIL = ["placa", "placaVehiculo", "vehiclePlate", "placa_auto", "fotoVehiculo", "foto_carro",
+  "vehiclePhotoUrl", "fotoAuto", "modeloVehiculo", "colorVehiculo", "pagos"];
+
+/**
+ * Conductor congelado en la oferta; en modo nuevo, con la foto aprobada. El
+ * vehículo y las cuentas salen de [perfil]: la oferta no trae cuentas y una
+ * versión vieja pudo escribirla con cualquier placa.
+ */
+function copiaDeOferta(uid, conductor, { nuevo, estado, perfil } = {}) {
   const copia = conductor && typeof conductor === "object" ? { ...conductor } : { id: uid };
+  if (perfil) {
+    for (const k of CLAVES_DEL_PERFIL) delete copia[k];
+    Object.assign(copia, vehiculoDe(perfil), pagosDe(perfil));
+  }
   if (!nuevo) return copia;
   for (const k of CLAVES_FOTO) delete copia[k];
   const foto = texto(estado && estado.fotoAprobadaUrl);
@@ -262,8 +285,11 @@ function cambiosAceptar(conductor) {
   };
 }
 
-/** `sendCounteroffer` de la app del conductor (se escribe con merge). */
-function cambiosContraoferta(uid, valor, conductor) {
+/**
+ * `sendCounteroffer` de la app del conductor (se escribe con merge). Sin sus
+ * cuentas: la solicitud sigue abierta y la leen otros conductores.
+ */
+function cambiosContraoferta(uid, valor, { pagos: _, ...conductor }) {
   const oferta = {
     estado: "pendiente_cliente",
     valor,
@@ -341,12 +367,15 @@ async function leerConductor(tx, db, uid, solicitudId, estado) {
   return { estadoRef, estado, pendiente, otraActiva };
 }
 
-function escribirEstado(tx, estadoRef, r) {
+/** Al quedar asignado: su estado, el cobro pendiente y su presencia. */
+function escribirAsignacion(tx, estadoRef, r) {
   if (r.movimiento) {
     tx.set(estadoRef.collection("movimientos").doc(r.movimiento.id),
       { ...r.movimiento.datos, creadoEn: FieldValue.serverTimestamp() });
   }
   tx.update(estadoRef, r.cambios);
+  // Con su app cerrada nadie más la borra y seguiría saliendo disponible.
+  tx.delete(estadoRef.firestore.collection("conductores_conectados").doc(estadoRef.id));
 }
 
 /** `aceptarSolicitud`: el conductor [uid] se asigna al valor que vio. */
@@ -366,7 +395,6 @@ async function aceptar(db, uid, datos, ahora = Date.now()) {
     const config = configSnap.data();
     const solicitud = solSnap.data();
     const perfil = perfilSnap.data() || {};
-    const presencia = db.collection("conductores_conectados").doc(uid);
     const nuevo = modoNuevo(config, uid, ahora);
 
     revisarAbierta(solicitud);
@@ -378,8 +406,7 @@ async function aceptar(db, uid, datos, ahora = Date.now()) {
     if (!nuevo) revisarHabilitado(perfil, sancionSnap.data(), ahora);
     const cal = await calificacionDe(perfil);
     tx.update(ref, cambiosAceptar(copiaConductor(uid, perfil, { nuevo, estado, posicion, calificacion: cal })));
-    escribirEstado(tx, estadoRef, r);
-    tx.delete(presencia);
+    escribirAsignacion(tx, estadoRef, r);
     return { primera: r.primera };
   });
 }
@@ -457,11 +484,9 @@ async function aceptarOferta(db, uid, datos, ahora = Date.now()) {
     } catch (e) {
       noDisponible(e);
     }
-    const copia = copiaDeOferta(conductorId, conductor, { nuevo, estado: leido.estado });
+    const copia = copiaDeOferta(conductorId, conductor, { nuevo, estado: leido.estado, perfil: perfilSnap.data() });
     tx.set(ref, cambiosAceptarContraoferta(valor, copia), { merge: true });
-    escribirEstado(tx, leido.estadoRef, r);
-    // Con su app cerrada nadie más la borra y seguiría saliendo disponible.
-    tx.delete(db.collection("conductores_conectados").doc(conductorId));
+    escribirAsignacion(tx, leido.estadoRef, r);
     return { ok: true };
   });
 }

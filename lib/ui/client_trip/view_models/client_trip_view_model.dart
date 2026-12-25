@@ -125,7 +125,7 @@ class ClientTripViewModel extends ChangeNotifier {
   List<LatLng>? _measuredRoute;
 
   ValueListenable<LatLng?> get driverPosition => _movement.positionNotifier;
-  ValueListenable<double> get driverHeading => _movement.headingNotifier;
+  ValueListenable<double?> get driverHeading => _movement.headingNotifier;
   ValueListenable<List<LatLng>> get remainingRoute =>
       _movement.remainingRoutePointsNotifier;
 

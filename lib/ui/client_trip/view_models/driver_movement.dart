@@ -29,7 +29,9 @@ class DriverMovement {
   final DateTime Function() _now;
 
   final ValueNotifier<LatLng?> positionNotifier = ValueNotifier<LatLng?>(null);
-  final ValueNotifier<double> headingNotifier = ValueNotifier<double>(0.0);
+
+  /// `null` mientras no se sabe: el mapa lo pone a mirar hacia su objetivo.
+  final ValueNotifier<double?> headingNotifier = ValueNotifier(null);
   final ValueNotifier<List<LatLng>> remainingRoutePointsNotifier =
       ValueNotifier<List<LatLng>>(const []);
 
@@ -424,7 +426,7 @@ class DriverMovement {
           ? _fullRoutePoints
           : remainingRoutePointsNotifier.value;
       if (current == null || headingPoints.length < 2) {
-        headingNotifier.value = 0.0;
+        headingNotifier.value = null;
         return;
       }
 
@@ -444,7 +446,7 @@ class DriverMovement {
         headingNotifier.value = _math.bearingBetween(current, target);
       }
     } catch (_) {
-      headingNotifier.value = 0.0;
+      headingNotifier.value = null;
     }
   }
 }
