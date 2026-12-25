@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
+import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/domain/models/managed_user.dart';
 import 'package:taxi_app/ui/admin_home/widgets/admin_navigation.dart';
 import 'package:taxi_app/ui/admin_users/view_models/admin_users_view_model.dart';
 import 'package:taxi_app/ui/core/widgets/completed_trips_body.dart';
 import 'package:taxi_app/ui/core/widgets/load_error.dart';
+import 'package:taxi_app/ui/core/widgets/paged_list.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
 
 import 'client_sheet.dart';
@@ -24,6 +26,7 @@ class _AdminUsersViewState extends State<AdminUsersView> {
   late final _vm = AdminUsersViewModel(
     users: context.read(),
     auth: context.read(),
+    status: context.read(),
   );
 
   @override
@@ -100,50 +103,17 @@ class _Drivers extends StatelessWidget {
   final AdminUsersViewModel vm;
 
   @override
-  Widget build(BuildContext context) {
-    final drivers = vm.drivers;
-    if (drivers.isEmpty) {
-      return const _Empty(
-        icon: Icons.local_taxi_outlined,
-        title: 'No hay conductores',
-        message: 'Aquí aparecen los que se registran como conductor.',
-      );
-    }
-    // Una sola lista: con cientos de conductores solo se crean los que se ven.
-    return _UserList(
-      count: drivers.length + 1,
-      builder: (context, i) => i == 0
-          ? Padding(
-              padding: const EdgeInsets.fromLTRB(6, 14, 6, 8),
-              child: Text(
-                'Conductores (${drivers.length})',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  color: context.palette.textPrimary,
-                ),
-              ),
-            )
-          : _DriverTile(drivers[i - 1]),
-    );
-  }
-}
-
-class _DriverTile extends StatelessWidget {
-  const _DriverTile(this.driver);
-
-  final ManagedUser driver;
-
-  @override
-  Widget build(BuildContext context) => _Card(
-    child: ManagedUserTile(
-      user: driver,
-      detail: driver.vehicleText,
-      tag: driver.isDisabled
-          ? StatusTag('Deshabilitado', color: context.palette.errorText)
-          : null,
-      onTap: () => AdminNavigation.toDriver(context, driver.id),
+  Widget build(BuildContext context) => _UserList(
+    vm: vm,
+    drivers: true,
+    users: vm.drivers,
+    empty: const EmptyTrips(
+      icon: Icons.local_taxi_outlined,
+      title: 'No hay conductores',
+      message: 'Aquí aparecen los que se registran como conductor.',
     ),
+    detail: (driver) => driver.vehicleText,
+    onTap: (driver) => AdminNavigation.toDriver(context, driver.id),
   );
 }
 
@@ -166,49 +136,22 @@ class _Clients extends StatelessWidget {
     if (vm.clientsLoading) {
       return const Center(child: CircularProgressIndicator());
     }
-    final clients = vm.clients;
     final unfinished = vm.unfinishedClients;
     final note = unfinished == 0
         ? ''
-        : ' $unfinished con el registro sin terminar.';
-    if (clients.isEmpty) {
-      return _Empty(
+        : '$unfinished con el registro sin terminar.';
+    return _UserList(
+      vm: vm,
+      drivers: false,
+      users: vm.clients,
+      note: note,
+      empty: const EmptyTrips(
         icon: Icons.people_outline_rounded,
         title: 'No hay clientes',
-        message: 'Aquí aparecen cuando completan su registro con foto.$note',
-      );
-    }
-    final now = vm.now;
-    return _UserList(
-      count: clients.length + 1,
-      builder: (context, i) {
-        if (i == 0) {
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(6, 10, 6, 10),
-            child: Text(
-              '${clients.length == 1 ? '1 cliente' : '${clients.length} clientes'}'
-              ' con el registro completo.$note',
-              style: TextStyle(
-                fontSize: 14,
-                color: context.palette.textSecondary,
-              ),
-            ),
-          );
-        }
-        final client = clients[i - 1];
-        return _Card(
-          child: ManagedUserTile(
-            user: client,
-            detail: client.profile.phone,
-            tag: client.isDisabled
-                ? StatusTag('Deshabilitado', color: context.palette.errorText)
-                : client.isNewAt(now)
-                ? const StatusTag('Nuevo', color: AppColores.primary)
-                : null,
-            onTap: () => showClientSheet(context, vm, client),
-          ),
-        );
-      },
+        message: 'Aquí aparecen cuando completan su registro con foto.',
+      ),
+      detail: (client) => client.profile.phone,
+      onTap: (client) => showClientSheet(context, vm.setDisabled, client),
     );
   }
 }
@@ -249,54 +192,100 @@ class _ClientsOnOpenState extends State<_ClientsOnOpen> {
   Widget build(BuildContext context) => widget.child;
 }
 
+/// Los filtros y la lista, de 10 en 10.
 class _UserList extends StatelessWidget {
-  const _UserList({required this.count, required this.builder});
-
-  final int count;
-  final IndexedWidgetBuilder builder;
-
-  @override
-  Widget build(BuildContext context) => ListView.builder(
-    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-    padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-    itemCount: count,
-    itemBuilder: builder,
-  );
-}
-
-class _Card extends StatelessWidget {
-  const _Card({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Material(
-      color: context.palette.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: context.palette.borderSubtle),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: child,
-    ),
-  );
-}
-
-class _Empty extends StatelessWidget {
-  const _Empty({
-    required this.icon,
-    required this.title,
-    required this.message,
+  const _UserList({
+    required this.vm,
+    required this.drivers,
+    required this.users,
+    required this.empty,
+    required this.detail,
+    required this.onTap,
+    this.note = '',
   });
 
-  final IconData icon;
-  final String title;
-  final String message;
+  final AdminUsersViewModel vm;
+  final bool drivers;
+  final List<ManagedUser> users;
+  final Widget empty;
+  final String Function(ManagedUser) detail;
+  final ValueChanged<ManagedUser> onTap;
+  final String note;
+
+  Widget? _tag(BuildContext context, ManagedUser user) {
+    if (user.isDisabled) {
+      return StatusTag('Deshabilitado', color: context.palette.errorText);
+    }
+    if (vm.knowsValidation) {
+      final missing = vm.missingOf(user);
+      if (missing == null) return const VerifiedTag('Validado');
+      if (drivers) {
+        return StatusTag(switch (missing) {
+          ValidationStep.identity => 'Falta identidad',
+          ValidationStep.registration => 'Falta registro',
+          ValidationStep.card => 'Falta tarjeta',
+        }, color: AppColores.primary);
+      }
+    }
+    if (!drivers && user.isNewAt(vm.now)) {
+      return const StatusTag('Nuevo', color: AppColores.primary);
+    }
+    return vm.knowsValidation ? const StatusTag('Sin validar') : null;
+  }
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    child: EmptyTrips(icon: icon, title: title, message: message),
-  );
+  Widget build(BuildContext context) {
+    final filter = vm.filterOf(drivers: drivers);
+    return ListView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      children: [
+        if (vm.knowsValidation)
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final (value, label) in const [
+                (UserFilter.all, 'Todos'),
+                (UserFilter.validated, 'Validados'),
+                (UserFilter.pending, 'Sin validar'),
+              ])
+                ChipSeleccion(
+                  texto: '$label ${vm.countOf(value, drivers: drivers)}',
+                  seleccionado: filter == value,
+                  onSeleccionar: () => vm.setFilter(value, drivers: drivers),
+                ),
+            ],
+          ),
+        if (note.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(left: 6, top: 6),
+            child: Text(
+              note,
+              style: TextStyle(
+                fontSize: 14,
+                color: context.palette.textSecondary,
+              ),
+            ),
+          ),
+        const SizedBox(height: 10),
+        if (users.isEmpty)
+          empty
+        else
+          PagedList(
+            count: users.length,
+            filter: (filter, vm.query),
+            builder: (context, i) {
+              final user = users[i];
+              return ManagedUserTile(
+                name: user.name,
+                photoUrl: user.profile.photoUrl,
+                detail: detail(user),
+                tag: _tag(context, user),
+                onTap: () => onTap(user),
+              );
+            },
+          ),
+      ],
+    );
+  }
 }

@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:taxi_app/data/services/firestore_fields.dart';
 import 'package:taxi_app/data/services/functions/callable.dart';
 import 'package:taxi_app/domain/models/driver_status.dart';
+import 'package:taxi_app/domain/models/vehicle_card.dart';
 
 /// `conductores_estado/{uid}` y `config/comision`: los escribe solo el
 /// servidor; la app solo los lee. La entrada en vigor la registra una función.
@@ -29,6 +30,7 @@ class DriverStatusFirestoreService {
         return CommissionProgram(
           startsAt: dateField(data['entradaEnVigor']),
           membershipEndedAt: dateField(data['finMembresia']),
+          requiresCard: data['exigirTarjeta'] == true,
         );
       });
 
@@ -40,6 +42,38 @@ class DriverStatusFirestoreService {
       .limit(100)
       .snapshots()
       .map((snap) => [for (final d in snap.docs) d.id]);
+
+  /// Administrador: conductores activados que no están deshabilitados y no
+  /// tienen la tarjeta del vehículo en uso aprobada (004 D-27, RF-41).
+  // ponytail: trae todos los activados; si pasan de ~2.000, un contador que
+  // mantenga el servidor.
+  Stream<int> watchMissingCards() => _db
+      .collection('conductores_estado')
+      .where('activadoEn', isNull: false)
+      .snapshots()
+      .map(
+        (snap) => snap.docs.where((d) {
+          final data = d.data();
+          return data['deshabilitado'] != true && data['tarjetaEnUso'] != true;
+        }).length,
+      );
+
+  /// Administrador: las cuentas con la identidad validada, por uid.
+  // ponytail: las trae todas para poder buscar y contar; con miles, una marca
+  // en `usuarios` que mantenga el servidor.
+  Stream<Map<String, DriverStatus>> watchVerified() => _db
+      .collection('conductores_estado')
+      .where('identidad', isEqualTo: 'validada')
+      .snapshots()
+      .map((snap) => {for (final d in snap.docs) d.id: parse(d.data())});
+
+  /// "Exigir tarjeta de propiedad" (004 D-20): solo la escribe la función.
+  Future<void> setCardRequirement(bool on) => invokeFunction(
+    _call,
+    'cambiarExigenciaTarjeta',
+    {'encender': on},
+    fallback: 'No se pudo cambiar la exigencia de tarjeta. Intenta de nuevo.',
+  );
 
   /// Registra la entrada en vigor con la hora del servidor (RF-64). Volver a
   /// llamarla no mueve el instante.
@@ -63,6 +97,8 @@ class DriverStatusFirestoreService {
     final rejection = data['ultimoRechazo'];
     final submission = data['envio'];
     final trip = data['carreraActiva'];
+    final registration = data['registro'];
+    final removal = data['activacionQuitada'];
     return DriverStatus(
       identity: identityState(data['identidad']),
       attemptsUsed: intField(data['intentosUsados']) ?? 0,
@@ -100,8 +136,67 @@ class DriverStatusFirestoreService {
           : null,
       pendingReview: data['porRevisar'] == true,
       testerSince: dateField(data['pruebaDesde']),
+      // Como el servidor: cualquier valor que no sea null cuenta.
+      isActivated: data['activadoEn'] != null,
+      activatedAt: dateField(data['activadoEn']),
+      accountRole: data['rolCuenta'] == 'cliente'
+          ? AccountRole.client
+          : AccountRole.driver,
+      registration: registration is Map
+          ? DriverRegistration(
+              submittedAt: dateField(registration['enviadoEn']),
+              pending: registration['pendiente'] == true,
+              rejection: switch (registration['rechazo']) {
+                final Map r => IdentityRejection(
+                  byPhotos: false,
+                  reason: '${r['motivo'] ?? ''}',
+                  at: dateField(r['en']),
+                ),
+                _ => null,
+              },
+              cardType: stringField(registration['tarjeta']),
+            )
+          : null,
+      activationRemoval: removal is Map
+          ? ActivationRemoval(
+              origin: '${removal['origen'] ?? ''}',
+              at: dateField(removal['en']),
+            )
+          : null,
+      cards: {
+        if (data['tarjetas'] case final Map cards)
+          for (final type in const ['carro', 'moto'])
+            if (cards[type] case final Map card) type: _card(type, card),
+      },
+      cardInUse: data['tarjetaEnUso'] == true,
     );
   }
+
+  static VehicleCard _card(String type, Map card) => VehicleCard(
+    type: type,
+    plate: stringField(card['placa']) ?? '',
+    state: switch (card['estado']) {
+      'en_revision' => CardState.inReview,
+      'aprobada' => CardState.approved,
+      'rechazada' => CardState.rejected,
+      _ => CardState.none,
+    },
+    rejection: switch (card['rechazo']) {
+      final Map r => IdentityRejection(
+        byPhotos: false,
+        reason: '${r['motivo'] ?? ''}',
+        at: dateField(r['en']),
+      ),
+      _ => null,
+    },
+    submittedAt: dateField(card['enviadoEn']),
+    vehicleChanged: card['cambioVehiculo'] == true,
+    submissionId: stringField(card['envioId']),
+    frontPath: stringField(card['frente']),
+    backPath: stringField(card['reverso']),
+    withRegistration: card['conRegistro'] == true,
+    decidedAt: dateField(card['decididoEn']),
+  );
 
   /// `identidad` como la escribe el servidor; lo desconocido es sin validar.
   static IdentityState identityState(Object? value) => switch (value) {

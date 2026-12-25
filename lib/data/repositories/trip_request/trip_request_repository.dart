@@ -10,11 +10,18 @@ import 'package:taxi_app/utils/result.dart';
 /// Solicitudes de viaje, del lado del cliente y del conductor. Los errores traen
 /// un mensaje para mostrar (`AppException`).
 abstract class TripRequestRepository {
+  /// Con la exigencia de identidad encendida y sin validar, no crea nada y el
+  /// error es `IdentityRequiredException` con el estado (004 RF-4, RF-8).
   Future<Result<String>> create(TripDraft draft, {required TripClient client});
 
   /// Id del viaje en curso de [clientId], o del que tiene programado;
-  /// `null` si no hay. Sin conexión es `Error`, nunca `null`.
-  Future<Result<String?>> findActive(String clientId, {bool scheduled = false});
+  /// `null` si no hay. Sin conexión es `Error`, nunca `null`. [onTripOnly]:
+  /// solo con conductor, sin contar la búsqueda abierta.
+  Future<Result<String?>> findActive(
+    String clientId, {
+    bool scheduled = false,
+    bool onTripOnly = false,
+  });
 
   /// La solicitud en vivo; `null` si el documento ya no existe.
   Stream<TripSearch?> watch(String requestId);

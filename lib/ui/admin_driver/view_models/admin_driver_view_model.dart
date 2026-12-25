@@ -6,6 +6,7 @@ import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
 import 'package:taxi_app/data/repositories/driver_pause/driver_pause_repository.dart';
 import 'package:taxi_app/data/repositories/driver_status/driver_status_repository.dart';
 import 'package:taxi_app/data/repositories/external_apps/external_apps_repository.dart';
+import 'package:taxi_app/data/repositories/identity/identity_repository.dart';
 import 'package:taxi_app/data/repositories/managed_user/managed_user_repository.dart';
 import 'package:taxi_app/data/repositories/membership/membership_repository.dart';
 import 'package:taxi_app/data/repositories/report/report_repository.dart';
@@ -13,6 +14,7 @@ import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
 import 'package:taxi_app/data/repositories/wallet/wallet_repository.dart';
 import 'package:taxi_app/domain/models/driver_pause.dart';
 import 'package:taxi_app/domain/models/driver_status.dart';
+import 'package:taxi_app/domain/models/identity_review.dart';
 import 'package:taxi_app/domain/models/managed_user.dart';
 import 'package:taxi_app/domain/models/membership_payment.dart';
 import 'package:taxi_app/domain/models/recharge.dart';
@@ -34,6 +36,7 @@ class AdminDriverViewModel extends ChangeNotifier {
     required DriverPauseRepository pauses,
     required MembershipRepository memberships,
     required DriverStatusRepository status,
+    required IdentityRepository identity,
     required WalletRepository wallet,
     required TripRepository trips,
     required ReportRepository reports,
@@ -78,7 +81,17 @@ class AdminDriverViewModel extends ChangeNotifier {
     })..addListener(notifyListeners);
 
     _listen(users.watch(driverId), _onDriver);
-    _listen(status.watch(driverId), (value) => _status = value);
+    _listen(status.watch(driverId), (value) {
+      _status = value;
+      _statusLoaded = true;
+    });
+    _listen(
+      identity.watchDecisions(driverId),
+      (value) => _identityApprovedAt = value
+          .where((d) => d.isIdentity && d.type == IdentityDecisionType.approved)
+          .firstOrNull
+          ?.at,
+    );
     _listen(status.watchProgram(), (value) => _program = value);
     _listen(wallet.watchMovements(driverId), (value) => _movements = value);
     _listen(wallet.watchRecharges(driverId), (value) => _recharges = value);
@@ -103,6 +116,31 @@ class AdminDriverViewModel extends ChangeNotifier {
 
   bool get isBusy => act.running || pauseFor.running || adjust.running;
 
+  // ── Validación ────────────────────────────────────────────────────────
+
+  bool _statusLoaded = false;
+
+  /// Los tres pasos aprobados.
+  bool get isValidated => _statusLoaded && _status.missingStep == null;
+
+  DateTime? _identityApprovedAt;
+
+  /// Si ese paso está aprobado y cuándo, si quedó anotado.
+  ({bool done, DateTime? at}) stepOf(ValidationStep step) => switch (step) {
+    ValidationStep.identity => (
+      done: _status.identity == IdentityState.verified,
+      at: _identityApprovedAt,
+    ),
+    ValidationStep.registration => (
+      done: _status.isActivated,
+      at: _status.activatedAt,
+    ),
+    ValidationStep.card => (
+      done: _status.cardInUse,
+      at: _status.cards[_driver?.profile.driver.vehicleType]?.decidedAt,
+    ),
+  };
+
   // ── Saldo y comisión (spec 001 RF-32, RF-33) ──────────────────────────
 
   DriverStatus _status = DriverStatus.empty;
@@ -118,7 +156,10 @@ class AdminDriverViewModel extends ChangeNotifier {
   List<Recharge> get recharges => _recharges;
 
   /// Nivel "puede recibir" de RF-2; quien decide es el servidor.
-  bool get canReceive => _status.canReceive(now);
+  bool get canReceive => _status.canReceive(now, requiresCard: requiresCard);
+
+  /// `config/comision.exigirTarjeta`.
+  bool get requiresCard => _program.requiresCard;
 
   /// Puede aceptar una carrera normal: la primera no pide saldo; después,
   /// al menos $2.000 (si la comisión de la carrera es mayor, el servidor pide

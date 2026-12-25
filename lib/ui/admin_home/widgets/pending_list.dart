@@ -38,20 +38,47 @@ class PendingList extends StatelessWidget {
     return Column(
       children: [
         for (final kind in pending.take(limit ?? pending.length))
-          FilaOpcion(
-            icono: _icon(kind),
-            titulo: _title(kind),
-            subtitulo: _subtitle(kind),
-            peligro: kind == PendingKind.waitingTrips,
-            onTap: () => onOpen(kind),
-          ),
+          if (kind == PendingKind.drivers || kind == PendingKind.clients)
+            FilaOpcion(
+              icono: _icon(kind),
+              titulo: _title(kind),
+              subtitulo: _subtitle(kind),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 6,
+                children: [
+                  Text(
+                    '${vm.countOf(kind)}',
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: context.palette.textPrimary,
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: context.palette.textSecondary,
+                  ),
+                ],
+              ),
+              onTap: () => onOpen(kind),
+            )
+          else
+            FilaOpcion(
+              icono: _icon(kind),
+              titulo: _title(kind),
+              subtitulo: _subtitle(kind),
+              peligro: kind == PendingKind.waitingTrips,
+              onTap: () => onOpen(kind),
+            ),
       ],
     );
   }
 
   static IconData _icon(PendingKind kind) => switch (kind) {
     PendingKind.waitingTrips => Icons.hourglass_bottom_rounded,
-    PendingKind.identity => Icons.badge_outlined,
+    PendingKind.drivers => Icons.badge_outlined,
+    PendingKind.clients => Icons.how_to_reg_outlined,
     PendingKind.payments => Icons.payments_outlined,
     PendingKind.charges => Icons.account_balance_wallet_outlined,
     PendingKind.reports => Icons.flag_outlined,
@@ -65,8 +92,8 @@ class PendingList extends StatelessWidget {
     return switch (kind) {
       PendingKind.waitingTrips =>
         one ? 'Nadie ha aceptado un viaje' : 'Nadie ha aceptado $count viajes',
-      PendingKind.identity =>
-        one ? '1 conductor por validar' : '$count conductores por validar',
+      PendingKind.drivers => 'Conductores por validar',
+      PendingKind.clients => 'Clientes por validar',
       PendingKind.payments =>
         one ? '1 pago por revisar' : '$count pagos por revisar',
       PendingKind.charges =>
@@ -88,8 +115,11 @@ class PendingList extends StatelessWidget {
         return vm.paymentDrivers.take(2).map(vm.nameOf).join(', ');
       case PendingKind.charges:
         return vm.chargeDrivers.take(2).map(vm.nameOf).join(', ');
-      case PendingKind.identity ||
-          PendingKind.reports ||
+      case PendingKind.drivers:
+        return 'Fotos, registro o tarjeta';
+      case PendingKind.clients:
+        return 'Fotos de la cara';
+      case PendingKind.reports ||
           PendingKind.messages ||
           PendingKind.suggestions:
         return null;

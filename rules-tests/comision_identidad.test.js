@@ -20,7 +20,9 @@ import {
 const { CASOS } = createRequire(import.meta.url)('../functions/condicion_conductor.js');
 
 const HORA = 60 * 60 * 1000;
-const VALIDADO = { identidad: 'validada', saldo: 0 };
+const configDe = (caso) => (caso.opciones && caso.opciones.config) || {};
+// Validado y activado: lo que pide `estadoPuedeRecibir` desde 004-T4.
+const VALIDADO = { identidad: 'validada', activadoEn: new Date(Date.UTC(2026, 11, 1)), saldo: 0 };
 const { FieldValue } = firebase.firestore;
 
 let env;
@@ -96,9 +98,11 @@ describe('nivel "puede recibir": solicitudes abiertas y presencia (RF-16, RF-66;
     await assertSucceeds(como(env, CONDUCTOR).doc('solicitudes/s2').get());
   });
 
-  // Tabla compartida con `functions/condicion_conductor.js` (D-3).
+  // Tabla compartida con `functions/condicion_conductor.js` (D-3), con su
+  // `config/comision` (la exigencia de tarjeta, 004 D-22).
   for (const caso of CASOS) {
     test(`CASOS: ${caso.nombre} → ${caso.recibir ? 'recibe' : 'no recibe'}`, async () => {
+      await sembrarComision(env, configDe(caso));
       const estado = caso.estado(Date.now());
       if (estado) await sembrarEstado(env, CONDUCTOR, estado);
       const esperar = caso.recibir ? assertSucceeds : assertFails;
@@ -474,7 +478,7 @@ const contraofertar = (uid) => {
 };
 
 /** `aceptarContraofertaDeConductor` de la versión vieja del cliente. */
-const aceptarOferta = (uid, valor = 15000) => como(env, CLIENTE).doc('solicitudes/s1').set({
+const aceptarOferta = (uid, valor = 15000, extra = {}) => como(env, CLIENTE).doc('solicitudes/s1').set({
   estado: 'asignado',
   conductor: { id: uid, nombre: 'Conductor' },
   valorServicioPropuesto: valor,
@@ -484,6 +488,7 @@ const aceptarOferta = (uid, valor = 15000) => como(env, CLIENTE).doc('solicitude
   tarifa: { total: valor, propuestaCliente: valor, updatedAt: FieldValue.serverTimestamp() },
   contraoferta: { ...ofertaDe(uid, valor), estado: 'aceptada_cliente', respondedAt: FieldValue.serverTimestamp() },
   contraofertas: FieldValue.delete(),
+  ...extra,
 }, { merge: true });
 
 const NO_PUEDEN = [
@@ -588,6 +593,7 @@ describe('rama vieja desde el fin de la membresía (RF-71, D-7b; 002 CA-29, CA-3
   // Tabla compartida con `functions/condicion_conductor.js` (columna `recibir`).
   for (const caso of CASOS) {
     test(`CASOS: ${caso.nombre} → ${caso.recibir ? 'se asigna' : 'no se asigna'}`, async () => {
+      await sembrarComision(env, { ...FIN, ...configDe(caso) });
       const estado = caso.estado(Date.now());
       if (estado) await sembrarEstado(env, OTRO_CONDUCTOR, estado);
       await (caso.recibir ? assertSucceeds : assertFails)(asignarse(OTRO_CONDUCTOR));
@@ -812,4 +818,105 @@ test('nadie escribe `finMembresia` desde la app (CA-52)', async () => {
     await assertFails(db.doc('config/comision').update({ finMembresia: new Date() }));
     await assertFails(db.doc('config/comision').set({ finMembresia: new Date() }, { merge: true }));
   }
+});
+
+// ---------------------------------------------------------------------------
+// Tarjeta de propiedad (004 D-20, D-22; RF-19, RF-38; CA-10, CA-35). Con
+// `config/comision.exigirTarjeta`, `puedeRecibir` exige además
+// `conductores_estado.tarjetaEnUso`, sin lecturas nuevas: la exigencia viaja
+// en el `config/comision` ya leído. La fase previa (rol) y la rama de la
+// membresía no cambian.
+// ---------------------------------------------------------------------------
+describe('tarjeta del vehículo en uso (004 D-22)', () => {
+  const EXIGE = { exigirTarjeta: true };
+  const CON_TARJETA = { ...VALIDADO, tarjetaEnUso: true };
+  const sumarVista = (uid) => como(env, uid).doc('solicitudes/s1').update({ vistasConductores: 1 });
+
+  beforeEach(async () => {
+    await sembrar(env, 'solicitudes/s1', solicitud());
+  });
+
+  test('fase previa con la exigencia: sin tarjeta ve las abiertas y publica presencia, pero no se asigna ni contraoferta', async () => {
+    await sembrarComision(env, { ...FIN, ...EXIGE });
+    await sembrarEstado(env, OTRO_CONDUCTOR, VALIDADO);
+    await assertSucceeds(leerAbierta(OTRO_CONDUCTOR));
+    await assertSucceeds(publicarPresencia(OTRO_CONDUCTOR));
+    await assertFails(contraofertar(OTRO_CONDUCTOR));
+    await assertFails(asignarse(OTRO_CONDUCTOR));
+    await sembrarEstado(env, OTRO_CONDUCTOR, CON_TARJETA);
+    await assertSucceeds(contraofertar(OTRO_CONDUCTOR));
+    await assertSucceeds(asignarse(OTRO_CONDUCTOR));
+  });
+
+  test('fase previa, antes del fin de la membresía: la tarjeta no cuenta (rama de hoy)', async () => {
+    await sembrarComision(env, { entradaEnVigor: null, ...EXIGE });
+    await sembrarEstado(env, CONDUCTOR, VALIDADO);
+    await assertSucceeds(asignarse(CONDUCTOR));
+  });
+
+  test('tras el fin de la membresía, el cliente viejo no acepta la oferta de un conductor sin tarjeta', async () => {
+    await sembrarComision(env, { ...FIN, ...EXIGE });
+    await sembrarEstado(env, OTRO_CONDUCTOR, VALIDADO);
+    await sembrar(env, 'solicitudes/s1', { ...solicitud(), contraoferta: ofertaDe(OTRO_CONDUCTOR) });
+    await assertFails(aceptarOferta(OTRO_CONDUCTOR));
+    await sembrarEstado(env, OTRO_CONDUCTOR, CON_TARJETA);
+    await assertSucceeds(aceptarOferta(OTRO_CONDUCTOR));
+  });
+
+  test('desde la entrada en vigor: sin la marca no lee, no suma vistas ni aparece; con ella, sí (4 y 5 lecturas)', async () => {
+    await sembrarComision(env, EXIGE);
+    await sembrarEstado(env, CONDUCTOR, { ...VALIDADO, tarjetaEnUso: false });
+    await assertFails(leerAbierta(CONDUCTOR));
+    await assertFails(sumarVista(CONDUCTOR));
+    await assertFails(publicarPresencia(CONDUCTOR));
+    await sembrarEstado(env, CONDUCTOR, CON_TARJETA);
+    await assertSucceeds(leerAbierta(CONDUCTOR));
+    await assertSucceeds(sumarVista(CONDUCTOR));
+    await assertSucceeds(publicarPresencia(CONDUCTOR));
+    await assertSucceeds(como(env, ADMIN).doc('solicitudes/s1').get());
+  });
+
+  test('con la exigencia apagada o sin el campo, la marca no hace falta', async () => {
+    await sembrarEstado(env, CONDUCTOR, VALIDADO);
+    for (const config of [{ exigirTarjeta: false }, {}]) {
+      await sembrarComision(env, config);
+      await assertSucceeds(leerAbierta(CONDUCTOR));
+      await assertSucceeds(publicarPresencia(CONDUCTOR));
+    }
+  });
+
+  test('nadie escribe `tarjetas`, `tarjetaEnUso` ni la exigencia desde la app, tampoco un admin', async () => {
+    await sembrarComision(env);
+    await sembrarEstado(env, CONDUCTOR, VALIDADO);
+    for (const uid of [CONDUCTOR, ADMIN, CLIENTE]) {
+      const db = como(env, uid);
+      await assertFails(db.doc(`conductores_estado/${CONDUCTOR}`).update({ tarjetaEnUso: true }));
+      await assertFails(db.doc(`conductores_estado/${CONDUCTOR}`).set({
+        tarjetas: { moto: { estado: 'aprobada', placa: 'ABC12D' } },
+      }, { merge: true }));
+      await assertFails(db.doc('config/comision').update({ exigirTarjeta: false }));
+      await assertFails(db.doc('config/comision').set({ exigirTarjeta: false }, { merge: true }));
+    }
+    await assertFails(como(env, OTRO_CONDUCTOR).doc(`conductores_estado/${OTRO_CONDUCTOR}`).set({ tarjetaEnUso: true }));
+  });
+
+  test('peor caso con la exigencia encendida, 9 de 10: comisión, membresía, pausa, llave e identidad', async () => {
+    // config/comision sin fechas (2), aceptar contraoferta en la rama de hoy
+    // (membresía 1 + pausa 2), cambiar el destino (llave 2 + identidad 2).
+    await sembrarComision(env, { entradaEnVigor: null, ...EXIGE });
+    await sembrar(env, `sanciones_conductores/${CONDUCTOR}`, { bloqueadoHasta: new Date(Date.now() - HORA) });
+    await sembrar(env, 'solicitudes/s1', { ...solicitud(), contraoferta: ofertaDe(CONDUCTOR) });
+    await sembrar(env, 'config/clientes', { exigirIdentidad: true });
+    await sembrarEstado(env, CLIENTE, { identidad: 'validada' });
+    await assertSucceeds(aceptarOferta(CONDUCTOR, 15000, { destino: { direccion: 'Otra', lat: 8.3, lng: -73.4 } }));
+  });
+
+  test('lo mismo tras el fin de la membresía, con la tarjeta: 8 lecturas', async () => {
+    await sembrarComision(env, { ...FIN, ...EXIGE });
+    await sembrarEstado(env, OTRO_CONDUCTOR, CON_TARJETA);
+    await sembrar(env, 'solicitudes/s1', { ...solicitud(), contraoferta: ofertaDe(OTRO_CONDUCTOR) });
+    await sembrar(env, 'config/clientes', { exigirIdentidad: true });
+    await sembrarEstado(env, CLIENTE, { identidad: 'validada' });
+    await assertSucceeds(aceptarOferta(OTRO_CONDUCTOR, 15000, { destino: { direccion: 'Otra', lat: 8.3, lng: -73.4 } }));
+  });
 });

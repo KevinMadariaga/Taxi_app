@@ -1,7 +1,11 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
+import 'package:taxi_app/ui/admin_identity/widgets/admin_identity_list_view.dart';
 import 'package:taxi_app/ui/admin_inbox/widgets/admin_inbox_screen.dart';
 import 'package:taxi_app/ui/admin_home/view_models/admin_home_view_model.dart';
 import 'package:taxi_app/ui/admin_users/widgets/admin_users_view.dart';
@@ -22,17 +26,20 @@ class AdminHomeScreen extends StatefulWidget {
 
 class _AdminHomeScreenState extends State<AdminHomeScreen> {
   static const _home = 0;
-  static const _users = 1;
-  static const _messages = 2;
+  static const _reviews = 1;
+  static const _users = 2;
+  static const _messages = 3;
 
   static const _sections = [
     (Icons.map_outlined, Icons.map_rounded, 'Inicio'),
+    (Icons.verified_user_outlined, Icons.verified_user_rounded, 'Por validar'),
     (Icons.people_outline_rounded, Icons.people_rounded, 'Usuarios'),
     (Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded, 'Mensajes'),
     (Icons.more_horiz_rounded, Icons.more_horiz_rounded, 'Más'),
   ];
 
   late final _vm = AdminHomeViewModel(
+    auth: context.read(),
     users: context.read(),
     presence: context.read(),
     trips: context.read(),
@@ -44,6 +51,11 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   late final AppLifecycleListener _lifecycle;
 
   int _section = _home;
+
+  /// Desde el inicio, "Por validar" abre en la pestaña que se tocó: otra
+  /// clave la crea de nuevo.
+  int _reviewsKey = 0;
+  bool _reviewClients = false;
 
   /// Cada sección se crea al abrirla y después conserva su lugar.
   final _opened = {_home};
@@ -65,6 +77,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   }
 
   void _select(int section) {
+    if (section == _sections.length - 1) unawaited(_vm.loadAlerts());
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _section = section;
@@ -72,12 +85,18 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     });
   }
 
+  void _openReviews({required bool clients}) {
+    _reviewsKey++;
+    _reviewClients = clients;
+    _select(_reviews);
+  }
+
   void _open(PendingKind kind) {
     switch (kind) {
       case PendingKind.waitingTrips:
         showWaitingTrips(context, _vm);
-      case PendingKind.identity:
-        AdminNavigation.toIdentityReviews(context);
+      case PendingKind.drivers || PendingKind.clients:
+        _openReviews(clients: kind == PendingKind.clients);
       case PendingKind.payments || PendingKind.charges:
         final payments = kind == PendingKind.payments;
         final drivers = payments ? _vm.paymentDrivers : _vm.chargeDrivers;
@@ -108,9 +127,13 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
         onOpenInbox: () => _select(_messages),
       ),
     ),
+    _reviews => AdminIdentityListView(
+      key: ValueKey(_reviewsKey),
+      showClients: _reviewClients,
+    ),
     _users => const AdminUsersView(),
     _messages => const AdminInboxScreen(initialTab: 1),
-    _ => const AdminMoreView(),
+    _ => AdminMoreView(_vm),
   };
 
   Widget _icon(int section, {required bool selected}) {
@@ -119,14 +142,17 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       selected ? selectedIcon : icon,
       color: selected ? AppColores.ink900 : context.palette.textSecondary,
     );
-    if (section != _messages) return child;
+    if (section != _messages && section != _reviews) return child;
     return ListenableBuilder(
       listenable: _vm,
-      builder: (_, child) => Badge.count(
-        count: _vm.messages,
-        isLabelVisible: _vm.messages > 0,
-        child: child,
-      ),
+      builder: (_, child) {
+        final count = section == _reviews ? _vm.reviewCount : _vm.messages;
+        return Badge.count(
+          count: count,
+          isLabelVisible: count > 0,
+          child: child,
+        );
+      },
       child: child,
     );
   }
@@ -147,28 +173,32 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       return Scaffold(
         backgroundColor: palette.background,
         body: pages,
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _section,
-          onDestinationSelected: _select,
-          backgroundColor: palette.surface,
-          indicatorColor: AppColores.primary,
-          labelTextStyle: WidgetStateProperty.resolveWith((states) {
-            final selected = states.contains(WidgetState.selected);
-            return TextStyle(
-              fontSize: 12,
-              fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
-              color: selected ? palette.textPrimary : palette.textSecondary,
-              overflow: TextOverflow.ellipsis,
-            );
-          }),
-          destinations: [
-            for (final (i, (_, _, label)) in _sections.indexed)
-              NavigationDestination(
-                icon: _icon(i, selected: false),
-                selectedIcon: _icon(i, selected: true),
-                label: label,
-              ),
-          ],
+        // Cinco nombres: en un teléfono angosto la letra grande los cortaría.
+        bottomNavigationBar: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: math.max(1, MediaQuery.sizeOf(context).width / 330),
+          child: NavigationBar(
+            selectedIndex: _section,
+            onDestinationSelected: _select,
+            backgroundColor: palette.surface,
+            indicatorColor: AppColores.primary,
+            labelTextStyle: WidgetStateProperty.resolveWith((states) {
+              final selected = states.contains(WidgetState.selected);
+              return TextStyle(
+                fontSize: 12,
+                fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                color: selected ? palette.textPrimary : palette.textSecondary,
+                overflow: TextOverflow.ellipsis,
+              );
+            }),
+            destinations: [
+              for (final (i, (_, _, label)) in _sections.indexed)
+                NavigationDestination(
+                  icon: _icon(i, selected: false),
+                  selectedIcon: _icon(i, selected: true),
+                  label: label,
+                ),
+            ],
+          ),
         ),
       );
     }

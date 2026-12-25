@@ -175,7 +175,11 @@ class ClientTripViewModel extends ChangeNotifier {
   Future<OnBoardCancel> onBoardCancel() =>
       _penalties.onBoardCancel(trip?.client.id ?? '', asDriver: false);
 
+  /// El viaje se borró o ya no se puede leer: no hay nada que mostrar.
+  bool _unavailable = false;
+
   bool get shouldExit =>
+      _unavailable ||
       status == SolicitudEstado.cancelado ||
       status == SolicitudEstado.completado ||
       status == SolicitudEstado.sinRespuesta;
@@ -200,7 +204,7 @@ class ClientTripViewModel extends ChangeNotifier {
             (Object e, StackTrace st) =>
                 ErrorReporter.report(e, st, reason: 'client_trip: cambio'),
           );
-    }, onError: _reportStream);
+    }, onError: _onTripError);
     _codeSub = _trips.watchPickupCode(tripId).listen((code) {
       pickupCode = code == null || code.validated ? null : code.code;
       _alertProgress(force: true);
@@ -208,6 +212,14 @@ class ClientTripViewModel extends ChangeNotifier {
     }, onError: _reportStream);
     chat.addListener(_notify);
     chat.init();
+  }
+
+  void _onTripError(Object e, StackTrace st) {
+    if (e is! TripUnavailableException) return _reportStream(e, st);
+    if (shouldExit) return;
+    _unavailable = true;
+    unawaited(_cache.forget(tripId));
+    _notify();
   }
 
   void _reportStream(Object e, StackTrace st) =>

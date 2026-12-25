@@ -63,4 +63,8 @@ class ManagedUserRepositoryFirebase implements ManagedUserRepository {
   @override
   Future<Result<AdminProfile>> adminProfile(String adminId) =>
       _run('perfil', () => _service.adminProfile(adminId));
+
+  @override
+  Future<Result<void>> setRequestAlerts(String adminId, {required bool all}) =>
+      _run('avisos', () => _service.setRequestAlerts(adminId, all: all));
 }

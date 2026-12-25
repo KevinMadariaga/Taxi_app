@@ -48,7 +48,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Usamos la cámara para tu foto de perfil y para validar tu identidad como conductor.</string>
+	<string>Usamos la cámara para tu foto de perfil, para validar tu identidad y para la tarjeta de propiedad de tu vehículo.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>La aplicación necesita acceder a tu ubicación incluso en segundo plano para mejorar la experiencia de viaje.</string>
 	<key>NSLocationAlwaysUsageDescription</key>

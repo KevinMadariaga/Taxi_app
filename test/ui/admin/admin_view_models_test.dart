@@ -10,6 +10,7 @@ import 'package:taxi_app/domain/models/live_trip.dart';
 import 'package:taxi_app/domain/models/membership_payment.dart';
 import 'package:taxi_app/domain/models/recharge.dart';
 import 'package:taxi_app/domain/models/trip.dart';
+import 'package:taxi_app/domain/models/vehicle_card.dart';
 import 'package:taxi_app/domain/models/wallet_movement.dart';
 import 'package:taxi_app/ui/admin_driver/view_models/admin_driver_view_model.dart';
 import 'package:taxi_app/ui/admin_home/view_models/admin_home_view_model.dart';
@@ -75,6 +76,7 @@ void main() {
     });
 
     AdminHomeViewModel build() => AdminHomeViewModel(
+      auth: auth,
       users: users,
       presence: presence,
       trips: trips,
@@ -115,6 +117,55 @@ void main() {
       expect(inbox.isAlerting, isTrue);
       vm.dispose();
       expect(inbox.isAlerting, isFalse);
+    });
+
+    test('todas las solicitudes en el mapa; con otro filtro, solo las que '
+        'nadie acepta', () async {
+      trips.live = [
+        trip('v1', SolicitudEstado.buscando, ago: 1),
+        trip('v2', SolicitudEstado.buscando, ago: 4),
+        trip('v3', SolicitudEstado.enRuta, driver: 'd1'),
+      ];
+      final vm = build();
+      addTearDown(vm.dispose);
+      await pumpEventQueue();
+      List<String> shown() => [for (final r in vm.visibleRequests) r.trip.id];
+      expect(shown(), ['v1', 'v2']);
+      vm.setFilter(MapFilter.free);
+      expect(shown(), ['v2']);
+      vm.setFilter(MapFilter.requests);
+      expect(shown(), ['v1', 'v2']);
+      expect(vm.visibleTrips, isEmpty);
+      expect(vm.requestOf('v1'), isNotNull);
+      // La que ya aceptaron no se abre como solicitud.
+      expect(vm.requestOf('v3'), isNull);
+    });
+
+    test('avisos: todas las solicitudes o solo las que nadie acepta', () async {
+      final vm = build();
+      addTearDown(vm.dispose);
+      expect(vm.notifyAllRequests, isNull);
+      await pumpEventQueue();
+      expect(vm.notifyAllRequests, isTrue);
+      await vm.setRequestAlerts.execute(false);
+      expect(vm.notifyAllRequests, isFalse);
+      expect(users.calls, ['avisos a1 false']);
+
+      users.fail = true;
+      await vm.setRequestAlerts.execute(true);
+      expect(vm.setRequestAlerts.error, isTrue);
+      expect(vm.notifyAllRequests, isFalse);
+    });
+
+    test('avisos: si no se pudieron leer, se reintenta', () async {
+      users.failProfile = true;
+      final vm = build();
+      addTearDown(vm.dispose);
+      await pumpEventQueue();
+      expect(vm.notifyAllRequests, isNull);
+      users.failProfile = false;
+      await vm.loadAlerts();
+      expect(vm.notifyAllRequests, isTrue);
     });
 
     test('los pendientes salen por urgencia y solo si hay', () async {
@@ -174,19 +225,49 @@ void main() {
       trips.live = [trip('v1', SolicitudEstado.buscando, ago: 5)];
       final vm = build();
       await pumpEventQueue();
-      expect(vm.countOf(PendingKind.identity), 0);
+      expect(vm.countOf(PendingKind.drivers), 0);
       expect(vm.pending, [PendingKind.waitingTrips]);
 
       identity.emitPending([review('d1'), review('d2')]);
       await pumpEventQueue();
-      expect(vm.countOf(PendingKind.identity), 2);
-      expect(vm.pending, [PendingKind.waitingTrips, PendingKind.identity]);
+      expect(vm.countOf(PendingKind.drivers), 2);
+      expect(vm.pending, [PendingKind.waitingTrips, PendingKind.drivers]);
       expect(vm.pendingCount, 3);
 
       vm.dispose();
       identity.emitPending([review('d3')]);
       await pumpEventQueue();
-      expect(vm.countOf(PendingKind.identity), 2);
+      expect(vm.countOf(PendingKind.drivers), 2);
+    });
+
+    test('separa clientes de conductores, con sus tarjetas (RF-18)', () async {
+      DriverStatus photos(AccountRole role) => DriverStatus(
+        identity: IdentityState.inReview,
+        accountRole: role,
+        submission: const IdentitySubmission(id: 'e'),
+      );
+      final looseCard = DriverStatus(
+        identity: IdentityState.verified,
+        isActivated: true,
+        cards: const {
+          'carro': VehicleCard(type: 'carro', state: CardState.inReview),
+          'moto': VehicleCard(type: 'moto', state: CardState.inReview),
+        },
+      );
+      final vm = build();
+      await pumpEventQueue();
+      expect(vm.reviewCount, 0);
+
+      identity.emitPending([
+        IdentityReview.of('d1', photos(AccountRole.driver))!,
+        IdentityReview.of('c1', photos(AccountRole.client))!,
+        ...IdentityReview.cardsOf('d2', looseCard),
+      ]);
+      await pumpEventQueue();
+      expect(vm.countOf(PendingKind.drivers), 3);
+      expect(vm.countOf(PendingKind.clients), 1);
+      expect(vm.reviewCount, 4);
+      vm.dispose();
     });
 
     test('si los viajes fallan conserva los últimos y lo dice', () async {
@@ -212,7 +293,12 @@ void main() {
       fakeManagedClient(id: 'c2', registeredAt: inDays(-1)),
       fakeManagedClient(id: 'c3', isRegistrationComplete: false),
     ]);
-    final vm = AdminUsersViewModel(users: repo, auth: auth, now: () => now);
+    final vm = AdminUsersViewModel(
+      users: repo,
+      auth: auth,
+      status: FakeDriverStatusRepository(),
+      now: () => now,
+    );
     addTearDown(vm.dispose);
     await pumpEventQueue();
     // Los clientes no se leen hasta abrir su pestaña, y solo una vez.
@@ -238,6 +324,123 @@ void main() {
     expect(repo.clientLoads, 1);
   });
 
+  test('usuarios: validados y qué le falta a cada uno', () async {
+    const verified = DriverStatus(identity: IdentityState.verified);
+    final status = FakeDriverStatusRepository()
+      ..verified = {
+        'd1': const DriverStatus(
+          identity: IdentityState.verified,
+          isActivated: true,
+          cardInUse: true,
+        ),
+        'd2': const DriverStatus(
+          identity: IdentityState.verified,
+          isActivated: true,
+        ),
+        'd3': verified,
+        'c1': verified,
+      };
+    final vm = AdminUsersViewModel(
+      users: FakeManagedUserRepository([
+        for (final id in ['d1', 'd2', 'd3', 'd4']) fakeManagedDriver(id: id),
+        fakeManagedClient(),
+        fakeManagedClient(id: 'c2'),
+      ]),
+      auth: auth,
+      status: status,
+      now: () => now,
+    );
+    addTearDown(vm.dispose);
+    expect(vm.knowsValidation, isFalse);
+    vm.openClients();
+    await pumpEventQueue();
+    expect(vm.knowsValidation, isTrue);
+    expect(
+      {for (final d in vm.drivers) d.id: vm.missingOf(d)},
+      {
+        'd1': null,
+        'd2': ValidationStep.card,
+        'd3': ValidationStep.registration,
+        'd4': ValidationStep.identity,
+      },
+    );
+    expect(vm.countOf(UserFilter.validated, drivers: true), 1);
+    expect(vm.countOf(UserFilter.pending, drivers: true), 3);
+
+    // Cada pestaña con su filtro; a un cliente le basta la identidad.
+    vm.setFilter(UserFilter.validated, drivers: false);
+    expect(vm.clients.map((c) => c.id), ['c1']);
+    expect(vm.drivers, hasLength(4));
+    vm.setFilter(UserFilter.pending, drivers: true);
+    expect(vm.drivers, hasLength(3));
+
+    // Al aprobarlo cambia solo.
+    status.emitVerified({...status.verified, 'c2': verified});
+    await pumpEventQueue();
+    expect(vm.clients, hasLength(2));
+  });
+
+  test('ficha: los tres pasos y cuándo se aprobaron', () async {
+    final identity = FakeIdentityRepository()
+      ..decisions['d1'] = [
+        // La tarjeta no cuenta como aprobación de las fotos.
+        IdentityDecision(
+          type: IdentityDecisionType.approved,
+          at: inDays(-1),
+          isIdentity: false,
+        ),
+        IdentityDecision(type: IdentityDecisionType.approved, at: inDays(-3)),
+      ];
+    final status = FakeDriverStatusRepository(
+      status: DriverStatus(
+        identity: IdentityState.verified,
+        isActivated: true,
+        activatedAt: inDays(-2),
+      ),
+    );
+    final vm = AdminDriverViewModel(
+      driverId: 'd1',
+      auth: auth,
+      users: FakeManagedUserRepository([fakeManagedDriver()]),
+      pauses: FakeDriverPauseRepository(),
+      memberships: FakeMembershipRepository(),
+      status: status,
+      identity: identity,
+      wallet: FakeWalletRepository(),
+      trips: FakeTripRepository(),
+      reports: FakeReportRepository(),
+      externalApps: FakeExternalAppsRepository(),
+      now: () => now,
+    );
+    addTearDown(vm.dispose);
+    await pumpEventQueue();
+    expect(vm.isValidated, isFalse);
+    expect(vm.stepOf(ValidationStep.identity), (done: true, at: inDays(-3)));
+    expect(vm.stepOf(ValidationStep.registration), (
+      done: true,
+      at: inDays(-2),
+    ));
+    expect(vm.stepOf(ValidationStep.card), (done: false, at: null));
+
+    status.emit(
+      DriverStatus(
+        identity: IdentityState.verified,
+        isActivated: true,
+        cardInUse: true,
+        cards: {
+          'carro': VehicleCard(
+            type: 'carro',
+            state: CardState.approved,
+            decidedAt: inDays(-1),
+          ),
+        },
+      ),
+    );
+    await pumpEventQueue();
+    expect(vm.isValidated, isTrue);
+    expect(vm.stepOf(ValidationStep.card).at, inDays(-1));
+  });
+
   test('ficha: pausar, quitar la pausa y las demás acciones', () async {
     final users = FakeManagedUserRepository([fakeManagedDriver()]);
     final pauses = FakeDriverPauseRepository();
@@ -249,6 +452,7 @@ void main() {
       pauses: pauses,
       memberships: FakeMembershipRepository(),
       status: FakeDriverStatusRepository(),
+      identity: FakeIdentityRepository(),
       wallet: FakeWalletRepository(),
       trips: FakeTripRepository(),
       reports: FakeReportRepository()..about = 3,
@@ -313,6 +517,7 @@ void main() {
       status = FakeDriverStatusRepository(
         status: const DriverStatus(
           identity: IdentityState.verified,
+          isActivated: true,
           balance: 1500,
           firstTripPending: false,
           pendingReview: true,
@@ -331,6 +536,7 @@ void main() {
       pauses: FakeDriverPauseRepository(),
       memberships: memberships,
       status: status,
+      identity: FakeIdentityRepository(),
       wallet: wallet,
       trips: FakeTripRepository(),
       reports: FakeReportRepository(),
@@ -352,17 +558,36 @@ void main() {
       expect(vm.payments.single.amount, 30000);
 
       status.emit(
-        const DriverStatus(identity: IdentityState.verified, balance: 2000),
+        const DriverStatus(
+          identity: IdentityState.verified,
+          isActivated: true,
+          balance: 2000,
+        ),
       );
       await pumpEventQueue();
       expect(vm.canAccept, isTrue);
       status.emit(
         DriverStatus(
           identity: IdentityState.verified,
+          isActivated: true,
           balance: 9000,
           pausedUntil: now.add(const Duration(hours: 1)),
         ),
       );
+      await pumpEventQueue();
+      expect((vm.canReceive, vm.canAccept), (false, false));
+
+      // Con la tarjeta exigida y sin ella tampoco recibe.
+      status.emit(
+        const DriverStatus(
+          identity: IdentityState.verified,
+          isActivated: true,
+          balance: 9000,
+        ),
+      );
+      await pumpEventQueue();
+      expect(vm.canReceive, isTrue);
+      status.emitProgram(const CommissionProgram(requiresCard: true));
       await pumpEventQueue();
       expect((vm.canReceive, vm.canAccept), (false, false));
     });
@@ -436,6 +661,7 @@ void main() {
         auth: auth,
         users: FakeManagedUserRepository(),
         status: status,
+        identity: FakeIdentityRepository(),
       );
       addTearDown(vm.dispose);
       expect(vm.program, isNull);
@@ -458,6 +684,7 @@ void main() {
         auth: auth,
         users: FakeManagedUserRepository(),
         status: status,
+        identity: FakeIdentityRepository(),
       );
       addTearDown(vm.dispose);
       await pumpEventQueue();
@@ -473,6 +700,7 @@ void main() {
         auth: auth,
         users: FakeManagedUserRepository(),
         status: status,
+        identity: FakeIdentityRepository(),
       );
       addTearDown(vm.dispose);
       return vm;
@@ -510,6 +738,76 @@ void main() {
       await vm.terminate.execute();
       expect(vm.terminate.result, isA<Error<void>>());
       expect(vm.canTerminate, isTrue);
+    });
+  });
+
+  group('ajustes: las dos exigencias (004 RF-2, RF-38, RF-41)', () {
+    late FakeDriverStatusRepository status;
+    late FakeIdentityRepository identity;
+
+    setUp(() {
+      status = FakeDriverStatusRepository()..missingCards = 7;
+      identity = FakeIdentityRepository();
+    });
+
+    AdminSettingsViewModel build() {
+      final vm = AdminSettingsViewModel(
+        auth: auth,
+        users: FakeManagedUserRepository(),
+        status: status,
+        identity: identity,
+      );
+      addTearDown(vm.dispose);
+      return vm;
+    }
+
+    test('lee las dos y cuántos conductores no tienen tarjeta', () async {
+      final vm = build();
+      expect(vm.clientRequirement, isNull);
+      expect(vm.missingCards, isNull);
+      await pumpEventQueue();
+      expect(vm.clientRequirement, isFalse);
+      expect(vm.program!.requiresCard, isFalse);
+      expect(vm.missingCards, 7);
+    });
+
+    test('encienden y apagan por el servidor', () async {
+      final vm = build();
+      await pumpEventQueue();
+      await vm.setCardRequirement.execute(true);
+      await pumpEventQueue();
+      expect(status.cardRequirementCalls, [true]);
+      expect(vm.program!.requiresCard, isTrue);
+
+      await vm.setClientRequirement.execute(true);
+      await pumpEventQueue();
+      expect(identity.calls, ['requirement:true']);
+      expect(vm.clientRequirement, isTrue);
+      await vm.setClientRequirement.execute(false);
+      await pumpEventQueue();
+      expect(vm.clientRequirement, isFalse);
+    });
+
+    test('sin red no cambian y queda el error', () async {
+      status.error = const NoConnectionException();
+      identity.error = const NoConnectionException();
+      final vm = build();
+      await pumpEventQueue();
+      await vm.setCardRequirement.execute(true);
+      await vm.setClientRequirement.execute(true);
+      expect(vm.setCardRequirement.error, isTrue);
+      expect(vm.setClientRequirement.error, isTrue);
+      expect(vm.program!.requiresCard, isFalse);
+      expect(vm.clientRequirement, isFalse);
+    });
+
+    test('"recibir ni aceptar" solo desde la entrada en vigor', () async {
+      final vm = build();
+      await pumpEventQueue();
+      expect(vm.commissionStarted, isFalse);
+      status.emitProgram(CommissionProgram(startsAt: DateTime(2026, 1, 1)));
+      await pumpEventQueue();
+      expect(vm.commissionStarted, isTrue);
     });
   });
 }

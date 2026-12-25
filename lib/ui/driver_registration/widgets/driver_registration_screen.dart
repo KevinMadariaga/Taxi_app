@@ -3,8 +3,14 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
+import 'package:taxi_app/core/theme/control_colors.dart';
+import 'package:taxi_app/domain/models/vehicle_card.dart';
 import 'package:taxi_app/ui/core/vehicle_form.dart';
+import 'package:taxi_app/ui/core/widgets/app_button.dart';
 import 'package:taxi_app/ui/core/widgets/vehicle_form_fields.dart';
+import 'package:taxi_app/ui/vehicle_card/view_models/vehicle_card_view_model.dart';
+import 'package:taxi_app/ui/vehicle_card/widgets/vehicle_card_screen.dart';
+import 'package:taxi_app/utils/app_exception.dart';
 import 'package:taxi_app/utils/result.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
 import 'package:taxi_app/widgets/elegir_origen_imagen_sheet.dart';
@@ -14,7 +20,10 @@ import '../view_models/driver_registration_view_model.dart';
 /// "Ser conductor": registra el vehículo y entra al inicio del conductor con
 /// la bienvenida.
 class DriverRegistrationScreen extends StatefulWidget {
-  const DriverRegistrationScreen({super.key});
+  const DriverRegistrationScreen({super.key, this.takeCardPhoto});
+
+  /// Solo para pruebas: la cámara de la tarjeta de propiedad.
+  final TakeCardPhoto? takeCardPhoto;
 
   @override
   State<DriverRegistrationScreen> createState() =>
@@ -28,6 +37,7 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
     session: context.read(),
     location: context.read(),
     notifications: context.read(),
+    driverStatus: context.read(),
   );
   final _plate = TextEditingController();
   final _model = TextEditingController();
@@ -37,7 +47,10 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
   void initState() {
     super.initState();
     _vm.load.addListener(_fill);
+    _plate.addListener(_syncPlate);
   }
+
+  void _syncPlate() => _vm.setPlate(_plate.text);
 
   /// Solo lo que la persona no haya empezado a escribir.
   void _fill() {
@@ -51,6 +64,7 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
   @override
   void dispose() {
     _vm.load.removeListener(_fill);
+    _plate.removeListener(_syncPlate);
     _vm.dispose();
     _plate.dispose();
     _model.dispose();
@@ -71,6 +85,18 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
     }
   }
 
+  Future<void> _takeCard() async {
+    final photos = await Navigator.of(context).push<CardPhotos>(
+      MaterialPageRoute(
+        builder: (_) => VehicleCardScreen(
+          type: _vm.type.firestoreKey,
+          takePhoto: widget.takeCardPhoto,
+        ),
+      ),
+    );
+    if (photos != null) _vm.setCard(photos);
+  }
+
   Future<void> _submit() async {
     final VehicleForm form = (
       plate: _plate.text,
@@ -84,15 +110,22 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
     await _vm.submit.execute(form);
     if (!mounted) return;
     if (_vm.submit.completed) {
-      Navigator.of(
-        context,
-        rootNavigator: true,
-      ).pushNamedAndRemoveUntil(RutasApp.conductorInicio, (_) => false);
-    } else if (_vm.submit.error) {
+      final navigator = Navigator.of(context, rootNavigator: true);
+      // Si cierra sin enviarlas, el inicio del conductor se las sigue pidiendo.
+      if (_vm.needsFacePhotos) {
+        await navigator.pushNamed(RutasApp.validarIdentidad);
+        if (!navigator.mounted) return;
+      }
+      navigator.pushNamedAndRemoveUntil(RutasApp.conductorInicio, (_) => false);
+    } else if (_vm.submit.result case Error(:final error)) {
       mostrarAvisoAdvertencia(
         context,
-        titulo: 'No se pudo enviar el registro',
-        mensaje: 'Revisa tu conexión e inténtalo de nuevo.',
+        titulo: error is CardChangedException
+            ? 'Tarjeta de propiedad'
+            : 'No se pudo enviar el registro',
+        mensaje: error is AppException
+            ? error.message
+            : 'Revisa tu conexión e inténtalo de nuevo.',
       );
     }
   }
@@ -132,16 +165,18 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
                     color: palette.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  'Después valida tu identidad: cuando un administrador la '
-                  'apruebe, podrás aceptar viajes.',
-                  style: TextStyle(
-                    fontSize: 14.5,
-                    height: 1.4,
-                    color: palette.textSecondary,
+                if (_vm.asksIdentity) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    'Después valida tu identidad: cuando un administrador la '
+                    'apruebe, podrás aceptar viajes.',
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      height: 1.4,
+                      color: palette.textSecondary,
+                    ),
                   ),
-                ),
+                ],
                 const SizedBox(height: 26),
                 const FormSectionTitle(
                   '¿Qué conduces?',
@@ -165,11 +200,124 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
                   onPickPhoto: _pickPhoto,
                   onChanged: _vm.clearErrors,
                 ),
+                const SizedBox(height: 26),
+                FormSectionTitle(
+                  'Tarjeta de propiedad',
+                  'Toma una foto del frente y otra del reverso de la tarjeta '
+                      'de propiedad (licencia de tránsito) de tu '
+                      '${_vm.type.label.toLowerCase()}. Un administrador de '
+                      'Ride la revisará con tu placa. Solo la ven tú y los '
+                      'administradores.',
+                ),
+                _CardSection(
+                  sent: _vm.reusableCard != null,
+                  ready: _vm.card != null,
+                  error: _vm.cardError,
+                  onTake: busy ? null : _takeCard,
+                ),
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Tarjeta ya enviada, fotos listas o el botón para tomarlas (RF-39).
+class _CardSection extends StatelessWidget {
+  const _CardSection({
+    required this.sent,
+    required this.ready,
+    required this.error,
+    required this.onTake,
+  });
+
+  final bool sent;
+  final bool ready;
+  final String? error;
+  final VoidCallback? onTake;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final error = this.error;
+    if (sent || ready) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: palette.borderSubtle),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.check_circle_rounded, color: palette.successText),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    sent
+                        ? 'Tarjeta de propiedad ya enviada'
+                        : 'Fotos de la tarjeta listas',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: palette.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (ready) ...[
+            const SizedBox(height: 10),
+            AppButton(
+              label: 'Tomar de nuevo',
+              secondary: true,
+              height: 44,
+              leading: Icons.photo_camera_outlined,
+              onPressed: onTake,
+            ),
+          ],
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppButton(
+          label: 'Tomar fotos de la tarjeta',
+          secondary: true,
+          leading: Icons.photo_camera_outlined,
+          onPressed: onTake,
+        ),
+        if (error != null) ...[
+          const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.error_outline_rounded,
+                size: 18,
+                color: controlColors(context).error,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  error,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: controlColors(context).error,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
     );
   }
 }

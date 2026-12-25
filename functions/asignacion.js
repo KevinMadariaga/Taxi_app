@@ -34,6 +34,7 @@ const MENSAJES = {
   no_habilitado: "Todavía no puedes aceptar solicitudes.",
   carrera_activa: "Ya tienes una carrera activa.",
   identidad: "Valida tu identidad para aceptar solicitudes",
+  tarjeta: "Sube la tarjeta de propiedad de tu vehículo para aceptar solicitudes",
 };
 
 function rechazo(motivo, extra = {}) {
@@ -93,9 +94,12 @@ function revisarHabilitado(perfil, sancion, ahora) {
  * antes del modo nuevo, sin `carreraActiva`).
  * `previa`: fase previa (D-14, D-16): sin saldo, y la carrera queda con
  * `previa: true` y `primera: false` (no gasta la primera ni se cobra).
+ * `config` y `perfil`: `config/comision` y `usuarios/{uid}` del `getAll`
+ * inicial, para la exigencia de tarjeta y la placa del momento (004 D-21).
  */
 function revisarConductor({
   estado, valor, ahora, pendiente = null, otraActiva = false, desde: inicio = null, solicitudId, previa = false,
+  config = null, perfil = null,
 }) {
   const estadoPendiente = pendiente && !pendiente.cobrado ? pendiente.estado : null;
   // Completada y en revisión: se decide como ya soltada, sin su comisión.
@@ -103,8 +107,8 @@ function revisarConductor({
     ? liberarEnRevision(estado, { id: estado.carreraActiva.id, ...pendiente.datos }, { desde: inicio })
     : null;
   const r = liberada
-    ? puedeAceptar({ ...estado, ...liberada.cambios }, valor, ahora)
-    : puedeAceptar(estado, valor, ahora, { estadoCarreraActiva: estadoPendiente, previa });
+    ? puedeAceptar({ ...estado, ...liberada.cambios }, valor, ahora, { config, perfil })
+    : puedeAceptar(estado, valor, ahora, { estadoCarreraActiva: estadoPendiente, previa, config, perfil });
   if (!r.ok) {
     const extra = r.motivo === "saldo" ? { saldoExigido: r.saldoExigido }
       : r.motivo === "identidad" ? { identidad: identidadDe(estado) } : {};
@@ -369,7 +373,7 @@ async function aceptar(db, uid, datos, ahora = Date.now()) {
     const valor = revisarValor(solicitud, datos.valorVisto);
     const { estadoRef, estado, pendiente, otraActiva } = await leerConductor(tx, db, uid, solicitudId, estadoSnap.data());
     const r = revisarConductor({
-      estado, valor, ahora, pendiente, otraActiva, desde: desde(config, uid), solicitudId, previa: !nuevo,
+      estado, valor, ahora, pendiente, otraActiva, desde: desde(config, uid), solicitudId, previa: !nuevo, config, perfil,
     });
     if (!nuevo) revisarHabilitado(perfil, sancionSnap.data(), ahora);
     const cal = await calificacionDe(perfil);
@@ -402,7 +406,9 @@ async function contraofertar(db, uid, datos, ahora = Date.now()) {
     const leido = await leerConductor(tx, db, uid, solicitudId, estadoSnap.data());
     const { estado } = leido;
     // Solo decide: el cobro pendiente se liquida al quedar asignado.
-    revisarConductor({ ...leido, valor, ahora, desde: desde(config, uid), solicitudId, previa: !nuevo });
+    revisarConductor({
+      ...leido, valor, ahora, desde: desde(config, uid), solicitudId, previa: !nuevo, config, perfil: perfilSnap.data(),
+    });
     if (!nuevo) revisarHabilitado(perfilSnap.data(), sancionSnap.data(), ahora);
     const cal = await calificacionDe(perfilSnap.data());
     const conductor = copiaConductor(uid, perfilSnap.data(), { nuevo, estado, posicion, calificacion: cal });
@@ -444,7 +450,9 @@ async function aceptarOferta(db, uid, datos, ahora = Date.now()) {
     const leido = await leerConductor(tx, db, conductorId, solicitudId, estadoSnap.data());
     let r;
     try {
-      r = revisarConductor({ ...leido, valor, ahora, desde: desde(config, conductorId), solicitudId, previa: !nuevo });
+      r = revisarConductor({
+        ...leido, valor, ahora, desde: desde(config, conductorId), solicitudId, previa: !nuevo, config, perfil: perfilSnap.data(),
+      });
       if (!nuevo) revisarHabilitado(perfilSnap.data(), sancionSnap.data(), ahora);
     } catch (e) {
       noDisponible(e);

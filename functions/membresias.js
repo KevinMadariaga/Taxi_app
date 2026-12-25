@@ -3,6 +3,7 @@
 
 const { rolDe } = require("./usuarios");
 const { ms, modoNuevo, membresiaTerminada } = require("./condicion_conductor");
+const { esEnvioDeRegistro } = require("./registro_conductor");
 
 const DIA_MS = 24 * 60 * 60 * 1000;
 
@@ -63,9 +64,10 @@ function avisaMembresiaActivada(before, after, { config, uid, ahora }) {
 }
 
 /**
- * Aviso a los administradores de `usuarios/{uid}`, o null (D3). El registro
- * de conductor avisa siempre "Nuevo conductor por validar"; el comprobante
- * de la membresía, solo antes del fin de la membresía.
+ * Aviso a los administradores de `usuarios/{uid}`, o null (D3). Cada envío
+ * del registro de conductor avisa "Nuevo conductor por validar", también un
+ * reenvío con la marca ya en true (004 RF-33); el comprobante de la
+ * membresía, solo antes del fin de la membresía.
  */
 function avisoActivacionConductor(before, after, { config, uid, ahora }) {
   if (!after) return null;
@@ -76,8 +78,7 @@ function avisoActivacionConductor(before, after, { config, uid, ahora }) {
       body: `${nombre} envió el comprobante de su membresía, revisa.`,
     };
   }
-  const eraSolicitud = before ? before.solicitudConductor === true : false;
-  if (eraSolicitud || after.solicitudConductor !== true) return null;
+  if (!esEnvioDeRegistro(before, after)) return null;
   return {
     title: "Nuevo conductor por validar",
     body: `${nombre} se registró como conductor. Revisa su identidad.`,

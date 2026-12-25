@@ -11,6 +11,8 @@ import 'package:taxi_app/utils/app_exception.dart';
 import 'package:taxi_app/utils/result.dart';
 
 import '../../../../testing/fakes/fake_auth_repository.dart';
+import '../../../../testing/fakes/fake_driver_status_repository.dart';
+import '../../../../testing/fakes/fake_identity_repository.dart';
 import '../../../../testing/fakes/fake_external_apps_repository.dart';
 import '../../../../testing/fakes/fake_favorite_places_repository.dart';
 import '../../../../testing/fakes/fake_location_repository.dart';
@@ -60,6 +62,8 @@ void main() {
     trips: trips,
     requests: requests,
     support: support,
+    status: FakeDriverStatusRepository(),
+    identity: FakeIdentityRepository(),
   );
 
   setUp(() {

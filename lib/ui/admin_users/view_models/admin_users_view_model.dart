@@ -3,16 +3,21 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
+import 'package:taxi_app/data/repositories/driver_status/driver_status_repository.dart';
 import 'package:taxi_app/data/repositories/managed_user/managed_user_repository.dart';
+import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/domain/models/managed_user.dart';
 import 'package:taxi_app/utils/command.dart';
 import 'package:taxi_app/utils/result.dart';
 
-/// Conductores y clientes registrados, con buscador.
+enum UserFilter { all, validated, pending }
+
+/// Conductores y clientes registrados, con buscador y si ya están validados.
 class AdminUsersViewModel extends ChangeNotifier {
   AdminUsersViewModel({
     required ManagedUserRepository users,
     required AuthRepository auth,
+    required DriverStatusRepository status,
     DateTime Function()? now,
   }) : _repository = users,
        _now = now ?? DateTime.now {
@@ -40,7 +45,52 @@ class AdminUsersViewModel extends ChangeNotifier {
       return result;
     })..addListener(notifyListeners);
     _listen();
+    _statusSubscription = status.watchVerified().listen(
+      (value) {
+        _verified = value;
+        notifyListeners();
+      },
+      onError: (Object e, StackTrace st) =>
+          ErrorReporter.report(e, st, reason: 'validados del admin'),
+    );
   }
+
+  late final StreamSubscription<void> _statusSubscription;
+
+  /// Cuentas con la identidad validada; `null` hasta que llegan o si no se
+  /// pudieron leer.
+  Map<String, DriverStatus>? _verified;
+
+  /// Ya se sabe quién está validado: sin eso no hay filtro ni sellos.
+  bool get knowsValidation => _verified != null;
+
+  /// Lo primero que le falta; `null` si está validado. Un cliente solo valida
+  /// su identidad.
+  ValidationStep? missingOf(ManagedUser user) {
+    final missing = (_verified?[user.id] ?? DriverStatus.empty).missingStep;
+    return user.isDriver || missing == ValidationStep.identity ? missing : null;
+  }
+
+  var _driverFilter = UserFilter.all;
+  var _clientFilter = UserFilter.all;
+
+  UserFilter filterOf({required bool drivers}) =>
+      drivers ? _driverFilter : _clientFilter;
+
+  void setFilter(UserFilter value, {required bool drivers}) {
+    drivers ? _driverFilter = value : _clientFilter = value;
+    notifyListeners();
+  }
+
+  bool _passes(ManagedUser user, UserFilter filter) => switch (filter) {
+    UserFilter.all => true,
+    UserFilter.validated => missingOf(user) == null,
+    UserFilter.pending => missingOf(user) != null,
+  };
+
+  /// Cuántos hay en cada filtro, con la búsqueda aplicada.
+  int countOf(UserFilter filter, {required bool drivers}) =>
+      _listed(drivers: drivers).where((u) => _passes(u, filter)).length;
 
   /// Los clientes se leen una vez, al abrir su pestaña.
   late final Command0<List<ManagedUser>> loadClients;
@@ -90,6 +140,7 @@ class AdminUsersViewModel extends ChangeNotifier {
   }
 
   String _query = '';
+  String get query => _query;
 
   void search(String query) {
     _query = query;
@@ -101,21 +152,26 @@ class AdminUsersViewModel extends ChangeNotifier {
         (user) => user.isDriver == drivers && user.matches(_query),
       );
 
+  /// Los que salen en la lista: sin los clientes a medio registrar.
+  Iterable<ManagedUser> _listed({required bool drivers}) => _found(
+    drivers: drivers,
+  ).where((user) => drivers || user.isRegistrationComplete);
+
   /// El que pidió ser conductor más reciente primero; sin fecha, por nombre.
-  List<ManagedUser> get drivers => [..._found(drivers: true)]
-    ..sort((a, b) {
-      final byDate = newestFirst(
-        a.activationRequestedAt,
-        b.activationRequestedAt,
-      );
-      return byDate != 0 ? byDate : a.name.compareTo(b.name);
-    });
+  List<ManagedUser> get drivers =>
+      [..._listed(drivers: true).where((u) => _passes(u, _driverFilter))]
+        ..sort((a, b) {
+          final byDate = newestFirst(
+            a.activationRequestedAt,
+            b.activationRequestedAt,
+          );
+          return byDate != 0 ? byDate : a.name.compareTo(b.name);
+        });
 
   /// Del más nuevo al más viejo.
-  List<ManagedUser> get clients => [
-    for (final user in _found(drivers: false))
-      if (user.isRegistrationComplete) user,
-  ]..sort((a, b) => newestFirst(a.registeredAt, b.registeredAt));
+  List<ManagedUser> get clients =>
+      [..._listed(drivers: false).where((u) => _passes(u, _clientFilter))]
+        ..sort((a, b) => newestFirst(a.registeredAt, b.registeredAt));
 
   /// No terminaron el registro: solo se cuentan.
   int get unfinishedClients =>
@@ -125,6 +181,7 @@ class AdminUsersViewModel extends ChangeNotifier {
   void dispose() {
     loadClients.removeListener(notifyListeners);
     _subscription?.cancel();
+    _statusSubscription.cancel();
     super.dispose();
   }
 }

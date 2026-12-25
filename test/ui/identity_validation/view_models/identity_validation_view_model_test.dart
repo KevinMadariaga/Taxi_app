@@ -1,7 +1,9 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:taxi_app/data/repositories/session/session_repository.dart';
 import 'package:taxi_app/domain/models/account_profile.dart';
+import 'package:taxi_app/domain/models/app_user.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/ui/identity_validation/view_models/identity_validation_view_model.dart';
@@ -11,6 +13,7 @@ import 'package:taxi_app/utils/result.dart';
 import '../../../../testing/fakes/fake_auth_repository.dart';
 import '../../../../testing/fakes/fake_driver_status_repository.dart';
 import '../../../../testing/fakes/fake_identity_repository.dart';
+import '../../../../testing/fakes/fake_session_repository.dart';
 import '../../../../testing/fakes/fake_user_repository.dart';
 
 const ownPhoto =
@@ -30,6 +33,7 @@ void main() {
   late FakeDriverStatusRepository status;
   late FakeIdentityRepository identity;
   late FakeUserRepository users;
+  late FakeSessionRepository session;
   late List<FrontPhoto?> shots;
   late int cameraOpened;
   late IdentityValidationViewModel vm;
@@ -39,6 +43,7 @@ void main() {
     status: status,
     identity: identity,
     users: users,
+    session: session,
     takePhoto: () async {
       cameraOpened++;
       final next = shots.removeAt(0);
@@ -57,6 +62,7 @@ void main() {
     );
     identity = FakeIdentityRepository();
     users = FakeUserRepository()..account = account(ownPhoto);
+    session = FakeSessionRepository();
     shots = [];
     cameraOpened = 0;
     vm = build()..start();
@@ -117,13 +123,40 @@ void main() {
       expect(cameraOpened, 0);
     });
 
-    test('autorizar guarda la versión del texto y sigue sin esperar al '
-        'servidor', () async {
+    test('autorizar guarda la versión del texto, sin casilla, y sigue sin '
+        'esperar al servidor (004 RF-12)', () async {
       status.emit(const DriverStatus());
       await settle();
       await vm.consent.execute();
-      expect(identity.calls, ['consent:$identityConsentVersion']);
+      expect(identity.calls, ['consent:2026-12-24']);
+      expect(identityConsentVersion, '2026-12-24');
       expect(vm.step, IdentityStep.capture);
+    });
+
+    test('autorizó en modo conductor sin fotos y pasa a cliente: no vuelve a '
+        'pedir autorizar (004 RF-12, CA-31)', () async {
+      vm.dispose();
+      session.cached = const CachedSession(role: UserRole.driver);
+      status.status = const DriverStatus(consented: true);
+      vm = build()..start();
+      await settle();
+      expect(vm.isClient, isFalse);
+      expect(vm.step, IdentityStep.capture);
+
+      vm.dispose();
+      session.cached = const CachedSession(role: UserRole.client);
+      vm = build()..start();
+      await settle();
+      expect(vm.isClient, isTrue);
+      expect(vm.step, isNot(IdentityStep.consent));
+      expect(vm.step, IdentityStep.capture);
+      expect(identity.calls, isEmpty);
+    });
+
+    test('sin rol guardado en el teléfono usa el de la cuenta', () async {
+      status.emit(const DriverStatus(accountRole: AccountRole.client));
+      await settle();
+      expect(vm.isClient, isTrue);
     });
 
     test('si autorizar falla, sigue en la autorización con el error', () async {
@@ -181,6 +214,7 @@ void main() {
         status: status,
         identity: identity,
         users: users,
+        session: session,
         takePhoto: () async => throw const AppException('Sin permiso'),
       )..start();
       await settle();

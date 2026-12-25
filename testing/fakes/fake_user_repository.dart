@@ -8,6 +8,7 @@ import 'package:taxi_app/domain/models/app_user.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/profile_changes.dart';
 import 'package:taxi_app/domain/models/user_snapshot.dart';
+import 'package:taxi_app/domain/models/vehicle_card.dart';
 import 'package:taxi_app/utils/result.dart';
 
 /// Perfil de prueba con valores por defecto válidos (cliente completo).
@@ -195,24 +196,54 @@ class FakeUserRepository implements UserRepository {
   /// Vehículos guardados con [saveVehicle] y [registerDriver], en orden.
   final savedVehicles = <({VehicleChanges vehicle, bool inUse})>[];
 
+  /// Tarjetas enviadas con [saveVehicle], [registerDriver] y [submitCard],
+  /// en orden: las fotos o el `submissionId` reutilizado.
+  final sentCards = <({String type, CardPhotos? photos, String? reusedId})>[];
+
   @override
   Future<Result<String>> saveVehicle(
     String uid,
     VehicleChanges vehicle, {
     required bool inUse,
+    CardPhotos? card,
   }) async {
     if (driverWriteResult case Error(:final error)) return Result.error(error);
     savedVehicles.add((vehicle: vehicle, inUse: inUse));
+    if (card != null) {
+      sentCards.add((type: vehicle.type, photos: card, reusedId: null));
+    }
     return Result.ok(vehicle.photoUrl);
   }
 
   @override
   Future<Result<void>> registerDriver(
     String uid,
-    VehicleChanges vehicle,
-  ) async {
+    VehicleChanges vehicle, {
+    CardPhotos? card,
+    String? cardSubmissionId,
+  }) async {
     savedVehicles.add((vehicle: vehicle, inUse: true));
+    if (card != null || cardSubmissionId != null) {
+      sentCards.add((
+        type: vehicle.type,
+        photos: card,
+        reusedId: cardSubmissionId,
+      ));
+    }
     return _driverWrite('registro');
+  }
+
+  @override
+  Future<Result<void>> submitCard(
+    String uid,
+    String type,
+    CardPhotos card,
+  ) async {
+    final result = await _driverWrite('tarjeta');
+    if (result is Ok) {
+      sentCards.add((type: type, photos: card, reusedId: null));
+    }
+    return result;
   }
 
   @override

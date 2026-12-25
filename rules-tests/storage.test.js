@@ -209,6 +209,77 @@ describe('validaciones/{uid}/{envioId}/... — capturas de identidad (002 RF-34,
   });
 });
 
+describe('tarjetas/{uid}/{envioId}/... — tarjeta de propiedad (004 D-25, CA-34)', () => {
+  // Un envío por prueba: ya subida, una cara no se reemplaza.
+  let carpeta;
+  let n = 0;
+  const ADMIN = 'admin-tarjetas';
+  const CONDUCTOR_AJENO = 'conductor-ajeno-tarjetas';
+  before(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.doc(`usuarios/${ADMIN}`).set({ rol: 'administrador' });
+      // `role` lo puede escribir cualquiera: no cuenta.
+      await db.doc(`usuarios/${CONDUCTOR_AJENO}`).set({ rol: 'conductor', role: 'admin' });
+    });
+  });
+  beforeEach(() => { carpeta = `tarjetas/${DUENO}/envio_${++n}`; });
+  const subir = (uid, archivo = 'frente.jpg', opciones = { contentType: 'image/jpeg' }) =>
+    como(uid).ref(`${carpeta}/${archivo}`).put(IMG, opciones);
+
+  test('el dueño sube frente y reverso una vez; no las reemplaza ni las borra', async () => {
+    for (const archivo of ['frente.jpg', 'reverso.jpg']) await assertSucceeds(subir(DUENO, archivo));
+    await assertFails(subir(DUENO));
+    await assertFails(subir(DUENO, 'reverso.jpg'));
+    await assertFails(como(DUENO).ref(`${carpeta}/frente.jpg`).delete());
+  });
+
+  test('solo frente y reverso, imágenes de menos de 5 MB y en su carpeta', async () => {
+    await assertFails(subir(DUENO, 'frente.jpg', { contentType: 'application/pdf' }));
+    await assertFails(
+      como(DUENO).ref(`${carpeta}/frente.jpg`)
+        .put(Buffer.alloc(5 * 1024 * 1024 + 1, 1), { contentType: 'image/jpeg' }),
+    );
+    await assertFails(subir(DUENO, 'otra.jpg'));
+    await assertFails(subir(DUENO, '1.jpg'));
+    await assertFails(subir(OTRO));
+    await assertFails(comoAnonimo().ref(`${carpeta}/frente.jpg`).put(IMG, { contentType: 'image/jpeg' }));
+  });
+
+  test('el dueño no se pone el metadato `registrado` (lo pone el servidor)', async () => {
+    for (const valor of ['true', 'false', '']) {
+      await assertFails(subir(DUENO, 'frente.jpg', {
+        contentType: 'image/jpeg', customMetadata: { registrado: valor },
+      }));
+    }
+    // Otro metadato no estorba.
+    await assertSucceeds(subir(DUENO, 'frente.jpg', {
+      contentType: 'image/jpeg', customMetadata: { origen: 'app' },
+    }));
+  });
+
+  test('ya registrada por el servidor, el dueño no le cambia ni le quita el metadato', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.storage().ref(`${carpeta}/frente.jpg`)
+        .put(IMG, { contentType: 'image/jpeg', customMetadata: { registrado: 'true' } });
+    });
+    await assertFails(como(DUENO).ref(`${carpeta}/frente.jpg`)
+      .updateMetadata({ customMetadata: { registrado: null } }));
+    await assertFails(subir(DUENO));
+  });
+
+  test('las leen el dueño y un administrador; otro usuario no', async () => {
+    await assertSucceeds(subir(DUENO));
+    await assertSucceeds(como(DUENO).ref(`${carpeta}/frente.jpg`).getDownloadURL());
+    await assertSucceeds(como(ADMIN).ref(`${carpeta}/frente.jpg`).getDownloadURL());
+    await assertFails(como(OTRO).ref(`${carpeta}/frente.jpg`).getDownloadURL());
+    await assertFails(como(CONDUCTOR_AJENO).ref(`${carpeta}/frente.jpg`).getDownloadURL());
+    await assertFails(comoAnonimo().ref(`${carpeta}/frente.jpg`).getDownloadURL());
+    await assertFails(como(ADMIN).ref(`${carpeta}/frente.jpg`).delete());
+    await assertFails(como(ADMIN).ref(`${carpeta}/reverso.jpg`).put(IMG, { contentType: 'image/jpeg' }));
+  });
+});
+
 describe('fotos_aprobadas/{uid}/... — foto aprobada del conductor (002 RF-28, CA-13)', () => {
   const ruta = `fotos_aprobadas/${DUENO}/envio_1.jpg`;
   before(async () => {

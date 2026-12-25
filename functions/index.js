@@ -28,7 +28,6 @@ const { diaYHoraColombia, resultadoNuevo } = require("./estadisticas");
 const { unaVez, consumirCupo } = require("./limites");
 const {
   RADIO_REPARTO_METROS,
-  TIMEOUT_BUSQUEDA_MS,
   ANTICIPACION_PROGRAMADA_MS,
   debeRepartirDeNuevo,
   motivoDeVencimiento,
@@ -57,7 +56,10 @@ const {
   cobroVencido,
 } = require("./comisiones");
 const wompi = require("./wompi");
+const { SIN_ACEPTAR_MS, avisoSolicitud, avisoSinAceptar, tokensDeAdministradores } = require("./avisos_admin");
 const identidad = require("./identidad");
+const registro = require("./registro_conductor");
+const tarjetas = require("./tarjetas");
 const { randomUUID } = require("node:crypto");
 const {
   etapa: etapaEnVivo,
@@ -752,36 +754,47 @@ exports.onSolicitudEstadoChange = onDocumentUpdated(
 /**
  * Reúne los tokens FCM de todos los administradores.
  * Busca en la colección `administradores` y en `usuarios` con rol admin.
+ * [opciones]: las de `tokensDeAdministradores`.
  */
-async function getAdminTokens(db) {
-  const tokens = new Set();
-
-  try {
-    const adminsSnap = await db.collection("administradores").get();
-    adminsSnap.forEach((d) => {
-      const t = d.data().fcmToken;
-      if (t) tokens.add(t);
-    });
-  } catch (err) {
-    console.error("Error leyendo administradores:", err);
-  }
-
-  for (const rol of ["admin", "administrador"]) {
+async function getAdminTokens(db, opciones) {
+  const leer = async (consulta, que) => {
     try {
-      const snap = await db
-        .collection("usuarios")
-        .where("rol", "==", rol)
-        .get();
-      snap.forEach((d) => {
-        const t = d.data().fcmToken;
-        if (t) tokens.add(t);
-      });
+      return (await consulta.get()).docs.map((d) => ({ id: d.id, data: d.data() }));
     } catch (err) {
-      console.error(`Error leyendo usuarios rol=${rol}:`, err);
+      console.error(`Error leyendo ${que}:`, err);
+      return [];
     }
-  }
+  };
+  const [viejos, usuarios] = await Promise.all([
+    leer(db.collection("administradores"), "administradores"),
+    leer(db.collection("usuarios").where("rol", "in", ["admin", "administrador"]), "usuarios administradores"),
+  ]);
+  return tokensDeAdministradores(viejos, usuarios, opciones);
+}
 
-  return [...tokens];
+/** Push a los administradores; un fallo solo queda en el registro. [mensaje]: el de `buildFcmMessage`. */
+async function avisarAdministradores(db, mensaje, opciones) {
+  try {
+    const tokens = await getAdminTokens(db, opciones);
+    if (tokens.length > 0) await getMessaging().sendEachForMulticast(buildFcmMessage({ tokens, ...mensaje }));
+  } catch (err) {
+    console.error(`❌ Aviso ${mensaje.type} a los administradores: ${err.message}`);
+  }
+}
+
+/** Un cliente pide un viaje: a los administradores que no lo apagaron. */
+async function avisarSolicitudNueva(event, data) {
+  if (!(await unaVez(event, "avisarSolicitudNueva"))) return;
+  await avisarAdministradores(
+    getFirestore(),
+    {
+      ...avisoSolicitud(data),
+      type: "solicitud_admin",
+      entidad: event.params.solicitudId,
+      extraData: { solicitudId: event.params.solicitudId },
+    },
+    { soloSiQuiere: true },
+  );
 }
 
 /**
@@ -805,7 +818,11 @@ exports.onNuevaSolicitudCreada = onDocumentCreated(
       return null;
     }
 
-    return repartirSolicitud(event, data, "onNuevaSolicitudCreada");
+    await Promise.all([
+      repartirSolicitud(event, data, "onNuevaSolicitudCreada"),
+      avisarSolicitudNueva(event, data),
+    ]);
+    return null;
   }
 );
 
@@ -1089,7 +1106,13 @@ exports.onSolicitudDejaDeBuscar = onDocumentUpdated(
         after
       )
     ) {
-      return repartirSolicitud(event, after, "repartirDeNuevo");
+      // Para los administradores solo es nueva si era un viaje programado.
+      const programada = !ESTADOS_BUSCANDO.includes(normalizeEstado(before.estado || before.status || ""));
+      await Promise.all([
+        repartirSolicitud(event, after, "repartirDeNuevo"),
+        programada ? avisarSolicitudNueva(event, after) : null,
+      ]);
+      return null;
     }
 
     const norm = (d) => (d.estado || d.status || "").toString().toLowerCase().trim();
@@ -2320,6 +2343,23 @@ async function activarViajesProgramados(db) {
   }
 }
 
+/**
+ * Una vez por búsqueda (vuelve a contar si se activa un viaje programado), a
+ * todos los administradores: reemplaza en la bandeja el de "Nueva solicitud".
+ */
+async function avisarSinAceptar(db, doc, ahora) {
+  const data = doc.data();
+  const desde = data.createdAt.toMillis();
+  if (!(await unaVez({ id: `${doc.id}_${desde}` }, "avisarSinAceptar", { db }))) return;
+  await avisarAdministradores(db, {
+    ...avisoSinAceptar(data, ahora - desde),
+    type: "solicitud_sin_aceptar",
+    entidad: doc.id,
+    claveBandeja: claveNotificacion("solicitud_admin", doc.id),
+    extraData: { solicitudId: doc.id },
+  });
+}
+
 exports.cancelarSolicitudesBuscandoInactivas = onSchedule(
   {
     schedule: "every 2 minutes",
@@ -2331,7 +2371,8 @@ exports.cancelarSolicitudesBuscandoInactivas = onSchedule(
     await activarViajesProgramados(db);
 
     const ahora = Date.now();
-    const cutoff = Timestamp.fromMillis(ahora - TIMEOUT_BUSQUEDA_MS);
+    // Desde los 3 min para avisar a los administradores; se cancelan después.
+    const cutoff = Timestamp.fromMillis(ahora - SIN_ACEPTAR_MS);
 
     let snap;
     try {
@@ -2350,13 +2391,13 @@ exports.cancelarSolicitudesBuscandoInactivas = onSchedule(
 
     if (snap.empty) return null;
 
-    // Las de "Avísame" tienen más margen: la consulta las trae desde los
-    // 15 min, pero recién se cancelan a los 30.
+    // Se cancelan a los 15 min; las de "Avísame", a los 30.
     const vencidas = [];
     for (const doc of snap.docs) {
       const data = doc.data();
       const motivo = motivoDeVencimiento(data, data.createdAt.toMillis(), ahora);
       if (motivo) vencidas.push({ doc, motivo });
+      else await avisarSinAceptar(db, doc, ahora);
     }
     if (vencidas.length === 0) return null;
     const motivoDe = new Map(vencidas.map((v) => [v.doc.id, v.motivo]));
@@ -2577,6 +2618,27 @@ async function porPaginas(query, fn, { pagina = 200, paralelo = 10 } = {}) {
 }
 
 /**
+ * Fotos de tarjetas de propiedad nunca registradas por `tarjetaEnviar` (la
+ * app se cerró o falló el envío): las sin `registrado` de más de 1 h (004
+ * D-25, RF-39). ponytail: lista `tarjetas/` entera cada 30 min; si pasa de
+ * ~50.000 archivos, guardar la última pasada y listar solo lo nuevo.
+ */
+async function barrerTarjetas() {
+  const bucket = getStorage().bucket();
+  const [archivos] = await bucket.getFiles({ prefix: "tarjetas/" });
+  const sinMarca = tarjetas.huerfanas(archivos, Date.now());
+  if (!sinMarca.length) return;
+  const db = getFirestore();
+  const uids = [...new Set(sinMarca.map((n) => n.split("/")[1]))];
+  const estados = new Map(await Promise.all(uids.map(async (uid) =>
+    [uid, (await db.collection("conductores_estado").doc(uid).get()).data()])));
+  const nombres = sinMarca.filter((n) => !tarjetas.enUso(estados.get(n.split("/")[1]), n));
+  await Promise.all(nombres.map((n) => bucket.file(n).delete().catch((err) =>
+    console.error(`❌ No se pudo borrar ${n}: ${err.message}`))));
+  if (nombres.length) console.log(`🧹 ${nombres.length} foto(s) de tarjetas sin envío borradas.`);
+}
+
+/**
  * Única tarea cada 30 min (D-10; reemplaza a `expirarMembresiasVencidas`,
  * así siguen siendo 3 tareas programadas, las gratis de Cloud Scheduler).
  * Vence membresías solo hasta el fin de la membresía (D-10b).
@@ -2596,6 +2658,7 @@ exports.tareasCada30Min = onSchedule(
       ["membresías", () => (siguenMembresias(config, Date.now()) ? expirarMembresias(db) : null)],
       ["recargas", () => conciliarRecargas(db, wompiPrivateKey.value())],
       ["cobros", () => reintentarCobros(db, config)],
+      ["tarjetas", barrerTarjetas],
     ];
     for (const [nombre, parte] of partes) {
       try {
@@ -3068,7 +3131,7 @@ exports.getPlaceDetails = onCall(
 // revisan lo mismo salvo el saldo: la membresía ya no cuenta. Los rechazos
 // llevan `details.motivo`: `saldo` (+`saldoExigido`), `valor_cambio`
 // (+`valorNuevo`), `no_disponible`, `no_habilitado`, `carrera_activa` o
-// `identidad` (+`identidad`, el estado del servidor; D-15).
+// `identidad` (+`identidad`, el estado del servidor; D-15) o `tarjeta` (004 D-21).
 // ---------------------------------------------------------------------------
 
 function sesion(request) {
@@ -3104,6 +3167,12 @@ exports.aceptarContraoferta = onCall(
  * conectado) y esto no debe gastar una lectura ni una escritura cada vez. Va
  * para cualquier rol: un cliente deshabilitado puede pasar a conductor, y la
  * foto se cambia también desde el modo cliente.
+ *
+ * Spec 004: copia el rol en `rolCuenta` si ya hay estado (D-8), anota cada
+ * envío de "Ser conductor" en `registro` (D-6) y detecta el "Quitar
+ * conductor" del panel 1.0.13 (D-11). Sus propias escrituras (rechazo de un
+ * registro, `quitarConductor`) no dejan nada que quitar: no se registran dos
+ * veces.
  */
 exports.onUsuarioConductorCambiado = onDocumentWritten(
   { document: "usuarios/{uid}", region: "us-central1" },
@@ -3118,6 +3187,82 @@ exports.onUsuarioConductorCambiado = onDocumentWritten(
     const deshabilitado = despues.deshabilitado === true;
     if ((antes?.deshabilitado === true) !== deshabilitado) {
       await ref.set({ deshabilitado }, { merge: true });
+    }
+
+    const rol = registro.rolCuenta(despues);
+    if (rol !== registro.rolCuenta(antes) && (rol === "cliente" || rol === "conductor")) {
+      // `update` no crea el documento: sin estado no hay nada que etiquetar.
+      await ref.update({ rolCuenta: rol }).catch((e) => {
+        if (e.code !== 5) throw e; // NOT_FOUND
+      });
+    }
+
+    if (registro.esEnvioDeRegistro(antes, despues)) {
+      const anotado = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        // `tarjetaEnviar` escribió perfil y registro en el mismo commit, con la misma hora (D-24).
+        const previo = snap.get("registro");
+        const hora = ms(despues.solicitudConductorAt);
+        if (previo && previo.origen === "app" && hora != null && ms(previo.enviadoEn) === hora) return false;
+        tx.set(ref, {
+          ...registro.cambiosPorEnvio(snap.data(), FieldValue.serverTimestamp()),
+          ...tarjetas.soltarDelRegistro(snap.data(), despues, { borrar: FieldValue.delete() }),
+        }, { merge: true });
+        return true;
+      });
+      if (anotado) console.log(`🚗 ${uid} envió su registro de conductor (sin tarjeta).`);
+    }
+
+    if (registro.esQuitarDePanelAnterior(antes, despues)) {
+      const quitada = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        const c = registro.quitarActivacion(snap.data(),
+          { origen: "panel_anterior", por: null, borrar: FieldValue.delete() }, FieldValue.serverTimestamp());
+        if (c) tx.set(ref, c, { merge: true });
+        return c;
+      });
+      if (quitada) {
+        await borrarFotosTarjeta("panel_anterior", uid, [tarjetas.carpetaTarjetas(uid)]);
+        console.log(`🚗 ${uid}: activación quitada por "Quitar conductor" de un panel anterior.`);
+      }
+    }
+
+    // Vehículo cambiado por otro camino (versión vieja, app modificada): pierde
+    // la tarjeta de esa placa y la marca se recalcula (D-18, D-31). Sin
+    // lecturas si no cambian el vehículo de la raíz ni `vehiculos`. Otra foto u
+    // otro modelo: la aprobada vuelve a revisión.
+    const vehiculo = (p) => JSON.stringify([p?.placa ?? null, p?.tipoVehiculo ?? null, p?.vehiculos ?? null,
+      p?.fotoVehiculo ?? null, p?.vehiclePhotoUrl ?? null, p?.modeloVehiculo ?? null]);
+    if (vehiculo(antes) !== vehiculo(despues)) {
+      const { fotos, revisar } = await db.runTransaction(async (tx) => {
+        const nada = { fotos: [], revisar: [] };
+        // El perfil de ahora y no el del evento: pueden llegar en desorden y
+        // el más viejo dejaría la marca de un vehículo que ya no usa.
+        const [snap, perfil] = await tx.getAll(ref, db.collection("usuarios").doc(uid));
+        if (!snap.exists || !perfil.exists) return nada;
+        const estado = snap.data();
+        const actual = perfil.data();
+        const perdidas = tarjetas.perdidasPorPerfil(antes, actual, estado, { uid, borrar: FieldValue.delete() }, FieldValue.serverTimestamp());
+        if (perdidas) {
+          tx.set(ref, perdidas.cambios, { merge: true });
+          return { fotos: perdidas.borrar, revisar: perdidas.revisar };
+        }
+        const marca = tarjetas.tarjetaEnUso(actual, estado.tarjetas);
+        if (marca !== (estado.tarjetaEnUso === true)) tx.set(ref, { tarjetaEnUso: marca }, { merge: true });
+        return nada;
+      });
+      if (fotos.length) console.log(`🪪 ${uid}: tarjeta de propiedad perdida por un cambio del vehículo.`);
+      await borrarFotosTarjeta("perfil", uid, fotos);
+      if (revisar.length) {
+        console.log(`🪪 ${uid} cambió la foto o el modelo: su vehículo vuelve a revisión.`);
+        await avisarAdministradores(db, {
+          ...identidad.aviso("vehiculo_por_revisar", { nombre: nombreDe(despues) }),
+          type: "identidad_por_revisar",
+          // Con la hora: el envío es el mismo que ya avisó al enviar la tarjeta.
+          entidad: `${uid}_${Date.now()}`,
+          extraData: { uid, rol: "conductor" },
+        });
+      }
     }
 
     const foto = identidad.fotoDePerfil(despues);
@@ -3189,7 +3334,9 @@ exports.onConductorEstadoCambiado = onDocumentWritten(
     const db = getFirestore();
     // Filtro barato antes de leer la configuración: casi todos los cambios
     // (cobros, recargas) no tocan el nivel de recibir.
-    if (!puedeRecibir(antes, ahora) || puedeRecibir(despues, ahora)) return null;
+    // `tarjetaEnUso` que deja de ser true también pasa: cuenta si la exigencia está encendida (004 D-20).
+    const pierdeMarca = antes?.tarjetaEnUso === true && despues?.tarjetaEnUso !== true;
+    if (!puedeRecibir(antes, ahora) || (puedeRecibir(despues, ahora) && !pierdeMarca)) return null;
     const config = await leerConfigComision(db);
     if (!pierdeRecibir(config, uid, antes, despues, ahora)) return null;
     await db.collection("conductores_conectados").doc(uid).delete();
@@ -3231,25 +3378,34 @@ exports.activarEntradaEnVigor = onCall(
       tx.set(ref, { entradaEnVigor: FieldValue.serverTimestamp() }, { merge: true });
       return false;
     });
-    const vigor = ms((await ref.get()).get("entradaEnVigor"));
+    const config = await leerConfigComision(db);
+    const vigor = ms(config.entradaEnVigor);
     if (!yaActiva) console.log(`🚦 Entrada en vigor activada por ${uid}: ${new Date(vigor).toISOString()}`);
-
-    const presencias = await db.collection("conductores_conectados").get();
-    const uids = presencias.docs.map((d) => d.id);
-    const estados = {};
-    for (let i = 0; i < uids.length; i += MAX_OPS_POR_BATCH) {
-      const docs = await db.getAll(
-        ...uids.slice(i, i + MAX_OPS_POR_BATCH).map((id) => db.collection("conductores_estado").doc(id))
-      );
-      for (const doc of docs) estados[doc.id] = doc.exists ? doc.data() : null;
-    }
-    const quitar = new Set(presenciasAQuitar(uids, estados, Date.now()));
-    const viejas = presencias.docs.filter((d) => quitar.has(d.id));
-    await commitEnLotes(db, viejas, (batch, doc) => batch.delete(doc.ref));
-    console.log(`📍 ${viejas.length} presencia(s) sin el nivel de recibir borradas.`);
-    return { yaActiva, entradaEnVigor: vigor, presenciasBorradas: viejas.length };
+    return { yaActiva, entradaEnVigor: vigor, presenciasBorradas: await quitarPresenciasSinRecibir(db, config) };
   }
 );
+
+/**
+ * Borra la presencia de quien no cumple el nivel de recibir con [config]
+ * (`config/comision`): al activar la entrada en vigor y al encender la
+ * exigencia de tarjeta (D-9b, RF-65; 004 D-20). Devuelve cuántas borró.
+ */
+async function quitarPresenciasSinRecibir(db, config) {
+  const presencias = await db.collection("conductores_conectados").get();
+  const uids = presencias.docs.map((d) => d.id);
+  const estados = {};
+  for (let i = 0; i < uids.length; i += MAX_OPS_POR_BATCH) {
+    const docs = await db.getAll(
+      ...uids.slice(i, i + MAX_OPS_POR_BATCH).map((id) => db.collection("conductores_estado").doc(id))
+    );
+    for (const doc of docs) estados[doc.id] = doc.exists ? doc.data() : null;
+  }
+  const quitar = new Set(presenciasAQuitar(uids, estados, Date.now(), config));
+  const viejas = presencias.docs.filter((d) => quitar.has(d.id));
+  await commitEnLotes(db, viejas, (batch, doc) => batch.delete(doc.ref));
+  console.log(`📍 ${viejas.length} presencia(s) sin el nivel de recibir borradas.`);
+  return viejas.length;
+}
 
 /**
  * "Terminar membresías" (D-19, RF-72): registra `config/comision.finMembresia`
@@ -3273,6 +3429,149 @@ exports.terminarMembresias = onCall(
     console.log(`🏁 Fin de la membresía registrado por ${uid}: ${new Date(finMembresia).toISOString()}`);
     return { yaTerminada: false, finMembresia };
   }
+);
+
+// ---------------------------------------------------------------------------
+// Identidad del cliente y activación del conductor (spec 004 RF-1 a RF-3,
+// RF-33, RF-35, RF-36). Las decisiones son las de `registro_conductor.js`.
+// ---------------------------------------------------------------------------
+
+/**
+ * La llave `config/clientes.exigirIdentidad` (RF-2, D-3), con quién y cuándo.
+ * Un solo `set`: no depende de lo que había, así que no necesita transacción.
+ */
+exports.cambiarExigenciaClientes = onCall(
+  { region: "us-central1", timeoutSeconds: 15 },
+  async (request) => {
+    const uid = sesion(request);
+    const encender = request.data?.encender;
+    if (typeof encender !== "boolean") throw new HttpsError("invalid-argument", "Falta encender.");
+    const db = getFirestore();
+    await exigirAdmin(db, uid);
+    await db.collection("config").doc("clientes").set({
+      exigirIdentidad: encender,
+      cambiadoPor: uid,
+      cambiadoEn: FieldValue.serverTimestamp(),
+    });
+    console.log(`🪪 Exigencia de identidad a clientes ${encender ? "encendida" : "apagada"} por ${uid}.`);
+    return { exigirIdentidad: encender };
+  }
+);
+
+/**
+ * "Exigir tarjeta de propiedad" (004 D-20): `config/comision.exigirTarjeta`
+ * con quién y cuándo, con `merge` (el resto de la configuración no cambia).
+ * Al encenderla con la entrada en vigor ya puesta, quita en el acto la
+ * presencia de quien ya no puede recibir. `onConfigComisionEscrita` la ignora.
+ */
+exports.cambiarExigenciaTarjeta = onCall(
+  { region: "us-central1", timeoutSeconds: 120 },
+  async (request) => {
+    const uid = sesion(request);
+    const encender = request.data?.encender;
+    if (typeof encender !== "boolean") throw new HttpsError("invalid-argument", "Falta encender.");
+    const db = getFirestore();
+    await exigirAdmin(db, uid);
+    await db.collection("config").doc("comision").set({
+      exigirTarjeta: encender,
+      exigirTarjetaPor: uid,
+      exigirTarjetaEn: FieldValue.serverTimestamp(),
+    }, { merge: true });
+    console.log(`🪪 Exigencia de tarjeta de propiedad ${encender ? "encendida" : "apagada"} por ${uid}.`);
+    const config = encender ? await leerConfigComision(db) : null;
+    const vigor = ms(config && config.entradaEnVigor);
+    const presenciasBorradas = vigor != null && vigor <= Date.now() ? await quitarPresenciasSinRecibir(db, config) : 0;
+    return { exigirTarjeta: encender, presenciasBorradas };
+  }
+);
+
+/**
+ * "Quitar conductor" (RF-35, D-10): en una transacción, el perfil con los
+ * mismos valores que escribía la app y, si había, sin activación ni registro
+ * pendiente. No toca la identidad. Sin perfil falla sin cambiar nada.
+ */
+exports.quitarConductor = onCall(
+  { region: "us-central1", timeoutSeconds: 15 },
+  async (request) => {
+    const adminUid = sesion(request);
+    const db = getFirestore();
+    await exigirAdmin(db, adminUid);
+    const uid = asignacion.idDe(request.data?.uid, "el conductor");
+    const perfilRef = db.collection("usuarios").doc(uid);
+    const ref = db.collection("conductores_estado").doc(uid);
+    await db.runTransaction(async (tx) => {
+      const [perfil, estado] = await tx.getAll(perfilRef, ref);
+      if (!perfil.exists) throw new HttpsError("not-found", "La cuenta no existe.");
+      tx.update(perfilRef, {
+        rol: "cliente",
+        tipoUsuario: "cliente",
+        solicitudConductor: false,
+        membresia: "",
+        servicioActivo: false,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      const c = registro.quitarActivacion(estado.data(),
+        { origen: "quitar_conductor", por: adminUid, borrar: FieldValue.delete() }, FieldValue.serverTimestamp());
+      if (c) tx.set(ref, c, { merge: true });
+    });
+    // Sin aprobación ni tarjetas: para volver necesita otro registro con tarjeta (D-32).
+    await borrarFotosTarjeta("quitar_conductor", uid, [tarjetas.carpetaTarjetas(uid)]);
+    console.log(`🚗 ${uid}: conductor quitado por ${adminUid}.`);
+    return { ok: true };
+  }
+);
+
+/**
+ * Decisión sobre un registro de conductor sin fotos (RF-33, D-9). Rechazar
+ * pone `usuarios.solicitudConductor` en false en la misma transacción. Avisa
+ * al usuario.
+ */
+exports.registroDecidir = onCall(
+  { region: "us-central1", timeoutSeconds: 15 },
+  (request) => conCodigo(async () => {
+    const adminUid = sesion(request);
+    const datos = request.data || {};
+    const db = getFirestore();
+    await exigirAdmin(db, adminUid);
+    const uid = asignacion.idDe(datos.uid, "el conductor");
+    const ref = db.collection("conductores_estado").doc(uid);
+    const perfilRef = db.collection("usuarios").doc(uid);
+    const aprobado = datos.decision === "aprobar";
+    const porVehiculo = !aprobado && datos.parte === "vehiculo";
+    const r = await db.runTransaction(async (tx) => {
+      const [estado, perfil] = await tx.getAll(ref, perfilRef);
+      const ahora = FieldValue.serverTimestamp();
+      if (aprobado || porVehiculo) {
+        tarjetas.exigirVisto(perfil.data(), estado.get("registro")?.tarjeta ?? perfil.get("tipoVehiculo"), datos.vehiculoVisto);
+      }
+      const res = registro.decidirRegistro(estado.data(), { decision: datos.decision, motivo: datos.motivo, por: adminUid }, ahora);
+      // La tarjeta del registro: aprobada solo si la revisión la mostró (D-19).
+      const tarjeta = tarjetas.porDecisionDeRegistro(estado.data(), perfil.data(), {
+        uid, aprobado, rechazado: !aprobado && !porVehiculo, porTarjeta: datos.parte === "tarjeta", tarjetaVista: datos.tarjetaVista ?? null, visto: datos.vehiculoVisto ?? null, motivo: datos.motivo, por: adminUid,
+        borrar: FieldValue.delete(),
+      }, ahora);
+      tx.set(ref, { ...res.cambios, ...(tarjeta ? tarjeta.cambios : {}) }, { merge: true });
+      tx.set(ref.collection("decisiones").doc(), res.decision);
+      if (tarjeta && tarjeta.decision) tx.set(ref.collection("decisiones").doc(), tarjeta.decision);
+      const vacio = porVehiculo ? registro.vaciarVehiculo(estado.data(), perfil.data()) : null;
+      if (res.perfil && perfil.exists) tx.update(perfilRef, { ...res.perfil, ...(vacio ? vacio.cambios : {}) });
+      return {
+        fotoVehiculo: vacio ? vacio.foto : null,
+        token: perfil.get("fcmToken") || null,
+        fotos: tarjeta ? tarjeta.borrar : [],
+        antes: estado.data(),
+        despues: { ...estado.data(), ...res.cambios, ...(tarjeta ? tarjeta.cambios : {}) },
+      };
+    });
+    await borrarFotosTarjeta("registro", uid, r.fotos);
+    await borrarFotoVehiculo(uid, r.fotoVehiculo);
+    console.log(`🚗 Registro de ${uid}: ${datos.decision} por ${adminUid} (tarjeta vista ${datos.tarjetaVista ?? "-"}).`);
+    const config = aprobado ? await leerConfigComision(db).catch(() => null) : null;
+    const tipo = aprobado ? "identidad_registro_aprobado" : "identidad_registro_rechazado";
+    const faltaTarjeta = aprobado && tarjetas.faltaTarjeta(config, r.antes, r.despues);
+    await avisarConductor(db, uid, avisoIdentidad(uid, tipo, { previa: !modoNuevo(config, uid, Date.now()), faltaTarjeta, ...(aprobado ? {} : { motivo: datos.motivo }) }), { token: r.token });
+    return { ok: true };
+  })
 );
 
 // ---------------------------------------------------------------------------
@@ -3505,11 +3804,18 @@ const MENSAJES_IDENTIDAD = {
   ya_validada: "Tu identidad ya está validada.",
   en_revision: "Ya tienes fotos en revisión.",
   ya_resuelto: "Otro administrador ya resolvió esta revisión.",
-  foto_cambio: "El conductor cambió su foto de perfil: esta revisión ya no vale.",
-  no_bloqueada: "Este conductor no está bloqueado.",
+  foto_cambio: "La persona cambió su foto de perfil: esta revisión ya no vale.",
+  no_bloqueada: "Esta persona no está bloqueada.",
   incompleto: "Faltan fotos. Tómalas de nuevo.",
   sin_foto: "Sube una foto de perfil tomada con la app antes de validar.",
-  no_conductor: "Solo una cuenta de conductor puede validar su identidad.",
+  no_validable: "Solo una cuenta de cliente o de conductor puede validar su identidad.",
+  tarjeta_en_revision: "Ya hay una tarjeta en revisión para este vehículo.",
+  sin_tarjeta: "Toma las dos fotos de la tarjeta de propiedad.",
+  sin_vehiculo: "Registra primero el vehículo.",
+  vehiculo_incompleto: "Completa la foto y el modelo de este vehículo en Mis vehículos antes de enviar su tarjeta.",
+  placa_repetida: "Esa placa ya es de tu otro vehículo. Cada vehículo lleva su propia tarjeta de propiedad.",
+  vehiculo_cambiado: "El conductor cambió la foto o el modelo del vehículo. Ábrelo de nuevo para revisarlo.",
+  tarjeta_cambiada: "Tu tarjeta de propiedad cambió. Toma las fotos de nuevo.",
 };
 
 /** Ejecuta [fn] y pasa los errores con `codigo` de `identidad.js` a la app. */
@@ -3531,6 +3837,22 @@ async function borrarCarpetas(accion, uid) {
     console.error(`❌ No se pudieron borrar archivos de identidad de ${uid} (${accion}): ${err.message}`))));
 }
 
+/** Borra [carpetas] de tarjetas de [uid] (004 D-26); un fallo solo queda en el registro. */
+async function borrarFotosTarjeta(accion, uid, carpetas) {
+  if (!carpetas || carpetas.length === 0) return;
+  const bucket = getStorage().bucket();
+  await Promise.all(carpetas.map((prefix) => bucket.deleteFiles({ prefix }).catch((err) =>
+    console.error(`❌ No se pudieron borrar fotos de tarjetas de ${uid} (${accion}): ${err.message}`))));
+}
+
+/** Borra la foto del vehículo [url] si está en la carpeta de [uid]; un fallo solo queda en el registro. */
+async function borrarFotoVehiculo(uid, url) {
+  const ruta = identidad.rutaEnStorage(url, uid);
+  if (!ruta) return;
+  await getStorage().bucket().file(ruta).delete().catch((err) =>
+    console.error(`❌ No se pudo borrar la foto del vehículo de ${uid}: ${err.message}`));
+}
+
 /**
  * Push al conductor [uid] con [mensaje] (`title`, `body`, `type`, `entidad`,
  * `extraData` de `buildFcmMessage`). [token]: el de su perfil si ya se leyó
@@ -3546,16 +3868,18 @@ async function avisarConductor(db, uid, mensaje, { token } = {}) {
   }
 }
 
+const nombreDe = (perfil) => [perfil?.nombre, perfil?.apellido].filter(Boolean).join(" ");
+
 const avisoIdentidad = (uid, tipo, datos) => ({ ...identidad.aviso(tipo, datos), type: tipo, entidad: uid });
 
-/** RF-8: autorización expresa, con la versión del texto y la hora del servidor. */
+/** RF-8: autorización expresa, con la versión del texto y la hora del servidor; sin casilla de mayoría (004 D-34). */
 exports.identidadAutorizar = onCall(
   { region: "us-central1", timeoutSeconds: 15 },
   (request) => conCodigo(async () => {
     const uid = sesion(request);
     const cambios = identidad.autorizar(request.data?.version, FieldValue.serverTimestamp());
     const db = getFirestore();
-    identidad.revisarEsConductor((await db.collection("usuarios").doc(uid).get()).data());
+    identidad.revisarRolValidable((await db.collection("usuarios").doc(uid).get()).data());
     await db.collection("conductores_estado").doc(uid).set(cambios, { merge: true });
     return { ok: true };
   })
@@ -3566,6 +3890,8 @@ exports.identidadAutorizar = onCall(
  * `validaciones/{uid}/{envioId}/`. Comprueba que estén, copia la foto de
  * perfil como `referencia.jpg` y deja "En revisión" en una transacción: el
  * mismo `envioId` dos veces o desde dos teléfonos deja un solo envío.
+ * Cliente o conductor (004 RF-11); los dos avisan a los administradores
+ * (004 RF-18).
  */
 exports.identidadEnviar = onCall(
   { region: "us-central1", timeoutSeconds: 30 },
@@ -3578,10 +3904,10 @@ exports.identidadEnviar = onCall(
     const ref = db.collection("conductores_estado").doc(uid);
     const [perfilSnap, previo] = await Promise.all([db.collection("usuarios").doc(uid).get(), ref.get()]);
     const perfil = perfilSnap.data();
-    identidad.revisarEsConductor(perfil);
+    const rol = identidad.revisarRolValidable(perfil);
     const foto = identidad.fotoDePerfil(perfil);
     // Antes de tocar Storage: id válido, autorización, sin bloqueo ni otro envío.
-    if (identidad.enviar(previo.data(), { envioId, ...rutas, fotoPerfil: foto }, null) === null) return { ok: true };
+    if (identidad.enviar(previo.data(), { envioId, ...rutas, fotoPerfil: foto, rol }, null) === null) return { ok: true };
     const origen = identidad.rutaEnStorage(foto, uid);
     if (!origen) throw fallo("sin_foto");
 
@@ -3592,28 +3918,21 @@ exports.identidadEnviar = onCall(
 
     const cambios = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
-      const c = identidad.enviar(snap.data(), { envioId, ...rutas, fotoPerfil: foto }, FieldValue.serverTimestamp());
+      const c = identidad.enviar(snap.data(), { envioId, ...rutas, fotoPerfil: foto, rol }, FieldValue.serverTimestamp());
       if (c) tx.set(ref, c, { merge: true });
       return c;
     });
     if (!cambios) return { ok: true };
 
     await Promise.all(identidad.sobrantes(uid, envioId, nombres).map((n) => bucket.file(n).delete().catch(() => null)));
-    console.log(`🪪 ${uid} envió su identidad a revisión (${envioId}).`);
+    console.log(`🪪 ${uid} (${rol}) envió su identidad a revisión (${envioId}).`);
 
-    const tokens = await getAdminTokens(db);
-    if (tokens.length > 0) {
-      const nombre = [perfil?.nombre, perfil?.apellido].filter(Boolean).join(" ");
-      await getMessaging()
-        .sendEachForMulticast(buildFcmMessage({
-          tokens,
-          ...identidad.aviso("identidad_por_revisar", { nombre }),
-          type: "identidad_por_revisar",
-          entidad: uid,
-          extraData: { uid },
-        }))
-        .catch((err) => console.error(`❌ Aviso identidad_por_revisar: ${err.message}`));
-    }
+    await avisarAdministradores(db, {
+      ...identidad.aviso("identidad_por_revisar", { nombre: nombreDe(perfil), rol }),
+      type: "identidad_por_revisar",
+      entidad: uid,
+      extraData: { uid, rol },
+    });
     return { ok: true };
   })
 );
@@ -3637,7 +3956,9 @@ exports.identidadRetirarAutorizacion = onCall(
 /**
  * RF-18 a RF-24, RF-38: decide el `envioId` que vio el administrador. Al
  * aprobar copia `referencia.jpg` (la foto que comparó) a `fotos_aprobadas/`
- * con un token de descarga, valida y activa. Después borra las capturas.
+ * con un token de descarga y valida; activa solo con el registro de conductor
+ * (`registroPorDecidir`, 004 D-7). Devuelve el rol al decidir y si quedó activado (D-16): la app
+ * lo compara con el `rolVisto`. Después borra las capturas.
  */
 exports.identidadDecidir = onCall(
   { region: "us-central1", timeoutSeconds: 30 },
@@ -3652,7 +3973,7 @@ exports.identidadDecidir = onCall(
     const sancionRef = db.collection("sanciones_conductores").doc(conductorId);
     const decidir = (estado, perfil, sancion, foto, ahora) => identidad.decidir(
       estado,
-      { envioId: datos.envioId, decision: datos.decision, tipo: datos.tipo, motivo: datos.motivo, foto, por: adminUid, perfil, sancion },
+      { envioId: datos.envioId, decision: datos.decision, tipo: datos.tipo, motivo: datos.motivo, separado: datos.separado, foto, por: adminUid, perfil, sancion },
       ahora,
     );
 
@@ -3677,10 +3998,38 @@ exports.identidadDecidir = onCall(
     try {
       r = await db.runTransaction(async (tx) => {
         const [estado, perfil, sancion] = await tx.getAll(ref, perfilRef, sancionRef);
-        const res = decidir(estado.data(), perfil.data() || {}, sancion.data(), foto, FieldValue.serverTimestamp());
-        tx.set(ref, res.cambios, { merge: true });
+        const previo = estado.data();
+        const p = perfil.data() || {};
+        const ahora = FieldValue.serverTimestamp();
+        const res = decidir(previo, p, sancion.data(), foto, ahora);
+        // La tarjeta del registro (D-19, D-29): al aprobar y al rechazar el
+        // registro "por los datos"; un rechazo de las fotos la deja como está.
+        const aprobada = datos.decision === "aprobar";
+        const registroAprobado = aprobada && res.activado && previo.activadoEn == null;
+        // Con el registro pendiente (respuesta 34) la tarjeta sigue con él.
+        const tarjeta = (aprobada && !res.registroPendiente) || res.rechazaRegistro
+          ? tarjetas.porDecisionDeRegistro(previo, p, {
+            uid: conductorId,
+            aprobado: registroAprobado,
+            rechazado: res.rechazaRegistro,
+            tarjetaVista: datos.tarjetaVista ?? null,
+            motivo: datos.motivo,
+            por: adminUid,
+            borrar: FieldValue.delete(),
+          }, ahora)
+          : null;
+        tx.set(ref, { ...res.cambios, ...(tarjeta ? tarjeta.cambios : {}) }, { merge: true });
         tx.set(ref.collection("decisiones").doc(), res.decision);
-        return { ...res, token: perfil.get("fcmToken") || null };
+        if (tarjeta && tarjeta.decision) tx.set(ref.collection("decisiones").doc(), tarjeta.decision);
+        if (res.perfil && perfil.exists) tx.update(perfilRef, res.perfil);
+        return {
+          ...res,
+          token: perfil.get("fcmToken") || null,
+          fotosTarjeta: tarjeta ? tarjeta.borrar : [],
+          registroAprobado,
+          antes: previo,
+          despues: { ...previo, ...res.cambios, ...(tarjeta ? tarjeta.cambios : {}) },
+        };
       });
     } catch (e) {
       // Otro administrador decidió primero: la copia sobra, salvo que sea la suya.
@@ -3691,14 +4040,142 @@ exports.identidadDecidir = onCall(
     }
 
     await borrarCarpetas(datos.decision, conductorId);
-    console.log(`🪪 Identidad de ${conductorId}: ${datos.decision} por ${adminUid} → ${r.cambios.identidad}.`);
+    await borrarFotosTarjeta("identidad", conductorId, r.fotosTarjeta);
+    console.log(`🪪 Identidad de ${conductorId}: ${datos.decision} por ${adminUid} → ${r.cambios.identidad} (rol ${r.rol}, visto ${datos.rolVisto ?? "-"}, activado ${r.activado}).`);
     const tipo = r.cambios.identidad === "validada" ? "identidad_aprobada" : "identidad_rechazada";
     const intentosRestantes = identidad.intentosRestantes(r.cambios);
     // Sin la configuración, fase previa: es la que rige hasta la entrada en vigor.
     const config = tipo === "identidad_aprobada" ? await leerConfigComision(db).catch(() => null) : null;
     const previa = !modoNuevo(config, conductorId, Date.now());
-    await avisarConductor(db, conductorId, avisoIdentidad(conductorId, tipo, { intentosRestantes, previa }), { token: r.token });
-    return { identidad: r.cambios.identidad, intentosRestantes };
+    // Registro aprobado con esta decisión, pero su tarjeta no quedó aprobada o la exigencia la pide ("Falta la tarjeta").
+    const faltaTarjeta = tipo === "identidad_aprobada" && r.registroAprobado && tarjetas.faltaTarjeta(config, r.antes, r.despues);
+    await avisarConductor(db, conductorId, avisoIdentidad(conductorId, tipo, { intentosRestantes, previa, rol: r.rol, activado: r.activado, faltaTarjeta, registroAprobado: r.registroAprobado, registroPendiente: r.registroPendiente }), { token: r.token });
+    return { identidad: r.cambios.identidad, intentosRestantes, rol: r.rol, activado: r.activado, registroPendiente: r.registroPendiente === true };
+  })
+);
+
+// ---------------------------------------------------------------------------
+// Tarjeta de propiedad del vehículo (spec 004 RF-16, RF-33, RF-38 a RF-41;
+// D-18 a D-32). Las transiciones son las de `tarjetas.js`.
+// ---------------------------------------------------------------------------
+
+/**
+ * Envío de una tarjeta (D-23): "Ser conductor" (`registro`), vehículo nuevo
+ * o placa cambiada (`vehiculo`, `enUso`) y tarjeta suelta (solo `tipo`). La
+ * app ya subió `frente.jpg` y `reverso.jpg` a `tarjetas/{uid}/{envioId}/`.
+ * Las marca como registradas (el barrido no las borra) y escribe perfil,
+ * registro y tarjeta en una transacción; si falla, quita la marca. Después
+ * borra las fotos de la aprobada anterior de ese tipo y, si va suelta,
+ * avisa a los administradores (RF-18).
+ */
+exports.tarjetaEnviar = onCall(
+  { region: "us-central1", timeoutSeconds: 30 },
+  (request) => conCodigo(async () => {
+    const uid = sesion(request);
+    const d = request.data || {};
+    const rutas = tarjetas.rutasTarjeta(uid, d.envioId);
+    const opciones = {
+      uid,
+      envioId: d.envioId,
+      tipo: d.tipo,
+      registro: d.registro === true,
+      vehiculo: d.vehiculo && typeof d.vehiculo === "object" ? d.vehiculo : null,
+      enUso: d.enUso === true,
+      borrar: FieldValue.delete(),
+    };
+    const db = getFirestore();
+    const bucket = getStorage().bucket();
+    const ref = db.collection("conductores_estado").doc(uid);
+    const perfilRef = db.collection("usuarios").doc(uid);
+
+    // Antes de tocar Storage: datos, rol y sin otra en revisión.
+    const [perfilSnap, previo] = await Promise.all([perfilRef.get(), ref.get()]);
+    const antes = tarjetas.envioTarjeta(previo.data(), perfilSnap.data(), opciones, null);
+    if (antes === null) return { ok: true };
+    // Reutiliza la tarjeta que ya tiene (respuesta 25): sin fotos que comprobar ni marcar.
+    const fotos = antes.reutiliza ? [] : [bucket.file(rutas.frente), bucket.file(rutas.reverso)];
+    const existen = await Promise.all(fotos.map((f) => f.exists()));
+    if (!existen.every(([hay]) => hay)) throw fallo("sin_tarjeta");
+
+    const marcar = (valor) => Promise.all(fotos.map((f) => f.setMetadata({ metadata: { registrado: valor } })));
+    let r;
+    try {
+      await marcar(new Date().toISOString());
+      r = await db.runTransaction(async (tx) => {
+        const [perfil, estado] = await tx.getAll(perfilRef, ref);
+        const res = tarjetas.envioTarjeta(estado.data(), perfil.data(), opciones, FieldValue.serverTimestamp());
+        if (!res) return null;
+        // La tarjeta que iba a reutilizar ya no está (decidida o borrada mientras tanto): sin fotos, no sigue.
+        if (antes.reutiliza && !res.reutiliza) throw fallo("tarjeta_cambiada");
+        tx.set(ref, res.estado, { merge: true });
+        // `set` con merge: `update` reemplazaría `vehiculos` entero (y el otro tipo).
+        if (res.perfil) tx.set(perfilRef, res.perfil, { merge: true });
+        return res;
+      });
+    } catch (e) {
+      // Sin la marca, el barrido las borra en ~1 h (D-25), salvo que otra llamada sí la haya guardado.
+      await marcar(null).catch((err) => console.error(`❌ Quitando la marca de ${rutas.carpeta}: ${err.message}`));
+      throw e;
+    }
+    if (!r || r.repetido) return { ok: true };
+    await borrarFotosTarjeta("reemplazada", uid, r.borrar);
+    console.log(`🪪 ${uid} envió la tarjeta de su ${d.tipo} (${d.envioId}${opciones.registro ? ", con el registro" : ""}${r.reutiliza ? ", reutilizada" : ""}).`);
+    // Con el registro ya avisa `onSolicitudActivacionConductor`.
+    if (!opciones.registro) {
+      await avisarAdministradores(db, {
+        ...identidad.aviso("tarjeta_por_revisar", { nombre: nombreDe(perfilSnap.data()) }),
+        type: "identidad_por_revisar",
+        // Por envío: el teléfono no la confunde con sus fotos ni con otra tarjeta.
+        entidad: `${uid}_${d.envioId}`,
+        extraData: { uid, rol: "conductor" },
+      });
+    }
+    return { ok: true };
+  })
+);
+
+/**
+ * Decisión sobre una tarjeta suelta en revisión (RF-40, RF-41, CA-38): vale
+ * la primera; rechazar exige motivo y borra sus fotos y, con `parte:
+ * 'vehiculo'`, también la foto, el modelo y el color de ese vehículo. No toca
+ * identidad, intentos, activación, el otro vehículo ni su tarjeta. Avisa al
+ * usuario.
+ */
+exports.tarjetaDecidir = onCall(
+  { region: "us-central1", timeoutSeconds: 15 },
+  (request) => conCodigo(async () => {
+    const adminUid = sesion(request);
+    const d = request.data || {};
+    const db = getFirestore();
+    await exigirAdmin(db, adminUid);
+    const uid = asignacion.idDe(d.uid, "el conductor");
+    const ref = db.collection("conductores_estado").doc(uid);
+    const perfilRef = db.collection("usuarios").doc(uid);
+    const r = await db.runTransaction(async (tx) => {
+      const [estado, perfil] = await tx.getAll(ref, perfilRef);
+      const res = tarjetas.decidirTarjeta(estado.data(), perfil.data(), {
+        uid, tipo: d.tipo, envioId: d.envioId, decision: d.decision, motivo: d.motivo, por: adminUid, borrar: FieldValue.delete(),
+        // Rechazar por la tarjeta no depende de la foto ni del modelo.
+        visto: d.decision === "aprobar" || d.parte === "vehiculo" ? d.vehiculoVisto ?? null : null,
+      }, FieldValue.serverTimestamp());
+      tx.set(ref, res.cambios, { merge: true });
+      tx.set(ref.collection("decisiones").doc(), res.decision);
+      const vacio = d.decision === "rechazar" && d.parte === "vehiculo" && perfil.exists
+        ? registro.vaciarVehiculo(estado.data(), perfil.data(), d.tipo) : null;
+      if (vacio && Object.keys(vacio.cambios).length) tx.update(perfilRef, vacio.cambios);
+      return {
+        ...res,
+        fotoVehiculo: vacio ? vacio.foto : null,
+        token: perfil.get("fcmToken") || null,
+        activado: estado.get("activadoEn") != null,
+      };
+    });
+    await borrarFotosTarjeta("decidir", uid, r.borrar);
+    await borrarFotoVehiculo(uid, r.fotoVehiculo);
+    console.log(`🪪 Tarjeta (${d.tipo}) de ${uid}: ${d.decision} por ${adminUid}.`);
+    const aviso = { ...tarjetas.aviso(r.aviso, { activado: r.activado }), type: r.aviso, entidad: uid };
+    await avisarConductor(db, uid, aviso, { token: r.token });
+    return { ok: true };
   })
 );
 
@@ -3736,7 +4213,7 @@ exports.onCuentaEliminada = functionsV1
     const ref = db.collection("conductores_estado").doc(user.uid);
     await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
-      if (snap.exists) tx.set(ref, identidad.cuentaEliminada(snap.data()), { merge: true });
+      if (snap.exists) tx.set(ref, identidad.cuentaEliminada(snap.data(), { borrar: FieldValue.delete() }), { merge: true });
     });
     await borrarCarpetas("cuenta_eliminada", user.uid);
     console.log(`🪪 Cuenta ${user.uid} eliminada: archivos de identidad borrados.`);

@@ -74,9 +74,20 @@ function cambiosPruebas(antes, despues) {
   return cambios;
 }
 
-/** Nivel "puede recibir y aparecer". Sin documento = sin validar. */
-function puedeRecibir(estado, ahora) {
-  if (!estado || estado.identidad !== "validada") return false;
+/** Validado y activado como conductor (004 D-1). Sin documento = no. */
+const validadoYActivado = (estado) =>
+  !!estado && estado.identidad === "validada" && estado.activadoEn != null;
+
+/** ¿`config/comision.exigirTarjeta` encendida? Sin el campo, apagada (004 D-20). */
+const exigeTarjeta = (config) => !!config && config.exigirTarjeta === true;
+
+/**
+ * Nivel "puede recibir y aparecer". Sin documento = sin validar. Con la
+ * exigencia de tarjeta en [config], además la marca `tarjetaEnUso` (004 D-21).
+ */
+function puedeRecibir(estado, ahora, config = null) {
+  if (!validadoYActivado(estado)) return false;
+  if (exigeTarjeta(config) && estado.tarjetaEnUso !== true) return false;
   if (estado.deshabilitado === true) return false;
   const pausa = ms(estado.pausadoHasta);
   return pausa == null || pausa <= ahora;
@@ -112,15 +123,24 @@ const identidadDe = (estado) => (estado && estado.identidad) || "sin_validar";
  * de la fase previa (`carreraActiva.previa`), no paga ni gasta la primera.
  * `gratis`: carrera gratis de un cliente (spec 003), comisión $0.
  * `previa`: fase previa (antes del modo nuevo): no se exige saldo (D-14).
- * Motivos: `identidad` (sin validar, D-15), `no_habilitado` (deshabilitado o
- * en pausa), `carrera_activa` y `saldo`.
+ * `config`: `config/comision`; con la exigencia de tarjeta, `perfil` es
+ * `usuarios/{uid}` leído en la misma transacción: además de la marca, su
+ * placa de ese momento debe ser la aprobada (004 D-21), también en la fase previa.
+ * Motivos: `identidad` (sin validar, D-15, o sin activar, 004 D-2), `tarjeta` (004 D-21),
+ * `no_habilitado` (deshabilitado o en pausa), `carrera_activa` y `saldo`.
  */
-function puedeAceptar(estado, valor, ahora, { estadoCarreraActiva = null, gratis = false, previa = false } = {}) {
+function puedeAceptar(estado, valor, ahora, { estadoCarreraActiva = null, gratis = false, previa = false, config = null, perfil = null } = {}) {
   const exigido = gratis ? SALDO_MINIMO : saldoExigido(valor);
   let saldo = saldoDe(estado);
   const resultado = (ok, motivo) => ({ ok, motivo, saldoExigido: exigido, saldoDisponible: saldo });
 
-  if (identidadDe(estado) !== "validada") return resultado(false, "identidad");
+  // Validado sin activar: el mismo motivo, que la 1.0.13 ya entiende (004 D-2).
+  if (!validadoYActivado(estado)) return resultado(false, "identidad");
+  if (exigeTarjeta(config)) {
+    // Carga diferida: `tarjetas.js` usa este módulo.
+    const { tarjetaEnUso } = require("./tarjetas");
+    if (estado.tarjetaEnUso !== true || !tarjetaEnUso(perfil, estado.tarjetas)) return resultado(false, "tarjeta");
+  }
   if (!puedeRecibir(estado, ahora)) return resultado(false, "no_habilitado");
 
   let primeraDisponible = !estado.primeraCarreraUsada;
@@ -146,19 +166,31 @@ function puedeAceptar(estado, valor, ahora, { estadoCarreraActiva = null, gratis
 // `aceptar`: en modo nuevo; `previa`: en la fase previa (sin saldo, D-14).
 const HORA = 60 * 60 * 1000;
 const YA_USO_PRIMERA = { primeraCarreraUsada: "anterior" };
-const validado = (extra = {}) => () => ({ identidad: "validada", saldo: 0, ...extra });
+const ACTIVADO = new Date(Date.UTC(2026, 11, 1));
+const validado = (extra = {}) => () => ({ identidad: "validada", activadoEn: ACTIVADO, saldo: 0, ...extra });
 const caso = (nombre, estado, valor, recibir, aceptar, previa, motivo, opciones) =>
   ({ nombre, estado, valor, opciones, recibir, aceptar, previa, motivo });
 const PENDIENTE_PREVIA = { id: "s1", valor: 6000, primera: false, previa: true };
+
+// Exigencia de tarjeta (004 RF-19, RF-38, CA-10): `opciones.config` es
+// `config/comision`; `rules-tests` lo siembra en cada caso.
+const EXIGE = { exigirTarjeta: true };
+const PLACA = "ABC12D";
+const PERFIL_MOTO = { rol: "conductor", tipoVehiculo: "moto", placa: "abc 12d" };
+const TARJETA_MOTO = { moto: { estado: "aprobada", envioId: "t0", placa: PLACA } };
+const conTarjeta = (extra = {}) => validado({ ...YA_USO_PRIMERA, saldo: 50000, tarjetaEnUso: true, tarjetas: TARJETA_MOTO, ...extra });
+const sinTarjeta = validado({ ...YA_USO_PRIMERA, saldo: 50000 });
 
 const CASOS = [
   caso("sin documento", () => undefined, 6000, false, false, false, "identidad"),
   ...["sin_validar", "en_revision", "rechazada", "bloqueada"].map((identidad) =>
     caso(`identidad ${identidad} con saldo`, () => ({ identidad, saldo: 50000 }), 6000, false, false, false, "identidad")),
+  caso("activado sin validar", () => ({ identidad: "en_revision", activadoEn: ACTIVADO, saldo: 50000 }), 6000, false, false, false, "identidad"),
+  caso("validado sin activar", () => ({ identidad: "validada", saldo: 50000, ...YA_USO_PRIMERA }), 6000, false, false, false, "identidad"),
   caso("validado deshabilitado", validado({ saldo: 50000, deshabilitado: true }), 6000, false, false, false, "no_habilitado"),
-  caso("validado en pausa", (ahora) => ({ identidad: "validada", saldo: 50000, pausadoHasta: new Date(ahora + HORA) }),
+  caso("validado en pausa", (ahora) => ({ identidad: "validada", activadoEn: ACTIVADO, saldo: 50000, pausadoHasta: new Date(ahora + HORA) }),
     6000, false, false, false, "no_habilitado"),
-  caso("pausa vencida", (ahora) => ({ identidad: "validada", saldo: 50000, ...YA_USO_PRIMERA, pausadoHasta: new Date(ahora - HORA) }),
+  caso("pausa vencida", (ahora) => ({ identidad: "validada", activadoEn: ACTIVADO, saldo: 50000, ...YA_USO_PRIMERA, pausadoHasta: new Date(ahora - HORA) }),
     6000, true, true, true, null),
   caso("primera carrera con $0", validado(), 25000, true, true, true, null),
   caso("$0 tras la primera", validado(YA_USO_PRIMERA), 6000, true, false, true, "saldo"),
@@ -182,6 +214,24 @@ const CASOS = [
     25000, true, true, true, null, { estadoCarreraActiva: "completado" }),
   caso("carrera de la fase previa en curso", validado({ ...YA_USO_PRIMERA, saldo: 50000, carreraActiva: PENDIENTE_PREVIA }),
     6000, true, false, false, "carrera_activa", { estadoCarreraActiva: "en camino" }),
+  // Con la exigencia de tarjeta.
+  caso("exigencia apagada, aprobado sin tarjeta", sinTarjeta, 6000, true, true, true, null, { config: { exigirTarjeta: false } }),
+  caso("exigencia sin valor, aprobado sin tarjeta", sinTarjeta, 6000, true, true, true, null, { config: {} }),
+  caso("exigencia encendida, aprobado sin la marca", sinTarjeta, 6000, false, false, false, "tarjeta", { config: EXIGE }),
+  caso("exigencia encendida, tarjeta en revisión", validado({ ...YA_USO_PRIMERA, saldo: 50000, tarjetaEnUso: false, tarjetas: { moto: { estado: "en_revision", placa: PLACA } } }),
+    6000, false, false, false, "tarjeta", { config: EXIGE, perfil: PERFIL_MOTO }),
+  caso("exigencia encendida, con la tarjeta del vehículo en uso", conTarjeta(), 6000, true, true, true, null, { config: EXIGE, perfil: PERFIL_MOTO }),
+  caso("exigencia encendida, primera carrera con la tarjeta", validado({ tarjetaEnUso: true, tarjetas: TARJETA_MOTO }), 25000, true, true, true, null,
+    { config: EXIGE, perfil: PERFIL_MOTO }),
+  caso("exigencia encendida, sin validar con la marca", () => ({ identidad: "en_revision", activadoEn: ACTIVADO, saldo: 50000, tarjetaEnUso: true, tarjetas: TARJETA_MOTO }),
+    6000, false, false, false, "identidad", { config: EXIGE, perfil: PERFIL_MOTO }),
+  caso("exigencia encendida, deshabilitado con la marca", conTarjeta({ deshabilitado: true }), 6000, false, false, false, "no_habilitado",
+    { config: EXIGE, perfil: PERFIL_MOTO }),
+  // Solo funciones: la marca todavía no se recalculó, la placa del perfil del momento manda.
+  caso("exigencia encendida, marca puesta y placa del perfil distinta", conTarjeta(), 6000, true, false, false, "tarjeta",
+    { config: EXIGE, perfil: { ...PERFIL_MOTO, placa: "XYZ99Z" } }),
+  caso("exigencia encendida, marca puesta y el perfil usa el otro tipo", conTarjeta(), 6000, true, false, false, "tarjeta",
+    { config: EXIGE, perfil: { ...PERFIL_MOTO, tipoVehiculo: "carro" } }),
 ];
 
 module.exports = {

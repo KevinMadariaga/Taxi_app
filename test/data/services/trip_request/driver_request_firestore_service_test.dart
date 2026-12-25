@@ -208,6 +208,25 @@ void main() {
       },
     );
 
+    test('sin la tarjeta del vehículo en uso (004 D-21)', () async {
+      failure = rejected('tarjeta');
+      await expectLater(
+        service.accept('s1', seenFare: 9000),
+        throwsA(
+          isA<CardRequiredException>().having(
+            (e) => e.message,
+            'message',
+            'Sube la tarjeta de propiedad de tu vehículo para aceptar '
+                'solicitudes',
+          ),
+        ),
+      );
+      await expectLater(
+        service.sendCounteroffer('s1', fare: 9000),
+        throwsA(isA<CardRequiredException>()),
+      );
+    });
+
     test('recargas antes de la comisión: el mensaje del servidor', () async {
       failure = rejected('fase_previa');
       await expectLater(

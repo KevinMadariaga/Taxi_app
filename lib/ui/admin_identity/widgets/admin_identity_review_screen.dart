@@ -16,6 +16,8 @@ import 'package:taxi_app/utils/result.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
 import 'package:taxi_app/widgets/visor_foto_pantalla_completa.dart';
 
+import 'admin_vehicle_review_screen.dart';
+
 /// Comparar las capturas con la foto de perfil y decidir; si está bloqueado,
 /// desbloquearlo (RF-16 a RF-19, RF-22, RF-24).
 class AdminIdentityReviewScreen extends StatefulWidget {
@@ -72,7 +74,15 @@ class _AdminIdentityReviewScreenState extends State<AdminIdentityReviewScreen> {
         mensaje: outcome.message,
       );
     }
-    Navigator.of(context).pop();
+    if (_vm.opensRegistration) {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => AdminVehicleReviewScreen(driverId: widget.driverId),
+        ),
+      );
+    } else {
+      Navigator.of(context).pop();
+    }
   }
 
   Future<void> _run(
@@ -134,9 +144,19 @@ class _AdminIdentityReviewScreenState extends State<AdminIdentityReviewScreen> {
                 _Who(driver: _vm.driver, review: review, status: _vm.status),
                 if (review != null) ...[
                   _Photos(review: review, vm: _vm),
+                  if (_vm.showsRegistration)
+                    Text(
+                      'También envió su registro de conductor. Al aprobar la '
+                      'identidad se abre para revisar la tarjeta y el '
+                      'vehículo.',
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: context.palette.textSecondary,
+                      ),
+                    ),
                 ] else
                   _StateNote(_vm.status, commissionMode: _vm.commissionMode),
-                _Data(_vm.driver),
+                PersonData(_vm.driver),
                 _History(
                   attemptsUsed: (review?.status ?? _vm.status).attemptsUsed,
                   decisions: _vm.decisions,
@@ -175,11 +195,13 @@ class _AdminIdentityReviewScreenState extends State<AdminIdentityReviewScreen> {
               seleccionado: _vm.byPhotos == true,
               onSeleccionar: () => _vm.chooseByPhotos(true),
             ),
-            ChipSeleccion(
-              texto: 'Datos, vehículo o placa',
-              seleccionado: _vm.byPhotos == false,
-              onSeleccionar: () => _vm.chooseByPhotos(false),
-            ),
+            // Con registro, los datos y el vehículo se deciden después.
+            if (!_vm.showsRegistration)
+              ChipSeleccion(
+                texto: 'Los datos',
+                seleccionado: _vm.byPhotos == false,
+                onSeleccionar: () => _vm.chooseByPhotos(false),
+              ),
           ],
         ),
         Text(
@@ -205,8 +227,10 @@ class _AdminIdentityReviewScreenState extends State<AdminIdentityReviewScreen> {
           textInputAction: TextInputAction.done,
           textCapitalization: TextCapitalization.sentences,
           onChanged: _vm.writeReason,
-          decoration: const InputDecoration(
-            hintText: 'Lo verá el conductor. Ej.: la placa no es la del carro',
+          decoration: InputDecoration(
+            hintText:
+                'Lo verá ${_vm.status.accountRole == AccountRole.client ? 'el cliente' : 'el conductor'}. '
+                'Ej.: no se ve bien la cara',
           ),
         ),
       ],
@@ -220,9 +244,7 @@ class _AdminIdentityReviewScreenState extends State<AdminIdentityReviewScreen> {
       final busy = _vm.approve.running || _vm.reject.running;
       buttons = [
         Expanded(
-          child: AppButton(
-            label: 'Rechazar',
-            secondary: true,
+          child: RejectButton(
             loading: _vm.reject.running,
             onPressed: _vm.canReject && !busy
                 ? () => _run(_vm.reject, _vm.reject.execute)
@@ -231,7 +253,7 @@ class _AdminIdentityReviewScreenState extends State<AdminIdentityReviewScreen> {
         ),
         Expanded(
           child: AppButton(
-            label: 'Aprobar',
+            label: _vm.showsRegistration ? 'Aprobar identidad' : 'Aprobar',
             leading: Icons.check_rounded,
             loading: _vm.approve.running,
             onPressed: busy
@@ -306,7 +328,7 @@ class _Who extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final name = driver?.name ?? 'Conductor';
-    final at = review?.submission.submittedAt;
+    final at = review?.submittedAt;
     return Row(
       spacing: 14,
       children: [
@@ -333,8 +355,16 @@ class _Who extends StatelessWidget {
                   'Envió sus fotos ${agoText(at, DateTime.now())}',
                   style: TextStyle(fontSize: 14, color: palette.textSecondary),
                 ),
-              _stateTag(
-                review != null ? IdentityState.inReview : status.identity,
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  // El rol actual de la cuenta, en vivo (RF-15).
+                  StatusTag(roleLabel(status.accountRole)),
+                  _stateTag(
+                    review != null ? IdentityState.inReview : status.identity,
+                  ),
+                ],
               ),
             ],
           ),
@@ -372,7 +402,7 @@ class _Photos extends StatelessWidget {
           spacing: 10,
           children: [
             Expanded(
-              child: _Photo(
+              child: ReviewPhoto(
                 url: vm.proposedPhotoUrl,
                 loading: vm.photos.result == null,
                 label: 'Foto propuesta',
@@ -380,7 +410,7 @@ class _Photos extends StatelessWidget {
             ),
             if (previous != null)
               Expanded(
-                child: _Photo(url: previous, label: 'Aprobada antes'),
+                child: ReviewPhoto(url: previous, label: 'Aprobada antes'),
               )
             else
               const Spacer(),
@@ -413,9 +443,13 @@ class _Photos extends StatelessWidget {
           Row(
             spacing: 8,
             children: [
-              for (var i = 0; i < review.submission.capturePaths.length; i++)
+              for (
+                var i = 0;
+                i < (review.submission?.capturePaths.length ?? 0);
+                i++
+              )
                 Expanded(
-                  child: _Photo(
+                  child: ReviewPhoto(
                     url: urls == null || i >= urls.length ? null : urls[i],
                     loading: urls == null,
                     label: '${i + 1}',
@@ -428,18 +462,27 @@ class _Photos extends StatelessWidget {
   }
 }
 
-class _Photo extends StatefulWidget {
-  const _Photo({required this.url, required this.label, this.loading = false});
+class ReviewPhoto extends StatefulWidget {
+  const ReviewPhoto({
+    super.key,
+    required this.url,
+    required this.label,
+    this.loading = false,
+    this.aspectRatio = 3 / 4,
+  });
 
   final String? url;
   final String label;
   final bool loading;
 
+  /// 3:4 para caras; la tarjeta de propiedad es apaisada.
+  final double aspectRatio;
+
   @override
-  State<_Photo> createState() => _PhotoState();
+  State<ReviewPhoto> createState() => _ReviewPhotoState();
 }
 
-class _PhotoState extends State<_Photo> {
+class _ReviewPhotoState extends State<ReviewPhoto> {
   /// Otra clave vuelve a pedir la imagen: la que falló ya salió del caché.
   int _attempt = 0;
 
@@ -457,7 +500,7 @@ class _PhotoState extends State<_Photo> {
       spacing: 6,
       children: [
         AspectRatio(
-          aspectRatio: 3 / 4,
+          aspectRatio: widget.aspectRatio,
           child: ClipRRect(
             borderRadius: BorderRadius.circular(16),
             child: url == null
@@ -564,6 +607,8 @@ class _StateNote extends StatelessWidget {
         'Si ya habló con soporte, desbloquéalo para que envíe fotos nuevas '
             'con ${DriverStatus.maxAttempts} intentos. Desbloquear no lo '
             'aprueba.',
+      IdentityState.verified when status.accountRole == AccountRole.client =>
+        'Ya puede pedir viajes.',
       IdentityState.verified =>
         commissionMode
             ? 'Ya puede recibir solicitudes.'
@@ -575,18 +620,16 @@ class _StateNote extends StatelessWidget {
   );
 }
 
-class _Data extends StatelessWidget {
-  const _Data(this.driver);
+/// Nombre y celular. El vehículo solo se muestra con un registro en
+/// revisión (RF-14), en [VehicleCardSection].
+class PersonData extends StatelessWidget {
+  const PersonData(this.driver, {super.key});
 
   final ManagedUser? driver;
 
   @override
   Widget build(BuildContext context) {
-    final profile = driver?.profile;
-    final vehicle = profile?.driver;
-    final model =
-        '${vehicle?.vehicleModel ?? ''} ${vehicle?.vehicleColor ?? ''}'.trim();
-    final plate = (vehicle?.plate ?? '').toUpperCase();
+    final phone = driver?.profile.phone ?? '';
     return SeccionAgrupada(
       titulo: 'Datos',
       children: [
@@ -598,21 +641,7 @@ class _Data extends StatelessWidget {
         FilaDato(
           icono: Icons.phone_outlined,
           etiqueta: 'Celular',
-          valor: (profile?.phone ?? '').isEmpty
-              ? 'Sin celular'
-              : profile!.phone,
-        ),
-        FilaDato(
-          icono: vehicle?.isMoto == true
-              ? Icons.two_wheeler_rounded
-              : Icons.directions_car_outlined,
-          etiqueta: vehicle?.isMoto == true ? 'Moto' : 'Carro',
-          valor: model.isEmpty ? 'Sin modelo ni color' : model,
-        ),
-        FilaDato(
-          icono: Icons.pin_outlined,
-          etiqueta: 'Placa',
-          valor: plate.isEmpty ? 'Sin placa' : plate,
+          valor: phone.isEmpty ? 'Sin celular' : phone,
         ),
       ],
     );

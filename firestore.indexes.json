@@ -59,6 +59,15 @@
       ]
     },
     {
+      "collectionGroup": "conductores_estado",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "registro.pendiente", "order": "ASCENDING" },
+        { "fieldPath": "identidad", "order": "ASCENDING" },
+        { "fieldPath": "registro.enviadoEn", "order": "ASCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "recargas",
       "queryScope": "COLLECTION",
       "fields": [

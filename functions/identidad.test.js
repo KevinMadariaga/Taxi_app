@@ -21,12 +21,13 @@ const {
   rutaAprobada,
   urlDescarga,
   aviso,
-  revisarEsConductor,
+  revisarRolValidable,
+  rolCuenta,
 } = require("./identidad");
 const { puedeRecibir } = require("./condicion_conductor");
 
 const AHORA = 1000;
-const AUT = { version: "v1", en: 1 };
+const AUT = { version: "2026-12-24", en: 1 };
 const ENVIO = { id: "e1", enviadoEn: 500, capturas: ["c1", "c2", "c3"], referencia: "ref", fotoPerfil: "https://foto/nueva" };
 const enRevision = (extra = {}) => ({ identidad: "en_revision", intentosUsados: 0, autorizacion: AUT, envio: ENVIO, ...extra });
 const FOTO = { url: "https://aprobada/e1", path: "fotos_aprobadas/u1/e1.jpg" };
@@ -35,14 +36,14 @@ const codigo = (c) => (e) => e.codigo === c;
 const rechazo = (estado, tipo, motivo = "No se ve bien la cara") =>
   decidir(estado, { envioId: "e1", decision: "rechazar", tipo, motivo, por: "admin1" }, AHORA);
 
-test("autorizar guarda versión y hora (RF-8)", () => {
-  assert.deepEqual(autorizar("v1", AHORA), { autorizacion: { version: "v1", en: AHORA } });
+test("autorizar guarda solo versión y hora, sin casilla de mayoría de edad (RF-8, RF-12, D-34)", () => {
+  assert.deepEqual(autorizar("2026-12-24", AHORA), { autorizacion: { version: "2026-12-24", en: AHORA } });
   assert.throws(() => autorizar(" ", AHORA), codigo("argumento"));
 });
 
 test("enviar deja en revisión con el envío (RF-13)", () => {
-  const cambios = enviar({ autorizacion: AUT }, { envioId: "e1", capturas: ENVIO.capturas, referencia: "ref", fotoPerfil: ENVIO.fotoPerfil }, 500);
-  assert.deepEqual(cambios, { identidad: "en_revision", envio: ENVIO });
+  const cambios = enviar({ autorizacion: AUT }, { envioId: "e1", capturas: ENVIO.capturas, referencia: "ref", fotoPerfil: ENVIO.fotoPerfil, rol: "cliente" }, 500);
+  assert.deepEqual(cambios, { identidad: "en_revision", envio: ENVIO, rolCuenta: "cliente" });
 });
 
 test("enviar sin autorización o bloqueado → error (RF-9, RF-21)", () => {
@@ -66,7 +67,8 @@ test("tras un rechazo puede enviar de nuevo", () => {
 });
 
 test("aprobar → validada, activadoEn, foto aprobada y ciclo nuevo (RF-18)", () => {
-  const r = decidir(enRevision({ intentosUsados: 2 }), { envioId: "e1", decision: "aprobar", foto: FOTO, por: "admin1" }, AHORA);
+  const perfil = { foto: ENVIO.fotoPerfil, rol: "conductor", solicitudConductor: true, placa: "ABC123" };
+  const r = decidir(enRevision({ intentosUsados: 2 }), { envioId: "e1", decision: "aprobar", foto: FOTO, por: "admin1", perfil }, AHORA);
   assert.deepEqual(r.cambios, {
     identidad: "validada",
     envio: null,
@@ -177,6 +179,9 @@ test("cuenta eliminada: como retirar y además sin foto aprobada (RF-37, RF-38)"
     autorizacion: null,
     envio: null,
     identidad: "sin_validar",
+    activadoEn: null,
+    tarjetas: null,
+    tarjetaEnUso: false,
     fotoAprobadaUrl: null,
     fotoAprobadaPath: null,
     fotoPerfilAprobada: null,
@@ -186,8 +191,9 @@ test("cuenta eliminada: como retirar y además sin foto aprobada (RF-37, RF-38)"
 // --- 002-T3: lo que rodea a las transiciones (Storage, avisos, copias) ---
 
 test("aprobar copia deshabilitado y la pausa: un deshabilitado o en pausa no queda recibiendo (001-T5)", () => {
+  const conductor = { rol: "conductor", solicitudConductor: true, placa: "ABC123" };
   const ap = (perfil, sancion) =>
-    decidir(enRevision(), { envioId: "e1", decision: "aprobar", foto: FOTO, por: "a", perfil, sancion }, AHORA).cambios;
+    decidir(enRevision(), { envioId: "e1", decision: "aprobar", foto: FOTO, por: "a", perfil: { ...conductor, ...perfil }, sancion }, AHORA).cambios;
   const deshabilitado = ap({ foto: ENVIO.fotoPerfil, deshabilitado: true }, null);
   assert.equal(deshabilitado.deshabilitado, true);
   assert.equal(puedeRecibir({ ...enRevision(), ...deshabilitado }, AHORA), false);
@@ -246,7 +252,7 @@ test("al enviar se borran las carpetas de envíos sin terminar, no la del envío
 test("qué se borra de Storage al decidir, al retirar, al cambiar la foto y al eliminar la cuenta (RF-37, RF-38)", () => {
   assert.deepEqual(carpetasABorrar("u1"), ["validaciones/u1/"]);
   const conFoto = carpetasABorrar("u1", { conFotoAprobada: true });
-  assert.deepEqual(conFoto, ["validaciones/u1/", "fotos_aprobadas/u1/"]);
+  assert.deepEqual(conFoto, ["validaciones/u1/", "fotos_aprobadas/u1/", "tarjetas/u1/"]);
   // Con la barra final, "u1" no arrastra las carpetas de "u10".
   assert.ok(conFoto.every((c) => c.endsWith("/u1/")));
   assert.throws(() => carpetasABorrar(""), codigo("argumento"));
@@ -298,11 +304,223 @@ test("ningún aviso habla de membresía, comisión, saldo ni pagos (002 RF-47)",
   }
 });
 
-test("solo una cuenta de conductor envía o autoriza su identidad", () => {
-  for (const perfil of [{ rol: "conductor" }, { role: "Conductor" }, { tipoUsuario: "conductor" }, { rol: "conductor", tipoUsuario: "cliente" }]) {
-    assert.doesNotThrow(() => revisarEsConductor(perfil), JSON.stringify(perfil));
+// --- 004-T2: identidad del cliente, mayoría de edad y rol al decidir ---
+
+test("cliente y conductor validan su identidad; un administrador no (RF-11)", () => {
+  for (const [perfil, rol] of [
+    [{ rol: "conductor" }, "conductor"],
+    [{ role: "Conductor" }, "conductor"],
+    [{ tipoUsuario: "conductor" }, "conductor"],
+    [{ rol: "cliente" }, "cliente"],
+    [{ tipoUsuario: "cliente" }, "cliente"],
+    [{ rol: "cliente", tipoUsuario: "conductor" }, "cliente"],
+  ]) {
+    assert.equal(revisarRolValidable(perfil), rol, JSON.stringify(perfil));
   }
-  for (const perfil of [null, {}, { rol: "cliente" }, { rol: "admin" }, { rol: "cliente", tipoUsuario: "conductor" }]) {
-    assert.throws(() => revisarEsConductor(perfil), codigo("no_conductor"), JSON.stringify(perfil));
+  for (const perfil of [null, {}, { rol: "admin" }, { rol: "administrador" }]) {
+    assert.throws(() => revisarRolValidable(perfil), codigo("no_validable"), JSON.stringify(perfil));
   }
+  assert.equal(rolCuenta({ rol: "cliente" }), "cliente");
+});
+
+const datosEnvio = (rol) => ({ envioId: "e1", capturas: [], referencia: "r", fotoPerfil: "f", rol });
+
+test("enviar no mira la casilla: toda autorización vale con rol cliente y conductor (RF-12, CA-23, CA-31)", () => {
+  const autorizaciones = [
+    { version: "2026-12-21", en: 1 },
+    { version: "2026-12-23", en: 1, mayorDeEdad: false },
+    { version: "2026-12-23", en: 1, mayorDeEdad: true },
+    { version: "2026-12-24", en: 1 },
+  ];
+  for (const autorizacion of autorizaciones) {
+    for (const rol of ["cliente", "conductor"]) {
+      const cambios = enviar({ autorizacion }, datosEnvio(rol), AHORA);
+      assert.equal(cambios.identidad, "en_revision", `${JSON.stringify(autorizacion)} ${rol}`);
+    }
+  }
+});
+
+const REGISTRO = { solicitudConductor: true, placa: "ABC123" };
+const aprobarCon = (perfil, extra = {}) =>
+  decidir(enRevision(extra), { envioId: "e1", decision: "aprobar", foto: FOTO, por: "a", perfil: { foto: ENVIO.fotoPerfil, ...perfil } }, AHORA);
+
+test("aprobar con rol conductor, 'Pidió ser conductor' y placa → validada y activada (RF-16, CA-26)", () => {
+  const r = aprobarCon({ rol: "conductor", ...REGISTRO });
+  assert.equal(r.cambios.identidad, "validada");
+  assert.equal(r.cambios.activadoEn, AHORA);
+  assert.equal(r.rol, "conductor");
+  assert.equal(r.activado, true);
+  const conVehiculo = aprobarCon({ rol: "conductor", solicitudConductor: true, vehiculos: { moto: { placa: "XYZ12A" } } });
+  assert.equal(conVehiculo.activado, true);
+});
+
+test("aprobar sin registro, sin placa o con rol cliente → validada sin activar (RF-16, RF-20, CA-26)", () => {
+  for (const perfil of [
+    { rol: "conductor" },
+    { rol: "conductor", solicitudConductor: true },
+    { rol: "conductor", solicitudConductor: false, placa: "ABC123" },
+    { rol: "cliente", ...REGISTRO },
+    { rol: "cliente" },
+  ]) {
+    const r = aprobarCon(perfil);
+    assert.equal(r.cambios.identidad, "validada", JSON.stringify(perfil));
+    assert.equal("activadoEn" in r.cambios, false, JSON.stringify(perfil));
+    assert.equal(r.activado, false);
+    assert.equal(r.rol, perfil.rol);
+  }
+});
+
+test("la misma cuenta envía con un rol y se decide con el otro: cuenta el rol al decidir (RF-15, CA-9)", () => {
+  const comoCliente = enviar({ autorizacion: AUT }, datosEnvio("cliente"), 500);
+  const estado = { ...comoCliente, intentosUsados: 0, autorizacion: AUT, envio: { ...comoCliente.envio, fotoPerfil: ENVIO.fotoPerfil } };
+  const ap = (perfil) => decidir(estado, { envioId: "e1", decision: "aprobar", foto: FOTO, por: "a", perfil: { foto: ENVIO.fotoPerfil, ...perfil } }, AHORA);
+  assert.deepEqual([ap({ rol: "conductor", ...REGISTRO }).rol, ap({ rol: "conductor", ...REGISTRO }).activado], ["conductor", true]);
+  const conductorEnvia = { ...estado, rolCuenta: "conductor" };
+  const r = decidir(conductorEnvia, { envioId: "e1", decision: "aprobar", foto: FOTO, por: "a", perfil: { foto: ENVIO.fotoPerfil, rol: "cliente", ...REGISTRO } }, AHORA);
+  assert.deepEqual([r.rol, r.activado, r.cambios.identidad], ["cliente", false, "validada"]);
+});
+
+test("aprobar con la activación de antes la conserva con cualquier rol (RF-21)", () => {
+  const r = aprobarCon({ rol: "cliente" }, { activadoEn: 7 });
+  assert.equal(r.cambios.activadoEn, 7);
+  assert.equal(r.activado, true);
+});
+
+test("aprobar deja el registro sin pendiente; sin registro no lo crea (D-7)", () => {
+  const r = aprobarCon({ rol: "cliente", ...REGISTRO }, { registro: { pendiente: true, enviadoEn: 1 } });
+  assert.deepEqual(r.cambios.registro, { pendiente: false });
+  for (const perfil of [{ rol: "conductor", ...REGISTRO }, { rol: "cliente" }]) {
+    assert.equal(aprobarCon(perfil, { registro: { pendiente: false } }).cambios.registro.pendiente, false);
+    assert.equal("registro" in aprobarCon(perfil).cambios, false);
+  }
+});
+
+test("rechazo 'por los datos' con el registro enviado, rol conductor y sin activar: rechaza también el registro (D-29, RF-16)", () => {
+  const rechazar = (perfil, extra = {}, tipo = "datos") => decidir(
+    enRevision(extra),
+    { envioId: "e1", decision: "rechazar", tipo, motivo: " La placa no coincide ", por: "admin1", perfil },
+    AHORA,
+  );
+  const r = rechazar({ rol: "conductor", ...REGISTRO });
+  assert.equal(r.rechazaRegistro, true);
+  assert.deepEqual(r.cambios.registro, {
+    pendiente: false,
+    rechazo: { motivo: "La placa no coincide", por: "admin1", en: AHORA },
+    decididoPor: "admin1",
+    decididoEn: AHORA,
+  });
+  assert.deepEqual(r.perfil, { solicitudConductor: false });
+  // La identidad, como en la 002: rechazada sin gastar intento.
+  assert.equal(r.cambios.identidad, "rechazada");
+  assert.equal(r.cambios.intentosUsados, 0);
+  for (const [perfil, extra, tipo] of [
+    [{ rol: "conductor", ...REGISTRO }, {}, "fotos"],
+    [{ rol: "conductor", ...REGISTRO }, { activadoEn: 7 }, "datos"],
+    [{ rol: "cliente", ...REGISTRO }, {}, "datos"],
+    [{ rol: "conductor", solicitudConductor: false, placa: "ABC123" }, {}, "datos"],
+    [undefined, {}, "datos"],
+  ]) {
+    const otro = rechazar(perfil, extra, tipo);
+    assert.equal(otro.rechazaRegistro, false, JSON.stringify([perfil, extra, tipo]));
+    assert.equal("registro" in otro.cambios, false);
+    assert.equal(otro.perfil, null);
+  }
+  // Aprobar nunca rechaza el registro.
+  const ap = aprobarCon({ rol: "conductor", ...REGISTRO });
+  assert.deepEqual([ap.rechazaRegistro, ap.perfil], [false, null]);
+});
+
+test("rechazar devuelve el rol al decidir y si sigue activado", () => {
+  const r = decidir(enRevision({ activadoEn: 7 }), { envioId: "e1", decision: "rechazar", tipo: "fotos", motivo: "m", por: "a", perfil: { rol: "cliente" } }, AHORA);
+  assert.equal(r.rol, "cliente");
+  assert.equal(r.activado, true);
+});
+
+test("cambio de foto, retiro y cuenta eliminada sacan el registro pendiente (RF-33)", () => {
+  const pendiente = { identidad: "validada", fotoPerfilAprobada: "https://foto/a", autorizacion: AUT, registro: { pendiente: true } };
+  assert.deepEqual(cambioDeFoto(pendiente, "https://foto/b").registro, { pendiente: false });
+  assert.deepEqual(retirarAutorizacion(pendiente).registro, { pendiente: false });
+  assert.deepEqual(cuentaEliminada(pendiente).registro, { pendiente: false });
+  // Sin registro pendiente no se escribe uno.
+  assert.equal("registro" in cambioDeFoto({ ...pendiente, registro: undefined }, "https://foto/b"), false);
+  assert.equal("registro" in retirarAutorizacion({ identidad: "validada" }), false);
+  // La activación no se pierde (RF-21).
+  assert.equal("activadoEn" in cambioDeFoto({ ...pendiente, activadoEn: 7 }, "https://foto/b"), false);
+});
+
+test("aviso de aprobada según el rol al decidir (RF-25, plan pregunta 2)", () => {
+  assert.deepEqual(aviso("identidad_aprobada", { rol: "cliente", activado: false }), {
+    title: "Identidad validada",
+    body: "Ya puedes pedir viajes en Ride.",
+  });
+  assert.deepEqual(aviso("identidad_aprobada", { rol: "conductor", activado: false, previa: true }), {
+    title: "Identidad validada",
+    body: "Ya puedes pedir viajes. Para conducir, envía tu registro de conductor.",
+  });
+  assert.equal(aviso("identidad_aprobada", { rol: "conductor", activado: true, previa: true }).body, "Un administrador aprobó tus fotos. Ya puedes aceptar solicitudes.");
+  assert.equal(aviso("identidad_aprobada", { rol: "conductor", activado: true }).body, "Ya puedes recibir solicitudes en Ride.");
+});
+
+test("avisos del registro de conductor sin fotos (RF-25, RF-33)", () => {
+  assert.deepEqual(aviso("identidad_registro_aprobado", { previa: true }), { title: "Registro de conductor aprobado", body: "Ya puedes aceptar solicitudes." });
+  assert.deepEqual(aviso("identidad_registro_aprobado", {}), { title: "Registro de conductor aprobado", body: "Ya puedes recibir solicitudes en Ride." });
+  assert.deepEqual(aviso("identidad_registro_rechazado", {}), { title: "Revisa tu registro de conductor", body: "Abre Ride para ver qué corregir." });
+  // Aprobado, pero la exigencia pide una tarjeta que no está aprobada ("Falta la tarjeta").
+  const falta = { title: "Registro de conductor aprobado", body: "Falta que un administrador revise tu tarjeta de propiedad." };
+  assert.deepEqual(aviso("identidad_registro_aprobado", { faltaTarjeta: true }), falta);
+  assert.deepEqual(aviso("identidad_registro_aprobado", { faltaTarjeta: true, previa: true }), falta);
+  assert.deepEqual(aviso("identidad_aprobada", { rol: "conductor", activado: true, faltaTarjeta: true }), falta);
+  assert.deepEqual(aviso("identidad_aprobada", { rol: "conductor", activado: true, previa: true, faltaTarjeta: true }), falta);
+  for (const tipo of ["identidad_registro_aprobado", "identidad_registro_rechazado"]) {
+    const a = aviso(tipo, { previa: false });
+    assert.ok(!/membres|comisi|saldo|pago|https?:/i.test(`${a.title} ${a.body}`), tipo);
+  }
+});
+
+test("los envíos de clientes, conductores y tarjetas avisan a los administradores (004 RF-18, CA-8)", () => {
+  assert.deepEqual(aviso("identidad_por_revisar", { nombre: "Ana", rol: "cliente" }), {
+    title: "Nuevo cliente por validar",
+    body: "Ana envió sus fotos para validar su identidad.",
+  });
+  assert.equal(aviso("identidad_por_revisar", { nombre: "Ana", rol: "conductor" }).title, "Nuevo conductor por validar");
+  assert.match(aviso("tarjeta_por_revisar", {}).body, /^Un conductor envió la tarjeta/);
+});
+
+test("en modo cliente, el registro enviado por la app con su tarjeta se decide con las fotos; uno viejo no (RF-16, respuesta 32)", () => {
+  const perfil = { rol: "cliente", ...REGISTRO };
+  const app = { registro: { pendiente: false, origen: "app", tarjeta: "moto" } };
+  const r = aprobarCon(perfil, app);
+  assert.deepEqual([r.rol, r.activado, r.cambios.activadoEn], ["cliente", true, AHORA]);
+  assert.equal(aprobarCon(perfil, { registro: { origen: "perfil" } }).activado, false);
+  assert.equal(aprobarCon({ ...perfil, solicitudConductor: false }, app).activado, false);
+  const no = decidir(enRevision(app), { envioId: "e1", decision: "rechazar", tipo: "datos", motivo: "Placa", por: "a", perfil }, AHORA);
+  assert.equal(no.rechazaRegistro, true);
+  assert.deepEqual(no.perfil, { solicitudConductor: false });
+  const texto = (faltaTarjeta) => aviso("identidad_aprobada", { rol: "cliente", activado: true, registroAprobado: true, faltaTarjeta }).body;
+  assert.equal(texto(false), "Ya puedes pedir viajes y también conducir en Ride.");
+  assert.match(texto(true), /falta que un administrador revise tu tarjeta/);
+});
+
+test("aprobar por separado valida la cara y deja el registro pendiente (respuesta 34)", () => {
+  const app = { registro: { pendiente: false, origen: "app", tarjeta: "moto", enviadoEn: 3 } };
+  const con = (perfil, extra = app) => decidir(enRevision(extra), { envioId: "e1", decision: "aprobar", separado: true, foto: FOTO, por: "a", perfil: { foto: ENVIO.fotoPerfil, ...perfil } }, AHORA);
+  for (const rol of ["conductor", "cliente"]) {
+    const r = con({ rol, ...REGISTRO });
+    assert.deepEqual([r.cambios.identidad, r.activado, r.registroPendiente], ["validada", false, true]);
+    assert.equal("activadoEn" in r.cambios, false);
+    assert.deepEqual(r.cambios.registro, { pendiente: true, enviadoEn: 3 });
+  }
+  // Escrito en el perfil, sin anotar: entra con la fecha de ahora.
+  assert.deepEqual(con({ rol: "conductor", ...REGISTRO }, {}).cambios.registro, { pendiente: true, enviadoEn: AHORA });
+  assert.equal(con({ rol: "cliente" }).registroPendiente, false);
+  const activo = con({ rol: "conductor", ...REGISTRO }, { ...app, activadoEn: 7 });
+  assert.deepEqual([activo.registroPendiente, activo.activado, activo.cambios.registro.pendiente], [false, true, false]);
+  assert.match(aviso("identidad_aprobada", { rol: "cliente", registroPendiente: true }).body, /sigue en revisión/);
+  assert.equal(aviso("identidad_registro_rechazado", { motivo: " Otro modelo " }).body, "Otro modelo");
+});
+
+test("cuenta eliminada: sin activación ni tarjetas en la lista del administrador", () => {
+  const c = cuentaEliminada({ identidad: "validada", activadoEn: 1, tarjetaEnUso: true, tarjetaSueltaDesde: 5, tarjetas: { moto: {} } }, { borrar: "<borrar>" });
+  assert.deepEqual([c.activadoEn, c.tarjetas, c.tarjetaEnUso, c.tarjetaSueltaDesde], [null, null, false, "<borrar>"]);
+  assert.equal("tarjetaSueltaDesde" in cuentaEliminada({ identidad: "validada" }), false);
 });

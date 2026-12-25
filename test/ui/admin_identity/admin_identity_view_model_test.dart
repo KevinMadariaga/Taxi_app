@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/domain/models/identity_review.dart';
+import 'package:taxi_app/domain/models/vehicle_card.dart';
 import 'package:taxi_app/ui/admin_identity/view_models/admin_identity_view_model.dart';
 import 'package:taxi_app/utils/app_exception.dart';
 
@@ -8,6 +9,7 @@ import '../../../testing/fakes/fake_driver_status_repository.dart';
 import '../../../testing/fakes/fake_identity_repository.dart';
 import '../../../testing/fakes/fake_managed_user_repository.dart';
 import '../../test_helpers/firebase_test_setup.dart';
+import 'admin_vehicle_review_test.dart' show card, loose, registration;
 
 /// La lista de revisiones no se pudo leer.
 class FailingIdentityRepository extends FakeIdentityRepository {
@@ -42,10 +44,16 @@ DriverStatus inReview({
   String? previous,
   int attemptsUsed = 0,
   String? reference,
+  AccountRole role = AccountRole.driver,
+  DriverRegistration? registration,
+  Map<String, VehicleCard> cards = const {},
 }) => DriverStatus(
   identity: IdentityState.inReview,
   attemptsUsed: attemptsUsed,
   approvedPhotoUrl: previous,
+  accountRole: role,
+  registration: registration,
+  cards: cards,
   submission: IdentitySubmission(
     id: submissionId,
     submittedAt: at,
@@ -53,6 +61,13 @@ DriverStatus inReview({
     proposedPhotoUrl: 'https://foto/nueva',
     referencePath: reference,
   ),
+);
+
+/// Ya validado, con su registro por decidir.
+final registrationPending = DriverStatus(
+  identity: IdentityState.verified,
+  registration: const DriverRegistration(pending: true, cardType: 'carro'),
+  cards: {'carro': card(withRegistration: true)},
 );
 
 void main() {
@@ -74,8 +89,62 @@ void main() {
       expect(vm.isLoading, isTrue);
       await pumpEventQueue();
       expect(vm.isLoading, isFalse);
-      expect(vm.reviews.map((r) => r.driverId), ['d1', 'd2']);
+      expect(vm.reviewsOf(ReviewFilter.drivers).map((r) => r.driverId), [
+        'd1',
+        'd2',
+      ]);
       expect(vm.driverOf('d2')!.name, 'Luz Ortiz');
+      vm.dispose();
+    });
+
+    test('pestañas, pasos y nombre de los clientes (RF-15, RF-17)', () async {
+      final identity = FakeIdentityRepository()
+        ..pending = [
+          fakeReview(),
+          IdentityReview.of('c1', inReview(role: AccountRole.client))!,
+          IdentityReview.registrationOf('r1', registration())!,
+          ...IdentityReview.cardsOf('t1', loose()),
+        ];
+      final vm = AdminIdentityListViewModel(
+        identity: identity,
+        users: FakeManagedUserRepository([
+          fakeManagedDriver(),
+          fakeManagedClient(),
+        ]),
+      );
+      await pumpEventQueue();
+      expect(vm.nameOf('c1'), 'Ana Pérez');
+      List<String> drivers() => [
+        for (final r in vm.reviewsOf(ReviewFilter.drivers)) r.driverId,
+      ];
+      expect(vm.reviewsOf(ReviewFilter.clients).map((r) => r.driverId), ['c1']);
+      expect(drivers(), ['d1', 'r1', 't1']);
+      vm.setStep(ValidationStep.registration);
+      expect(drivers(), ['r1']);
+      vm.setStep(ValidationStep.card);
+      expect(drivers(), ['t1']);
+      expect(vm.vehicleText(vm.reviewsOf(ReviewFilter.drivers).single), 'Moto');
+      // El paso es de los conductores: ni la otra pestaña ni las cifras.
+      expect(vm.reviewsOf(ReviewFilter.clients), hasLength(1));
+      expect(vm.countOf(ReviewFilter.drivers), 3);
+      vm.dispose();
+    });
+
+    test('cambia de pestaña si cambia el rol de la cuenta', () async {
+      final identity = FakeIdentityRepository()
+        ..pending = [IdentityReview.of('c1', inReview())!];
+      final vm = AdminIdentityListViewModel(
+        identity: identity,
+        users: FakeManagedUserRepository(),
+      );
+      await pumpEventQueue();
+      expect(vm.reviewsOf(ReviewFilter.drivers), hasLength(1));
+      identity.emitPending([
+        IdentityReview.of('c1', inReview(role: AccountRole.client))!,
+      ]);
+      await pumpEventQueue();
+      expect(vm.reviewsOf(ReviewFilter.drivers), isEmpty);
+      expect(vm.reviewsOf(ReviewFilter.clients), hasLength(1));
       vm.dispose();
     });
 
@@ -93,7 +162,7 @@ void main() {
       vm.retry();
       await pumpEventQueue();
       expect(vm.failed, isFalse);
-      expect(vm.reviews, hasLength(1));
+      expect(vm.reviewsOf(ReviewFilter.drivers), hasLength(1));
       vm.dispose();
     });
   });
@@ -116,12 +185,16 @@ void main() {
       );
     });
 
-    AdminIdentityReviewViewModel build() => AdminIdentityReviewViewModel(
-      driverId: 'd1',
-      identity: identity,
-      users: FakeManagedUserRepository([fakeManagedDriver()]),
-      statuses: statuses,
-    );
+    /// [requested]: `solicitudConductor` en el perfil ("Ser conductor").
+    AdminIdentityReviewViewModel build({bool requested = false}) =>
+        AdminIdentityReviewViewModel(
+          driverId: 'd1',
+          identity: identity,
+          users: FakeManagedUserRepository([
+            fakeManagedDriver(requested: requested),
+          ]),
+          statuses: statuses,
+        );
 
     test('junta fotos, datos, intentos y motivos anteriores', () async {
       final vm = build();
@@ -202,6 +275,143 @@ void main() {
       statuses.emit(const DriverStatus(identity: IdentityState.verified));
       await pumpEventQueue();
       expect(vm.outcome!.ok, isTrue);
+      vm.dispose();
+    });
+
+    group('mensajes al aprobar (RF-25)', () {
+      Future<String> approveWith(
+        IdentityApproval approval, {
+        DriverStatus? status,
+        bool requested = false,
+      }) async {
+        if (status != null) statuses.status = status;
+        identity.approval = approval;
+        final vm = build(requested: requested);
+        await pumpEventQueue();
+        await vm.approve.execute();
+        final message = vm.outcome!.message;
+        vm.dispose();
+        return message;
+      }
+
+      test('cliente', () async {
+        expect(
+          await approveWith(
+            const IdentityApproval(
+              identity: IdentityState.verified,
+              role: AccountRole.client,
+              activated: false,
+            ),
+            status: inReview(role: AccountRole.client),
+          ),
+          'Ya puede pedir viajes.',
+        );
+      });
+
+      test('conductor sin registro', () async {
+        expect(
+          await approveWith(
+            const IdentityApproval(
+              identity: IdentityState.verified,
+              role: AccountRole.driver,
+              activated: false,
+            ),
+          ),
+          'Identidad validada. Aún no ha enviado su registro de conductor.',
+        );
+      });
+
+      test('rol cambiado mientras se revisaba', () async {
+        expect(
+          await approveWith(
+            const IdentityApproval(
+              identity: IdentityState.verified,
+              role: AccountRole.client,
+              activated: false,
+            ),
+          ),
+          'Cambió a Cliente mientras revisabas. Se avisó como Cliente. '
+          'Ya puede pedir viajes.',
+        );
+      });
+    });
+
+    // RF-16, RF-32, CA-17: sin identidad validada al enviar "Ser conductor"
+    // el servidor no lo deja pendiente hasta que se aprueban las fotos.
+    group('registro enviado antes de validar (pendiente: false)', () {
+      DriverStatus sent({
+        AccountRole role = AccountRole.driver,
+        bool activated = false,
+        String? cardType = 'carro',
+      }) => DriverStatus(
+        identity: IdentityState.inReview,
+        accountRole: role,
+        isActivated: activated,
+        registration: DriverRegistration(cardType: cardType),
+        cards: {if (cardType != null) 'carro': card(withRegistration: true)},
+        submission: inReview().submission,
+      );
+
+      for (final role in AccountRole.values) {
+        test('${role.name}: aprueba la identidad y, al llegar el registro '
+            'pendiente, sigue con él (respuesta 34)', () async {
+          statuses.status = sent(role: role);
+          identity.approval = IdentityApproval(
+            identity: IdentityState.verified,
+            role: role,
+            activated: false,
+            registrationPending: true,
+          );
+          final vm = build(requested: true);
+          await pumpEventQueue();
+          expect(vm.showsRegistration, isTrue);
+          final approving = vm.approve.execute();
+          await pumpEventQueue();
+          // El cambio en vivo aún no llega: abrirlo ya lo daría por resuelto.
+          expect(vm.outcome, isNull);
+          statuses.emit(registrationPending);
+          await approving;
+          expect(identity.calls.last, 'approve:d1:e1');
+          expect(vm.outcome!.ok, isTrue);
+          expect(
+            vm.outcome!.message,
+            'Falta decidir su registro de conductor.',
+          );
+          expect(vm.opensRegistration, isTrue);
+          vm.dispose();
+        });
+      }
+
+      Future<void> hidden(DriverStatus status, {bool requested = true}) async {
+        statuses.status = status;
+        final vm = build(requested: requested);
+        await pumpEventQueue();
+        expect(vm.showsRegistration, isFalse);
+        await vm.approve.execute();
+        expect(identity.calls.last, 'approve:d1:e1');
+        vm.dispose();
+      }
+
+      test('en modo cliente, un registro viejo sin tarjeta no', () async {
+        await hidden(sent(role: AccountRole.client, cardType: null));
+      });
+
+      test('ya activado no lo muestra', () async {
+        await hidden(sent(activated: true));
+      });
+
+      test('rechazado (solicitudConductor en false) no lo muestra', () async {
+        await hidden(sent(), requested: false);
+      });
+    });
+
+    test('sin registro en revisión no muestra vehículo ni tarjeta', () async {
+      statuses.status = inReview(role: AccountRole.client);
+      final vm = build();
+      await pumpEventQueue();
+      expect(vm.showsRegistration, isFalse);
+      await vm.approve.execute();
+      expect(identity.calls.last, 'approve:d1:e1');
       vm.dispose();
     });
 

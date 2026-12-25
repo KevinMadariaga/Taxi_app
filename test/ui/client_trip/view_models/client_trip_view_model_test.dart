@@ -15,6 +15,7 @@ import '../../../../testing/fakes/fake_trip_alerts_repository.dart';
 import '../../../../testing/fakes/fake_trip_cache_repository.dart';
 import '../../../../testing/fakes/fake_trip_chat_repository.dart';
 import '../../../../testing/fakes/fake_trip_repository.dart';
+import '../../../test_helpers/firebase_test_setup.dart';
 
 const _pickup = Coordinates(4.61, -74.07);
 const _destination = Coordinates(4.65, -74.05);
@@ -69,6 +70,9 @@ void main() {
     await pumpEventQueue();
   }
 
+  // Un fallo de lectura se reporta a Crashlytics.
+  setUpAll(setupFirebaseForTests);
+
   setUp(() {
     trips = FakeTripRepository();
     routes = FakeRouteRepository();
@@ -99,6 +103,19 @@ void main() {
       expect(alerts.alerts, contains('progreso:En camino a tu destino'));
     },
   );
+
+  test('el viaje ya no existe: sale y lo olvida; sin red, se queda', () async {
+    await start();
+    addTearDown(() => vm.dispose());
+    trips.emitError(Exception('sin red'));
+    await pumpEventQueue();
+    expect(vm.shouldExit, isFalse);
+    expect(cache.forgotten, isEmpty);
+    trips.emitError(const TripUnavailableException());
+    await pumpEventQueue();
+    expect(vm.shouldExit, isTrue);
+    expect(cache.forgotten, ['v1']);
+  });
 
   group('llegada en la pantalla de bloqueo', () {
     Trip arriving(String status, {Coordinates? driver}) => Trip(

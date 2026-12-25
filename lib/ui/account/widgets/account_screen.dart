@@ -6,6 +6,9 @@ import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/validators/vehiculo_validator.dart';
 import 'package:taxi_app/domain/models/account_profile.dart';
+import 'package:taxi_app/domain/models/driver_status.dart';
+import 'package:taxi_app/domain/models/vehicle_card.dart';
+import 'package:taxi_app/ui/identity_validation/widgets/identity_status_banner.dart';
 import 'package:taxi_app/ui/core/widgets/load_error.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
 import 'package:taxi_app/ui/core/membership_text.dart';
@@ -81,6 +84,42 @@ class _AccountScreenState extends State<AccountScreen> {
     ].where((part) => part.isNotEmpty).join(' · ');
   }
 
+  /// 004 RF-25, "Cuenta, fila".
+  static String? _identityLabel(IdentityState? state) => switch (state) {
+    null => null,
+    IdentityState.unverified => 'Sin validar',
+    IdentityState.inReview => 'En revisión',
+    IdentityState.rejected => 'Por corregir',
+    IdentityState.blocked => 'Bloqueada',
+    IdentityState.verified => 'Validada',
+  };
+
+  /// 004 RF-25, "Cuenta, fila del registro". Sin validar ni registro, por
+  /// enviar.
+  static String _registrationLabel(RegistrationState state) => switch (state) {
+    RegistrationState.pending => 'En revisión',
+    RegistrationState.rejected => 'Por corregir',
+    RegistrationState.approved => 'Aprobado',
+    RegistrationState.unconfirmed || RegistrationState.none => 'Por enviar',
+    RegistrationState.blocked => 'Validación bloqueada · Escribe a soporte',
+  };
+
+  static String _cardLabel(CardState state) => switch (state) {
+    CardState.approved => 'Aprobada',
+    CardState.inReview => 'En revisión',
+    CardState.rejected => 'Por corregir',
+    CardState.none => 'Por enviar',
+  };
+
+  void _toRegistration() => AccountNavigation.toDriverRegistration(context);
+
+  /// Sin foto o modelo el servidor no recibe la tarjeta: primero el vehículo.
+  void _toCard(String type) => _vm.profile?.driver.isVehicleComplete ?? false
+      ? Navigator.of(
+          context,
+        ).pushNamed(RutasApp.tarjetaPropiedad, arguments: {'tipo': type})
+      : AccountNavigation.toVehicles(context);
+
   static double? _driverRating(AccountProfile profile) =>
       profile.driver.ratingCount > 0 ? profile.driver.rating : null;
 
@@ -143,7 +182,18 @@ class _AccountScreenState extends State<AccountScreen> {
                         ? _driverRating(profile)
                         : _clientRating(context),
                   ),
-                  if (isDriver && _vm.commissionMode)
+                  if ((isDriver ||
+                          profile.isRegisteredDriver ||
+                          // Rechazado por el vehículo: ya no tiene foto.
+                          _vm.registration == RegistrationState.rejected) &&
+                      _vm.registration != null)
+                    if (registrationNotice(
+                          _vm.registration!,
+                          reason: _vm.registrationRejection,
+                        )
+                        case final notice?)
+                      StatusBanner(notice: notice, onTap: _toRegistration),
+                  if (_vm.walletAvailable)
                     _BalanceCard(
                       balance: _vm.balance,
                       low: _vm.lowBalance,
@@ -161,6 +211,46 @@ class _AccountScreenState extends State<AccountScreen> {
                         ProfileInfoScreen(viewModel: _vm),
                       ),
                     ),
+                    AccountOption(
+                      icon: Icons.verified_user_outlined,
+                      title: 'Validar identidad',
+                      // Debajo y no al lado: con letra grande no cabe.
+                      subtitle: _identityLabel(_vm.identity),
+                      onTap: () => Navigator.of(
+                        context,
+                      ).pushNamed(RutasApp.validarIdentidad),
+                    ),
+                    if ((isDriver ||
+                            profile.isRegisteredDriver ||
+                            // Rechazado por el vehículo: ya no tiene foto.
+                            _vm.registration == RegistrationState.rejected) &&
+                        _vm.registration != null)
+                      AccountOption(
+                        icon: Icons.assignment_outlined,
+                        title: 'Registro de conductor',
+                        subtitle: _registrationLabel(_vm.registration!),
+                        onTap: switch (_vm.registration!) {
+                          RegistrationState.pending ||
+                          RegistrationState.approved => null,
+                          RegistrationState.blocked =>
+                            () => AccountNavigation.toSupportChat(
+                              context,
+                              isDriver: isDriver,
+                            ),
+                          _ => _toRegistration,
+                        },
+                      ),
+                    if (_vm.card case final card?)
+                      AccountOption(
+                        icon: Icons.badge_outlined,
+                        title: 'Tarjeta de propiedad',
+                        subtitle: _cardLabel(card.state),
+                        onTap: switch (card.state) {
+                          CardState.none ||
+                          CardState.rejected => () => _toCard(card.type),
+                          _ => null,
+                        },
+                      ),
                     if (isDriver) ...[
                       AccountOption(
                         icon: profile.driver.isMoto

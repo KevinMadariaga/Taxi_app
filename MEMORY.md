@@ -1,56 +1,64 @@
 # MEMORY.md — Ride
 
-Memoria del proyecto entre sesiones. Máximo ~50 líneas: resume o elimina lo que ya no aporte.
-Reglas y estructura → `AGENTS.md`. Aquí solo estado, decisiones y lecciones.
+Memoria entre sesiones, máximo ~50 líneas (resume o elimina lo que ya no aporte). Reglas → `AGENTS.md`.
 
 ## Estado actual
 - v1.0.12+77 en Google Play y App Store, con usuarios reales. Trabajo en rama `dev`.
-- Reestructuración (desde 2026-12-13): migrado a `data/`, `domain/` y `ui/` todo menos
-  `disponibilidad_conductores/`, `widgets/`, tema y fotos (`core/services/`). Probados en
-  dispositivo solo el inicio del cliente y la búsqueda de lugar; lo demás falta probarlo.
-  Auth: falta la verificación manual (Apple, modo avión, admin, conductor).
-- ◐ Specs 001 (comisión con saldo prepago) y 002 (validación de identidad), con el cambio del
-  2026-12-22 (fase previa, aceptar exige validación, "Terminar membresías", aviso de
-  actualización C): código completo, sin publicar. Plan: `specs/001-comision-por-carrera/plan.md`
-  sección 14. Falta lo manual: CA-45 a CA-55 (001) y CA-25 a CA-33 (002), plan 14.6.
-- ☐ Spec 003 (primera carrera gratis para el cliente): solo spec. ☐ Spec 004 (validación de
-  identidad del cliente): para la versión siguiente a la 1.0.13.
-- Otros pendientes de publicar o probar: índices `cliente.id`/`conductor.id + estado +
-  completedAt`; llegada en vivo (en iPhone falta el target `RideLiveActivity` y el App Group
-  `group.com.taxiya.app.liveactivity` en Xcode); penalización del 10 %; GPS con pantalla apagada.
+- Reestructuración: migrado todo menos `disponibilidad_conductores/`, `widgets/`, tema y fotos
+  (`core/services/`). Falta probar en dispositivo casi todo, auth incluida (Apple, modo avión, admin).
+- ◐ 001 (comisión prepago) + 002 (identidad del conductor), cambio del 2026-12-22: código completo,
+  sin publicar (1.0.13). Falta lo manual: CA-45 a CA-55 (001), CA-25 a CA-33 (002), plan 14.6.
+- ◐ 004 (identidad del cliente y tarjeta de propiedad): código completo, sin publicar (versión tras la
+  1.0.13). 2026-12-24 (respuesta 31, D-34): sin casilla de mayoría (la revisa el abogado), toda
+  autorización vale en los dos modos, la nota del cliente sale tras el globo.
+  2026-12-25 (respuestas 32 a 34): el registro con tarjeta se aprueba también en modo cliente;
+  el panel decide primero la identidad y luego el registro; rechazarlo borra solo lo que falla. Falta T10 y T15 (manual).
+- ☐ 003 (primera carrera gratis): solo spec. Por publicar o probar: índices `cliente.id`/`conductor.id
+  + estado + completedAt`; llegada en vivo (iPhone: `RideLiveActivity` y App Group en Xcode);
+  penalización del 10 %; GPS con pantalla apagada.
 
-## Publicar 001+002 (orden obligatorio, plan 14.8; "Activar comisión" no se deshace)
-0. Antes: confirmar la regla de Apple y Google sobre la pasarela externa; secretos de Wompi de
-   pruebas (`firebase functions:secrets:set`); crear `config/comision` (Wompi 0.0265 + 700,
-   IVA 0.19, `bonosActivos: false`, `pruebas`) sin `entradaEnVigor` ni `finMembresia`.
-1. Reglas e índices → funciones (confirmar borrar `expirarMembresiasVencidas`). Después,
-   volver a guardar `pruebas` en la consola (lo copia `onConfigComisionEscrita`) y revisar
-   `conductores_estado/{uid}.pruebaDesde` de una cuenta de prueba.
-2. 1.0.13 aprobada en las dos tiendas, retenida. 3. Liberarla al 100 % en las dos.
-4. Crear `update_title` y `update_message` y subir `minimum_required_version` a 1.0.13.
-5. Unas horas después (caché ~6 h): "Terminar membresías" en Configuración.
-6. Más adelante, con conductores validados: "Activar comisión". 7. Wompi a producción.
-8. Bonos tras la aprobación de Apple. Hasta el paso 5 se puede volver atrás; después no.
+## Publicar 001+002 (plan 001, sección 14.8; "Activar comisión" no se deshace)
+0. Regla de Apple/Google sobre la pasarela; secretos Wompi de pruebas; `config/comision` (Wompi
+   0.0265 + 700, IVA 0.19, `bonosActivos: false`, `pruebas`) sin `entradaEnVigor` ni `finMembresia`.
+1. Reglas e índices → funciones (borrar `expirarMembresiasVencidas`); volver a guardar `pruebas`.
+2. 1.0.13 aprobada y retenida. 3. Liberarla al 100 %. 4. `update_title`/`update_message` y
+   `minimum_required_version` = 1.0.13. 5. Unas horas después: "Terminar membresías".
+6. Con conductores validados: "Activar comisión". 7. Wompi a producción. 8. Bonos tras Apple.
+
+## Publicar 004 (plan 004, sección 11; todo se deshace)
+**Decisión del usuario (2026-12-25):** con la versión nueva se encienden "Exigir tarjeta", "Exigir
+validación a clientes" y "Terminar membresías"; "Activar comisión" queda para después.
+0. 1.0.13 al 100 % con su mínima; mejor con "Terminar membresías" hecho (la membresía no mira la
+   tarjeta). Etiqueta de git de reglas y funciones de la 1.0.13. 1. Con las dos exigencias sin valor:
+   índice → `firestore.rules` → `storage.rules` → funciones (el código actual, con D-34: con funciones
+   de la 004 anteriores, un cliente con autorización de la 002 recibe `sin_mayoria`); revisar CA-23.
+2. Cuentas de revisión. 3. Abogado, privacidad, Data safety / App Privacy. 4. Versión nueva con las
+   exigencias apagadas. 5. Al 100 %: `update_*`, `minimum_required_version` = nueva y, en el mismo
+   paso, "Exigir tarjeta". 6. Mínimo 6 h después: "Exigir validación a clientes". Nunca antes en prod.
 
 ## Decisiones (y por qué)
-- Estructura = guía oficial de Flutter, feature por feature: la app está en producción.
-  Ids de tienda (`com.taxiya.*`) y paquete `taxi_app` no se cambian.
-- Comisión: 10 % con saldo prepago, mínimo $2.000 o la comisión si es mayor; recargas
-  2k/5k/10k/15k/20k (elegida 10k), sin bonos; la primera carrera no paga. Sin saldo recibe
-  pero no acepta. Aceptar y contraofertar van por funciones invocables.
-- Fase previa (hasta "Activar comisión"): sin membresía ni saldo, aceptar exige identidad
-  validada (rechazo `motivo: 'identidad'`); "Mi saldo" oculto. La membresía deja de contar en
-  reglas y funciones con `config/comision.finMembresia` o la entrada en vigor.
-- Identidad: la valida un administrador, 3 intentos; cambiar la foto = validar de nuevo.
-- Remote Config sigue en el servicio legacy `core/services/` (con `update_title`/`update_message`).
-- GPS del viaje en segundo plano solo hasta recoger al cliente. Calificar es obligatorio.
+- Comisión: 10 % prepago, mínimo $2.000; recargas 2k a 20k; la primera carrera no paga. Sin saldo
+  recibe pero no acepta. Aceptar y contraofertar van por funciones invocables.
+- Fase previa (hasta "Activar comisión"): aceptar exige identidad validada (motivo `identidad`).
+  Identidad: la valida un administrador, 3 intentos; cambiar la foto = validar de nuevo.
+- 004: llave `config/clientes.exigirIdentidad`; `config/comision.exigirTarjeta` solo por
+  `cambiarExigenciaTarjeta`. `conductores_estado.tarjetaEnUso` (placa aprobada = en uso); al aceptar
+  se compara la placa del momento (motivo `tarjeta`). Todo envío de tarjeta (y "Ser conductor") va por
+  `tarjetaEnviar`, todo o nada; la 1.0.13 que escribe el perfil queda "sin tarjeta". Una decisión
+  aprueba solo con `tarjetaVista` = su `envioId`; si no, suelta. Cambiar la placa pierde la aprobada
+  (resp. 26); reenviar "Ser conductor" con la misma placa reutiliza la suelta (resp. 25). "Quitar
+  conductor" borra las tarjetas. Fotos en `tarjetas/{uid}/{envioId}/`; barrido de huérfanas cada 30 min.
+- Carro y moto se validan aparte (2026-12-26): foto, modelo y tarjeta de cada uno (`vehiculo_incompleto`,
+  `placa_repetida`; `tarjetaDecidir` con `parte`). Cambiar foto o modelo aprobados devuelve la tarjeta
+  a revisión con sus fotos (`tarjetas.{tipo}.vehiculo` = lo revisado); el color no.
+- Panel del admin (2026-12-25, sin probar en teléfono): "Por validar" con pestañas, listas de 10 en 10 (se
+  bajan enteras), solicitudes en el mapa. Push por cada validación y solicitud (`functions/avisos_admin.js`);
+  `usuarios/{admin}.avisarSolicitudes: false` deja solo las que nadie acepta (llega a los 3-5 min).
+- Remote Config en el legacy `core/services/`. Calificar es obligatorio. GPS en segundo plano solo hasta recoger.
 
 ## Aprendizajes y errores a evitar
 - Casos de uso dependen de repositorios, nunca de services ni de UI (`arquitectura_capas_test`).
-- Debug apunta a Firebase de producción: solo cuentas de prueba. Hot reload no relee `env.json`.
 - No llamar `dispose()` de un `Command` en el `dispose()` del ViewModel: solo `removeListener`.
 - `resumed` llega también tras un `inactive` corto: refrescar solo si antes hubo `paused`.
-- Un `set()` con `await` sin red no termina hasta que vuelve la conexión: no esperarlo si
-  la UI queda en carga, o ponerle `timeout`.
+- Un `set()` con `await` sin red no termina hasta que vuelve la conexión: ponerle `timeout`.
 - Desconectado, el conductor no publica posición: el cliente lo vería disponible.
-- `npm run test:emulador` y `rules-tests` no corren solos sin Java 21 + firebase-tools.

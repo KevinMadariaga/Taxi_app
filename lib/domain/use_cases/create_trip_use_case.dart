@@ -4,6 +4,8 @@ import 'package:taxi_app/data/repositories/location/location_repository.dart';
 import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
 import 'package:taxi_app/data/repositories/user/user_repository.dart';
 import 'package:taxi_app/domain/models/create_trip_outcome.dart';
+import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
+import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/domain/models/trip_client.dart';
 import 'package:taxi_app/domain/models/trip_draft.dart';
 import 'package:taxi_app/domain/models/trip_stop.dart';
@@ -83,6 +85,9 @@ class CreateTripUseCase {
     );
     return switch (created) {
       Ok(:final value) => Result.ok(TripCreated(value)),
+      Error(error: IdentityRequiredException(:final state)) => Result.ok(
+        TripNeedsIdentity(state ?? IdentityState.unverified),
+      ),
       Error(:final error) => Result.error(error),
     };
   }

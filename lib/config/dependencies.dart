@@ -34,6 +34,7 @@ import 'package:taxi_app/data/repositories/wallet/wallet_repository.dart';
 import 'package:taxi_app/data/repositories/wallet/wallet_repository_firebase.dart';
 import 'package:taxi_app/data/services/driver_status/driver_status_firestore_service.dart';
 import 'package:taxi_app/data/services/identity/identity_service.dart';
+import 'package:taxi_app/data/services/vehicle_card/vehicle_card_service.dart';
 import 'package:taxi_app/data/services/wallet/wallet_service.dart';
 import 'package:taxi_app/data/repositories/external_apps/external_apps_repository.dart';
 import 'package:taxi_app/data/repositories/external_apps/external_apps_repository_device.dart';
@@ -153,6 +154,7 @@ List<SingleChildWidget> buildProviders({
     Provider(create: (_) => DriverStatusFirestoreService()),
     Provider(create: (_) => WalletService()),
     Provider(create: (_) => IdentityService()),
+    Provider(create: (_) => VehicleCardService()),
     Provider(create: (_) => ClientRatingFirestoreService()),
     Provider(create: (_) => DriverPresenceFirestoreService()),
     Provider(create: (_) => ExternalAppService()),
@@ -188,7 +190,11 @@ List<SingleChildWidget> buildProviders({
       ),
     ),
     Provider<UserRepository>(
-      create: (c) => UserRepositoryFirebase(users: c.read(), images: c.read()),
+      create: (c) => UserRepositoryFirebase(
+        users: c.read(),
+        images: c.read(),
+        cards: c.read(),
+      ),
     ),
     Provider<SessionRepository>(
       create: (c) => SessionRepositoryLocal(

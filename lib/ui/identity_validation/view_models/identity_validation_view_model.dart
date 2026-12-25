@@ -7,16 +7,19 @@ import 'package:taxi_app/core/services/face_detection_service.dart';
 import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
 import 'package:taxi_app/data/repositories/driver_status/driver_status_repository.dart';
 import 'package:taxi_app/data/repositories/identity/identity_repository.dart';
+import 'package:taxi_app/data/repositories/session/session_repository.dart';
 import 'package:taxi_app/data/repositories/user/user_repository.dart';
 import 'package:taxi_app/domain/models/account_profile.dart';
+import 'package:taxi_app/domain/models/app_user.dart';
 import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/utils/app_exception.dart';
 import 'package:taxi_app/utils/command.dart';
 import 'package:taxi_app/utils/result.dart';
 
 /// Versión del texto de la autorización que se muestra (RF-8). Cambia cada
-/// vez que cambie ese texto.
-const identityConsentVersion = '2026-12-21';
+/// vez que cambie ese texto. Toda autorización ya dada, de cualquier versión,
+/// vale en modo cliente y conductor (004 RF-12, respuesta 31).
+const identityConsentVersion = '2026-12-24';
 
 /// Foto tomada con la cámara: JPEG y cuántas caras se ven (`null` si el
 /// detector falló).
@@ -63,11 +66,13 @@ class IdentityValidationViewModel extends ChangeNotifier {
     required DriverStatusRepository status,
     required IdentityRepository identity,
     required UserRepository users,
+    required SessionRepository session,
     TakeFrontPhoto? takePhoto,
   }) : userId = auth.currentUserId,
        _status = status,
        _identity = identity,
        _users = users,
+       _session = session,
        _injectedTakePhoto = takePhoto {
     consent = Command0(_consent)..addListener(_notify);
     capture = Command0(_capture)..addListener(_notify);
@@ -79,7 +84,23 @@ class IdentityValidationViewModel extends ChangeNotifier {
   final DriverStatusRepository _status;
   final IdentityRepository _identity;
   final UserRepository _users;
+  final SessionRepository _session;
   final TakeFrontPhoto? _injectedTakePhoto;
+
+  /// El modo de la cuenta en este teléfono; `null` hasta leerlo o si no hay.
+  UserRole? _role;
+  bool _roleRead = false;
+
+  /// Modo cliente: textos de la 004 (RF-15, RF-25). Sin rol guardado, el que
+  /// copió el servidor; sin documento ese dice conductor.
+  bool get isClient => switch (_role) {
+    UserRole.client => true,
+    UserRole.driver => false,
+    _ => _driver?.accountRole == AccountRole.client,
+  };
+
+  /// Su registro de conductor está aprobado.
+  bool get isActivated => _driver?.isActivated ?? false;
 
   /// Autoriza el uso de las fotos con [identityConsentVersion] (RF-8).
   late final Command0<void> consent;
@@ -140,7 +161,7 @@ class IdentityValidationViewModel extends ChangeNotifier {
 
   IdentityStep get step {
     final driver = _driver;
-    if (driver == null) return IdentityStep.loading;
+    if (driver == null || !_roleRead) return IdentityStep.loading;
     if (_justSubmitted) return IdentityStep.inReview;
     switch (driver.identity) {
       case IdentityState.verified:
@@ -166,6 +187,21 @@ class IdentityValidationViewModel extends ChangeNotifier {
       _statusFailed = true;
       _accountFailed = true;
       return _notify();
+    }
+    if (!_roleRead) {
+      unawaited(
+        _session.read().then(
+          (cached) {
+            _role = cached.role;
+            _roleRead = true;
+            _notify();
+          },
+          onError: (Object _) {
+            _roleRead = true;
+            _notify();
+          },
+        ),
+      );
     }
     _sub = _status
         .watch(uid)

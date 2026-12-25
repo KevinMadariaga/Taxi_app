@@ -6,6 +6,7 @@ import 'package:taxi_app/domain/models/app_user.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/profile_changes.dart';
 import 'package:taxi_app/domain/models/user_snapshot.dart';
+import 'package:taxi_app/domain/models/vehicle_card.dart';
 import 'package:taxi_app/utils/result.dart';
 
 /// Perfil del usuario en `usuarios/{uid}` (cliente, conductor y admin).
@@ -71,16 +72,29 @@ abstract class UserRepository {
   Future<Result<void>> setDriverAvailable(String uid, bool available);
 
   /// Guarda un vehículo y devuelve la URL de su foto. Con [inUse] queda como
-  /// el que ve el pasajero. Sin red devuelve `Error`.
+  /// el que ve el pasajero. Vehículo nuevo o placa nueva: con [card], y lo
+  /// escribe el servidor con la tarjeta en revisión (004 RF-40); sin cambio
+  /// de placa, sin [card]. Sin red devuelve `Error`.
   Future<Result<String>> saveVehicle(
     String uid,
     VehicleChanges vehicle, {
     required bool inUse,
+    CardPhotos? card,
   });
 
-  /// Un cliente se registra como conductor y pide su activación. Sin red
-  /// devuelve `Error`.
-  Future<Result<void>> registerDriver(String uid, VehicleChanges vehicle);
+  /// Un cliente se registra como conductor y pide su activación, con la
+  /// tarjeta de propiedad: [card] o [cardSubmissionId], el de una tarjeta
+  /// suelta o aprobada de ese tipo con la misma placa. Si esa ya no vale,
+  /// `Error(CardChangedException)`. Sin red devuelve `Error`.
+  Future<Result<void>> registerDriver(
+    String uid,
+    VehicleChanges vehicle, {
+    CardPhotos? card,
+    String? cardSubmissionId,
+  });
+
+  /// Tarjeta del vehículo [type] que ya tiene (004 RF-41).
+  Future<Result<void>> submitCard(String uid, String type, CardPhotos card);
 
   /// El cliente que ya registró su vehículo entra como conductor. Sin red
   /// devuelve `Error`.

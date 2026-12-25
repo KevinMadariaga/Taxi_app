@@ -155,6 +155,7 @@ class _FilaAviso extends StatelessWidget {
     if (tipo.contains('chat') || tipo.contains('soporte')) {
       return Icons.chat_bubble_rounded;
     }
+    if (tipo.startsWith('identidad_')) return Icons.verified_user_rounded;
     if (tipo == 'promo') return Icons.local_offer_rounded;
     if (tipo == 'membresia_activada') return Icons.verified_rounded;
     if (tipo == 'nueva_solicitud' || tipo.startsWith('trip')) {
@@ -173,16 +174,22 @@ class _FilaAviso extends StatelessWidget {
         '${fecha.month.toString().padLeft(2, '0')}';
   }
 
-  /// Soporte abre el chat en vivo; una promoción, su ventana.
+  /// Soporte abre el chat en vivo; una promoción, su ventana; la identidad por
+  /// corregir, su validación.
   bool get _abreChatSoporte => aviso.type == 'soporte_chat_respuesta';
   bool get _abrePromocion => aviso.type == 'promo' && aviso.entity.isNotEmpty;
-  bool get _tocable => _abreChatSoporte || _abrePromocion;
+  bool get _abreIdentidad =>
+      aviso.type == 'identidad_rechazada' ||
+      aviso.type == 'identidad_desbloqueada';
+  bool get _tocable => _abreChatSoporte || _abrePromocion || _abreIdentidad;
 
   void _abrir(BuildContext context) {
     final nav = Navigator.of(context);
     nav.pop(); // cierra la lista
     if (_abrePromocion) {
       PushService.instance.openPromotion(aviso.entity, evenIfSeen: true);
+    } else if (_abreIdentidad) {
+      nav.pushNamed(RutasApp.validarIdentidad);
     } else {
       nav.pushNamed(RutasApp.soporteChat);
     }

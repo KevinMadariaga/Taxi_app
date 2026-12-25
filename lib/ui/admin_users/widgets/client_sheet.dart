@@ -2,23 +2,25 @@ import 'package:flutter/material.dart';
 import 'package:taxi_app/core/theme/control_colors.dart';
 import 'package:taxi_app/domain/models/managed_user.dart';
 import 'package:taxi_app/ui/admin_home/widgets/pending_list.dart';
-import 'package:taxi_app/ui/admin_users/view_models/admin_users_view_model.dart';
 import 'package:taxi_app/ui/core/membership_text.dart';
 import 'package:taxi_app/ui/core/widgets/app_button.dart';
 import 'package:taxi_app/ui/core/widgets/party_avatar.dart';
+import 'package:taxi_app/utils/command.dart';
 import 'package:taxi_app/utils/result.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
 import 'package:taxi_app/widgets/confirmar_dialog.dart';
 
+typedef SetDisabled = Command1<void, ({ManagedUser user, bool disabled})>;
+
 /// Datos de un cliente, y habilitarlo o deshabilitarlo.
 Future<void> showClientSheet(
   BuildContext context,
-  AdminUsersViewModel vm,
+  SetDisabled setDisabled,
   ManagedUser client,
 ) => showAdminSheet(
   context,
   title: client.name,
-  listenable: vm.setDisabled,
+  listenable: setDisabled,
   builder: (sheet) {
     final registered = client.registeredAt;
     final email = client.profile.email;
@@ -59,17 +61,17 @@ Future<void> showClientSheet(
             label: 'Habilitar',
             secondary: true,
             height: 48,
-            loading: vm.setDisabled.running,
-            onPressed: () => _setDisabled(sheet, vm, client, false),
+            loading: setDisabled.running,
+            onPressed: () => _setDisabled(sheet, setDisabled, client, false),
           )
         else
           SizedBox(
             height: 48,
             child: OutlinedButton(
               style: dangerOutlinedStyle(sheet),
-              onPressed: vm.setDisabled.running
+              onPressed: setDisabled.running
                   ? null
-                  : () => _setDisabled(sheet, vm, client, true),
+                  : () => _setDisabled(sheet, setDisabled, client, true),
               child: const Text('Deshabilitar'),
             ),
           ),
@@ -80,14 +82,14 @@ Future<void> showClientSheet(
 
 Future<void> _setDisabled(
   BuildContext context,
-  AdminUsersViewModel vm,
+  SetDisabled setDisabled,
   ManagedUser client,
   bool disabled,
 ) async {
   if (disabled && !await confirmDisable(context, client.name)) return;
-  await vm.setDisabled.execute((user: client, disabled: disabled));
+  await setDisabled.execute((user: client, disabled: disabled));
   if (!context.mounted) return;
-  if (vm.setDisabled.result case Error(:final error)) {
+  if (setDisabled.result case Error(:final error)) {
     mostrarAvisoAdvertencia(context, titulo: 'No se guardó', mensaje: '$error');
     return;
   }

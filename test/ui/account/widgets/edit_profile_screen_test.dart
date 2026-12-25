@@ -4,15 +4,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:taxi_app/core/theme/app_theme.dart';
 import 'package:taxi_app/data/repositories/driver_status/driver_status_repository.dart';
+import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
 import 'package:taxi_app/domain/models/account_profile.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/domain/use_cases/update_profile_use_case.dart';
 import 'package:taxi_app/ui/account/widgets/edit_profile_screen.dart';
+import 'package:taxi_app/utils/result.dart';
 
 import '../../../../testing/fakes/fake_auth_repository.dart';
 import '../../../../testing/fakes/fake_driver_status_repository.dart';
 import '../../../../testing/fakes/fake_session_repository.dart';
+import '../../../../testing/fakes/fake_trip_request_repository.dart';
 import '../../../../testing/fakes/fake_user_repository.dart';
 
 const _profile = AccountProfile(
@@ -23,11 +26,14 @@ const _profile = AccountProfile(
 );
 
 void main() {
+  late FakeTripRequestRepository requests;
+
   Future<void> pump(
     WidgetTester tester, {
     DriverStatus status = DriverStatus.empty,
     CommissionProgram program = CommissionProgram.none,
     bool isDriver = true,
+    Result<String?> clientTrip = const Result.ok(null),
     Size size = const Size(390, 844),
     ThemeData Function()? theme,
   }) async {
@@ -41,6 +47,10 @@ void main() {
         providers: [
           Provider<DriverStatusRepository>.value(
             value: FakeDriverStatusRepository(status: status, program: program),
+          ),
+          Provider<TripRequestRepository>.value(
+            value: requests = FakeTripRequestRepository()
+              ..activeResult = clientTrip,
           ),
           Provider(
             create: (_) => UpdateProfileUseCase(
@@ -132,6 +142,79 @@ void main() {
     await tester.tap(find.text('Continuar'));
     await tester.pumpAndSettle();
     expect(find.text('Tomar foto'), findsOneWidget);
+  });
+
+  group('cliente (004 RF-22, RF-24)', () {
+    testWidgets('validado: avisa con su texto y desistir no cambia nada', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        isDriver: false,
+        status: const DriverStatus(identity: IdentityState.verified),
+      );
+      await tapChangePhoto(tester);
+      expect(find.text(warningTitle), findsOneWidget);
+      expect(
+        find.text(
+          'Si cambias tu foto, no podrás pedir viajes hasta que un '
+          'administrador apruebe la nueva y valide tu identidad otra vez.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('solicitudes'), findsNothing);
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(find.text(warningTitle), findsNothing);
+      expect(find.text('Tomar foto'), findsNothing);
+
+      await tapChangePhoto(tester);
+      await tester.tap(find.text('Cambiar foto').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Tomar foto'), findsOneWidget);
+    });
+
+    testWidgets('con un viaje en curso no puede cambiarla y dice por qué', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        isDriver: false,
+        status: const DriverStatus(identity: IdentityState.verified),
+        clientTrip: const Result.ok('s1'),
+      );
+      expect(requests.calls, contains('en curso'));
+      expect(
+        find.text(
+          'No puedes cambiar tu foto durante un viaje. Podrás hacerlo cuando '
+          'termine.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Cambiar foto'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(find.text(warningTitle), findsNothing);
+    });
+
+    testWidgets('una búsqueda abierta no lo impide (solo cuenta el viaje con '
+        'conductor)', (tester) async {
+      await pump(tester, isDriver: false);
+      expect(requests.calls, ['en curso']);
+      await tapChangePhoto(tester);
+      expect(find.text('Tomar foto'), findsOneWidget);
+    });
+
+    testWidgets('en revisión no puede cambiarla', (tester) async {
+      await pump(
+        tester,
+        isDriver: false,
+        status: const DriverStatus(identity: IdentityState.inReview),
+      );
+      expect(
+        find.text('No puedes cambiar tu foto mientras revisamos tu identidad.'),
+        findsOneWidget,
+      );
+    });
   });
 
   testWidgets('cliente sin estado de conductor: sin aviso', (tester) async {

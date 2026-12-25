@@ -82,6 +82,9 @@ class FakeManagedUserRepository implements ManagedUserRepository {
 
   int clientLoads = 0;
 
+  /// Solo falla leer el perfil del administrador.
+  bool failProfile = false;
+
   @override
   Future<Result<List<ManagedUser>>> loadClients() async {
     if (fail) return const Result.error(AppException('Revisa tu conexión.'));
@@ -109,10 +112,27 @@ class FakeManagedUserRepository implements ManagedUserRepository {
     required String adminId,
   }) => _write('${disabled ? 'deshabilitar' : 'habilitar'} $userId $adminId');
 
+  bool notifyAllRequests = true;
+
   @override
-  Future<Result<AdminProfile>> adminProfile(String adminId) async => fail
+  Future<Result<void>> setRequestAlerts(
+    String adminId, {
+    required bool all,
+  }) async {
+    final result = await _write('avisos $adminId $all');
+    if (result is Ok) notifyAllRequests = all;
+    return result;
+  }
+
+  @override
+  Future<Result<AdminProfile>> adminProfile(String adminId) async =>
+      fail || failProfile
       ? const Result.error(AppException('Revisa tu conexión.'))
-      : const Result.ok(
-          AdminProfile(name: 'Kevin', email: 'admin@example.com'),
+      : Result.ok(
+          AdminProfile(
+            name: 'Kevin',
+            email: 'admin@example.com',
+            notifyAllRequests: notifyAllRequests,
+          ),
         );
 }

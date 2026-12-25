@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -11,7 +13,9 @@ import 'package:taxi_app/core/theme/app_theme.dart';
 import 'package:taxi_app/core/utils/direccion_format.dart';
 import 'package:taxi_app/data/repositories/app_info/app_info_repository.dart';
 import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
+import 'package:taxi_app/data/repositories/driver_status/driver_status_repository.dart';
 import 'package:taxi_app/data/repositories/external_apps/external_apps_repository.dart';
+import 'package:taxi_app/data/repositories/identity/identity_repository.dart';
 import 'package:taxi_app/data/repositories/favorite_places/favorite_places_repository.dart';
 import 'package:taxi_app/data/repositories/location/location_repository.dart';
 import 'package:taxi_app/data/repositories/place_search/place_search_repository.dart';
@@ -22,16 +26,20 @@ import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
 import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
 import 'package:taxi_app/data/repositories/user/user_repository.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/domain/models/favorite_place.dart';
 import 'package:taxi_app/domain/models/recent_place.dart';
 import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
+import 'package:taxi_app/ui/client_home/widgets/destination_search_box.dart';
 import 'package:taxi_app/ui/client_home/widgets/home_header.dart';
 
 import '../../../../testing/fakes/fake_promotions_repository.dart';
 import '../../../../testing/fakes/fake_ads_repository.dart';
 import '../../../../testing/fakes/fake_app_info_repository.dart';
 import '../../../../testing/fakes/fake_auth_repository.dart';
+import '../../../../testing/fakes/fake_driver_status_repository.dart';
 import '../../../../testing/fakes/fake_external_apps_repository.dart';
+import '../../../../testing/fakes/fake_identity_repository.dart';
 import '../../../../testing/fakes/fake_favorite_places_repository.dart';
 import '../../../../testing/fakes/fake_location_repository.dart';
 import '../../../../testing/fakes/fake_place_search_repository.dart';
@@ -50,6 +58,7 @@ Widget _app(
   List<FavoritePlace> favorites = const [],
   List<RecentPlace> recent = const [],
   FakeLocationRepository? location,
+  DriverStatus identity = DriverStatus.empty,
 }) {
   return MultiProvider(
     providers: [
@@ -60,6 +69,10 @@ Widget _app(
         value: FakeUserRepository(user: fakeAppUser(firstName: 'ANA maría')),
       ),
       Provider<SessionRepository>.value(value: session),
+      Provider<DriverStatusRepository>.value(
+        value: FakeDriverStatusRepository(status: identity),
+      ),
+      Provider<IdentityRepository>.value(value: FakeIdentityRepository()),
       Provider<SupportChatRepository>.value(value: FakeSupportChatRepository()),
       Provider<TripRepository>.value(value: FakeTripRepository()),
       Provider<TripRequestRepository>.value(value: FakeTripRequestRepository()),
@@ -198,6 +211,33 @@ void main() {
     expect(find.text('Ubicaciones favoritas'), findsNothing);
     expect(find.textContaining('Sugerencias'), findsNothing);
     expect(find.text('Trabajo'), findsNothing);
+  });
+
+  testWidgets('sin validar: nota bajo la búsqueda; validada, no (RF-37)', (
+    tester,
+  ) async {
+    final session = FakeSessionRepository()..welcomed.add('u1');
+    await tester.pumpWidget(
+      _app(() => AppThemeConfig.lightTheme, session: session),
+    );
+    await _settle(tester);
+    expect(find.text('Valida tu identidad'), findsOneWidget);
+    // No tapa la búsqueda: va debajo.
+    expect(
+      tester.getTopLeft(find.text('Valida tu identidad')).dy,
+      greaterThan(tester.getBottomLeft(find.byType(DestinationSearchBox)).dy),
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      _app(
+        () => AppThemeConfig.lightTheme,
+        session: session,
+        identity: const DriverStatus(identity: IdentityState.verified),
+      ),
+    );
+    await _settle(tester);
+    expect(find.text('Valida tu identidad'), findsNothing);
   });
 
   testWidgets('la barra flota: el contenido sigue por detrás', (tester) async {
@@ -390,6 +430,117 @@ void main() {
     expect(balloon, findsNothing);
   });
 
+  group(
+    'nota de identidad después del globo de la recogida (RF-37, CA-32)',
+    () {
+      final note = find.text('Valida tu identidad');
+      final balloon = find.textContaining('Te recogeremos aquí');
+
+      testWidgets('con globo: sin nota hasta cerrarlo con la X', (
+        tester,
+      ) async {
+        final session = FakeSessionRepository()
+          ..welcomed.add('u1')
+          ..pickupHintDue = true;
+        await tester.pumpWidget(
+          _app(() => AppThemeConfig.lightTheme, session: session),
+        );
+        await _settle(tester);
+        expect(balloon, findsOneWidget);
+        expect(note, findsNothing);
+
+        await tester.tap(find.byTooltip('Cerrar'));
+        await tester.pump();
+        expect(balloon, findsNothing);
+        expect(note, findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('con globo: la nota sale cuando el globo se va solo', (
+        tester,
+      ) async {
+        final session = FakeSessionRepository()
+          ..welcomed.add('u1')
+          ..pickupHintDue = true;
+        await tester.pumpWidget(
+          _app(() => AppThemeConfig.lightTheme, session: session),
+        );
+        await _settle(tester);
+        expect(note, findsNothing);
+        await tester.pump(const Duration(seconds: 9));
+        expect(balloon, findsNothing);
+        expect(note, findsOneWidget);
+      });
+
+      testWidgets('con la bienvenida abierta no hay nota; tras cerrarla, sí', (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          _app(
+            () => AppThemeConfig.lightTheme,
+            session: FakeSessionRepository(),
+          ),
+        );
+        await _settle(tester);
+        expect(find.text('Te damos la bienvenida a Ride'), findsOneWidget);
+        expect(note, findsNothing);
+
+        await tester.tap(find.text('No, gracias'));
+        await _settle(tester);
+        expect(note, findsOneWidget);
+      });
+
+      testWidgets('dirección tardía: la nota se oculta con el globo y vuelve', (
+        tester,
+      ) async {
+        final location = _LateAddressLocation();
+        final session = FakeSessionRepository()
+          ..welcomed.add('u1')
+          ..pickupHintDue = true;
+        await tester.pumpWidget(
+          _app(
+            () => AppThemeConfig.lightTheme,
+            session: session,
+            location: location,
+          ),
+        );
+        await _settle(tester);
+        expect(balloon, findsNothing);
+        expect(note, findsOneWidget);
+
+        location.late.complete('Calle 1');
+        await _settle(tester);
+        expect(balloon, findsOneWidget);
+        expect(note, findsNothing);
+
+        await tester.tap(find.byTooltip('Cerrar'));
+        await tester.pump();
+        expect(note, findsOneWidget);
+      });
+
+      testWidgets('validada: el globo sale igual y no hay nota', (
+        tester,
+      ) async {
+        final session = FakeSessionRepository()
+          ..welcomed.add('u1')
+          ..pickupHintDue = true;
+        await tester.pumpWidget(
+          _app(
+            () => AppThemeConfig.lightTheme,
+            session: session,
+            identity: const DriverStatus(identity: IdentityState.verified),
+          ),
+        );
+        await _settle(tester);
+        expect(balloon, findsOneWidget);
+        expect(note, findsNothing);
+        await tester.pump(const Duration(seconds: 9));
+        expect(balloon, findsNothing);
+        expect(note, findsNothing);
+      });
+    },
+  );
+
   test('dirección corta: solo la calle o el lugar', () {
     expect(
       HomeHeader.shortAddress('Calle 11 # 12-30, Centro, Ocaña'),
@@ -438,4 +589,14 @@ void main() {
     expect(find.text('GPS desactivado'), findsNothing);
     expect(find.text('Te damos la bienvenida a Ride'), findsOneWidget);
   });
+}
+
+/// La dirección de la recogida llega cuando la prueba quiera.
+class _LateAddressLocation extends FakeLocationRepository {
+  _LateAddressLocation() : super(gps: const Coordinates(8.24, -73.35));
+
+  final late = Completer<String>();
+
+  @override
+  Future<String> addressFor(Coordinates position) => late.future;
 }

@@ -16,11 +16,12 @@ const {
   cambiosPruebas,
   CASOS,
 } = require("./condicion_conductor");
+const { puedeRecargar } = require("./wompi");
 
 const AHORA = Date.UTC(2026, 11, 21, 15);
 const HORA = 60 * 60 * 1000;
 const ts = (ms) => ({ toMillis: () => ms });
-const validado = (extra = {}) => ({ identidad: "validada", saldo: 0, ...extra });
+const validado = (extra = {}) => ({ identidad: "validada", activadoEn: ts(AHORA - HORA), saldo: 0, ...extra });
 
 test("entrada en vigor: modo nuevo desde ese instante para todos", () => {
   const config = { entradaEnVigor: ts(AHORA - HORA) };
@@ -55,6 +56,22 @@ test("fin de la membresía: finMembresia o entrada en vigor, la primera que lleg
   assert.equal(membresiaTerminada({ entradaEnVigor: ts(AHORA + HORA) }, AHORA), false);
   // El grupo de prueba no termina la membresía de nadie.
   assert.equal(membresiaTerminada({ pruebas: { p: ts(AHORA - HORA) } }, AHORA), false);
+});
+
+test("activación (004 D-1, D-2): validado sin activar o activado sin validar no recibe ni acepta, motivo identidad", () => {
+  const sinActivar = { identidad: "validada", saldo: 50000, primeraCarreraUsada: "s0" };
+  const sinValidar = { identidad: "en_revision", activadoEn: ts(AHORA - HORA), saldo: 50000 };
+  for (const estado of [sinActivar, { ...sinActivar, activadoEn: null }, sinValidar]) {
+    assert.equal(puedeRecibir(estado, AHORA), false);
+    for (const previa of [false, true]) {
+      assert.equal(puedeAceptar(estado, 6000, AHORA, { previa }).motivo, "identidad", JSON.stringify({ estado, previa }));
+    }
+  }
+  // Validado y activado: como hoy.
+  assert.equal(puedeRecibir({ ...sinActivar, activadoEn: ts(AHORA - HORA) }, AHORA), true);
+  assert.equal(puedeAceptar({ ...sinActivar, activadoEn: ts(AHORA - HORA) }, 6000, AHORA).ok, true);
+  // Sin activar y además deshabilitado: el motivo sigue siendo identidad (lo resuelve su registro).
+  assert.equal(puedeAceptar({ ...sinActivar, deshabilitado: true }, 6000, AHORA).motivo, "identidad");
 });
 
 test("puede recibir: validado, no deshabilitado y sin pausa vigente; el saldo no cuenta", () => {
@@ -196,14 +213,22 @@ test("la comisión pendiente no deja el saldo disponible negativo", () => {
 
 test("CASOS: la tabla compartida con rules-tests coincide con la condición", () => {
   assert.ok(CASOS.length >= 15);
+  assert.ok(CASOS.some((c) => c.nombre === "activado sin validar"));
+  assert.ok(CASOS.some((c) => c.nombre === "validado sin activar"));
   assert.ok(CASOS.some((c) => c.motivo === "identidad"));
   assert.ok(CASOS.some((c) => c.estado(AHORA)?.carreraActiva?.previa === true));
+  revisarTabla(CASOS);
+});
+
+// Recorre una tabla de casos con las mismas comprobaciones (la de `rules-tests` solo mira `recibir`).
+function revisarTabla(casos) {
   const vistos = new Set();
-  for (const c of CASOS) {
+  for (const c of casos) {
     assert.ok(!vistos.has(c.nombre), `nombre repetido: ${c.nombre}`);
     vistos.add(c.nombre);
     const estado = c.estado(AHORA);
-    assert.equal(puedeRecibir(estado, AHORA), c.recibir, c.nombre);
+    const config = c.opciones && c.opciones.config;
+    assert.equal(puedeRecibir(estado, AHORA, config), c.recibir, c.nombre);
     const r = puedeAceptar(estado, c.valor, AHORA, c.opciones);
     assert.equal(r.ok, c.aceptar, c.nombre);
     assert.equal(r.motivo, c.motivo, c.nombre);
@@ -212,6 +237,35 @@ test("CASOS: la tabla compartida con rules-tests coincide con la condición", ()
     if (!c.recibir) assert.equal(c.aceptar || c.previa, false, c.nombre);
     if (c.motivo === "identidad") assert.equal(c.recibir, false, c.nombre);
   }
+}
+
+test("CASOS con la tarjeta: exigencia apagada, sin valor y encendida, con y sin la marca (004 RF-19, RF-38, CA-10)", () => {
+  const exigencia = (c) => c.opciones && c.opciones.config && c.opciones.config.exigirTarjeta;
+  assert.ok(CASOS.some((c) => exigencia(c) === false));
+  assert.ok(CASOS.some((c) => c.opciones && c.opciones.config && !("exigirTarjeta" in c.opciones.config)));
+  // Encendida sin la marca: ni recibe ni acepta, tampoco en la fase previa (allí las ve por el rol).
+  assert.ok(CASOS.some((c) => exigencia(c) === true && !c.recibir && !c.previa && c.motivo === "tarjeta"));
+  assert.ok(CASOS.some((c) => exigencia(c) === true && c.recibir && c.aceptar));
+  // Solo funciones: con la marca, pero la placa del perfil no es la aprobada.
+  assert.ok(CASOS.some((c) => exigencia(c) === true && c.recibir && !c.aceptar && c.motivo === "tarjeta"));
+});
+
+test("puedeRecibir y puedeAceptar sin configuración: la exigencia está apagada", () => {
+  const sinMarca = validado({ primeraCarreraUsada: "x", saldo: 50000 });
+  assert.equal(puedeRecibir(sinMarca, AHORA), true);
+  assert.equal(puedeRecibir(sinMarca, AHORA, null), true);
+  assert.equal(puedeAceptar(sinMarca, 6000, AHORA).ok, true);
+  assert.equal(puedeAceptar(sinMarca, 6000, AHORA, { config: { exigirTarjeta: "si" } }).ok, true);
+  // Encendida, sin el perfil (no se pudo comparar la placa): no acepta.
+  const conMarca = { ...sinMarca, tarjetaEnUso: true, tarjetas: { moto: { estado: "aprobada", placa: "ABC12D" } } };
+  assert.equal(puedeAceptar(conMarca, 6000, AHORA, { config: { exigirTarjeta: true } }).motivo, "tarjeta");
+});
+
+test("recargar no exige la tarjeta (004 RF-19, respuesta 21)", () => {
+  const config = { entradaEnVigor: ts(AHORA - HORA), exigirTarjeta: true };
+  const perfil = { rol: "conductor" };
+  assert.deepEqual(puedeRecargar(validado(), perfil, config, "u", AHORA), { ok: true });
+  assert.deepEqual(puedeRecargar(validado({ tarjetaEnUso: false }), perfil, config, "u", AHORA), { ok: true });
 });
 
 test("cambiosPruebas: copia a `pruebaDesde` lo añadido, cambiado o quitado (D-18, CA-55)", () => {

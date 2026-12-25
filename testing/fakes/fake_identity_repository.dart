@@ -2,7 +2,10 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:taxi_app/data/repositories/identity/identity_repository.dart';
+import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/domain/models/identity_review.dart';
+import 'package:taxi_app/domain/models/vehicle.dart';
+import 'package:taxi_app/domain/models/vehicle_card.dart';
 import 'package:taxi_app/utils/app_exception.dart';
 import 'package:taxi_app/utils/result.dart';
 
@@ -20,6 +23,18 @@ class FakeIdentityRepository implements IdentityRepository {
   /// Si no es `null`, [photoUrls] espera a que se complete: como Storage,
   /// que responde después de que la pantalla ya cargó lo demás.
   Completer<void>? photosGate;
+
+  /// Lo que responde [approve]; por defecto, validada como conductor y
+  /// activado.
+  IdentityApproval approval = const IdentityApproval(
+    identity: IdentityState.verified,
+    role: AccountRole.driver,
+    activated: true,
+  );
+
+  /// `config/clientes.exigirIdentidad`.
+  bool clientRequirement = false;
+  final _requirement = StreamController<bool>.broadcast();
 
   final _pending = StreamController<List<IdentityReview>>.broadcast();
   final _decisions = StreamController<void>.broadcast();
@@ -41,6 +56,20 @@ class FakeIdentityRepository implements IdentityRepository {
   @override
   Future<Result<void>> consent(String version) =>
       _run('consent:$version', null);
+
+  @override
+  Stream<bool> watchClientRequirement() async* {
+    yield clientRequirement;
+    yield* _requirement.stream;
+  }
+
+  /// Como el servidor: si no falla, la llave cambia y se emite.
+  @override
+  Future<Result<void>> setClientRequirement(bool on) async {
+    final result = await _run('requirement:$on', null);
+    if (result is Ok) _requirement.add(clientRequirement = on);
+    return result;
+  }
 
   @override
   Future<Result<void>> submit({
@@ -70,21 +99,40 @@ class FakeIdentityRepository implements IdentityRepository {
   Future<Result<ReviewPhotoUrls>> photoUrls(IdentityReview review) async {
     await photosGate?.future;
     return _run('photoUrls:${review.driverId}', (
-      proposed: switch (review.submission.referencePath) {
+      proposed: switch (review.submission?.referencePath) {
         final p? => 'https://files/$p',
         null => null,
       },
       captures: [
-        for (final p in review.submission.capturePaths) 'https://files/$p',
+        for (final p in review.submission?.capturePaths ?? const <String>[])
+          'https://files/$p',
       ],
     ));
   }
 
   @override
-  Future<Result<void>> approve({
+  Future<Result<CardPhotoUrls>> cardPhotoUrls(VehicleCard card) =>
+      _run('cardPhotoUrls:${card.submissionId}', (
+        front: 'https://files/${card.frontPath}',
+        back: 'https://files/${card.backPath}',
+      ));
+
+  @override
+  Future<Result<IdentityApproval>> approve({
     required String driverId,
     required String submissionId,
-  }) => _run('approve:$driverId:$submissionId', null);
+    required AccountRole seenRole,
+  }) => _run('approve:$driverId:$submissionId', approval);
+
+  /// El vehículo que mostró la última decisión de registro o tarjeta.
+  Vehicle? vehicleSeen;
+
+  Future<Result<void>> _decide(Vehicle? seen, String call, void value) {
+    vehicleSeen = seen;
+    return _run(call, value);
+  }
+
+  static String _seen(String? card) => card == null ? '' : ':tarjeta:$card';
 
   @override
   Future<Result<void>> reject({
@@ -100,4 +148,43 @@ class FakeIdentityRepository implements IdentityRepository {
   @override
   Future<Result<void>> unlock(String driverId) =>
       _run('unlock:$driverId', null);
+
+  @override
+  Future<Result<void>> approveRegistration(
+    String uid, {
+    String? cardSeen,
+    Vehicle? vehicleSeen,
+  }) =>
+      _decide(vehicleSeen, 'approveRegistration:$uid${_seen(cardSeen)}', null);
+
+  @override
+  Future<Result<void>> rejectRegistration(
+    String uid, {
+    Vehicle? vehicleSeen,
+    required String reason,
+    required RejectedPart part,
+  }) =>
+      _decide(vehicleSeen, 'rejectRegistration:$uid:${part.key}:$reason', null);
+
+  @override
+  Future<Result<void>> approveCard({
+    Vehicle? vehicleSeen,
+    required String uid,
+    required String type,
+    required String submissionId,
+  }) => _decide(vehicleSeen, 'approveCard:$uid:$type:$submissionId', null);
+
+  @override
+  Future<Result<void>> rejectCard({
+    Vehicle? vehicleSeen,
+    required String uid,
+    required String type,
+    required String submissionId,
+    required String reason,
+    required RejectedPart part,
+  }) => _decide(
+    vehicleSeen,
+    'rejectCard:$uid:$type:$submissionId:${part.key}:$reason',
+    null,
+  );
 }

@@ -1,4 +1,5 @@
-// Transacciones de `asignacion.js` (CA-34) y `terminarMembresias` (CA-52) contra el emulador de Firestore.
+// Transacciones de `asignacion.js` (CA-34), `terminarMembresias` (CA-52) y las funciones de la 004
+// (llave, "Quitar conductor" y registro) contra el emulador de Firestore.
 // Correr a mano (necesita Java 21 + firebase-tools): cd functions && npm run test:emulador
 // No entra en `npm test` (el patrón de `node --test` es `*.test.js`).
 
@@ -11,9 +12,69 @@ const { aceptar, aceptarOferta, contraofertar, ajustarSaldo } = require("./asign
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error("Solo contra el emulador (npm run test:emulador).");
 
+// Storage no está en el emulador (`--only firestore`): un bucket en memoria
+// que reemplaza a `getStorage()` antes de cargar `index.js`, que lo toma al cargarse.
+// `archivos`: nombre → {creado (ms), meta (metadatos propios), contentType}.
+const archivos = new Map();
+let alMarcar = null; // se llama al poner `registrado` (para simular otra escritura a mitad)
+const bucketFalso = {
+  name: "demo-bucket",
+  file: (name) => ({
+    name,
+    exists: async () => [archivos.has(name)],
+    getMetadata: async () => [{ contentType: "image/jpeg", metadata: { ...(archivos.get(name)?.meta || {}) } }],
+    setMetadata: async ({ metadata }) => {
+      const f = archivos.get(name);
+      if (!f) throw new Error(`No existe ${name}`);
+      for (const [k, v] of Object.entries(metadata || {})) v === null ? delete f.meta[k] : (f.meta[k] = v);
+      if (alMarcar && metadata && metadata.registrado != null) await alMarcar(name);
+    },
+    copy: async (destino, { metadata } = {}) => {
+      archivos.set(destino.name, { creado: Date.now(), meta: { ...(metadata?.metadata || {}) } });
+    },
+    delete: async () => {
+      archivos.delete(name);
+    },
+  }),
+  getFiles: async ({ prefix }) => [[...archivos.entries()].filter(([n]) => n.startsWith(prefix))
+    .map(([n, f]) => ({ name: n, metadata: { timeCreated: new Date(f.creado).toISOString(), metadata: { ...f.meta } } }))],
+  deleteFiles: async ({ prefix }) => {
+    for (const n of [...archivos.keys()]) if (n.startsWith(prefix)) archivos.delete(n);
+  },
+};
+require("firebase-admin/storage").getStorage = () => ({ bucket: () => bucketFalso });
+const subir = (ruta, { creado = Date.now(), meta = {} } = {}) => archivos.set(ruta, { creado, meta: { ...meta } });
+const marcado = (ruta) => archivos.get(ruta)?.meta.registrado != null;
+const conPrefijo = (prefijo) => [...archivos.keys()].filter((n) => n.startsWith(prefijo));
+// Push en memoria, como Storage: `index.js` toma `getMessaging` al cargarse.
+const pushes = [];
+require("firebase-admin/messaging").getMessaging = () => ({
+  send: async (m) => { pushes.push(m); return "id"; },
+  sendEachForMulticast: async ({ tokens, ...m }) => {
+    for (const token of tokens) pushes.push({ ...m, token });
+    return { successCount: tokens.length, responses: tokens.map(() => ({ success: true })) };
+  },
+});
+const pushA = (token) => pushes.filter((m) => m.token === token).map((m) => m.data.body);
+
 // `index.js` inicia la app por defecto (con el proyecto de `emulators:exec`);
 // se carga para llamar a `terminarMembresias` tal cual se despliega.
-const { terminarMembresias } = require("./index");
+const {
+  terminarMembresias,
+  cambiarExigenciaClientes,
+  quitarConductor,
+  registroDecidir,
+  onUsuarioConductorCambiado,
+  tarjetaEnviar,
+  tarjetaDecidir,
+  cambiarExigenciaTarjeta,
+  identidadDecidir,
+  onConfigComisionEscrita,
+  tareasCada30Min,
+  onCuentaEliminada,
+  onNuevaSolicitudCreada,
+  cancelarSolicitudesBuscandoInactivas,
+} = require("./index");
 if (!getApps().length) initializeApp({ projectId: "demo-ride-asignacion" });
 const db = getFirestore();
 
@@ -21,7 +82,10 @@ const RONDAS = 5;
 const haceUnaHora = () => Timestamp.fromMillis(Date.now() - 60 * 60 * 1000);
 
 async function limpiar() {
-  for (const col of ["solicitudes", "conductores_estado", "usuarios", "conductores_conectados", "config", "sanciones_conductores"]) {
+  archivos.clear();
+  pushes.length = 0;
+  alMarcar = null;
+  for (const col of ["solicitudes", "conductores_estado", "usuarios", "conductores_conectados", "config", "sanciones_conductores", "administradores", "eventos_procesados"]) {
     const snap = await db.collection(col).get();
     await Promise.all(snap.docs.map((d) => db.recursiveDelete(d.ref)));
   }
@@ -32,6 +96,7 @@ async function sembrar(uid, estado = {}) {
   await db.doc("config/comision").set({ pruebas: { [uid]: haceUnaHora() } });
   await db.doc(`conductores_estado/${uid}`).set({
     identidad: "validada",
+    activadoEn: haceUnaHora(),
     saldo: 50000,
     primeraCarreraUsada: "s0",
     fotoAprobadaUrl: "https://aprobada/foto.jpg",
@@ -218,7 +283,7 @@ async function sembrarPrevia(uid, estado, perfil = {}) {
 }
 
 test("fase previa: validado con $0 y sin membresía acepta, contraoferta y le aceptan la oferta", async () => {
-  await sembrarPrevia("vie", { identidad: "validada", saldo: 0, primeraCarreraUsada: "s0" });
+  await sembrarPrevia("vie", { identidad: "validada", activadoEn: haceUnaHora(), saldo: 0, primeraCarreraUsada: "s0" });
   await solicitud("a", { tarifa: { total: 9000 } });
   assert.deepEqual(await aceptar(db, "vie", { solicitudId: "a", valorVisto: 9000 }), { primera: false });
   const s = (await db.doc("solicitudes/a").get()).data();
@@ -265,14 +330,14 @@ test("fase previa: sin la identidad validada se rechaza con identidad y su estad
 });
 
 test("fase previa: deshabilitado solo en usuarios o pausa solo en sanciones → no_habilitado", async () => {
-  await sembrarPrevia("con", { identidad: "validada", saldo: 0 }, { deshabilitado: true });
+  await sembrarPrevia("con", { identidad: "validada", activadoEn: haceUnaHora(), saldo: 0 }, { deshabilitado: true });
   await solicitud("a");
   const noHabilitado = (e) => e.details.motivo === "no_habilitado";
   await assert.rejects(aceptar(db, "con", { solicitudId: "a", valorVisto: 6000 }), noHabilitado);
   await assert.rejects(contraofertar(db, "con", { solicitudId: "a", valor: 8000 }), noHabilitado);
 
   await limpiar();
-  await sembrarPrevia("con", { identidad: "validada", saldo: 0 });
+  await sembrarPrevia("con", { identidad: "validada", activadoEn: haceUnaHora(), saldo: 0 });
   await db.doc("sanciones_conductores/con").set({ bloqueadoHasta: Timestamp.fromMillis(Date.now() + 60 * 60 * 1000) });
   await solicitud("a");
   await assert.rejects(aceptar(db, "con", { solicitudId: "a", valorVisto: 6000 }), noHabilitado);
@@ -280,7 +345,7 @@ test("fase previa: deshabilitado solo en usuarios o pausa solo en sanciones → 
 });
 
 test("fase previa: valor cambiado y otra carrera activa se rechazan (RF-55, RF-56)", async () => {
-  await sembrarPrevia("con", { identidad: "validada", saldo: 0 });
+  await sembrarPrevia("con", { identidad: "validada", activadoEn: haceUnaHora(), saldo: 0 });
   await solicitud("a", { tarifa: { total: 7000 } });
   await assert.rejects(aceptar(db, "con", { solicitudId: "a", valorVisto: 6000 }),
     (e) => e.details.motivo === "valor_cambio" && e.details.valorNuevo === 7000);
@@ -291,7 +356,7 @@ test("fase previa: valor cambiado y otra carrera activa se rechazan (RF-55, RF-5
 });
 
 test("fase previa: el cliente acepta la oferta de un conductor que ya no está validado → no_disponible", async () => {
-  await sembrarPrevia("con", { identidad: "validada", saldo: 0 });
+  await sembrarPrevia("con", { identidad: "validada", activadoEn: haceUnaHora(), saldo: 0 });
   await solicitud("a");
   await contraofertar(db, "con", { solicitudId: "a", valor: 8000 });
   await db.doc("conductores_estado/con").update({ identidad: "en_revision" });
@@ -303,7 +368,7 @@ test("fase previa: el cliente acepta la oferta de un conductor que ya no está v
 test("fase previa: dos aceptaciones simultáneas del mismo conductor dejan una sola asignada (CA-34)", async () => {
   for (let i = 0; i < RONDAS; i++) {
     await limpiar();
-    await sembrarPrevia("con", { identidad: "validada", saldo: 0, primeraCarreraUsada: "s0" });
+    await sembrarPrevia("con", { identidad: "validada", activadoEn: haceUnaHora(), saldo: 0, primeraCarreraUsada: "s0" });
     await Promise.all([solicitud("a"), solicitud("b")]);
     const r = await Promise.allSettled([
       aceptar(db, "con", { solicitudId: "a", valorVisto: 6000 }),
@@ -358,4 +423,946 @@ test("terminarMembresias: con la entrada en vigor no escribe nada (CA-52)", asyn
   await db.doc("config/comision").set({ entradaEnVigor: haceUnaHora() });
   assert.deepEqual(await llamarTerminar("adm"), { yaTerminada: true, porComision: true });
   assert.equal(await finMembresia(), undefined);
+});
+
+// --- Spec 004 (T3): invocables de administrador y disparador de `usuarios` ---
+
+const llamar = (fn, uid, data = {}) => fn.run({ auth: uid ? { uid } : undefined, data });
+const estadoDe = async (uid) => (await db.doc(`conductores_estado/${uid}`).get()).data();
+const perfilDe = async (uid) => (await db.doc(`usuarios/${uid}`).get()).data();
+
+async function sembrarRoles() {
+  await db.doc("usuarios/adm").set({ rol: "admin" });
+  await db.doc("usuarios/con").set({ rol: "conductor" });
+  await db.doc("usuarios/cli").set({ rol: "cliente" });
+  await db.doc("usuarios/falso").set({ role: "admin" });
+}
+
+test("004: las invocables nuevas rechazan a un no administrador y a quien no tiene sesión (CA-15, CA-24)", async () => {
+  await sembrarRoles();
+  const casos = [
+    [cambiarExigenciaClientes, { encender: true }],
+    [quitarConductor, { uid: "con" }],
+    [registroDecidir, { uid: "con", decision: "aprobar" }],
+    [tarjetaDecidir, { uid: "con", tipo: "moto", envioId: "t1", decision: "aprobar" }],
+    [cambiarExigenciaTarjeta, { encender: true }],
+  ];
+  for (const [fn, data] of casos) {
+    for (const uid of ["con", "cli", "falso"]) {
+      await assert.rejects(llamar(fn, uid, data), (e) => e.code === "permission-denied", uid);
+    }
+    await assert.rejects(llamar(fn, null, data), (e) => e.code === "unauthenticated");
+  }
+  assert.equal((await db.doc("config/clientes").get()).exists, false);
+  assert.equal((await db.doc("config/comision").get()).exists, false);
+  assert.equal((await perfilDe("con")).rol, "conductor");
+});
+
+test("004: la llave la enciende y apaga un admin, con quién y cuándo; sin valor válido no cambia (RF-1 a RF-3)", async () => {
+  await sembrarRoles();
+  assert.deepEqual(await llamar(cambiarExigenciaClientes, "adm", { encender: true }), { exigirIdentidad: true });
+  let llave = (await db.doc("config/clientes").get()).data();
+  assert.equal(llave.exigirIdentidad, true);
+  assert.equal(llave.cambiadoPor, "adm");
+  assert.ok(llave.cambiadoEn instanceof Timestamp);
+
+  await assert.rejects(llamar(cambiarExigenciaClientes, "adm", { encender: "si" }), (e) => e.code === "invalid-argument");
+  assert.equal((await db.doc("config/clientes").get()).get("exigirIdentidad"), true);
+
+  await llamar(cambiarExigenciaClientes, "adm", { encender: false });
+  llave = (await db.doc("config/clientes").get()).data();
+  assert.equal(llave.exigirIdentidad, false);
+});
+
+test("004: quitarConductor deja el perfil como hoy y quita activación y registro, sin tocar la identidad (RF-35, CA-24)", async () => {
+  await db.doc("usuarios/adm").set({ rol: "admin" });
+  await db.doc("usuarios/con").set({ rol: "conductor", tipoUsuario: "conductor", solicitudConductor: true, membresia: "activa", servicioActivo: true, placa: "ABC123" });
+  await db.doc("conductores_estado/con").set({
+    identidad: "validada", activadoEn: haceUnaHora(), intentosUsados: 1, fotoAprobadaUrl: "https://aprobada", saldo: 7000,
+    registro: { pendiente: true, enviadoEn: haceUnaHora(), origen: "app" },
+  });
+  assert.deepEqual(await llamar(quitarConductor, "adm", { uid: "con" }), { ok: true });
+
+  const p = await perfilDe("con");
+  assert.equal(p.rol, "cliente");
+  assert.equal(p.tipoUsuario, "cliente");
+  assert.equal(p.solicitudConductor, false);
+  assert.equal(p.membresia, "");
+  assert.equal(p.servicioActivo, false);
+  assert.ok(p.updatedAt instanceof Timestamp);
+  assert.equal(p.placa, "ABC123");
+
+  const e = await estadoDe("con");
+  assert.equal(e.activadoEn, null);
+  assert.equal(e.registro.pendiente, false);
+  assert.equal(e.registro.enviadoEn, null, "sin fecha: la app no lo muestra en revisión");
+  assert.equal(e.registro.origen, "app", "el resto del registro se conserva");
+  assert.equal(e.activacionQuitada.origen, "quitar_conductor");
+  assert.equal(e.activacionQuitada.por, "adm");
+  assert.ok(e.activacionQuitada.en instanceof Timestamp);
+  assert.equal(e.identidad, "validada");
+  assert.equal(e.intentosUsados, 1);
+  assert.equal(e.fotoAprobadaUrl, "https://aprobada");
+  assert.equal(e.saldo, 7000);
+});
+
+test("004: quitarConductor que falla no cambia nada, ni el perfil ni la activación (RF-35, CA-24)", async () => {
+  await db.doc("usuarios/adm").set({ rol: "admin" });
+  // Sin perfil: la transacción falla entera y la activación sigue.
+  await db.doc("conductores_estado/sinperfil").set({ identidad: "validada", activadoEn: haceUnaHora() });
+  await assert.rejects(llamar(quitarConductor, "adm", { uid: "sinperfil" }), (e) => e.code === "not-found");
+  assert.ok((await estadoDe("sinperfil")).activadoEn);
+  assert.equal((await db.doc("usuarios/sinperfil").get()).exists, false);
+  await assert.rejects(llamar(quitarConductor, "adm", { uid: "" }), (e) => e.code === "invalid-argument");
+});
+
+// Disparador `onUsuarioConductorCambiado`, con el evento que manda Firestore.
+const doc = (d) => ({ exists: d != null, data: () => d ?? undefined });
+async function escribir(uid, antes, despues) {
+  if (despues) await db.doc(`usuarios/${uid}`).set(despues);
+  return onUsuarioConductorCambiado.run({ params: { uid }, data: { before: doc(antes), after: doc(despues) } });
+}
+
+test("004: disparador, 'Quitar conductor' del panel 1.0.13 quita activación y registro con panel_anterior (CA-29)", async () => {
+  const quitar = { rol: "cliente", tipoUsuario: "cliente", solicitudConductor: false, membresia: "", servicioActivo: false };
+  const antesDe = [
+    { rol: "conductor", tipoUsuario: "conductor", solicitudConductor: true },
+    { rol: "conductor", solicitudConductor: true },
+    // `tipoUsuario` ya en cliente y `solicitudConductor` en true.
+    { rol: "conductor", tipoUsuario: "cliente", solicitudConductor: true },
+  ];
+  for (const [i, antes] of antesDe.entries()) {
+    const uid = `p${i}`;
+    await db.doc(`conductores_estado/${uid}`).set({ identidad: "validada", activadoEn: haceUnaHora(), rolCuenta: "conductor" });
+    await escribir(uid, antes, quitar);
+    const e = await estadoDe(uid);
+    assert.equal(e.activadoEn, null, JSON.stringify(antes));
+    assert.equal(e.activacionQuitada.origen, "panel_anterior");
+    assert.equal(e.activacionQuitada.por, null);
+    assert.equal(e.registro.pendiente, false);
+    assert.equal(e.identidad, "validada");
+    assert.equal(e.rolCuenta, "cliente");
+  }
+});
+
+test("004: disparador, lo que no es 'Quitar conductor' del panel no quita la activación (CA-29)", async () => {
+  const activado = async (uid) => db.doc(`conductores_estado/${uid}`).set({ identidad: "validada", activadoEn: haceUnaHora() });
+  const casos = [
+    ["modo cliente (solo rol)", { rol: "conductor", tipoUsuario: "conductor", solicitudConductor: true }, { rol: "cliente", tipoUsuario: "conductor", solicitudConductor: true }],
+    ["modo cliente con tipoUsuario cliente heredado", { rol: "conductor", tipoUsuario: "cliente", solicitudConductor: false }, { rol: "cliente", tipoUsuario: "cliente", solicitudConductor: false }],
+    ["pasar a modo conductor", { rol: "cliente", tipoUsuario: "cliente" }, { rol: "conductor", tipoUsuario: "conductor" }],
+    // Riesgo aceptado (R-7): ya en false y ya en cliente, no se detecta.
+    ["riesgo aceptado", { rol: "conductor", tipoUsuario: "cliente", solicitudConductor: false }, { rol: "cliente", tipoUsuario: "cliente", solicitudConductor: false, membresia: "" }],
+  ];
+  for (const [i, [nombre, antes, despues]] of casos.entries()) {
+    const uid = `n${i}`;
+    await activado(uid);
+    await escribir(uid, antes, despues);
+    const e = await estadoDe(uid);
+    assert.ok(e.activadoEn, nombre);
+    assert.equal(e.activacionQuitada, undefined, nombre);
+  }
+});
+
+test("004: disparador, quitarConductor de la 004 no se registra dos veces (CA-29)", async () => {
+  await db.doc("usuarios/adm").set({ rol: "admin" });
+  const antes = { rol: "conductor", tipoUsuario: "conductor", solicitudConductor: true };
+  await db.doc("usuarios/con").set(antes);
+  await db.doc("conductores_estado/con").set({ identidad: "validada", activadoEn: haceUnaHora() });
+  await llamar(quitarConductor, "adm", { uid: "con" });
+  const tras = await estadoDe("con");
+  await escribir("con", antes, await perfilDe("con"));
+  assert.deepEqual((await estadoDe("con")).activacionQuitada, tras.activacionQuitada);
+  assert.equal((await estadoDe("con")).activacionQuitada.origen, "quitar_conductor");
+});
+
+test("004: disparador, envío del registro y rolCuenta (D-6, D-8, CA-28)", async () => {
+  const ser = (at) => ({ rol: "conductor", solicitudConductor: true, solicitudConductorAt: Timestamp.fromMillis(at), placa: "ABC123" });
+  // Validada sin activar: queda pendiente (entra en la lista sin fotos).
+  await db.doc("conductores_estado/val").set({ identidad: "validada", rolCuenta: "cliente" });
+  await escribir("val", { rol: "cliente" }, ser(1000));
+  let e = await estadoDe("val");
+  assert.equal(e.registro.pendiente, true);
+  assert.equal(e.registro.conIdentidad, true);
+  assert.ok(e.registro.enviadoEn instanceof Timestamp);
+  assert.equal(e.rolCuenta, "conductor");
+
+  // Sin validar: se anota, pero no queda pendiente.
+  await escribir("sinval", null, ser(1000));
+  e = await estadoDe("sinval");
+  assert.equal(e.registro.pendiente, false);
+  assert.equal(e.registro.conIdentidad, false);
+
+  // Sin documento de estado, un cambio de rol no lo crea.
+  await escribir("solo", { rol: "cliente" }, { rol: "conductor" });
+  assert.equal((await db.doc("conductores_estado/solo").get()).exists, false);
+
+  // Una escritura cualquiera (token) no escribe nada.
+  await db.doc("conductores_estado/tok").set({ identidad: "validada" });
+  await escribir("tok", { rol: "cliente", fcmToken: "a" }, { rol: "cliente", fcmToken: "b" });
+  assert.deepEqual(await estadoDe("tok"), { identidad: "validada" });
+});
+
+test("004: registro sin fotos, rechazar pone solicitudConductor en false y el disparador no lo toma por el panel (CA-28, CA-29)", async () => {
+  await db.doc("usuarios/adm").set({ rol: "admin" });
+  const antes = { rol: "cliente", solicitudConductor: true, placa: "ABC123" };
+  await db.doc("usuarios/reg").set(antes);
+  await db.doc("conductores_estado/reg").set({ identidad: "validada", intentosUsados: 1, registro: { pendiente: true, enviadoEn: haceUnaHora() } });
+  await assert.rejects(llamar(registroDecidir, "adm", { uid: "reg", decision: "rechazar", motivo: " " }), (e) => e.code === "invalid-argument");
+  assert.deepEqual(await llamar(registroDecidir, "adm", { uid: "reg", decision: "rechazar", motivo: "Placa ilegible" }), { ok: true });
+  const p = await perfilDe("reg");
+  assert.equal(p.solicitudConductor, false);
+  let e = await estadoDe("reg");
+  assert.equal(e.registro.pendiente, false);
+  assert.equal(e.registro.rechazo.motivo, "Placa ilegible");
+  assert.equal(e.registro.rechazo.por, "adm");
+  assert.equal(e.intentosUsados, 1);
+  const decisiones = await db.collection("conductores_estado/reg/decisiones").get();
+  assert.equal(decisiones.size, 1);
+  assert.equal(decisiones.docs[0].get("tipo"), "registro");
+  assert.equal(decisiones.docs[0].get("decision"), "rechazar");
+
+  await escribir("reg", antes, p);
+  assert.equal((await estadoDe("reg")).activacionQuitada, undefined);
+
+  await assert.rejects(llamar(registroDecidir, "adm", { uid: "reg", decision: "aprobar" }), (e) => e.details?.motivo === "ya_resuelto");
+});
+
+test("004: registro sin fotos, aprobar activa y deja solicitudConductor como estaba (RF-33, CA-28)", async () => {
+  await db.doc("usuarios/adm").set({ rol: "admin" });
+  await db.doc("usuarios/reg").set({ rol: "conductor", solicitudConductor: true, placa: "ABC123" });
+  await db.doc("conductores_estado/reg").set({ identidad: "validada", registro: { pendiente: true } });
+  await llamar(registroDecidir, "adm", { uid: "reg", decision: "aprobar" });
+  const e = await estadoDe("reg");
+  assert.ok(e.activadoEn instanceof Timestamp);
+  assert.equal(e.registro.pendiente, false);
+  assert.equal(e.registro.decididoPor, "adm");
+  assert.equal((await perfilDe("reg")).solicitudConductor, true);
+});
+
+// --- Spec 004 (T3 nueva): tarjeta de propiedad (D-18 a D-32) ---
+
+const MOTO = { placa: "abc 12d", modelo: "NKD 125", color: "Negro", foto: "https://usuarios/moto.jpg" };
+const fotosTarjeta = (uid, envioId, opciones) => {
+  subir(`tarjetas/${uid}/${envioId}/frente.jpg`, opciones);
+  subir(`tarjetas/${uid}/${envioId}/reverso.jpg`, opciones);
+};
+const enRevision = (envioId, extra = {}) => ({
+  estado: "en_revision", envioId, placa: "ABC12D", frente: `tarjetas/u/${envioId}/frente.jpg`, reverso: `tarjetas/u/${envioId}/reverso.jpg`,
+  enviadoEn: haceUnaHora(), conRegistro: false, rechazo: null, decididoPor: null, decididoEn: null, ...extra,
+});
+const aprobadaMoto = (envioId = "t0", extra = {}) =>
+  ({ ...enRevision(envioId), estado: "aprobada", decididoPor: "adm", decididoEn: haceUnaHora(), ...extra });
+/** Fotos de la carpeta [envioId] de "u" y su tarjeta, para las decisiones. */
+const conFotos = (envioId) => {
+  fotosTarjeta("u", envioId);
+  return conPrefijo(`tarjetas/u/${envioId}/`).length;
+};
+
+test("004: tarjetaEnviar rechaza sin sesión y a un administrador (CA-35)", async () => {
+  await sembrarRoles();
+  fotosTarjeta("adm", "t1");
+  await assert.rejects(llamar(tarjetaEnviar, null, { envioId: "t1", tipo: "moto", registro: true, vehiculo: MOTO }),
+    (e) => e.code === "unauthenticated");
+  await assert.rejects(llamar(tarjetaEnviar, "adm", { envioId: "t1", tipo: "moto", registro: true, vehiculo: MOTO }),
+    (e) => e.details?.motivo === "no_validable");
+  assert.equal((await perfilDe("adm")).solicitudConductor, undefined);
+  assert.equal((await db.doc("conductores_estado/adm").get()).exists, false);
+  assert.equal(marcado("tarjetas/adm/t1/frente.jpg"), false);
+});
+
+test("004: tarjetaEnviar sin fotos, con las de otro uid u otro envío, o con otra en revisión no escribe nada (RF-33, CA-28)", async () => {
+  const perfil = { rol: "cliente", nombre: "Ana" };
+  await db.doc("usuarios/u").set(perfil);
+  await db.doc("conductores_estado/u").set({ identidad: "validada" });
+  const enviar = () => llamar(tarjetaEnviar, "u", { envioId: "t1", tipo: "moto", registro: true, vehiculo: MOTO });
+
+  await assert.rejects(enviar(), (e) => e.details?.motivo === "sin_tarjeta", "sin fotos");
+  fotosTarjeta("otro", "t1");
+  await assert.rejects(enviar(), (e) => e.details?.motivo === "sin_tarjeta", "fotos de otro uid");
+  fotosTarjeta("u", "t9");
+  await assert.rejects(enviar(), (e) => e.details?.motivo === "sin_tarjeta", "fotos de otro envío");
+  subir("tarjetas/u/t1/frente.jpg");
+  await assert.rejects(enviar(), (e) => e.details?.motivo === "sin_tarjeta", "solo el frente");
+  assert.deepEqual(await perfilDe("u"), perfil);
+  assert.deepEqual(await estadoDe("u"), { identidad: "validada" });
+
+  // Otra en revisión para ese tipo, de un registro (una suelta se reemplazaría).
+  subir("tarjetas/u/t1/reverso.jpg");
+  await db.doc("conductores_estado/u").set({ identidad: "validada", tarjetas: { moto: enRevision("t0", { conRegistro: true }) } });
+  await assert.rejects(enviar(), (e) => e.details?.motivo === "tarjeta_en_revision");
+  assert.deepEqual(await perfilDe("u"), perfil);
+  assert.equal((await estadoDe("u")).tarjetas.moto.envioId, "t0");
+  assert.equal(marcado("tarjetas/u/t1/frente.jpg"), false);
+  await assert.rejects(llamar(tarjetaEnviar, "u", { envioId: "../x", tipo: "moto" }), (e) => e.code === "invalid-argument");
+});
+
+test("004: tarjetaEnviar que falla en la transacción quita la marca y no escribe nada (D-25)", async () => {
+  const perfil = { rol: "cliente" };
+  await db.doc("usuarios/u").set(perfil);
+  await db.doc("conductores_estado/u").set({ identidad: "validada" });
+  fotosTarjeta("u", "t1");
+  // Otro registro del mismo tipo llega entre la revisión inicial y la transacción.
+  alMarcar = async () => {
+    alMarcar = null;
+    await db.doc("conductores_estado/u").set({ tarjetas: { moto: enRevision("t2", { conRegistro: true }) } }, { merge: true });
+  };
+  await assert.rejects(llamar(tarjetaEnviar, "u", { envioId: "t1", tipo: "moto", registro: true, vehiculo: MOTO }),
+    (e) => e.details?.motivo === "tarjeta_en_revision");
+  assert.deepEqual(await perfilDe("u"), perfil);
+  assert.equal((await estadoDe("u")).registro, undefined);
+  assert.equal(marcado("tarjetas/u/t1/frente.jpg"), false);
+  assert.equal(marcado("tarjetas/u/t1/reverso.jpg"), false);
+});
+
+test("004: tarjetaEnviar con el registro escribe perfil, registro y tarjeta juntos; el disparador no lo pisa (D-23, D-24)", async () => {
+  await db.doc("usuarios/u").set({ rol: "cliente", nombre: "Ana" });
+  await db.doc("conductores_estado/u").set({ identidad: "validada" });
+  fotosTarjeta("u", "t1");
+  const antes = await perfilDe("u");
+  assert.deepEqual(await llamar(tarjetaEnviar, "u", { envioId: "t1", tipo: "moto", registro: true, vehiculo: MOTO }), { ok: true });
+
+  const p = await perfilDe("u");
+  assert.deepEqual(p.vehiculos.moto, { foto: MOTO.foto, placa: "ABC 12D", modelo: "NKD 125", color: "Negro" });
+  assert.equal(p.tipoVehiculo, "moto");
+  assert.equal(p.placa, "ABC 12D");
+  assert.equal(p.rol, "conductor");
+  assert.equal(p.solicitudConductor, true);
+  assert.equal(p.servicioActivo, false);
+  assert.ok(p.solicitudConductorAt instanceof Timestamp);
+  assert.equal(p.nombre, "Ana");
+
+  const e = await estadoDe("u");
+  assert.equal(e.registro.origen, "app");
+  assert.equal(e.registro.tarjeta, "moto");
+  assert.equal(e.registro.pendiente, true);
+  assert.equal(e.registro.enviadoEn.toMillis(), p.solicitudConductorAt.toMillis());
+  assert.equal(e.tarjetas.moto.estado, "en_revision");
+  assert.equal(e.tarjetas.moto.conRegistro, true);
+  assert.equal(e.tarjetas.moto.placa, "ABC12D");
+  assert.equal(e.tarjetaEnUso, false);
+  assert.equal(e.tarjetaSueltaDesde, undefined);
+  assert.ok(marcado("tarjetas/u/t1/frente.jpg") && marcado("tarjetas/u/t1/reverso.jpg"));
+
+  // El disparador de esa misma escritura no lo vuelve "sin tarjeta".
+  await onUsuarioConductorCambiado.run({ params: { uid: "u" }, data: { before: doc(antes), after: doc(p) } });
+  const tras = await estadoDe("u");
+  assert.equal(tras.registro.origen, "app");
+  assert.equal(tras.registro.tarjeta, "moto");
+
+  // El mismo envío repetido no hace nada.
+  assert.deepEqual(await llamar(tarjetaEnviar, "u", { envioId: "t1", tipo: "moto", registro: true, vehiculo: MOTO }), { ok: true });
+});
+
+test("004: tarjetaEnviar con el registro reutiliza la suelta del mismo vehículo, sin fotos nuevas (respuesta 25, CA-38)", async () => {
+  await db.doc("usuarios/u").set({ rol: "cliente" });
+  const enviadoEn = haceUnaHora();
+  await db.doc("conductores_estado/u").set({
+    identidad: "validada", tarjetaSueltaDesde: enviadoEn, tarjetas: { moto: enRevision("t1", { enviadoEn }) },
+  });
+  conFotos("t1");
+  assert.deepEqual(await llamar(tarjetaEnviar, "u", { envioId: "t1", tipo: "moto", registro: true, vehiculo: MOTO }), { ok: true });
+  const e = await estadoDe("u");
+  assert.equal(e.tarjetas.moto.estado, "en_revision");
+  assert.equal(e.tarjetas.moto.conRegistro, true);
+  assert.equal(e.tarjetas.moto.enviadoEn.toMillis(), enviadoEn.toMillis());
+  assert.equal(e.tarjetaSueltaDesde, undefined);
+  assert.equal(e.registro.tarjeta, "moto");
+  assert.equal(e.registro.pendiente, true);
+  assert.equal((await perfilDe("u")).rol, "conductor");
+  assert.equal(marcado("tarjetas/u/t1/frente.jpg"), false);
+  assert.equal(conPrefijo("tarjetas/u/t1/").length, 2);
+});
+
+test("004: tarjetaEnviar con la aprobada la reutiliza; aprobar el registro no la toca y avisa que ya recibe (respuesta 25)", async () => {
+  await db.doc("usuarios/adm").set({ rol: "admin" });
+  await db.doc("usuarios/u").set({ rol: "cliente", fcmToken: "tok-u" });
+  await db.doc("config/comision").set({ exigirTarjeta: true });
+  await db.doc("conductores_estado/u").set({ identidad: "validada", tarjetas: { moto: aprobadaMoto("t1") } });
+  await llamar(tarjetaEnviar, "u", { envioId: "t1", tipo: "moto", registro: true, vehiculo: MOTO });
+  let e = await estadoDe("u");
+  assert.equal(e.tarjetas.moto.estado, "aprobada");
+  assert.equal(e.tarjetaEnUso, true);
+  assert.equal(e.registro.tarjeta, "moto");
+  await llamar(registroDecidir, "adm", { uid: "u", decision: "aprobar" });
+  e = await estadoDe("u");
+  assert.ok(e.activadoEn);
+  assert.equal(e.tarjetas.moto.estado, "aprobada");
+  assert.equal(e.tarjetas.moto.decididoPor, "adm");
+  assert.equal((await db.collection("conductores_estado/u/decisiones").where("tipo", "==", "tarjeta").get()).size, 0);
+  assert.equal(pushA("tok-u").length, 1);
+  assert.doesNotMatch(pushA("tok-u")[0], /Falta/);
+});
+
+test("004: tarjetaEnviar con una tarjeta rechazada o de otra placa → tarjeta_cambiada, sin escribir nada", async () => {
+  const perfil = { rol: "cliente" };
+  await db.doc("usuarios/u").set(perfil);
+  for (const tarjeta of [{ ...aprobadaMoto("t1"), estado: "rechazada", frente: null, reverso: null }, enRevision("t1", { placa: "XYZ99Z" })]) {
+    const estado = { identidad: "validada", tarjetas: { moto: tarjeta } };
+    await db.doc("conductores_estado/u").set(estado);
+    await assert.rejects(llamar(tarjetaEnviar, "u", { envioId: "t1", tipo: "moto", registro: true, vehiculo: MOTO }),
+      (e) => e.details?.motivo === "tarjeta_cambiada" && e.message === "Tu tarjeta de propiedad cambió. Toma las fotos de nuevo.");
+    assert.deepEqual(await perfilDe("u"), perfil);
+    assert.equal((await estadoDe("u")).registro, undefined);
+  }
+});
+
+test("004: tarjetaEnviar con el registro y fotos nuevas reemplaza la suelta y borra su carpeta (D-23)", async () => {
+  await db.doc("usuarios/u").set({ rol: "cliente" });
+  await db.doc("conductores_estado/u").set({ identidad: "validada", tarjetaSueltaDesde: haceUnaHora(), tarjetas: { moto: enRevision("t0") } });
+  conFotos("t0");
+  fotosTarjeta("u", "t1");
+  await llamar(tarjetaEnviar, "u", { envioId: "t1", tipo: "moto", registro: true, vehiculo: MOTO });
+  const e = await estadoDe("u");
+  assert.equal(e.tarjetas.moto.envioId, "t1");
+  assert.equal(e.tarjetas.moto.conRegistro, true);
+  assert.equal(e.tarjetaSueltaDesde, undefined);
+  assert.deepEqual(conPrefijo("tarjetas/u/t0/"), []);
+  assert.ok(marcado("tarjetas/u/t1/frente.jpg"));
+});
+
+test("004: disparador, un registro escrito directo en el perfil (1.0.13) queda sin tarjeta (D-24)", async () => {
+  await db.doc("conductores_estado/v").set({ identidad: "validada", registro: { origen: "app", tarjeta: "moto", enviadoEn: haceUnaHora() } });
+  await escribir("v", { rol: "cliente" }, { rol: "conductor", solicitudConductor: true, solicitudConductorAt: Timestamp.now(), placa: "ABC123" });
+  const e = await estadoDe("v");
+  assert.equal(e.registro.origen, "perfil");
+  assert.equal(e.registro.tarjeta, null);
+  assert.equal(e.registro.pendiente, true);
+});
+
+test("004: tarjeta suelta, la del vehículo que ya tiene; la aprobada anterior de una placa nueva se borra (RF-40, RF-41)", async () => {
+  await db.doc("usuarios/u").set({ rol: "conductor", tipoVehiculo: "moto", placa: "ABC12D", vehiculos: { moto: { placa: "ABC12D", foto: "f", modelo: "Pulsar" } } });
+  await db.doc("conductores_estado/u").set({ identidad: "validada", activadoEn: haceUnaHora() });
+  fotosTarjeta("u", "t1");
+  await llamar(tarjetaEnviar, "u", { envioId: "t1", tipo: "moto" });
+  let e = await estadoDe("u");
+  assert.equal(e.tarjetas.moto.conRegistro, false);
+  assert.equal(e.tarjetas.moto.placa, "ABC12D");
+  assert.ok(e.tarjetaSueltaDesde instanceof Timestamp);
+  assert.equal(e.registro, undefined);
+
+  // Aprobada; después, placa nueva por "Mis vehículos": la anterior se pierde y sus fotos se borran.
+  await db.doc("usuarios/adm").set({ rol: "admin" });
+  await llamar(tarjetaDecidir, "adm", { uid: "u", tipo: "moto", envioId: "t1", decision: "aprobar" });
+  assert.equal((await estadoDe("u")).tarjetaEnUso, true);
+  // Reintento del mismo envío tras una respuesta perdida: no la reemplaza ni borra sus fotos.
+  await llamar(tarjetaEnviar, "u", { envioId: "t1", tipo: "moto" });
+  e = await estadoDe("u");
+  assert.equal(e.tarjetas.moto.estado, "aprobada");
+  assert.equal(e.tarjetaEnUso, true);
+  assert.equal(conPrefijo("tarjetas/u/t1/").length, 2);
+  fotosTarjeta("u", "t2");
+  await llamar(tarjetaEnviar, "u", { envioId: "t2", tipo: "moto", vehiculo: { ...MOTO, placa: "XYZ99Z" }, enUso: true });
+  e = await estadoDe("u");
+  assert.equal(e.tarjetas.moto.envioId, "t2");
+  assert.equal(e.tarjetas.moto.estado, "en_revision");
+  assert.equal(e.tarjetaEnUso, false);
+  assert.equal((await perfilDe("u")).placa, "XYZ99Z");
+  assert.deepEqual(conPrefijo("tarjetas/u/t1/"), []);
+  assert.equal(conPrefijo("tarjetas/u/t2/").length, 2);
+});
+
+test("004: tarjetaDecidir, la tarjeta suelta: vale la primera, motivo obligatorio, sin tocar la identidad (CA-38)", async () => {
+  await db.doc("usuarios/adm").set({ rol: "admin" });
+  await db.doc("usuarios/u").set({ rol: "conductor", tipoVehiculo: "moto", placa: "ABC12D" });
+  const base = { identidad: "validada", activadoEn: haceUnaHora(), intentosUsados: 1, tarjetaSueltaDesde: haceUnaHora() };
+  await db.doc("conductores_estado/u").set({ ...base, tarjetas: { moto: enRevision("t1"), carro: enRevision("c1") } });
+  conFotos("t1");
+
+  await assert.rejects(llamar(tarjetaDecidir, "adm", { uid: "u", tipo: "moto", envioId: "t1", decision: "rechazar", motivo: " " }),
+    (e) => e.code === "invalid-argument");
+  await assert.rejects(llamar(tarjetaDecidir, "adm", { uid: "u", tipo: "moto", envioId: "otro", decision: "aprobar" }),
+    (e) => e.details?.motivo === "ya_resuelto");
+  await llamar(tarjetaDecidir, "adm", { uid: "u", tipo: "moto", envioId: "t1", decision: "rechazar", motivo: "Ilegible" });
+  let e = await estadoDe("u");
+  assert.equal(e.tarjetas.moto.estado, "rechazada");
+  assert.equal(e.tarjetas.moto.rechazo.motivo, "Ilegible");
+  assert.equal(e.tarjetas.moto.frente, null);
+  assert.equal(e.tarjetas.carro.estado, "en_revision");
+  assert.equal(e.identidad, "validada");
+  assert.equal(e.intentosUsados, 1);
+  assert.ok(e.activadoEn);
+  assert.ok(e.tarjetaSueltaDesde, "queda la del carro");
+  assert.deepEqual(conPrefijo("tarjetas/u/t1/"), []);
+  await assert.rejects(llamar(tarjetaDecidir, "adm", { uid: "u", tipo: "moto", envioId: "t1", decision: "aprobar" }),
+    (e) => e.details?.motivo === "ya_resuelto");
+
+  await llamar(tarjetaDecidir, "adm", { uid: "u", tipo: "carro", envioId: "c1", decision: "aprobar" });
+  e = await estadoDe("u");
+  assert.equal(e.tarjetas.carro.estado, "aprobada");
+  assert.equal(e.tarjetas.carro.decididoPor, "adm");
+  assert.equal(e.tarjetaEnUso, false, "el perfil usa la moto");
+  assert.equal(e.tarjetaSueltaDesde, undefined);
+  const decisiones = (await db.collection("conductores_estado/u/decisiones").get()).docs.map((d) => d.data());
+  assert.deepEqual(decisiones.map((d) => [d.tipo, d.vehiculo, d.decision]).sort(),
+    [["tarjeta", "carro", "aprobar"], ["tarjeta", "moto", "rechazar"]]);
+});
+
+/** Registro con su tarjeta (moto, envío t1) y fotos de identidad en revisión (e1). */
+async function sembrarRegistroConTarjeta() {
+  await db.doc("usuarios/adm").set({ rol: "admin" });
+  await db.doc("usuarios/u").set({
+    rol: "conductor", solicitudConductor: true, placa: "ABC12D", tipoVehiculo: "moto", foto: "https://usuarios/u.jpg",
+    vehiculos: { moto: { placa: "ABC12D", foto: "f" } },
+  });
+  await db.doc("conductores_estado/u").set({
+    identidad: "en_revision",
+    autorizacion: { version: "v", mayorDeEdad: true },
+    envio: { id: "e1", referencia: "validaciones/u/e1/referencia.jpg", fotoPerfil: "https://usuarios/u.jpg" },
+    registro: { enviadoEn: haceUnaHora(), conIdentidad: false, pendiente: false, origen: "app", tarjeta: "moto" },
+    tarjetas: { moto: enRevision("t1", { conRegistro: true }) },
+  });
+  subir("validaciones/u/e1/referencia.jpg");
+  conFotos("t1");
+}
+
+test("004: identidadDecidir sin tarjetaVista (panel 1.0.13) activa y deja la tarjeta suelta (D-19, respuesta 23)", async () => {
+  await sembrarRegistroConTarjeta();
+  const r = await llamar(identidadDecidir, "adm", { conductorId: "u", envioId: "e1", decision: "aprobar" });
+  assert.equal(r.activado, true);
+  const e = await estadoDe("u");
+  assert.ok(e.activadoEn instanceof Timestamp);
+  assert.equal(e.tarjetas.moto.estado, "en_revision");
+  assert.equal(e.tarjetas.moto.conRegistro, false);
+  assert.ok(e.tarjetaSueltaDesde instanceof Timestamp);
+  assert.equal(e.tarjetaEnUso, false);
+  assert.equal(conPrefijo("tarjetas/u/t1/").length, 2);
+});
+
+test("004: identidadDecidir con la tarjeta vista la aprueba con el registro y pone la marca (D-19)", async () => {
+  await sembrarRegistroConTarjeta();
+  await llamar(identidadDecidir, "adm", { conductorId: "u", envioId: "e1", decision: "aprobar", tarjetaVista: "t1" });
+  const e = await estadoDe("u");
+  assert.equal(e.tarjetas.moto.estado, "aprobada");
+  assert.equal(e.tarjetaEnUso, true);
+  const tipos = (await db.collection("conductores_estado/u/decisiones").get()).docs.map((d) => d.get("tipo") ?? "fotos");
+  assert.deepEqual(tipos.sort(), ["fotos", "tarjeta"]);
+});
+
+test("004: identidadDecidir 'por los datos' rechaza el registro y su tarjeta y borra sus fotos (D-29)", async () => {
+  await sembrarRegistroConTarjeta();
+  await llamar(identidadDecidir, "adm", { conductorId: "u", envioId: "e1", decision: "rechazar", tipo: "datos", motivo: "Placa ilegible" });
+  const e = await estadoDe("u");
+  assert.equal(e.registro.rechazo.motivo, "Placa ilegible");
+  assert.equal(e.tarjetas.moto.estado, "rechazada");
+  assert.equal((await perfilDe("u")).solicitudConductor, false);
+  assert.deepEqual(conPrefijo("tarjetas/u/t1/"), []);
+
+  // Un rechazo de las fotos deja la tarjeta del registro como estaba.
+  await sembrarRegistroConTarjeta();
+  await llamar(identidadDecidir, "adm", { conductorId: "u", envioId: "e1", decision: "rechazar", tipo: "fotos", motivo: "Borrosa" });
+  const f = await estadoDe("u");
+  assert.equal(f.tarjetas.moto.estado, "en_revision");
+  assert.equal(f.tarjetas.moto.conRegistro, true);
+});
+
+test("004: registroDecidir, con la tarjeta vista la aprueba; sin ella queda suelta; rechazar la rechaza (D-19, RF-16)", async () => {
+  const sembrar = async () => {
+    await db.doc("usuarios/adm").set({ rol: "admin" });
+    await db.doc("usuarios/u").set({ rol: "conductor", solicitudConductor: true, placa: "ABC12D", tipoVehiculo: "moto" });
+    await db.doc("conductores_estado/u").set({
+      identidad: "validada", registro: { pendiente: true, origen: "app", tarjeta: "moto" }, tarjetas: { moto: enRevision("t1", { conRegistro: true }) },
+    });
+    conFotos("t1");
+  };
+  await sembrar();
+  await llamar(registroDecidir, "adm", { uid: "u", decision: "aprobar", tarjetaVista: "t1" });
+  let e = await estadoDe("u");
+  assert.ok(e.activadoEn);
+  assert.equal(e.tarjetas.moto.estado, "aprobada");
+  assert.equal(e.tarjetaEnUso, true);
+
+  await sembrar();
+  await llamar(registroDecidir, "adm", { uid: "u", decision: "aprobar", tarjetaVista: "otro" });
+  e = await estadoDe("u");
+  assert.equal(e.tarjetas.moto.conRegistro, false);
+  assert.equal(e.tarjetas.moto.estado, "en_revision");
+
+  await sembrar();
+  await llamar(registroDecidir, "adm", { uid: "u", decision: "rechazar", motivo: "Tarjeta de otra placa" });
+  e = await estadoDe("u");
+  assert.equal(e.tarjetas.moto.estado, "rechazada");
+  assert.deepEqual(conPrefijo("tarjetas/u/t1/"), []);
+});
+
+test("004: registro aprobado con la tarjeta pendiente o la exigencia sin ella → aviso 'Falta la tarjeta'; con ella aprobada, el de hoy", async () => {
+  const FALTA = "Falta que un administrador revise tu tarjeta de propiedad.";
+  const sembrar = async (exigir) => {
+    await db.doc("config/comision").set({ exigirTarjeta: exigir });
+    await db.doc("usuarios/adm").set({ rol: "admin" });
+    await db.doc("usuarios/u").set({ rol: "conductor", solicitudConductor: true, placa: "ABC12D", tipoVehiculo: "moto", fcmToken: "tok-u" });
+    await db.doc("conductores_estado/u").set({
+      identidad: "validada", registro: { pendiente: true, origen: "app", tarjeta: "moto" }, tarjetas: { moto: enRevision("t1", { conRegistro: true }) },
+    });
+    pushes.length = 0;
+  };
+  await sembrar(true);
+  await llamar(registroDecidir, "adm", { uid: "u", decision: "aprobar" });
+  assert.deepEqual(pushA("tok-u"), [FALTA]);
+  assert.equal(pushes[0].data.title, "Registro de conductor aprobado");
+
+  await sembrar(true);
+  await llamar(registroDecidir, "adm", { uid: "u", decision: "aprobar", tarjetaVista: "t1" });
+  assert.equal(pushA("tok-u").length, 1);
+  assert.notEqual(pushA("tok-u")[0], FALTA);
+
+  // Sin la exigencia, la tarjeta que no quedó aprobada (panel 1.0.13) también falta.
+  await sembrar(false);
+  await llamar(registroDecidir, "adm", { uid: "u", decision: "aprobar" });
+  assert.deepEqual(pushA("tok-u"), [FALTA]);
+  await sembrar(false);
+  await llamar(registroDecidir, "adm", { uid: "u", decision: "aprobar", tarjetaVista: "t1" });
+  assert.equal(pushA("tok-u").length, 1);
+  assert.notEqual(pushA("tok-u")[0], FALTA);
+
+  // Con las fotos (panel 1.0.13, sin tarjetaVista): el mismo texto.
+  await sembrarRegistroConTarjeta();
+  await db.doc("usuarios/u").set({ fcmToken: "tok-u" }, { merge: true });
+  await db.doc("config/comision").set({ exigirTarjeta: true });
+  pushes.length = 0;
+  await llamar(identidadDecidir, "adm", { conductorId: "u", envioId: "e1", decision: "aprobar" });
+  assert.deepEqual(pushA("tok-u"), [FALTA]);
+  await sembrarRegistroConTarjeta();
+  await db.doc("usuarios/u").set({ fcmToken: "tok-u" }, { merge: true });
+  pushes.length = 0;
+  await llamar(identidadDecidir, "adm", { conductorId: "u", envioId: "e1", decision: "aprobar", tarjetaVista: "t1" });
+  assert.equal(pushA("tok-u").length, 1);
+  assert.notEqual(pushA("tok-u")[0], FALTA);
+});
+
+test("004: disparador, la placa cambiada por otro camino pierde la tarjeta y se borran sus fotos (D-31)", async () => {
+  const antes = { rol: "conductor", tipoVehiculo: "moto", placa: "ABC12D", vehiculos: { moto: { placa: "ABC12D", foto: "f" } } };
+  await db.doc("conductores_estado/u").set({ identidad: "validada", activadoEn: haceUnaHora(), tarjetaEnUso: true, tarjetas: { moto: aprobadaMoto("t0") } });
+  conFotos("t0");
+  // El color no la pierde.
+  await escribir("u", antes, { ...antes, colorVehiculo: "Otro" });
+  assert.equal((await estadoDe("u")).tarjetaEnUso, true);
+
+  await escribir("u", antes, { ...antes, placa: "XYZ99Z", vehiculos: { moto: { placa: "XYZ99Z", foto: "f" } } });
+  const e = await estadoDe("u");
+  assert.equal(e.tarjetas.moto, null);
+  assert.equal(e.tarjetaEnUso, false);
+  assert.deepEqual(conPrefijo("tarjetas/u/t0/"), []);
+});
+
+test("004: disparador, volver a la placa aprobada recalcula la marca (D-18)", async () => {
+  const perfil = { rol: "conductor", tipoVehiculo: "moto", placa: "ABC12D" };
+  await db.doc("conductores_estado/u").set({ identidad: "validada", activadoEn: haceUnaHora(), tarjetaEnUso: false, tarjetas: { moto: aprobadaMoto("t0") } });
+  await escribir("u", { ...perfil, tipoVehiculo: "carro" }, perfil);
+  assert.equal((await estadoDe("u")).tarjetaEnUso, true);
+});
+
+test("004: quitarConductor deja la cuenta sin tarjetas ni su carpeta (D-32, CA-24)", async () => {
+  await db.doc("usuarios/adm").set({ rol: "admin" });
+  await db.doc("usuarios/u").set({ rol: "conductor", solicitudConductor: true, placa: "ABC12D" });
+  await db.doc("conductores_estado/u").set({
+    identidad: "validada", activadoEn: haceUnaHora(), tarjetaEnUso: true, tarjetaSueltaDesde: haceUnaHora(),
+    tarjetas: { moto: aprobadaMoto("t0"), carro: enRevision("c1") },
+  });
+  conFotos("t0");
+  conFotos("c1");
+  subir("tarjetas/otro/x/frente.jpg");
+  await llamar(quitarConductor, "adm", { uid: "u" });
+  const e = await estadoDe("u");
+  assert.equal(e.tarjetas, null);
+  assert.equal(e.tarjetaEnUso, false);
+  assert.equal(e.tarjetaSueltaDesde, undefined);
+  assert.deepEqual(conPrefijo("tarjetas/u/"), []);
+  assert.equal(conPrefijo("tarjetas/otro/").length, 1);
+});
+
+test("004: aceptar con la exigencia, sin la marca o con la placa distinta → tarjeta; con ella acepta (D-21)", async () => {
+  await sembrar("con");
+  await db.doc("config/comision").set({ exigirTarjeta: true }, { merge: true });
+  await db.doc("usuarios/con").set({ tipoVehiculo: "moto", placa: "ABC12D" }, { merge: true });
+  await solicitud("a");
+  await assert.rejects(aceptar(db, "con", { solicitudId: "a", valorVisto: 6000 }), (e) => e.details.motivo === "tarjeta");
+  await assert.rejects(contraofertar(db, "con", { solicitudId: "a", valor: 7000 }), (e) => e.details.motivo === "tarjeta");
+
+  await db.doc("conductores_estado/con").set({ tarjetaEnUso: true, tarjetas: { moto: aprobadaMoto("t0") } }, { merge: true });
+  await db.doc("usuarios/con").set({ placa: "XYZ99Z" }, { merge: true });
+  await assert.rejects(aceptar(db, "con", { solicitudId: "a", valorVisto: 6000 }), (e) => e.details.motivo === "tarjeta");
+  assert.equal((await db.doc("solicitudes/a").get()).data().estado, "buscando");
+
+  // Contraoferta hecha con la tarjeta; el cliente la acepta cuando ya no cumple → no_disponible.
+  await db.doc("usuarios/con").set({ placa: "ABC12D" }, { merge: true });
+  await contraofertar(db, "con", { solicitudId: "a", valor: 7000 });
+  await db.doc("usuarios/con").set({ placa: "XYZ99Z" }, { merge: true });
+  await assert.rejects(aceptarOferta(db, "cli", { solicitudId: "a", conductorId: "con" }), (e) => e.details.motivo === "no_disponible");
+
+  await db.doc("usuarios/con").set({ placa: "ABC12D" }, { merge: true });
+  await aceptar(db, "con", { solicitudId: "a", valorVisto: 6000 });
+  assert.equal((await db.doc("solicitudes/a").get()).data().estado, "asignado");
+});
+
+test("004: cambiarExigenciaTarjeta, con quién y cuándo; con la entrada en vigor quita la presencia de quien no cumple (D-20)", async () => {
+  await sembrarRoles();
+  await db.doc("config/comision").set({ pruebas: {} });
+  assert.deepEqual(await llamar(cambiarExigenciaTarjeta, "adm", { encender: true }), { exigirTarjeta: true, presenciasBorradas: 0 });
+  let c = (await db.doc("config/comision").get()).data();
+  assert.equal(c.exigirTarjeta, true);
+  assert.equal(c.exigirTarjetaPor, "adm");
+  assert.ok(c.exigirTarjetaEn instanceof Timestamp);
+  assert.deepEqual(c.pruebas, {}, "merge: lo demás sigue");
+  await assert.rejects(llamar(cambiarExigenciaTarjeta, "adm", { encender: 1 }), (e) => e.code === "invalid-argument");
+
+  await llamar(cambiarExigenciaTarjeta, "adm", { encender: false });
+  await db.doc("config/comision").set({ entradaEnVigor: haceUnaHora() }, { merge: true });
+  const conectado = async (uid, estado) => {
+    await db.doc(`conductores_estado/${uid}`).set({ identidad: "validada", activadoEn: haceUnaHora(), ...estado });
+    await db.doc(`conductores_conectados/${uid}`).set({ ubicacion: { lat: 8, lng: -73 } });
+  };
+  await conectado("sin", {});
+  await conectado("conTarjeta", { tarjetaEnUso: true });
+  const r = await llamar(cambiarExigenciaTarjeta, "adm", { encender: true });
+  assert.deepEqual(r, { exigirTarjeta: true, presenciasBorradas: 1 });
+  assert.equal((await db.doc("conductores_conectados/sin").get()).exists, false);
+  assert.equal((await db.doc("conductores_conectados/conTarjeta").get()).exists, true);
+  c = (await db.doc("config/comision").get()).data();
+  assert.ok(c.entradaEnVigor, "no toca la entrada en vigor");
+});
+
+test("004: onConfigComisionEscrita no escribe nada al cambiar exigirTarjeta (D-20, CA-35)", async () => {
+  const antes = { pruebas: { a: haceUnaHora() } };
+  const despues = { ...antes, exigirTarjeta: true, exigirTarjetaPor: "adm", exigirTarjetaEn: Timestamp.now() };
+  await onConfigComisionEscrita.run({ data: { before: doc(antes), after: doc(despues) } });
+  assert.equal((await db.collection("conductores_estado").get()).size, 0);
+});
+
+test("004: el barrido de tareasCada30Min borra solo las fotos de tarjetas sin registrar de más de 1 h (D-25, CA-34)", async () => {
+  const viejo = Date.now() - 2 * 60 * 60 * 1000;
+  subir("tarjetas/u/t1/frente.jpg", { creado: viejo });
+  subir("tarjetas/u/t2/frente.jpg", { creado: viejo, meta: { registrado: "2026-12-23T00:00:00Z" } });
+  subir("tarjetas/u/t3/frente.jpg");
+  subir("validaciones/u/e1/1.jpg", { creado: viejo });
+  await tareasCada30Min.run({});
+  assert.deepEqual([...archivos.keys()].sort(), ["tarjetas/u/t2/frente.jpg", "tarjetas/u/t3/frente.jpg", "validaciones/u/e1/1.jpg"]);
+});
+
+test("004: onCuentaEliminada borra las tarjetas de la cuenta (D-26)", async () => {
+  conFotos("t0");
+  subir("tarjetas/otro/x/frente.jpg");
+  await onCuentaEliminada.run({ uid: "u" }, {});
+  assert.deepEqual(conPrefijo("tarjetas/u/"), []);
+  assert.equal(conPrefijo("tarjetas/otro/").length, 1);
+});
+
+test("004: volvió a modo cliente antes de la decisión: aprobar activa y aprueba la tarjeta; rechazar conserva la otra (respuesta 32)", async () => {
+  await sembrarRegistroConTarjeta();
+  await db.doc("usuarios/u").update({ rol: "cliente", fcmToken: "tok-u" });
+  pushes.length = 0;
+  const r = await llamar(identidadDecidir, "adm", { conductorId: "u", envioId: "e1", decision: "aprobar", tarjetaVista: "t1" });
+  assert.deepEqual([r.rol, r.activado], ["cliente", true]);
+  let e = await estadoDe("u");
+  assert.ok(e.activadoEn);
+  assert.equal(e.identidad, "validada");
+  assert.equal(e.tarjetas.moto.estado, "aprobada");
+  assert.deepEqual(pushA("tok-u"), ["Ya puedes pedir viajes y también conducir en Ride."]);
+
+  // Ya validado: rechazar el registro en modo cliente no borra la tarjeta aprobada del carro.
+  const antes = { rol: "cliente", solicitudConductor: true, placa: "ABC12D", tipoVehiculo: "moto" };
+  await db.doc("usuarios/u").set(antes);
+  await db.doc("conductores_estado/u").set({
+    identidad: "validada", registro: { pendiente: true, origen: "app", tarjeta: "moto" },
+    tarjetas: { carro: { ...aprobadaMoto("t9"), placa: "CAR123" }, moto: enRevision("t1", { conRegistro: true }) },
+  });
+  await llamar(registroDecidir, "adm", { uid: "u", decision: "rechazar", motivo: "Placa ilegible" });
+  await escribir("u", antes, await perfilDe("u"));
+  e = await estadoDe("u");
+  assert.equal(e.tarjetas.carro.estado, "aprobada");
+  assert.equal(e.tarjetas.moto.estado, "rechazada");
+  assert.equal(e.activacionQuitada, undefined);
+});
+
+test("004: aprobar la identidad deja el registro pendiente; rechazarlo borra solo lo que falla (respuestas 33 y 34)", async () => {
+  const url = "https://firebasestorage.googleapis.com/v0/b/x/o/usuarios%2Fu%2Fvehiculo.jpg?alt=media";
+  const sembrarCon = async () => {
+    await sembrarRegistroConTarjeta();
+    subir("usuarios/u/vehiculo.jpg");
+    await db.doc("usuarios/u").update({
+      fcmToken: "tok-u", fotoVehiculo: url, modeloVehiculo: "Pulsar", colorVehiculo: "Negro",
+      vehiculos: { moto: { placa: "ABC12D", foto: url, modelo: "Pulsar", color: "Negro" }, carro: { placa: "CAR123", foto: "otra", modelo: "Spark", color: "Rojo" } },
+    });
+    pushes.length = 0;
+  };
+  const rechazar = async (parte) => {
+    const r = await llamar(identidadDecidir, "adm", { conductorId: "u", envioId: "e1", decision: "aprobar", separado: true });
+    assert.deepEqual([r.identidad, r.activado, r.registroPendiente], ["validada", false, true]);
+    const e = await estadoDe("u");
+    assert.equal(e.registro.pendiente, true);
+    assert.equal(e.tarjetas.moto.conRegistro, true);
+    await llamar(registroDecidir, "adm", { uid: "u", decision: "rechazar", parte, motivo: "No coincide" });
+  };
+
+  await sembrarCon();
+  await rechazar("vehiculo");
+  let e = await estadoDe("u");
+  let p = await perfilDe("u");
+  assert.equal(e.identidad, "validada");
+  assert.equal(e.activadoEn, undefined);
+  assert.equal(e.registro.rechazo.motivo, "No coincide");
+  // La tarjeta sirve: queda suelta, con sus fotos, para reutilizarla.
+  assert.equal(e.tarjetas.moto.estado, "en_revision");
+  assert.equal(e.tarjetas.moto.conRegistro, false);
+  assert.equal(conPrefijo("tarjetas/u/t1/").length, 2);
+  assert.deepEqual([p.solicitudConductor, p.placa, p.fotoVehiculo, p.modeloVehiculo, p.colorVehiculo], [false, "ABC12D", "", "", ""]);
+  assert.deepEqual(p.vehiculos.moto, { placa: "ABC12D", foto: "", modelo: "", color: "" });
+  assert.equal(p.vehiculos.carro.modelo, "Spark");
+  assert.deepEqual(conPrefijo("usuarios/u/vehiculo"), []);
+  assert.deepEqual(pushA("tok-u"), ["Ya puedes pedir viajes. Tu registro de conductor sigue en revisión.", "No coincide"]);
+
+  await sembrarCon();
+  await rechazar("tarjeta");
+  e = await estadoDe("u");
+  p = await perfilDe("u");
+  assert.equal(e.identidad, "validada");
+  assert.equal(e.tarjetas.moto.estado, "rechazada");
+  assert.deepEqual(conPrefijo("tarjetas/u/t1/"), []);
+  assert.deepEqual([p.fotoVehiculo, p.modeloVehiculo], [url, "Pulsar"]);
+  assert.equal(conPrefijo("usuarios/u/vehiculo").length, 1);
+
+  // Los dos aprobados, cada uno con su decisión.
+  await sembrarCon();
+  await llamar(identidadDecidir, "adm", { conductorId: "u", envioId: "e1", decision: "aprobar", separado: true });
+  await llamar(registroDecidir, "adm", { uid: "u", decision: "aprobar", tarjetaVista: "t1" });
+  e = await estadoDe("u");
+  assert.ok(e.activadoEn);
+  assert.equal(e.tarjetas.moto.estado, "aprobada");
+});
+
+test("004: rechazar la tarjeta del segundo vehículo por el vehículo borra solo su foto y modelo", async () => {
+  const url = "https://firebasestorage.googleapis.com/v0/b/x/o/usuarios%2Fu%2Fcarro.jpg?alt=media";
+  await db.doc("usuarios/adm").set({ rol: "admin" });
+  const moto = { placa: "ABC12D", foto: "f", modelo: "Pulsar", color: "Negro" };
+  await db.doc("usuarios/u").set({
+    rol: "conductor", tipoVehiculo: "moto", placa: "ABC12D", fotoVehiculo: "f", modeloVehiculo: "Pulsar",
+    vehiculos: { moto, carro: { placa: "CAR123", foto: url, modelo: "Spark", color: "Rojo" } },
+  });
+  subir("usuarios/u/carro.jpg");
+  await db.doc("conductores_estado/u").set({
+    identidad: "validada", activadoEn: haceUnaHora(), tarjetaEnUso: true, tarjetaSueltaDesde: haceUnaHora(),
+    tarjetas: { moto: { ...enRevision("t1"), estado: "aprobada" }, carro: { ...enRevision("c1"), placa: "CAR123" } },
+  });
+  await llamar(tarjetaDecidir, "adm", { uid: "u", tipo: "carro", envioId: "c1", decision: "rechazar", parte: "vehiculo", motivo: "No es ese carro" });
+  const e = await estadoDe("u");
+  const p = await perfilDe("u");
+  assert.equal(e.tarjetas.carro.estado, "rechazada");
+  assert.equal(e.tarjetas.moto.estado, "aprobada");
+  assert.equal(e.tarjetaEnUso, true);
+  assert.deepEqual(p.vehiculos.carro, { placa: "CAR123", foto: "", modelo: "", color: "" });
+  assert.deepEqual(p.vehiculos.moto, moto);
+  assert.equal(p.modeloVehiculo, "Pulsar");
+  assert.deepEqual(conPrefijo("usuarios/u/carro"), []);
+  // Sin foto ni modelo nuevos no se puede enviar otra tarjeta.
+  await assert.rejects(llamar(tarjetaEnviar, "u", { envioId: "c2", tipo: "carro" }), (err) => err.details?.motivo === "vehiculo_incompleto");
+});
+
+test("004: cambiar la foto de un vehículo aprobado lo devuelve a revisión, avisa y conserva las fotos de la tarjeta", async () => {
+  await sembrarAdministradores();
+  const moto = { placa: "ABC12D", foto: "f", modelo: "Pulsar", color: "Negro" };
+  const antes = { rol: "conductor", nombre: "Alirio", tipoVehiculo: "moto", placa: "ABC12D", fotoVehiculo: "f", modeloVehiculo: "Pulsar", vehiculos: { moto } };
+  await db.doc("conductores_estado/u").set({
+    identidad: "validada", activadoEn: haceUnaHora(), tarjetaEnUso: true,
+    tarjetas: { moto: { ...enRevision("t1"), estado: "aprobada", vehiculo: { foto: "f", modelo: "pulsar" } } },
+  });
+  fotosTarjeta("u", "t1");
+  pushes.length = 0;
+  await escribir("u", antes, { ...antes, fotoVehiculo: "f2", vehiculos: { moto: { ...moto, foto: "f2" } } });
+  const e = await estadoDe("u");
+  assert.equal(e.tarjetas.moto.estado, "en_revision");
+  assert.equal(e.tarjetas.moto.vehiculo.foto, "f2");
+  assert.equal(e.tarjetaEnUso, false);
+  assert.ok(e.tarjetaSueltaDesde instanceof Timestamp);
+  assert.ok(e.activadoEn);
+  assert.equal(conPrefijo("tarjetas/u/t1/").length, 2);
+  assert.deepEqual(pushA("tok-adm"), ["Alirio cambió la foto o el modelo de su vehículo."]);
+});
+
+test("004: la revisión que mostró otra foto no decide; con la de ahora, sí", async () => {
+  await db.doc("usuarios/adm").set({ rol: "admin" });
+  await db.doc("usuarios/u").set({ rol: "conductor", tipoVehiculo: "moto", placa: "ABC12D", fotoVehiculo: "f2", modeloVehiculo: "Pulsar" });
+  await db.doc("conductores_estado/u").set({ identidad: "validada", activadoEn: haceUnaHora(), tarjetas: { moto: enRevision("t1") } });
+  fotosTarjeta("u", "t1");
+  const datos = { uid: "u", tipo: "moto", envioId: "t1", decision: "aprobar" };
+  await assert.rejects(llamar(tarjetaDecidir, "adm", { ...datos, vehiculoVisto: { foto: "f1", modelo: "Pulsar" } }), (e) => e.details.motivo === "vehiculo_cambiado");
+  assert.equal((await estadoDe("u")).tarjetas.moto.estado, "en_revision");
+  await llamar(tarjetaDecidir, "adm", { ...datos, vehiculoVisto: { foto: "f2", modelo: "Pulsar" } });
+  const e = await estadoDe("u");
+  assert.deepEqual([e.tarjetas.moto.estado, e.tarjetaEnUso], ["aprobada", true]);
+});
+
+test("004: el barrido no borra las fotos sin marca de una tarjeta guardada", async () => {
+  const viejo = Date.now() - 2 * 60 * 60 * 1000;
+  await db.doc("conductores_estado/u").set({ tarjetas: { moto: enRevision("t1") } });
+  for (const t of ["t1", "t2"]) subir(`tarjetas/u/${t}/frente.jpg`, { creado: viejo });
+  await tareasCada30Min.run({});
+  assert.deepEqual(conPrefijo("tarjetas/"), ["tarjetas/u/t1/frente.jpg"]);
+});
+
+test("004: disparador en desorden: la marca sale del perfil de ahora, no del evento viejo", async () => {
+  const moto = { rol: "conductor", tipoVehiculo: "moto", placa: "ABC12D", vehiculos: { moto: { placa: "ABC12D", foto: "f" }, carro: { placa: "CAR123", foto: "f" } } };
+  const carro = { ...moto, tipoVehiculo: "carro", placa: "CAR123" };
+  await db.doc("conductores_estado/u").set({ identidad: "validada", activadoEn: haceUnaHora(), tarjetaEnUso: true, tarjetas: { moto: aprobadaMoto("t0") } });
+  await db.doc("usuarios/u").set(moto);
+  await onUsuarioConductorCambiado.run({ params: { uid: "u" }, data: { before: doc(moto), after: doc(carro) } });
+  const e = await estadoDe("u");
+  assert.equal(e.tarjetaEnUso, true);
+  assert.equal(e.tarjetas.moto.estado, "aprobada");
+});
+
+test("004: un registro de la 1.0.13 encima deja suelta la tarjeta del anterior", async () => {
+  await db.doc("conductores_estado/u").set({ identidad: "validada", registro: { pendiente: true, origen: "app", tarjeta: "moto", enviadoEn: haceUnaHora() }, tarjetas: { moto: enRevision("t1", { conRegistro: true }) } });
+  await escribir("u", { rol: "cliente" }, { rol: "conductor", solicitudConductor: true, solicitudConductorAt: Timestamp.now(), placa: "ABC12D" });
+  const e = await estadoDe("u");
+  assert.equal(e.registro.tarjeta, null);
+  assert.equal(e.tarjetas.moto.conRegistro, false);
+  assert.ok(e.tarjetaSueltaDesde instanceof Timestamp);
+});
+
+// ── Avisos a los administradores ─────────────────────────────────────────
+
+/** Dos administradores: uno con todos los avisos y otro solo con las que nadie acepta. */
+const sembrarAdministradores = () => Promise.all([
+  db.doc("usuarios/adm").set({ rol: "admin", fcmToken: "tok-adm" }),
+  db.doc("usuarios/adm2").set({ rol: "administrador", fcmToken: "tok-adm2", avisarSolicitudes: false }),
+]);
+const tiposA = (token) => pushes.filter((m) => m.token === token).map((m) => m.data.type);
+
+test("solicitud nueva: avisa una vez a los administradores que no lo apagaron", async () => {
+  await sembrarAdministradores();
+  await solicitud("s1", { cliente: { id: "cli", nombre: "Laura" }, tipoVehiculo: "moto" });
+  const event = { id: "ev1", params: { solicitudId: "s1" }, data: await db.doc("solicitudes/s1").get() };
+  await onNuevaSolicitudCreada.run(event);
+  await onNuevaSolicitudCreada.run(event);
+  assert.deepEqual(tiposA("tok-adm"), ["solicitud_admin"]);
+  assert.deepEqual(pushA("tok-adm"), ["Laura pide moto."]);
+  assert.deepEqual(tiposA("tok-adm2"), []);
+});
+
+test("nadie la acepta en 3 min: una vez a todos; a los 15 min se cancela igual que antes", async () => {
+  await sembrarAdministradores();
+  const hace = (min) => Timestamp.fromMillis(Date.now() - min * 60 * 1000);
+  await Promise.all([
+    solicitud("s1", { createdAt: hace(1) }),
+    solicitud("s2", { createdAt: hace(4), cliente: { id: "c", nombre: "Diana" } }),
+    solicitud("s3", { createdAt: hace(16) }),
+  ]);
+  await cancelarSolicitudesBuscandoInactivas.run({});
+  await cancelarSolicitudesBuscandoInactivas.run({});
+  for (const token of ["tok-adm", "tok-adm2"]) {
+    assert.deepEqual(tiposA(token), ["solicitud_sin_aceptar"]);
+    assert.deepEqual(pushA(token), ["Diana busca hace 4 min."]);
+  }
+  const estados = await Promise.all(["s1", "s2", "s3"].map(async (id) => (await db.doc(`solicitudes/${id}`).get()).get("estado")));
+  assert.deepEqual(estados, ["buscando", "buscando", "cancelado"]);
+});
+
+test("una tarjeta suelta avisa a los administradores; con el registro no, ya avisa el registro (004 RF-18)", async () => {
+  await sembrarAdministradores();
+  await db.doc("usuarios/u").set({ rol: "conductor", nombre: "Alirio", tipoVehiculo: "moto", placa: "ABC12D", vehiculos: { moto: { placa: "ABC12D", foto: "f", modelo: "Pulsar" } } });
+  await db.doc("conductores_estado/u").set({ identidad: "validada", activadoEn: haceUnaHora() });
+  subir("tarjetas/u/t1/frente.jpg");
+  subir("tarjetas/u/t1/reverso.jpg");
+  await llamar(tarjetaEnviar, "u", { envioId: "t1", tipo: "moto" });
+  assert.deepEqual(pushA("tok-adm"), ["Alirio envió la tarjeta de su vehículo."]);
 });

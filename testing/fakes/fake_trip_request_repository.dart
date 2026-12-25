@@ -46,8 +46,15 @@ class FakeTripRequestRepository implements TripRequestRepository {
   Future<Result<String?>> findActive(
     String clientId, {
     bool scheduled = false,
+    bool onTripOnly = false,
   }) async {
-    calls.add(scheduled ? 'programado' : 'activo');
+    calls.add(
+      scheduled
+          ? 'programado'
+          : onTripOnly
+          ? 'en curso'
+          : 'activo',
+    );
     return activeResult;
   }
 

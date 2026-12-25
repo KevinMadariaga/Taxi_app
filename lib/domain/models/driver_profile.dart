@@ -41,6 +41,11 @@ class DriverProfile {
 
   bool get isMoto => vehicleType == 'moto';
 
+  /// El vehículo en uso tiene foto y modelo: sin ellos el servidor no recibe
+  /// su tarjeta de propiedad (`vehiculo_incompleto`).
+  bool get isVehicleComplete =>
+      (vehiclePhotoUrl ?? '').isNotEmpty && vehicleModel.isNotEmpty;
+
   DriverProfile copyWith({String? name, double? rating, int? ratingCount}) =>
       DriverProfile(
         id: id,

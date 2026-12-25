@@ -15,16 +15,23 @@ import 'package:taxi_app/data/repositories/membership/membership_repository.dart
 import 'package:taxi_app/data/repositories/report/report_repository.dart';
 import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
 import 'package:taxi_app/data/repositories/wallet/wallet_repository.dart';
+import 'package:taxi_app/domain/models/account_profile.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/domain/models/identity_review.dart';
 import 'package:taxi_app/domain/models/live_trip.dart';
+import 'package:taxi_app/domain/models/managed_user.dart';
 import 'package:taxi_app/domain/models/membership_payment.dart';
 import 'package:taxi_app/domain/models/recharge.dart';
 import 'package:taxi_app/domain/models/trip.dart';
+import 'package:taxi_app/domain/models/vehicle.dart';
+import 'package:taxi_app/domain/models/vehicle_card.dart';
 import 'package:taxi_app/domain/models/wallet_movement.dart';
 import 'package:taxi_app/ui/admin_driver/widgets/admin_driver_screen.dart';
 import 'package:taxi_app/ui/admin_home/widgets/admin_home_screen.dart';
+import 'package:taxi_app/ui/admin_home/widgets/admin_map.dart';
+import 'package:taxi_app/ui/admin_home/widgets/admin_more_view.dart';
 import 'package:taxi_app/ui/admin_settings/widgets/admin_settings_screen.dart';
 import 'package:taxi_app/ui/core/widgets/app_button.dart';
 import 'package:taxi_app/utils/app_exception.dart';
@@ -86,6 +93,7 @@ void main() {
     status = FakeDriverStatusRepository(
       status: const DriverStatus(
         identity: IdentityState.verified,
+        isActivated: true,
         balance: 12500,
         firstTripPending: false,
         pendingReview: true,
@@ -109,17 +117,29 @@ void main() {
           const Trip(
             id: 'v1',
             status: SolicitudEstado.buscando,
-            client: TripParty(name: 'Ana', position: Coordinates(8.2, -73.3)),
+            client: TripParty(
+              id: 'c1',
+              name: 'Ana',
+              position: Coordinates(8.2, -73.3),
+            ),
             destinationAddress: 'Hospital Emiro Quintero Cañizares',
             fare: 7000,
           ),
           requestedAt: now.subtract(const Duration(minutes: 5)),
+          offerCount: 2,
         ),
       ];
     inbox = FakeAdminInboxRepository()
       ..counts[InboxKind.messages] = 4
       ..counts[InboxKind.reports] = 1;
     pauses = FakeDriverPauseRepository();
+    status.verified = {
+      'd2': const DriverStatus(
+        identity: IdentityState.verified,
+        isActivated: true,
+        cardInUse: true,
+      ),
+    };
   });
 
   Future<void> show(
@@ -168,10 +188,16 @@ void main() {
       expect(find.text('Nadie ha aceptado un viaje'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
+      await tester.tap(find.text('Por validar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nada por validar'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
       await tester.tap(find.text('Usuarios'));
       await tester.pumpAndSettle();
       expect(find.text('María Fernanda Ortiz'), findsOneWidget);
       expect(tester.takeException(), isNull);
+      expect(find.text('Validado'), findsOneWidget);
       await tester.tap(find.text('Clientes'));
       await tester.pumpAndSettle();
       expect(find.text('Ana Pérez'), findsOneWidget);
@@ -186,7 +212,28 @@ void main() {
 
       await tester.tap(find.text('Más'));
       await tester.pumpAndSettle();
-      expect(find.text('Estadísticas'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Estadísticas'),
+        200,
+        scrollable: find.descendant(
+          of: find.byType(AdminMoreView),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      await close(tester);
+    });
+
+    testWidgets('una solicitud del mapa se acomoda a $name', (tester) async {
+      await show(tester, const AdminHomeScreen(), variant: v);
+      tester.widget<AdminMap>(find.byType(AdminMap)).onRequestTap('v1');
+      await tester.pumpAndSettle();
+      expect(find.text(r'$7.000'), findsOneWidget);
+      expect(find.text('Busca hace 5 min · 2 ofertas'), findsOneWidget);
+      expect(find.text('Cliente validado'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tapText(tester, 'Ver ficha del cliente');
+      expect(find.text('Deshabilitar'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await close(tester);
     });
@@ -293,30 +340,253 @@ void main() {
     submission: IdentitySubmission(id: 'e$id'),
   );
 
-  testWidgets('sin conductores por validar no sale el pendiente', (
+  IdentityReview client(String id) => IdentityReview(
+    driverId: id,
+    submission: IdentitySubmission(id: 'e$id'),
+    status: const DriverStatus(accountRole: AccountRole.client),
+  );
+
+  testWidgets('sin nadie por validar no sale el pendiente', (tester) async {
+    await show(tester, const AdminHomeScreen());
+    expect(find.text('Conductores por validar'), findsNothing);
+    expect(find.text('Clientes por validar'), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('cada pendiente abre "Por validar" en su pestaña (RF-18)', (
     tester,
   ) async {
+    identity.pending = [review('d2'), client('c1'), client('c2')];
     await show(tester, const AdminHomeScreen());
-    expect(find.textContaining('por validar'), findsNothing);
+    await tapText(tester, 'Clientes por validar');
+    expect(find.text('Clientes 2'), findsOneWidget);
+    expect(find.text('Ana Pérez'), findsOneWidget);
+    expect(find.text('Luz Ortiz'), findsNothing);
+
+    await tester.tap(find.text('Inicio'));
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Conductores por validar');
+    expect(find.text('Luz Ortiz'), findsOneWidget);
+    expect(find.text('Ana Pérez'), findsNothing);
+
+    // Al aprobarla sale de la lista.
+    identity.emitPending([client('c1')]);
+    await tester.pumpAndSettle();
+    expect(find.text('Luz Ortiz'), findsNothing);
+    expect(find.text('Nada por validar'), findsOneWidget);
     await close(tester);
   });
 
-  testWidgets('uno por validar, en singular, abre la lista', (tester) async {
-    identity.pending = [review('d1')];
+  testWidgets('la solicitud que ya aceptaron lo dice', (tester) async {
     await show(tester, const AdminHomeScreen());
-    await tapText(tester, '1 conductor por validar');
+    tester.widget<AdminMap>(find.byType(AdminMap)).onRequestTap('otra');
+    await tester.pumpAndSettle();
+    expect(find.text('Ya no busca conductor'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('"Más": apagar el aviso de cada solicitud', (tester) async {
+    await show(tester, const AdminHomeScreen());
+    await tapText(tester, 'Más');
+    expect(find.text('Encendido'), findsOneWidget);
+    await tapText(tester, 'Avisar todas las solicitudes');
+    expect(find.text('Apagado'), findsOneWidget);
+    expect(users.notifyAllRequests, isFalse);
+    await close(tester);
+  });
+
+  testWidgets('ficha con carro y moto: cada uno con su tarjeta', (
+    tester,
+  ) async {
+    users = FakeManagedUserRepository([
+      const ManagedUser(
+        isDriver: true,
+        isRegistrationComplete: true,
+        profile: AccountProfile(
+          driver: DriverProfile(id: 'd2', vehicleType: 'carro'),
+          firstName: 'Luz',
+          vehicles: [
+            Vehicle(type: 'carro', plate: 'CAR123', model: 'Spark'),
+            Vehicle(type: 'moto', plate: 'MOT12A', model: 'NMAX'),
+          ],
+        ),
+      ),
+    ]);
+    status.status = const DriverStatus(
+      identity: IdentityState.verified,
+      isActivated: true,
+      cardInUse: true,
+      cards: {'carro': VehicleCard(type: 'carro', state: CardState.approved)},
+    );
+    await show(tester, const AdminDriverScreen(driverId: 'd2'));
+    expect(find.text('Tarjeta aprobada · en uso'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('MOT12A'),
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Falta su tarjeta'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('ficha validada: el sello y los tres pasos', (tester) async {
+    status.status = DriverStatus(
+      identity: IdentityState.verified,
+      isActivated: true,
+      activatedAt: DateTime(2026, 12, 24, 15),
+      cardInUse: true,
+    );
+    await show(tester, const AdminDriverScreen(driverId: 'd2'));
+    expect(find.text('Conductor validado'), findsOneWidget);
+    expect(find.text('Aprobado el 24/12/2026'), findsOneWidget);
+    expect(find.text('Falta'), findsNothing);
+    status.emit(const DriverStatus());
+    await tester.pumpAndSettle();
+    expect(find.text('Conductor validado'), findsNothing);
+    expect(find.text('Falta'), findsNWidgets(3));
+    await close(tester);
+  });
+
+  testWidgets('quitar conductor sin red lo dice (RF-35)', (tester) async {
+    await show(tester, const AdminDriverScreen(driverId: 'd2'));
+    await tester.scrollUntilVisible(
+      find.text('Quitar como conductor'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    users.fail = true;
+    await tapText(tester, 'Quitar como conductor');
+    await tapText(tester, 'Quitar');
     expect(
-      find.textContaining('ruta /admin/validar-identidad'),
+      find.text(
+        'No se pudo quitar el conductor. Revisa tu conexión e intenta de '
+        'nuevo.',
+      ),
       findsOneWidget,
     );
-    await close(tester);
+    expect(find.text('Luz Ortiz'), findsWidgets);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
   });
 
-  testWidgets('varios por validar, en plural', (tester) async {
-    identity.pending = [review('d1'), review('d2'), review('d3')];
-    await show(tester, const AdminHomeScreen());
-    expect(find.text('3 conductores por validar'), findsOneWidget);
-    await close(tester);
+  testWidgets('exigir tarjeta: confirma con cuántos faltan y se apaga '
+      '(RF-38, RF-41)', (tester) async {
+    status.missingCards = 3;
+    await show(tester, const AdminSettingsScreen());
+    await tester.scrollUntilVisible(
+      find.text('Exigir tarjeta de propiedad'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('3 conductores sin tarjeta aprobada'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Enciéndela al subir la versión mínima'),
+      findsOneWidget,
+    );
+    await tapText(tester, 'Exigir tarjeta de propiedad');
+    expect(find.text('¿Exigir la tarjeta de propiedad?'), findsOneWidget);
+    // Fase previa: solo "aceptar".
+    expect(
+      find.text(
+        'Los conductores sin la tarjeta aprobada del vehículo que usan no '
+        'podrán aceptar solicitudes. Hoy faltan 3. Puedes apagarlo cuando '
+        'quieras.',
+      ),
+      findsOneWidget,
+    );
+    await tapText(tester, 'Cancelar');
+    expect(status.cardRequirementCalls, isEmpty);
+
+    await tapText(tester, 'Exigir tarjeta de propiedad');
+    await tapText(tester, 'Exigir');
+    expect(status.cardRequirementCalls, [true]);
+    expect(find.text('Encendida'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    await tapText(tester, 'Exigir tarjeta de propiedad');
+    expect(find.text('¿Dejar de exigir la tarjeta?'), findsOneWidget);
+    await tapText(tester, 'Dejar de exigir');
+    expect(status.cardRequirementCalls, [true, false]);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('ficha: dice por qué no puede recibir', (tester) async {
+    status
+      ..status = const DriverStatus(identity: IdentityState.verified)
+      ..program = const CommissionProgram(requiresCard: true);
+    await show(tester, const AdminDriverScreen(driverId: 'd2'));
+    final reason = find.text('No · registro sin aprobar, sin tarjeta aprobada');
+    await tester.scrollUntilVisible(
+      reason,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(reason, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('exigir tarjeta con la comisión activa: "recibir ni aceptar"', (
+    tester,
+  ) async {
+    status.program = CommissionProgram(startsAt: DateTime(2026, 1, 1));
+    await show(tester, const AdminSettingsScreen());
+    await tester.scrollUntilVisible(
+      find.text('Exigir tarjeta de propiedad'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tapText(tester, 'Exigir tarjeta de propiedad');
+    expect(
+      find.textContaining('no podrán recibir ni aceptar solicitudes'),
+      findsOneWidget,
+    );
+    await tapText(tester, 'Cancelar');
+  });
+
+  testWidgets('exigir validación a clientes: confirma y sin red lo dice '
+      '(RF-2)', (tester) async {
+    await show(tester, const AdminSettingsScreen());
+    await tester.scrollUntilVisible(
+      find.text('Exigir validación a clientes'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining(
+        'Enciéndela unas 6 h después de subir la versión '
+        'mínima.',
+      ),
+      findsOneWidget,
+    );
+    identity.error = const NoConnectionException();
+    await tapText(tester, 'Exigir validación a clientes');
+    expect(find.text('¿Exigir la validación a los clientes?'), findsOneWidget);
+    await tapText(tester, 'Exigir');
+    expect(
+      find.text('No se pudo cambiar. Revisa tu conexión e intenta de nuevo.'),
+      findsOneWidget,
+    );
+    expect(identity.clientRequirement, isFalse);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    identity.error = null;
+    await tapText(tester, 'Exigir validación a clientes');
+    await tapText(tester, 'Exigir');
+    expect(identity.clientRequirement, isTrue);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Exigir validación a clientes');
+    expect(find.text('¿Dejar de exigir la validación?'), findsOneWidget);
+    await tapText(tester, 'Dejar de exigir');
+    expect(identity.clientRequirement, isFalse);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('la ficha abre la identidad del conductor', (tester) async {
@@ -564,6 +834,11 @@ void main() {
   testWidgets('cerrar sesión pide confirmar y sale al login', (tester) async {
     await show(tester, const AdminSettingsScreen());
     expect(find.text('Kevin'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Cerrar sesión'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tapText(tester, 'Cerrar sesión');
     await tapText(tester, 'Cerrar sesión');
     expect(find.textContaining('ruta /login'), findsOneWidget);

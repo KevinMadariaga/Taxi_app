@@ -5,10 +5,13 @@ import 'trip.dart';
 
 /// Viaje sin terminar, tal como lo ve el administrador en su mapa.
 class LiveTrip {
-  const LiveTrip(this.trip, {this.requestedAt});
+  const LiveTrip(this.trip, {this.requestedAt, this.offerCount = 0});
 
   final Trip trip;
   final DateTime? requestedAt;
+
+  /// Contraofertas de conductores que el cliente no ha respondido.
+  final int offerCount;
 
   bool get isSearching => trip.status == SolicitudEstado.buscando;
 

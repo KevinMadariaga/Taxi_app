@@ -1,151 +1,46 @@
 import 'dart:io';
-import 'dart:ui' as ui;
 
-import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:taxi_app/core/services/optimizador_imagen.dart';
 
-/// Rango de bytes objetivo + resolución máxima permitida para un tipo de foto.
-class ImageTargetSpec {
-  const ImageTargetSpec({
-    required this.minBytes,
-    required this.maxBytes,
-    required this.maxWidth,
-    required this.maxHeight,
-  });
-
-  final int minBytes;
-  final int maxBytes;
-  final int maxWidth;
-  final int maxHeight;
-}
-
-/// Comprime y redimensiona fotos de perfil/vehículo a un rango de peso y una
-/// resolución máxima concretos, evitando que cada pantalla reinvente su
-/// propia lógica de compresión con límites distintos (o sin límite alguno).
+/// Comprime a WebP las fotos de perfil y de vehículo ya recortadas, para que
+/// ocupen lo menos posible en Storage sin verse mal en la app.
 class ImageProcessingService {
   const ImageProcessingService();
 
-  static const ImageTargetSpec profile = ImageTargetSpec(
-    minBytes: 300 * 1024,
-    maxBytes: 800 * 1024,
-    maxWidth: 1080,
-    maxHeight: 1080,
-  );
+  /// Una foto que ni comprimida baja de aquí no se sube.
+  static const int rejectBytes = 1024 * 1024;
 
-  // Los dos "escalones" de resolución permitidos para foto de perfil: se
-  // intenta primero a la resolución alta y solo se baja si no entra en el
-  // peso máximo con calidad aceptable.
-  static const int _profileHighRes = 1080;
-  static const int _profileLowRes = 720;
+  /// Cuadrada, de 640 px o menos y unos 100 KB.
+  Future<File> compressProfilePhoto(File file) =>
+      _compress(file, shortSides: const [640, 512], maxBytes: 100 * 1024);
 
-  static const ImageTargetSpec vehicle4x3 = ImageTargetSpec(
-    minBytes: 500 * 1024,
-    maxBytes: 2 * 1024 * 1024,
-    maxWidth: 1280,
-    maxHeight: 960,
-  );
+  /// Lado corto de 720 px o menos (960×720 en 4:3) y unos 150 KB.
+  Future<File> compressVehiclePhoto(File file) =>
+      _compress(file, shortSides: const [720, 600], maxBytes: 150 * 1024);
 
-  static const ImageTargetSpec vehicle16x9 = ImageTargetSpec(
-    minBytes: 500 * 1024,
-    maxBytes: 2 * 1024 * 1024,
-    maxWidth: 1920,
-    maxHeight: 1080,
-  );
-
-  Future<_Dimensions> _readDimensions(File file) async {
-    final bytes = await file.readAsBytes();
-    final codec = await ui.instantiateImageCodec(bytes);
-    final frame = await codec.getNextFrame();
-    return _Dimensions(frame.image.width, frame.image.height);
-  }
-
-  /// Comprime la foto de perfil (ya recortada 1:1) buscando quedar entre
-  /// 300KB y 800KB, probando primero 1080×1080 y bajando a 720×720 si no
-  /// entra en el peso máximo sin verse mal.
-  Future<File> compressProfilePhoto(File file) async {
-    final highRes = await _tryCompressToBox(
-      file,
-      maxSide: _profileHighRes,
-      spec: profile,
-    );
-    if (highRes != null) return highRes;
-
-    final lowRes = await _tryCompressToBox(
-      file,
-      maxSide: _profileLowRes,
-      spec: profile,
-    );
-    return lowRes ?? file;
-  }
-
-  /// Comprime la foto del vehículo buscando quedar entre 500KB y 2MB, en
-  /// 1280×960 (4:3) o 1920×1080 (16:9) según la proporción real de la foto.
-  Future<File> compressVehiclePhoto(File file) async {
-    final dims = await _readDimensions(file);
-    final aspect = dims.width / dims.height;
-    const aspect4x3 = 4 / 3;
-    const aspect16x9 = 16 / 9;
-    final spec = (aspect - aspect4x3).abs() <= (aspect - aspect16x9).abs()
-        ? vehicle4x3
-        : vehicle16x9;
-
-    final result = await _tryCompressToBox(
-      file,
-      maxSide: spec.maxWidth > spec.maxHeight ? spec.maxWidth : spec.maxHeight,
-      spec: spec,
-    );
-    return result ?? file;
-  }
-
-  /// Redimensiona `file` para que quepa en un cuadro de `maxSide` (sin
-  /// agrandar imágenes más pequeñas) y prueba calidades descendentes hasta
-  /// encontrar una que caiga dentro de `[spec.minBytes, spec.maxBytes]`. Si
-  /// ninguna cae exactamente en el rango, devuelve la más grande que no
-  /// supere `spec.maxBytes` (nunca se excede el máximo).
-  Future<File?> _tryCompressToBox(
+  /// Si no se puede comprimir, devuelve [file].
+  Future<File> _compress(
     File file, {
-    required int maxSide,
-    required ImageTargetSpec spec,
+    required List<int> shortSides,
+    required int maxBytes,
   }) async {
     try {
-      final dims = await _readDimensions(file);
-      final scale =
-          maxSide / (dims.width > dims.height ? dims.width : dims.height);
-      final clampedScale = scale < 1.0 ? scale : 1.0; // nunca agrandar
-      final targetW = (dims.width * clampedScale).round();
-      final targetH = (dims.height * clampedScale).round();
-
+      final webp = await optimizarAWebP(
+        await file.readAsBytes(),
+        // Un cuadrado: el lado corto manda, vertical u horizontal.
+        proporcion: 1,
+        anchos: shortSides,
+        maxBytes: maxBytes,
+        calidades: const [80, 70, 60],
+      );
       final dir = await getTemporaryDirectory();
-      final outPath =
-          '${dir.path}/${DateTime.now().millisecondsSinceEpoch}_${maxSide}_comp.webp';
-
-      const qualities = [90, 85, 80, 75, 70, 65, 60, 55, 50, 45, 40, 35, 30];
-      File? bestUnderMax;
-      for (final q in qualities) {
-        final result = await FlutterImageCompress.compressAndGetFile(
-          file.absolute.path,
-          outPath,
-          quality: q,
-          minWidth: targetW,
-          minHeight: targetH,
-          format: CompressFormat.webp,
-        );
-        if (result == null) continue;
-        final wrapped = File(result.path);
-        final len = await wrapped.length();
-        if (len > spec.maxBytes) continue;
-        bestUnderMax = wrapped;
-        if (len >= spec.minBytes) return wrapped;
-      }
-      return bestUnderMax;
+      final out = File(
+        '${dir.path}/${DateTime.now().microsecondsSinceEpoch}_comp.webp',
+      );
+      return await out.writeAsBytes(webp);
     } catch (_) {
-      return null;
+      return file;
     }
   }
-}
-
-class _Dimensions {
-  const _Dimensions(this.width, this.height);
-  final int width;
-  final int height;
 }

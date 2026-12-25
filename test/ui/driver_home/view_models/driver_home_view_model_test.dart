@@ -6,6 +6,7 @@ import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
 import 'package:taxi_app/domain/models/driver_status.dart';
+import 'package:taxi_app/domain/models/vehicle_card.dart';
 import 'package:taxi_app/domain/models/wallet_movement.dart';
 import 'package:taxi_app/domain/models/open_trip_request.dart';
 import 'package:taxi_app/ui/driver_home/view_models/driver_home_view_model.dart';
@@ -41,7 +42,10 @@ void main() {
   late List<DriverHomeEvent> events;
 
   const here = Coordinates(10, 10);
-  const verifiedStatus = DriverStatus(identity: IdentityState.verified);
+  const verifiedStatus = DriverStatus(
+    identity: IdentityState.verified,
+    isActivated: true,
+  );
 
   DriverProfile profile({
     bool connected = true,
@@ -514,6 +518,7 @@ void main() {
     test('deshabilitado o en pausa no publica ni recibe', () async {
       status.status = const DriverStatus(
         identity: IdentityState.verified,
+        isActivated: true,
         disabled: true,
       );
       rebuild();
@@ -524,6 +529,7 @@ void main() {
       status.emit(
         DriverStatus(
           identity: IdentityState.verified,
+          isActivated: true,
           pausedUntil: DateTime.now().add(const Duration(hours: 1)),
         ),
       );
@@ -571,10 +577,40 @@ void main() {
       });
     });
 
+    for (final (phase, program) in [
+      ('previa', CommissionProgram.none),
+      ('comisión', CommissionProgram(startsAt: DateTime(2020))),
+    ]) {
+      test('al terminar la pausa vuelve a recibir solo ($phase)', () {
+        fakeAsync((async) {
+          status
+            ..program = program
+            ..status = DriverStatus(
+              identity: IdentityState.verified,
+              isActivated: true,
+              pausedUntil: DateTime.now().add(
+                const Duration(milliseconds: 200),
+              ),
+            );
+          rebuild();
+          users.emitDriver(profile());
+          async.flushMicrotasks();
+          expect(trips.isOpenWatched, isFalse);
+          final end = DateTime.now().add(const Duration(milliseconds: 250));
+          while (DateTime.now().isBefore(end)) {}
+          async.elapse(const Duration(seconds: 1));
+          expect(trips.isOpenWatched, isTrue);
+          vm.dispose();
+          async.flushMicrotasks();
+        });
+      });
+    }
+
     test('cerrar la pantalla cancela el reloj del cambio de fase', () {
       fakeAsync((async) {
         status.status = DriverStatus(
           identity: IdentityState.verified,
+          isActivated: true,
           testerSince: DateTime.now().add(const Duration(days: 1)),
         );
         rebuild();
@@ -650,6 +686,221 @@ void main() {
         (vm.accept.result as Error).error,
         isA<IdentityRequiredException>(),
       );
+      expect(vm.selected?.id, 'a');
+      expect(events, isEmpty);
+    });
+  });
+
+  group('registro y tarjeta de propiedad (004 RF-25, RF-41)', () {
+    final now = DateTime(2026, 12, 1);
+    const approvedCar = VehicleCard(
+      type: 'carro',
+      plate: 'ABC123',
+      state: CardState.approved,
+    );
+
+    Future<void> withStatus(
+      DriverStatus value, {
+      CommissionProgram program = CommissionProgram.none,
+      DriverProfile? as,
+    }) async {
+      status
+        ..status = value
+        ..program = program;
+      rebuild();
+      await connected(as: as);
+    }
+
+    Future<void> open() async {
+      trips.emitOpen([request('a')]);
+      await settle();
+      vm.openRequest(vm.requests.single);
+      await settle();
+    }
+
+    test('el aviso del registro solo sin la aprobación', () async {
+      await withStatus(const DriverStatus(identity: IdentityState.verified));
+      expect(vm.registrationAlert, RegistrationState.unconfirmed);
+      expect(vm.cardAlert, isNull);
+
+      status.emit(
+        const DriverStatus(
+          identity: IdentityState.verified,
+          registration: DriverRegistration(pending: true),
+        ),
+      );
+      await settle();
+      expect(vm.registrationAlert, RegistrationState.pending);
+
+      status.emit(
+        const DriverStatus(
+          identity: IdentityState.verified,
+          registration: DriverRegistration(
+            rejection: IdentityRejection(byPhotos: false, reason: 'Placa'),
+          ),
+        ),
+      );
+      await settle();
+      expect(vm.registrationAlert, RegistrationState.rejected);
+      expect(vm.registrationRejection, 'Placa');
+
+      status.emit(verifiedStatus.copyWithCard(cardInUse: true));
+      await settle();
+      expect(vm.registrationAlert, isNull);
+    });
+
+    test(
+      'enviado antes de validarse: en revisión, no "Envía tu registro"',
+      () async {
+        await withStatus(
+          DriverStatus(
+            identity: IdentityState.inReview,
+            registration: DriverRegistration(
+              submittedAt: DateTime(2026, 12, 22),
+            ),
+          ),
+        );
+        expect(vm.registrationAlert, RegistrationState.pending);
+      },
+    );
+
+    test(
+      'enviado con la identidad bloqueada: solo la alerta de identidad',
+      () async {
+        await withStatus(
+          DriverStatus(
+            identity: IdentityState.blocked,
+            registration: DriverRegistration(
+              submittedAt: DateTime(2026, 12, 22),
+            ),
+          ),
+        );
+        expect(vm.registrationAlert, isNull);
+        expect(vm.identityAlert, IdentityState.blocked);
+      },
+    );
+
+    test('cargando: sin alerta de identidad (004 CA-17)', () async {
+      status.status = DriverStatus.empty;
+      rebuild();
+      expect(vm.identityAlert, isNull);
+      expect(vm.registrationAlert, isNull);
+      await connected();
+      expect(vm.identityAlert, IdentityState.unverified);
+    });
+
+    test('validado como cliente: sin alerta de identidad, solo el registro '
+        '(004 RF-31, CA-17)', () async {
+      await withStatus(
+        const DriverStatus(
+          identity: IdentityState.verified,
+          accountRole: AccountRole.client,
+        ),
+      );
+      expect(vm.identityAlert, isNull);
+      expect(vm.registrationAlert, RegistrationState.unconfirmed);
+    });
+
+    test('sin validar ni registro: solo la alerta de identidad', () async {
+      await withStatus(DriverStatus.empty);
+      expect(vm.registrationAlert, isNull);
+      expect(vm.cardAlert, isNull);
+    });
+
+    test('aprobado sin tarjeta: el aviso del vehículo en uso', () async {
+      await withStatus(verifiedStatus, as: profile(vehicle: 'moto'));
+      expect(vm.cardAlert?.type, 'moto');
+      expect(vm.cardAlert?.state, CardState.none);
+
+      status.emit(
+        verifiedStatus.copyWithCard(
+          cards: {
+            'moto': const VehicleCard(type: 'moto', state: CardState.inReview),
+          },
+        ),
+      );
+      await settle();
+      expect(vm.cardAlert?.state, CardState.inReview);
+
+      // La aprobada que ya no es la de la placa del perfil: no cuenta.
+      status.emit(
+        verifiedStatus.copyWithCard(
+          cards: {
+            'moto': const VehicleCard(type: 'moto', state: CardState.approved),
+          },
+        ),
+      );
+      await settle();
+      expect(vm.cardAlert?.state, CardState.none);
+
+      status.emit(
+        verifiedStatus.copyWithCard(
+          cardInUse: true,
+          cards: {'carro': approvedCar},
+        ),
+      );
+      await settle();
+      expect(vm.cardAlert, isNull);
+    });
+
+    test('exigencia apagada: el aviso no impide recibir ni aceptar', () async {
+      await withStatus(
+        verifiedStatus.copyWithCard(balance: 10000, firstTripPending: false),
+        program: CommissionProgram(startsAt: now),
+      );
+      expect(vm.cardAlert, isNotNull);
+      expect(trips.isOpenWatched, isTrue);
+      await open();
+      await vm.accept.execute();
+      expect(trips.calls, contains('conductorAcepta:a'));
+    });
+
+    test('exigencia encendida en la fase previa: ve las abiertas, no acepta '
+        'ni contraoferta', () async {
+      await withStatus(
+        verifiedStatus,
+        program: const CommissionProgram(requiresCard: true),
+      );
+      expect(vm.requiresCard, isTrue);
+      expect(trips.isOpenWatched, isTrue);
+      await open();
+      await vm.accept.execute();
+      expect((vm.accept.result as Error).error, isA<CardRequiredException>());
+      await vm.sendCounteroffer.execute(12000);
+      expect(
+        (vm.sendCounteroffer.result as Error).error,
+        isA<CardRequiredException>(),
+      );
+      expect(trips.calls.where((c) => !c.startsWith('visto')), isEmpty);
+      expect(vm.selected?.id, 'a');
+    });
+
+    test('exigencia encendida desde la entrada en vigor: no recibe', () async {
+      await withStatus(
+        verifiedStatus.copyWithCard(balance: 10000, firstTripPending: false),
+        program: CommissionProgram(startsAt: now, requiresCard: true),
+      );
+      expect(trips.isOpenWatched, isFalse);
+      expect(presence.published, isEmpty);
+
+      status.emit(
+        verifiedStatus.copyWithCard(
+          balance: 10000,
+          firstTripPending: false,
+          cardInUse: true,
+          cards: {'carro': approvedCar},
+        ),
+      );
+      await settle();
+      expect(trips.isOpenWatched, isTrue);
+    });
+
+    test('el servidor rechaza por la tarjeta: la solicitud sigue', () async {
+      await withStatus(verifiedStatus);
+      await open();
+      trips.writeResult = const Result.error(CardRequiredException());
+      await vm.accept.execute();
+      expect((vm.accept.result as Error).error, isA<CardRequiredException>());
       expect(vm.selected?.id, 'a');
       expect(events, isEmpty);
     });
@@ -945,6 +1196,7 @@ void main() {
     final past = DateTime(2026, 12, 1);
     const verified = DriverStatus(
       identity: IdentityState.verified,
+      isActivated: true,
       balance: 10000,
       firstTripPending: false,
     );
@@ -983,6 +1235,7 @@ void main() {
       await commission(
         const DriverStatus(
           identity: IdentityState.verified,
+          isActivated: true,
           balance: 1999,
           firstTripPending: false,
         ),
@@ -996,7 +1249,9 @@ void main() {
     });
 
     test('primera carrera: avisa que no paga comisión (RF-58)', () async {
-      await commission(const DriverStatus(identity: IdentityState.verified));
+      await commission(
+        const DriverStatus(identity: IdentityState.verified, isActivated: true),
+      );
       await connected(as: profile());
       expect(vm.firstTripNotice, isTrue);
       expect(vm.showLowBalance, isFalse);
@@ -1055,6 +1310,7 @@ void main() {
       await commission(
         const DriverStatus(
           identity: IdentityState.verified,
+          isActivated: true,
           firstTripPending: false,
         ),
       );
@@ -1064,6 +1320,7 @@ void main() {
       status.emit(
         const DriverStatus(
           identity: IdentityState.verified,
+          isActivated: true,
           firstTripPending: false,
           balance: 100,
         ),
@@ -1089,6 +1346,7 @@ void main() {
       await commission(
         const DriverStatus(
           identity: IdentityState.verified,
+          isActivated: true,
           firstTripPending: false,
           balance: 1500,
         ),
@@ -1147,4 +1405,21 @@ class _SlowStatus extends FakeDriverStatusRepository {
 
   @override
   Stream<DriverStatus> watch(String uid) => _status;
+}
+
+extension on DriverStatus {
+  DriverStatus copyWithCard({
+    bool? cardInUse,
+    Map<String, VehicleCard>? cards,
+    int? balance,
+    bool? firstTripPending,
+  }) => DriverStatus(
+    identity: identity,
+    isActivated: isActivated,
+    registration: registration,
+    balance: balance ?? this.balance,
+    firstTripPending: firstTripPending ?? this.firstTripPending,
+    cardInUse: cardInUse ?? this.cardInUse,
+    cards: cards ?? this.cards,
+  );
 }

@@ -1,62 +1,76 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/map_style.dart';
 import 'package:taxi_app/core/utils/marker_icon_helper.dart';
 import 'package:taxi_app/domain/models/connected_driver.dart';
 import 'package:taxi_app/domain/models/live_trip.dart';
+import 'package:taxi_app/ui/core/membership_text.dart';
 import 'package:taxi_app/ui/core/trip_metrics.dart';
+import 'package:taxi_app/ui/core/widgets/party_avatar.dart';
 import 'package:taxi_app/ui/driver_home/widgets/price_tag_icon.dart';
 import 'package:taxi_app/ui/location_search/widgets/location_search_screen.dart'
     show ocanaCenter;
 
-/// La ciudad ahora: conductores conectados, los que van en un viaje y los
-/// clientes que nadie ha aceptado.
+/// La ciudad ahora: conductores conectados, los que van en un viaje y las
+/// solicitudes, con la foto del cliente y el valor.
 class AdminMap extends StatefulWidget {
   const AdminMap({
     super.key,
     required this.drivers,
     required this.trips,
-    required this.waiting,
+    required this.requests,
     required this.now,
     required this.padding,
     required this.onDriverTap,
-    required this.onWaitingTap,
+    required this.onRequestTap,
   });
 
   final List<ConnectedDriver> drivers;
   final List<LiveTrip> trips;
-  final List<LiveTrip> waiting;
+  final List<LiveTrip> requests;
   final DateTime now;
 
   /// Lo que tapan la tarjeta de arriba y la hoja.
   final EdgeInsets padding;
   final ValueChanged<String> onDriverTap;
-  final VoidCallback onWaitingTap;
+  final ValueChanged<String> onRequestTap;
 
   @override
   State<AdminMap> createState() => _AdminMapState();
 }
+
+typedef _Tag = ({
+  String photo,
+  String initials,
+  String label,
+  bool isLate,
+  bool isDark,
+});
 
 class _AdminMapState extends State<AdminMap> {
   BitmapDescriptor? _car;
   BitmapDescriptor? _moto;
   bool _loading = false;
 
-  /// Por texto: cambia cada minuto que pasa.
-  final _waitingIcons = <String, BitmapDescriptor?>{};
+  /// Por lo que muestran: cambia al subir la oferta o al hacerse tarde.
+  final _tags = <_Tag, BitmapDescriptor?>{};
+  final _photos = <String, Future<ui.Image?>>{};
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _loadVehicles();
-    _loadWaiting();
+    _loadTags();
   }
 
   @override
   void didUpdateWidget(AdminMap oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _loadWaiting();
+    _loadTags();
   }
 
   Future<void> _loadVehicles() async {
@@ -78,28 +92,70 @@ class _AdminMapState extends State<AdminMap> {
     });
   }
 
-  String _label(LiveTrip trip) =>
-      'Busca hace ${trip.searchingFor(widget.now).inMinutes} min';
+  _Tag _tagOf(LiveTrip request) {
+    final client = request.trip.client;
+    return (
+      photo: client.photoUrl,
+      initials: PartyAvatar.initials(client.name),
+      label: request.trip.fare > 0 ? pesos(request.trip.fare) : 'Solicitud',
+      isLate: request.isWaitingTooLong(widget.now),
+      isDark: Theme.of(context).brightness == Brightness.dark,
+    );
+  }
 
-  void _loadWaiting() {
-    final labels = {for (final trip in widget.waiting) _label(trip)};
-    _waitingIcons.removeWhere((label, _) => !labels.contains(label));
+  void _loadTags() {
+    final tags = {for (final request in widget.requests) _tagOf(request)};
+    _tags.removeWhere((tag, _) => !tags.contains(tag));
+    final urls = {for (final tag in tags) tag.photo};
+    _photos.removeWhere((url, _) => !urls.contains(url));
+    for (final tag in tags) {
+      if (_tags.containsKey(tag)) continue;
+      _tags[tag] = null;
+      _draw(tag);
+    }
+  }
+
+  /// Primero con las iniciales: la foto puede tardar o no llegar.
+  Future<void> _draw(_Tag tag) async {
     final dpr = MediaQuery.devicePixelRatioOf(context);
-    for (final label in labels) {
-      if (_waitingIcons.containsKey(label)) continue;
-      _waitingIcons[label] = null;
-      // El mismo rojo en claro y en oscuro: se lee sobre los dos mapas.
-      priceTagIcon(
-        label,
-        background: AppColores.danger,
-        foreground: Colors.white,
-        stem: AppColores.danger,
+    // El mismo rojo en claro y en oscuro: se lee sobre los dos mapas.
+    final background = tag.isLate
+        ? AppColores.danger
+        : tag.isDark
+        ? Colors.white
+        : AppColores.ink900;
+    Future<void> show(ui.Image? photo) async {
+      final icon = await priceTagIcon(
+        tag.label,
+        background: background,
+        foreground: background == Colors.white
+            ? AppColores.ink900
+            : Colors.white,
+        stem: background,
         devicePixelRatio: dpr,
-      ).then((icon) {
-        if (mounted && _waitingIcons.containsKey(label)) {
-          setState(() => _waitingIcons[label] = icon);
-        }
-      });
+        avatar: (photo: photo, initials: tag.initials),
+      );
+      if (mounted && _tags.containsKey(tag)) {
+        setState(() => _tags[tag] = icon);
+      }
+    }
+
+    await show(null);
+    if (tag.photo.isEmpty || !mounted) return;
+    final photo = await (_photos[tag.photo] ??= _loadPhoto(tag.photo));
+    if (photo != null) await show(photo);
+  }
+
+  static Future<ui.Image?> _loadPhoto(String url) async {
+    try {
+      final data = await NetworkAssetBundle(Uri.parse(url)).load(url);
+      final codec = await ui.instantiateImageCodec(
+        data.buffer.asUint8List(),
+        targetWidth: 120,
+      );
+      return (await codec.getNextFrame()).image;
+    } catch (_) {
+      return null;
     }
   }
 
@@ -125,18 +181,18 @@ class _AdminMapState extends State<AdminMap> {
             isMoto: trip.trip.isMoto,
           ),
     },
-    for (final trip in widget.waiting)
-      if ((trip.position, _waitingIcons[_label(trip)]) case (
+    for (final request in widget.requests)
+      if ((request.position, _tags[_tagOf(request)]) case (
         final position?,
         final icon?,
       ))
         Marker(
-          markerId: MarkerId('busca_${trip.trip.id}'),
+          markerId: MarkerId('busca_${request.trip.id}'),
           position: position.latLng,
           anchor: const Offset(0.5, 1),
-          zIndexInt: 1,
+          zIndexInt: request.isWaitingTooLong(widget.now) ? 2 : 1,
           consumeTapEvents: true,
-          onTap: widget.onWaitingTap,
+          onTap: () => widget.onRequestTap(request.trip.id),
           icon: icon,
         ),
   };

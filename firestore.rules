@@ -102,17 +102,41 @@ service cloud.firestore {
     // Nivel "puede recibir y aparecer" (001 RF-2, 002 RF-1): el saldo no
     // cuenta. Mismos campos y criterio que `puedeRecibir` de
     // `functions/condicion_conductor.js`; `rules-tests` recorre sus `CASOS`.
-    // `conductores_estado` lo escribe solo el servidor (RF-35).
-    function puedeRecibir(uid) {
+    // `conductores_estado` lo escribe solo el servidor (RF-35). `c` es el
+    // `config/comision` ya leído: la tarjeta no suma lecturas (004 D-22).
+    function puedeRecibir(uid, c) {
       let ruta = /databases/$(database)/documents/conductores_estado/$(uid);
-      return exists(ruta) && estadoPuedeRecibir(get(ruta).data);
+      return exists(ruta) && estadoPuedeRecibir(get(ruta).data, c);
     }
 
-    function estadoPuedeRecibir(estado) {
+    function estadoPuedeRecibir(estado, c) {
       let pausa = estado.get('pausadoHasta', null);
+      // Activación (004 D-1): validado sin registro de conductor aprobado no
+      // trabaja, aunque su rol sea conductor. Con `exigirTarjeta` (004 D-20),
+      // además la tarjeta del vehículo en uso (`tarjetaEnUso`, D-18).
       return estado.get('identidad', '') == 'validada' &&
+        estado.get('activadoEn', null) != null &&
         estado.get('deshabilitado', false) != true &&
-        !(pausa is timestamp && pausa > request.time);
+        !(pausa is timestamp && pausa > request.time) &&
+        (c.get('exigirTarjeta', false) != true || estado.get('tarjetaEnUso', false) == true);
+    }
+
+    // Quién puede pedir (004 RF-4): con `config/clientes.exigirIdentidad`
+    // encendida (solo la escribe `cambiarExigenciaClientes`), solo una cuenta
+    // con identidad validada. Sin el documento, apagada. 4 lecturas en el
+    // peor caso (llave 2 + identidad 2), y solo si se llega a evaluar.
+    function exigeIdentidadClientes() {
+      let ruta = /databases/$(database)/documents/config/clientes;
+      return exists(ruta) && get(ruta).data.get('exigirIdentidad', false) == true;
+    }
+
+    function identidadValidada(uid) {
+      let ruta = /databases/$(database)/documents/conductores_estado/$(uid);
+      return exists(ruta) && get(ruta).data.get('identidad', '') == 'validada';
+    }
+
+    function puedePedir() {
+      return !exigeIdentidadClientes() || identidadValidada(request.auth.uid);
     }
 
     // ---------------------------------------------------------------
@@ -315,7 +339,7 @@ service cloud.firestore {
       function conductorAjenoPuedeEscribir(c) {
         return isOpenForConductores() &&
           (vigente(c)
-            ? puedeRecibir(request.auth.uid) &&
+            ? puedeRecibir(request.auth.uid, c) &&
               sumaVisto(request.resource.data.diff(resource.data).affectedKeys())
             : isConductorRole() && escrituraDeConductorAjeno());
       }
@@ -342,14 +366,14 @@ service cloud.firestore {
       // sí mismo sin tocar el valor, o el dueño acepta una contraoferta
       // vigente de ese conductor, a su valor. En las dos, `puedeRecibir` del
       // conductor que queda (de su estado, no de quien escribe).
-      function asignacionTrasMembresia() {
+      function asignacionTrasMembresia(c) {
         let id = idConductor(request.resource.data);
         return id != null && isOpenForConductores() &&
           request.resource.data.get('estado', '') == 'asignado' &&
           ((id == request.auth.uid &&
               aceptaParaSiMismo(request.resource.data.diff(resource.data).affectedKeys())) ||
             (isOwner() && aceptaOfertaVigente(id))) &&
-          puedeRecibir(id);
+          puedeRecibir(id, c);
       }
 
       // Lo que escriben 1.0.7 a 1.0.12 (`aceptarContraofertaDeConductor`): la
@@ -399,11 +423,11 @@ service cloud.firestore {
             leg.get('estado', '') != 'pendiente_cliente');
       }
 
-      function trasFinDeMembresia() {
+      function trasFinDeMembresia(c) {
         return ponOCambiaConductor()
-          ? asignacionTrasMembresia()
+          ? asignacionTrasMembresia(c)
           : (!isOwner() || duenoSinInventarOfertas()) &&
-            (!escribeSuContraoferta() || puedeRecibir(request.auth.uid));
+            (!escribeSuContraoferta() || puedeRecibir(request.auth.uid, c));
       }
 
       // Pasos y cancelaciones que da hoy la app (y sus versiones publicadas,
@@ -463,7 +487,7 @@ service cloud.firestore {
       // Las abiertas: desde la entrada en vigor, solo quien puede recibir
       // (RF-66); el rol de conductor se lo pone cualquiera.
       function abiertaLegible(c) {
-        return vigente(c) ? puedeRecibir(request.auth.uid) : isConductorRole();
+        return vigente(c) ? puedeRecibir(request.auth.uid, c) : isConductorRole();
       }
 
       allow read: if isOwner() || isAssignedConductor() ||
@@ -494,7 +518,26 @@ service cloud.firestore {
         (request.resource.data.estado == 'buscando' ||
           (request.resource.data.estado == 'programada' &&
             request.resource.data.programadaPara is timestamp &&
-            request.resource.data.programadaPara > request.time));
+            request.resource.data.programadaPara > request.time)) &&
+        puedePedir();
+
+      // RF-4: sin poder pedir, el dueño no rehace una abierta (buscando o
+      // programada) con otra ruta u hora; lo demás de RF-6 sigue. `cliente`
+      // se compara solo en `ubicacion`: el token de la llegada en vivo y la
+      // foto también viven ahí. Las lecturas, solo si cambia alguno.
+      function cambiaRutaOHora() {
+        return request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['origen', 'ubicacion_inicial', 'destino', 'programadaPara']) ||
+          request.resource.data.cliente.get('ubicacion', null) !=
+            resource.data.cliente.get('ubicacion', null);
+      }
+
+      function rutaPermitida() {
+        return !(isOwner() &&
+            (isOpenForConductores() || resource.data.estado == 'programada') &&
+            cambiaRutaOHora()) ||
+          puedePedir();
+      }
 
       // Viaje sin terminar. Rama vieja: antes del fin de la membresía,
       // exactamente lo de hoy (membresía y pausa al asignar); desde él, D-7b.
@@ -507,7 +550,7 @@ service cloud.firestore {
             ? transicionPermitida() && sinTocarAsignacion() &&
               fotoConductorIntacta()
             : membresiaTerminada(c)
-              ? trasFinDeMembresia()
+              ? trasFinDeMembresia(c)
               : !esNuevaAsignacion() ||
                 (membresiaVigente(request.resource.data.conductor.id) &&
                   sinPausaPorCancelaciones(request.resource.data.conductor.id)));
@@ -521,7 +564,8 @@ service cloud.firestore {
             isOwner() && soloCambiaCalificacion()) ||
           (resource.data.estado == 'completado' &&
             isAssignedConductor() && soloCalificaAlCliente()) ||
-          (!esEstadoTerminal(resource.data.estado) && actualizaAbierta(comision()))
+          (!esEstadoTerminal(resource.data.estado) && actualizaAbierta(comision()) &&
+            rutaPermitida())
         );
 
       allow delete: if false;
@@ -800,10 +844,15 @@ service cloud.firestore {
     // vigor solo la publica quien puede recibir (001 RF-16: el saldo no
     // cuenta; 002 RF-2). Borrarla, siempre.
     match /conductores_conectados/{uid} {
+      // Un solo `comision()` para la fecha y la tarjeta (004 D-22): 4 lecturas.
+      function presenciaPermitida(c) {
+        return !vigente(c) || puedeRecibir(uid, c);
+      }
+
       allow read: if isSignedIn();
       allow delete: if isSignedIn() && request.auth.uid == uid;
       allow create, update: if isSignedIn() && request.auth.uid == uid &&
-        (!vigente(comision()) || puedeRecibir(uid));
+        presenciaPermitida(comision());
     }
 
     // ---------------------------------------------------------------

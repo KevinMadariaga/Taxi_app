@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/data/repositories/session/session_repository.dart';
 import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/ui/admin_settings/view_models/admin_settings_view_model.dart';
+import 'package:taxi_app/ui/admin_users/widgets/managed_user_tile.dart'
+    show StatusTag;
 import 'package:taxi_app/ui/core/widgets/party_avatar.dart';
 import 'package:taxi_app/utils/colombia_time.dart';
+import 'package:taxi_app/utils/command.dart';
 import 'package:taxi_app/utils/result.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
 import 'package:taxi_app/widgets/confirmar_dialog.dart';
@@ -26,6 +30,7 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
     auth: context.read(),
     users: context.read(),
     status: context.read(),
+    identity: context.read(),
   );
 
   @override
@@ -187,6 +192,124 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
     );
   }
 
+  /// Las dos exigencias se encienden y apagan cuantas veces haga falta, con
+  /// una confirmación (RF-2, RF-38). Los textos son los de RF-25.
+  Future<void> _toggle({
+    required Command1<void, bool> command,
+    required bool on,
+    required String title,
+    required String message,
+    required String action,
+  }) async {
+    if (!await mostrarConfirmacion(
+          context,
+          titulo: title,
+          mensaje: message,
+          accion: action,
+          icono: on ? Icons.verified_user_outlined : Icons.toggle_off_outlined,
+        ) ||
+        !mounted) {
+      return;
+    }
+    await command.execute(on);
+    if (!mounted) return;
+    if (command.result is Error) {
+      mostrarAvisoAdvertencia(
+        context,
+        titulo: 'No se cambió',
+        mensaje: 'No se pudo cambiar. Revisa tu conexión e intenta de nuevo.',
+      );
+      return;
+    }
+    mostrarAvisoExito(
+      context,
+      titulo: 'Cambio guardado',
+      mensaje: on ? 'Desde ahora se exige.' : 'Ya no se exige.',
+    );
+  }
+
+  Future<void> _toggleCard(bool on) {
+    final missing = _vm.missingCards;
+    return _toggle(
+      command: _vm.setCardRequirement,
+      on: on,
+      title: on
+          ? '¿Exigir la tarjeta de propiedad?'
+          : '¿Dejar de exigir la tarjeta?',
+      message: on
+          ? 'Los conductores sin la tarjeta aprobada del vehículo que usan no '
+                'podrán ${_vm.commissionStarted ? 'recibir ni aceptar' : 'aceptar'} '
+                'solicitudes. Hoy faltan ${missing ?? '…'}. Puedes apagarlo '
+                'cuando quieras.'
+          : 'Los conductores aprobados podrán trabajar sin la tarjeta '
+                'aprobada. Las tarjetas enviadas no se pierden.',
+      action: on ? 'Exigir' : 'Dejar de exigir',
+    );
+  }
+
+  Future<void> _toggleClients(bool on) => _toggle(
+    command: _vm.setClientRequirement,
+    on: on,
+    title: on
+        ? '¿Exigir la validación a los clientes?'
+        : '¿Dejar de exigir la validación?',
+    message: on
+        ? 'Los clientes sin identidad validada no podrán pedir viajes. '
+              'Puedes apagarlo cuando quieras.'
+        : 'Los clientes podrán pedir viajes sin validar su identidad. Las '
+              'validaciones hechas y las pendientes no se pierden.',
+    action: on ? 'Exigir' : 'Dejar de exigir',
+  );
+
+  /// "Encendida" o "Apagada"; mientras cambia, la carga.
+  Widget _state(bool? on, Command<void> command) {
+    if (command.running || on == null) {
+      return const SizedBox.square(
+        dimension: 22,
+        child: CircularProgressIndicator(strokeWidth: 2.4),
+      );
+    }
+    return on
+        ? const StatusTag('Encendida', color: AppColores.primary)
+        : const StatusTag('Apagada');
+  }
+
+  Widget _requirements() {
+    final card = _vm.program?.requiresCard;
+    final clients = _vm.clientRequirement;
+    final missing = _vm.missingCards;
+    final busy =
+        _vm.setCardRequirement.running || _vm.setClientRequirement.running;
+    return SeccionAgrupada(
+      titulo: 'Exigencias',
+      children: [
+        FilaOpcion(
+          icono: Icons.credit_card_outlined,
+          titulo: 'Exigir tarjeta de propiedad',
+          subtitulo: [
+            switch (missing) {
+              null => 'Contando conductores sin tarjeta…',
+              1 => '1 conductor sin tarjeta aprobada.',
+              _ => '$missing conductores sin tarjeta aprobada.',
+            },
+            'Enciéndela al subir la versión mínima a la versión nueva.',
+          ].join(' '),
+          trailing: _state(card, _vm.setCardRequirement),
+          onTap: card == null || busy ? null : () => _toggleCard(!card),
+        ),
+        FilaOpcion(
+          icono: Icons.verified_user_outlined,
+          titulo: 'Exigir validación a clientes',
+          subtitulo: 'Enciéndela unas 6 h después de subir la versión mínima.',
+          trailing: _state(clients, _vm.setClientRequirement),
+          onTap: clients == null || busy
+              ? null
+              : () => _toggleClients(!clients),
+        ),
+      ],
+    );
+  }
+
   Future<void> _logout() async {
     final confirmed = await mostrarConfirmacion(
       context,
@@ -264,6 +387,8 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                 ),
                 const SizedBox(height: 18),
                 _commission(),
+                const SizedBox(height: 18),
+                _requirements(),
                 const SizedBox(height: 18),
                 SeccionAgrupada(
                   titulo: 'Sesión',

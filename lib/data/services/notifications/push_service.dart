@@ -116,6 +116,12 @@ String? payloadFor(Map<String, dynamic> data) {
   final solicitudId = '${data['solicitudId'] ?? ''}';
   if (tipo == 'nueva_solicitud') return 'nueva_solicitud:$solicitudId';
   if (tipo == 'promo') return 'promo:${data['promocionId'] ?? ''}';
+  if (tipo == 'solicitud_admin' || tipo == 'solicitud_sin_aceptar') {
+    return 'admin_conductores';
+  }
+  if (tipo == 'identidad_por_revisar' && data['rol'] == 'cliente') {
+    return '$tipo:cliente';
+  }
   if (tipo == 'membresia_por_vencer' ||
       tipo == 'recarga_acreditada' ||
       tipo.startsWith('identidad_')) {
@@ -736,8 +742,11 @@ class PushService {
   /// la app estaba en primer plano — el otro camino (background/terminado)
   /// no se toca: ese listener no corre con la app cerrada, así que ahí el
   /// push de FCM sigue siendo el único aviso.
-  static const Set<String> _typesWithOwnAlert = {
-    'solicitud_conductor',
+  ///
+  /// `solicitud_conductor` no va: el listener solo ve las fotos de identidad,
+  /// y quien ya está validado envía "Ser conductor" sin ellas (004 RF-18).
+  @visibleForTesting
+  static const Set<String> typesWithOwnAlert = {
     'reporte',
     'emergencia',
     'soporte_chat',
@@ -786,7 +795,7 @@ class PushService {
             SupportAlertsService.instance.isChatOpen);
     if (!chatALaVista) unawaited(_saveAndRefreshInbox(message));
 
-    if (_typesWithOwnAlert.contains(type)) {
+    if (typesWithOwnAlert.contains(type)) {
       return;
     }
 

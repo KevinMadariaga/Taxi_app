@@ -40,10 +40,16 @@ class TripFirestoreService {
         test: (e) => e is FirebaseException && e.code == 'permission-denied',
       );
 
-  /// `null` si el documento no existe.
+  /// `null` si el documento no existe o ya es de otro: las reglas niegan
+  /// también la lectura de uno borrado. Sin red lanza.
   Future<Trip?> find(String tripId) async {
-    final data = (await _trip(tripId).get()).data();
-    return data == null ? null : parse(tripId, data);
+    try {
+      final data = (await _trip(tripId).get()).data();
+      return data == null ? null : parse(tripId, data);
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') return null;
+      rethrow;
+    }
   }
 
   /// Su viaje sin terminar. Ni uno programado ni una búsqueda con "Avísame"
@@ -89,9 +95,16 @@ class TripFirestoreService {
           parse(doc.id, doc.data()),
           // El servidor la renueva al activar uno programado.
           requestedAt: (doc.data()['createdAt'] as Timestamp?)?.toDate(),
+          offerCount: _pendingOffers(doc.data()['contraofertas']),
         ),
     ];
   }
+
+  static int _pendingOffers(Object? offers) => offers is Map
+      ? offers.values
+            .where((o) => o is Map && o['estado'] == 'pendiente_cliente')
+            .length
+      : 0;
 
   /// Se filtra aquí y no en la consulta: los viajes viejos guardaron el estado
   /// de otras formas.

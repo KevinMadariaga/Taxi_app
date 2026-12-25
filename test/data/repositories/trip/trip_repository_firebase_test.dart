@@ -280,6 +280,9 @@ void main() {
       repo.watch('v1'),
       emitsError(isA<TripUnavailableException>()),
     );
+    // Al reabrir la app: no existe, que no es lo mismo que "sin conexión".
+    final found = await repo.find('v1');
+    expect(found, isA<Ok<Trip?>>().having((r) => r.value, 'viaje', isNull));
   });
 }
 
@@ -300,6 +303,12 @@ class _DeniedCollection extends Fake
 // ignore: subtype_of_sealed_class
 class _DeniedDoc extends Fake
     implements DocumentReference<Map<String, dynamic>> {
+  @override
+  Future<DocumentSnapshot<Map<String, dynamic>>> get([GetOptions? options]) =>
+      Future.error(
+        FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied'),
+      );
+
   @override
   Stream<DocumentSnapshot<Map<String, dynamic>>> snapshots({
     bool includeMetadataChanges = false,

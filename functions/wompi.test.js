@@ -255,13 +255,16 @@ test("cotizar sin la tarifa en el servidor falla en vez de inventarla", () => {
 });
 
 test("solo un conductor activado y no deshabilitado puede recargar (CA-33)", () => {
-  const validado = { identidad: "validada", saldo: 0 };
+  const validado = { identidad: "validada", activadoEn: 1, saldo: 0 };
   const perfil = { rol: "conductor" };
   const AHORA = Date.UTC(2026, 11, 22, 15);
   const vigente = { entradaEnVigor: { toMillis: () => AHORA - 1000 } };
   const r = (estado, p = perfil) => puedeRecargar(estado, p, vigente, "c1", AHORA);
   assert.deepEqual(r(validado), { ok: true });
   assert.deepEqual(r({ identidad: "en_revision" }), { ok: false, motivo: "no_habilitado" });
+  // Validado sin activar (004 CA-27).
+  assert.deepEqual(r({ ...validado, activadoEn: null }), { ok: false, motivo: "no_habilitado" });
+  assert.deepEqual(r({ identidad: "validada", saldo: 0 }), { ok: false, motivo: "no_habilitado" });
   assert.deepEqual(r(undefined), { ok: false, motivo: "no_habilitado" });
   assert.deepEqual(r({ ...validado, deshabilitado: true }), { ok: false, motivo: "no_habilitado" });
   // La copia en `conductores_estado` tarda: se mira también el perfil.
@@ -270,7 +273,7 @@ test("solo un conductor activado y no deshabilitado puede recargar (CA-33)", () 
 });
 
 test("fase previa: nadie recarga salvo el grupo de prueba desde su fecha (RF-54, RF-70, CA-46)", () => {
-  const validado = { identidad: "validada", saldo: 0 };
+  const validado = { identidad: "validada", activadoEn: 1, saldo: 0 };
   const perfil = { rol: "conductor" };
   const AHORA = Date.UTC(2026, 11, 22, 15);
   const ts = (ms) => ({ toMillis: () => ms });

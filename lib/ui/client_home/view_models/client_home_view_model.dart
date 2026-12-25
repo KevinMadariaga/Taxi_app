@@ -4,8 +4,10 @@ import 'package:flutter/foundation.dart';
 import 'package:taxi_app/core/constants/app_constants.dart';
 import 'package:taxi_app/core/utils/direccion_format.dart';
 import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
+import 'package:taxi_app/data/repositories/driver_status/driver_status_repository.dart';
 import 'package:taxi_app/data/repositories/external_apps/external_apps_repository.dart';
 import 'package:taxi_app/data/repositories/favorite_places/favorite_places_repository.dart';
+import 'package:taxi_app/data/repositories/identity/identity_repository.dart';
 import 'package:taxi_app/data/repositories/location/location_repository.dart';
 import 'package:taxi_app/data/repositories/session/session_repository.dart';
 import 'package:taxi_app/data/repositories/support_chat/support_chat_repository.dart';
@@ -13,6 +15,7 @@ import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
 import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
 import 'package:taxi_app/data/repositories/user/user_repository.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/domain/models/favorite_place.dart';
 import 'package:taxi_app/domain/models/pending_trip.dart';
 import 'package:taxi_app/utils/command.dart';
@@ -31,8 +34,12 @@ class ClientHomeViewModel extends ChangeNotifier {
     required TripRepository trips,
     required TripRequestRepository requests,
     required SupportChatRepository support,
+    required DriverStatusRepository status,
+    required IdentityRepository identity,
     String? initialUserId,
   }) : _auth = auth,
+       _status = status,
+       _identity = identity,
        _users = users,
        _session = session,
        _location = location,
@@ -63,6 +70,8 @@ class ClientHomeViewModel extends ChangeNotifier {
   final TripRepository _trips;
   final TripRequestRepository _requests;
   final SupportChatRepository _support;
+  final DriverStatusRepository _status;
+  final IdentityRepository _identity;
   bool _watchingSupport = false;
   final String? _initialUserId;
 
@@ -124,6 +133,17 @@ class ClientHomeViewModel extends ChangeNotifier {
   List<PendingTrip> get pendingTrips => _pendingTrips;
   List<PendingTrip> _pendingTrips = const [];
   StreamSubscription<List<PendingTrip>>? _pendingSub;
+
+  /// Identidad de la cuenta para la nota del inicio (004 RF-37); `null`
+  /// mientras carga. Sin red queda la última conocida.
+  IdentityState? get identityState => _identityState;
+  IdentityState? _identityState;
+  StreamSubscription<DriverStatus>? _identitySub;
+
+  /// `config/clientes.exigirIdentidad`: cambia el texto de la nota.
+  bool get identityRequired => _identityRequired;
+  bool _identityRequired = false;
+  StreamSubscription<bool>? _requirementSub;
 
   /// Último viaje terminado sin calificar; `null` si no hay o no se pudo
   /// consultar.
@@ -232,6 +252,14 @@ class ClientHomeViewModel extends ChangeNotifier {
         _pendingTrips = trips;
         _notify();
       });
+      _identitySub ??= _status.watch(uid).listen((value) {
+        _identityState = value.identity;
+        _notify();
+      }, onError: (Object _) {});
+      _requirementSub ??= _identity.watchClientRequirement().listen((on) {
+        _identityRequired = on;
+        _notify();
+      }, onError: (Object _) {});
     }
 
     final cached = await _session.cachedName();
@@ -348,6 +376,8 @@ class ClientHomeViewModel extends ChangeNotifier {
     if (_watchingSupport) _support.stopWatchingReplies();
     _nameSub?.cancel();
     _pendingSub?.cancel();
+    _identitySub?.cancel();
+    _requirementSub?.cancel();
     // Sin `dispose()` de los Command: si alguno sigue corriendo, su
     // `notifyListeners` final reventaría.
     for (final c in [

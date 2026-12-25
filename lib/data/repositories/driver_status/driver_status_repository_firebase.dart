@@ -27,4 +27,14 @@ class DriverStatusRepositoryFirebase implements DriverStatusRepository {
   @override
   Future<Result<void>> terminateMemberships() =>
       guardResult(_service.terminateMemberships);
+
+  @override
+  Stream<Map<String, DriverStatus>> watchVerified() => _service.watchVerified();
+
+  @override
+  Stream<int> watchMissingCards() => _service.watchMissingCards();
+
+  @override
+  Future<Result<void>> setCardRequirement(bool on) =>
+      guardResult(() => _service.setCardRequirement(on));
 }

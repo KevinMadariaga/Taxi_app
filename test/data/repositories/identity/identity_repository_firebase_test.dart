@@ -4,6 +4,8 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taxi_app/data/repositories/identity/identity_repository_firebase.dart';
 import 'package:taxi_app/data/services/identity/identity_service.dart';
+import 'package:taxi_app/domain/models/driver_status.dart';
+import 'package:taxi_app/domain/models/identity_review.dart';
 import 'package:taxi_app/utils/app_exception.dart';
 import 'package:taxi_app/utils/result.dart';
 
@@ -31,11 +33,41 @@ void main() {
       isA<Ok<void>>(),
     );
     expect(await repo.withdraw(), isA<Ok<void>>());
+    expect(await repo.unlock('d1'), isA<Ok<void>>());
+    expect(await repo.approveRegistration('d1'), isA<Ok<void>>());
     expect(
-      await repo.approve(driverId: 'd1', submissionId: 'e1'),
+      await repo.rejectRegistration(
+        'd1',
+        reason: 'Placa',
+        part: RejectedPart.card,
+      ),
       isA<Ok<void>>(),
     );
-    expect(await repo.unlock('d1'), isA<Ok<void>>());
+    expect(await repo.setClientRequirement(true), isA<Ok<void>>());
+  });
+
+  test('aprobar devuelve IdentityApproval en Result.ok', () async {
+    final repo = repoWith(
+      (_, _) async => {
+        'identidad': 'validada',
+        'rol': 'conductor',
+        'activado': true,
+      },
+    );
+    final result = await repo.approve(
+      driverId: 'd1',
+      submissionId: 'e1',
+      seenRole: AccountRole.driver,
+    );
+    final approval = (result as Ok<IdentityApproval>).value;
+    expect(approval.activated, isTrue);
+    expect(approval.role, AccountRole.driver);
+  });
+
+  test('cambiar la llave sin red: Result.error y nada más', () async {
+    final repo = repoWith((_, _) async => throw functionsError('unavailable'));
+    final result = await repo.setClientRequirement(true);
+    expect((result as Error).error, isA<NoConnectionException>());
   });
 
   test(

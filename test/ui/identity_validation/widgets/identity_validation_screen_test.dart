@@ -6,7 +6,9 @@ import 'package:provider/provider.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/data/repositories/driver_status/driver_status_repository.dart';
 import 'package:taxi_app/data/repositories/identity/identity_repository.dart';
+import 'package:taxi_app/data/repositories/session/session_repository.dart';
 import 'package:taxi_app/domain/models/account_profile.dart';
+import 'package:taxi_app/domain/models/app_user.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/ui/core/widgets/app_button.dart';
@@ -108,7 +110,9 @@ void main() {
       ]) {
         expect(find.text(text), findsOneWidget, reason: text);
       }
-      expect(find.text('Autorizo el uso de mis fotos'), findsOneWidget);
+      expect(find.textContaining('mayor de edad'), findsNothing);
+      expect(find.byType(Checkbox), findsNothing);
+      expect(find.text('Autorizo y continuar'), findsOneWidget);
       expect(find.text('No autorizo'), findsOneWidget);
       // Sin autorizar no hay cámara (RF-9, CA-7).
       expect(find.textContaining('Tomar foto'), findsNothing);
@@ -158,9 +162,137 @@ void main() {
     expect(cameraOpened, 0);
   });
 
+  for (final role in [UserRole.driver, UserRole.client]) {
+    testWidgets('$role: sin casilla; "Autorizo y continuar" activo al '
+        'entrar (004 RF-12)', (tester) async {
+      fakes.session.cached = CachedSession(role: role);
+      await pump(tester);
+      expect(find.textContaining('mayor de edad'), findsNothing);
+      final button = find.widgetWithText(AppButton, 'Autorizo y continuar');
+      expect(tester.widget<AppButton>(button).onPressed, isNotNull);
+      await tapText(tester, 'Autorizo y continuar');
+      expect(identity.calls, ['consent:2026-12-24']);
+      expect(find.text('Tomar foto 1 de 3'), findsOneWidget);
+    });
+  }
+
+  group('cliente (004 RF-25)', () {
+    setUp(
+      () => fakes.session.cached = const CachedSession(role: UserRole.client),
+    );
+
+    for (final v in screenVariants) {
+      testWidgets('autorización con los textos del cliente $v', (tester) async {
+        await pump(tester, variant: v);
+        for (final text in [
+          'Valida tu identidad',
+          'Para cuidar a conductores y pasajeros, en Ride cada persona que '
+              'pide un viaje confirma que es la de su foto de perfil.',
+          'Te tomarás 3 fotos de tu cara con la cámara, en este momento. Un '
+              'administrador de Ride las comparará a ojo con tu foto de '
+              'perfil. No usamos reconocimiento facial automático.',
+          'Solo los administradores de Ride. No las ven los conductores ni '
+              'otros usuarios, y no las compartimos con nadie.',
+          'Borramos estas fotos en cuanto el administrador decide. Guardamos '
+              'tu foto de perfil aprobada mientras tengas tu cuenta.',
+          'Puedes retirar tu autorización cuando quieras desde Cuenta. Si lo '
+              'haces, borraremos las fotos y no podrás pedir viajes hasta '
+              'validarte de nuevo.',
+        ]) {
+          expect(find.text(text), findsOneWidget, reason: text);
+        }
+        expect(find.textContaining('mayor de edad'), findsNothing);
+        expect(find.textContaining(_forbidden), findsNothing);
+        expect(find.textContaining('solicitudes'), findsNothing);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('no autorizar: no puede pedir viajes y soporte como cliente', (
+      tester,
+    ) async {
+      await pump(tester);
+      await tapText(tester, 'No autorizo');
+      expect(
+        find.text('Sin autorización no podemos validarte'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'No tomaremos ni enviaremos ninguna foto. Sin validar tu identidad '
+          'no puedes pedir viajes, pero puedes seguir usando el resto de '
+          'Ride. Si tienes dudas, escríbenos por el chat de soporte.',
+        ),
+        findsOneWidget,
+      );
+      await tapText(tester, 'Escribir a soporte');
+      expect(
+        find.text('ruta ${RutasApp.soporteChat} {userType: cliente}'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('retirar, en revisión y validada', (tester) async {
+      await pump(
+        tester,
+        driver: const DriverStatus(
+          consented: true,
+          identity: IdentityState.inReview,
+        ),
+      );
+      expect(
+        find.text(
+          'Un administrador las comparará con tu foto de perfil y te '
+          'avisaremos cuando termine. Mientras tanto puedes usar Ride, pero '
+          'no pedir viajes.',
+        ),
+        findsOneWidget,
+      );
+      await tapText(tester, 'Retirar mi autorización');
+      expect(
+        find.text(
+          'Borraremos las fotos que enviaste para validar tu identidad. No '
+          'podrás pedir viajes hasta que vuelvas a autorizar y un '
+          'administrador te valide. Los intentos que ya usaste no se '
+          'recuperan.',
+        ),
+        findsOneWidget,
+      );
+      await tapText(tester, 'Cancelar');
+
+      status.emit(
+        const DriverStatus(consented: true, identity: IdentityState.verified),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Identidad validada'), findsOneWidget);
+      expect(find.text('Ya puedes pedir viajes.'), findsOneWidget);
+    });
+
+    testWidgets('rechazada por los datos: sin vehículo ni placa', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        driver: const DriverStatus(
+          consented: true,
+          identity: IdentityState.rejected,
+          lastRejection: IdentityRejection(
+            byPhotos: false,
+            reason: 'El nombre no coincide.',
+          ),
+        ),
+      );
+      expect(
+        find.textContaining('Corrige tus datos en Cuenta'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('placa'), findsNothing);
+    });
+  });
+
   testWidgets('autorizar lleva a las capturas', (tester) async {
     await pump(tester);
-    await tapText(tester, 'Autorizo el uso de mis fotos');
+    await tapText(tester, 'Autorizo y continuar');
     expect(identity.calls, ['consent:$identityConsentVersion']);
     expect(find.text('Tomar foto 1 de 3'), findsOneWidget);
     expectNoGallery(tester);
@@ -352,6 +484,7 @@ void main() {
       const verified = DriverStatus(
         consented: true,
         identity: IdentityState.verified,
+        isActivated: true,
       );
       await pump(tester, driver: inReview);
       expect(
@@ -376,12 +509,30 @@ void main() {
       expect(find.text('Ya puedes recibir solicitudes.'), findsOneWidget);
     });
 
+    testWidgets('validado sin el registro aprobado: no dice que ya puede', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        driver: const DriverStatus(
+          consented: true,
+          identity: IdentityState.verified,
+        ),
+      );
+      expect(
+        find.text('Para conducir, falta aprobar tu registro de conductor.'),
+        findsOneWidget,
+      );
+      expect(find.text('Ya puedes aceptar solicitudes.'), findsNothing);
+    });
+
     testWidgets('al activar la comisión cambia sin reiniciar', (tester) async {
       await pump(
         tester,
         driver: const DriverStatus(
           consented: true,
           identity: IdentityState.verified,
+          isActivated: true,
         ),
       );
       expect(find.text('Ya puedes aceptar solicitudes.'), findsOneWidget);
@@ -401,7 +552,7 @@ void main() {
     await tapText(tester, 'Retirar mi autorización');
     await tapText(tester, 'Retirar');
     expect(identity.calls, ['withdraw']);
-    expect(find.text('Autorizo el uso de mis fotos'), findsOneWidget);
+    expect(find.text('Autorizo y continuar'), findsOneWidget);
   });
 }
 

@@ -55,6 +55,7 @@ lib/
 │   ├── services/
 │   │   ├── startup/app_startup_service.dart            # Firebase, errores, mapas y permisos al arrancar
 │   │   ├── functions/callable.dart                     # llamar a una función invocable y leer su error
+│   │   ├── storage/photo_upload.dart                   # comprimir a WebP y subir (identidad y tarjeta)
 │   │   ├── firestore_fields.dart                       # leer campos que pueden faltar (texto, números, fechas)
 │   │   ├── auth/{firebase_auth,google_sign_in,apple_sign_in}_service.dart
 │   │   ├── user/{user_firestore,profile_image_storage}_service.dart
@@ -96,7 +97,8 @@ lib/
 │   │   ├── trip_request/{trip_request,driver_request}_firestore_service.dart  # lado cliente / lado conductor (aceptar y contraofertar: funciones)
 │   │   ├── driver_status/driver_status_firestore_service.dart  # conductores_estado y config/comision
 │   │   ├── wallet/wallet_service.dart                  # saldo, movimientos, recargas Wompi y ajustes
-│   │   └── identity/identity_service.dart              # validar identidad: capturas, envío y decisión
+│   │   ├── identity/identity_service.dart              # validar identidad: capturas, envío y decisión
+│   │   └── vehicle_card/vehicle_card_service.dart      # subir la tarjeta de propiedad y enviarla (tarjetaEnviar)
 │   └── repositories/
 │       ├── auth/auth_repository{,_firebase}.dart
 │       ├── user/user_repository{,_firebase}.dart
@@ -143,13 +145,15 @@ lib/
 │   │           managed_user,membership_payment,live_trip,admin_profile,
 │   │           trip,pending_trip,driver_pause,client_rating,penalty,pickup_code,waiting_countdown,server_clock,chat_message,
 │   │           payment_accounts,trip_report,app_suggestion,support_chat_summary,
-│   │           ad,promotion,day_stats,driver_status,wallet_movement,recharge,identity_review}.dart
+│   │           ad,promotion,day_stats,driver_status,wallet_movement,recharge,identity_review,
+│   │           vehicle_card}.dart
 │   └── use_cases/{sign_in,complete_profile,restore_session,resolve_startup,update_profile,create_trip}_use_case.dart
 ├── ui/
 │   ├── core/completed_trips_view_model.dart  # base de historial, ganancias y comentarios
 │   ├── core/trip_metrics.dart                # tiempo de llegada y Coordinates ↔ LatLng
 │   ├── core/membership_text.dart             # "30 días", "hace 2 h" (pagos de membresía viejos)
 │   ├── core/client_ratings.dart              # promedios de clientes leídos en la sesión
+│   ├── core/widgets/paged_list.dart          # lista de 10 en 10 (panel del administrador)
 │   ├── core/widgets/client_rating_badge.dart # "★ 4.8 (12)" o "Nuevo"
 │   ├── core/trip_route_math.dart             # distancias y avance sobre la ruta
 │   ├── core/vehicle_form.dart                # revisar los datos y elegir la foto de un vehículo
@@ -202,7 +206,7 @@ lib/
 │   │   ├── view_models/confirm_trip_view_model.dart
 │   │   └── widgets/{confirm_trip_screen,confirm_trip_submit_bar,route_map_card,
 │   │                route_stops_card,trip_options_row,
-│   │                comment_sheet,vehicle_type_sheet}.dart
+│   │                comment_sheet,vehicle_type_sheet,identity_required_dialog}.dart
 │   ├── trip_search/                          # "Buscando conductor"
 │   │   ├── view_models/trip_search_view_model.dart
 │   │   └── widgets/{trip_search_screen,trip_search_map,driver_glides,search_status_panel,
@@ -226,16 +230,18 @@ lib/
 │   ├── admin_home/                           # panel del administrador: mapa en vivo y pendientes
 │   │   ├── view_models/admin_home_view_model.dart
 │   │   └── widgets/{admin_home_screen,admin_live_view,admin_map,pending_list,
-│   │                admin_more_view,admin_navigation}.dart
+│   │                request_sheet,admin_more_view,admin_navigation}.dart
 │   ├── admin_users/                          # conductores y clientes
 │   │   ├── view_models/admin_users_view_model.dart
 │   │   └── widgets/{admin_users_view,managed_user_tile,client_sheet}.dart
-│   ├── admin_driver/                         # ficha del conductor: saldo, recargas, ajuste y pagos viejos
+│   ├── admin_driver/                         # ficha del conductor: validación, saldo, recargas, ajuste y pagos viejos
 │   │   ├── view_models/admin_driver_view_model.dart
-│   │   └── widgets/{admin_driver_screen,driver_account_section,payment_tile}.dart
-│   ├── admin_identity/                       # revisar validaciones de identidad
+│   │   └── widgets/{admin_driver_screen,validation_section,driver_account_section,
+│   │                payment_tile}.dart
+│   ├── admin_identity/                       # revisar identidad, registros y tarjetas de propiedad
 │   │   ├── view_models/admin_identity_view_model.dart
-│   │   └── widgets/{admin_identity_list_view,admin_identity_review_screen}.dart
+│   │   └── widgets/{admin_identity_list_view,admin_identity_review_screen,
+│   │                admin_vehicle_review_screen}.dart
 │   ├── admin_inbox/                          # reportes, mensajes de soporte y sugerencias
 │   │   ├── view_models/{admin_inbox,admin_chat}_view_model.dart
 │   │   └── widgets/{admin_inbox_screen,admin_chat_screen,inbox_tile}.dart
@@ -257,12 +263,15 @@ lib/
 │   ├── driver_wallet/                        # saldo del conductor y recargas
 │   │   ├── view_models/driver_wallet_view_model.dart
 │   │   └── widgets/{driver_wallet_screen,wallet_movement_tile}.dart
-│   ├── identity_validation/                  # validar identidad del conductor (cámara)
+│   ├── identity_validation/                  # validar identidad, cliente y conductor (cámara)
 │   │   ├── view_models/identity_validation_view_model.dart
 │   │   └── widgets/{identity_validation_screen,identity_status_banner}.dart
 │   ├── driver_registration/                  # "Ser conductor"
 │   │   ├── view_models/driver_registration_view_model.dart
 │   │   └── widgets/driver_registration_screen.dart
+│   ├── vehicle_card/                         # fotos de la tarjeta de propiedad (frente y reverso)
+│   │   ├── view_models/vehicle_card_view_model.dart
+│   │   └── widgets/vehicle_card_screen.dart
 │   ├── safety/                               # seguridad y contactos de emergencia
 │   │   ├── view_models/safety_view_model.dart
 │   │   └── widgets/safety_screen.dart
@@ -299,14 +308,14 @@ lib/
 │                    destination_search_box,favorites_section,
 │                    for_you_section,services_tab,ride_services,
 │                    home_bottom_nav_bar,advertise_business,
-│                    welcome_dialog,pending_trip_banner}.dart
+│                    welcome_dialog,pending_trip_banner,identity_note}.dart
 ├── routing/
 │   ├── app_routes.dart                        # rutas con nombre (los nombres: core/constants/rutas_app.dart)
 │   ├── startup_screen.dart                    # con qué pantalla abre la app
 │   └── notification_tap_handler.dart          # a qué pantalla va cada notificación
 ├── main.dart                                  # arrancar y armar la app
 └── utils/{command,result,app_exception,colombia_time,phone,contact_links}.dart
-test/domain/  test/data/  test/ui/{admin,admin_inbox,admin_ads,admin_promotions,admin_stats,admin_identity,core,driver_wallet,identity_validation,trip_history,driver_earnings,driver_comments,splash,startup_error,trip_summary,auth,account,vehicles,driver_registration,safety,support,client_home,driver_home,location_search,map_picker,confirm_trip,trip_search,client_trip,driver_trip,trip_chat}/  test/utils/
+test/domain/  test/data/  test/ui/{admin,admin_inbox,admin_ads,admin_promotions,admin_stats,admin_identity,core,driver_wallet,identity_validation,trip_history,driver_earnings,driver_comments,splash,startup_error,trip_summary,auth,account,vehicles,driver_registration,vehicle_card,safety,support,client_home,driver_home,location_search,map_picker,confirm_trip,trip_search,client_trip,driver_trip,trip_chat}/  test/utils/
 testing/fakes/fake_create_trip_use_case.dart
 testing/fakes/functions_error.dart              # error de una función invocable, para los fakes
 testing/fakes/fake_{admin_inbox,ads,promotions,stats,managed_user,membership,app_update,app_feedback,client_rating,driver_pause,app_info,notification_settings,support_chat,auth,user,session,location,favorite_places,recent_places,place_search,

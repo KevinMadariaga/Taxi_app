@@ -385,7 +385,7 @@ class SupportAlertsService {
         );
   }
 
-  /// Conductores que acaban de enviar sus fotos para validar su identidad
+  /// Clientes y conductores que acaban de enviar sus fotos para validar su identidad
   /// (spec 002): `conductores_estado` en revisión. Sin fotos ni enlaces en el
   /// aviso (RF-39); con la misma clave que el push del servidor, para no
   /// avisar dos veces.
@@ -401,8 +401,10 @@ class SupportAlertsService {
           (snap) {
             for (final change in snap.docChanges) {
               if (change.type != DocumentChangeType.added) continue;
-              final envio = change.doc.data()?['envio'];
-              if (envio is! Map) continue;
+              if (!avisaIdentidad(change.doc.data())) continue;
+              final data = change.doc.data()!;
+              final envio = data['envio'] as Map;
+              final esCliente = data['rolCuenta'] == 'cliente';
 
               // Los que ya esperaban al abrir el panel están en la lista.
               final ts = envio['enviadoEn'];
@@ -420,9 +422,15 @@ class SupportAlertsService {
 
               LocalNotificationsService.instance.showNotification(
                 id: idNotificacionDe('identidad_por_revisar', change.doc.id),
-                title: 'Nuevo conductor por validar',
-                body: 'Un conductor envió sus fotos para validar su identidad.',
-                payload: 'identidad_por_revisar',
+                title: esCliente
+                    ? 'Nuevo cliente por validar'
+                    : 'Nuevo conductor por validar',
+                body:
+                    '${esCliente ? 'Un cliente' : 'Un conductor'} envió sus '
+                    'fotos para validar su identidad.',
+                payload: esCliente
+                    ? 'identidad_por_revisar:cliente'
+                    : 'identidad_por_revisar',
                 push: AvisoPush('identidad_por_revisar', change.doc.id),
               );
             }
@@ -432,6 +440,10 @@ class SupportAlertsService {
           },
         );
   }
+
+  /// Un envío de fotos en revisión, de un cliente o un conductor (004 RF-18).
+  static bool avisaIdentidad(Map<String, dynamic>? data) =>
+      data?['envio'] is Map;
 
   void stopWatchingAdmin() {
     _adminSub?.cancel();

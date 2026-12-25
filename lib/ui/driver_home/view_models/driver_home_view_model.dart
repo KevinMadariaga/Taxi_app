@@ -22,6 +22,7 @@ import 'package:taxi_app/domain/models/account_profile.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
 import 'package:taxi_app/domain/models/driver_status.dart';
+import 'package:taxi_app/domain/models/vehicle_card.dart';
 import 'package:taxi_app/domain/models/open_trip_request.dart';
 import 'package:taxi_app/domain/models/wallet_movement.dart';
 import 'package:taxi_app/utils/app_exception.dart';
@@ -317,6 +318,47 @@ class DriverHomeViewModel extends ChangeNotifier {
       ? _status.identity
       : null;
 
+  /// Aviso del registro de conductor (004 RF-25): por enviar, en revisión o
+  /// por corregir; `null` con la aprobación, sin validar ni registro (lo dice
+  /// la alerta de identidad) o sin saberlo aún.
+  RegistrationState? get registrationAlert {
+    if (!_statusLoaded) return null;
+    return switch (_status.registrationState) {
+      final s &&
+          (RegistrationState.unconfirmed ||
+              RegistrationState.pending ||
+              RegistrationState.rejected) =>
+        s,
+      _ => null,
+    };
+  }
+
+  /// Motivo del rechazo del registro.
+  String? get registrationRejection => _status.registration?.rejection?.reason;
+
+  /// `config/comision.exigirTarjeta` (004 RF-38).
+  bool get requiresCard => _program.requiresCard;
+
+  /// `carro` o `moto`: el vehículo en uso.
+  String get vehicleType => isMoto ? 'moto' : 'carro';
+
+  /// Sin foto o modelo, antes de la tarjeta hay que completar el vehículo.
+  bool get isVehicleComplete => _profile?.isVehicleComplete ?? false;
+
+  /// Tarjeta del vehículo en uso de un conductor aprobado que no la tiene
+  /// aprobada con la placa del perfil (004 RF-41): la que está en revisión o
+  /// por corregir, o una sin enviar (`CardState.none`). `null` si la tiene o
+  /// aún no se sabe.
+  VehicleCard? get cardAlert {
+    if (!_statusLoaded || _profile == null) return null;
+    if (!_status.isActivated || _status.cardInUse) return null;
+    final card = _status.cards[vehicleType];
+    return switch (card?.state) {
+      CardState.inReview || CardState.rejected => card,
+      _ => VehicleCard(type: vehicleType),
+    };
+  }
+
   /// Su primera carrera no paga comisión (RF-58): se le dice antes de
   /// aceptar o contraofertar.
   bool get firstTripNotice =>
@@ -332,7 +374,9 @@ class DriverHomeViewModel extends ChangeNotifier {
 
   bool _onlineAt(DateTime now) {
     if (_suspended || !isConnected || !_programLoaded) return false;
-    if (_program.activeFor(_status, now)) return _status.canReceive(now);
+    if (_program.activeFor(_status, now)) {
+      return _status.canReceive(now, requiresCard: _program.requiresCard);
+    }
     final pause = _status.pausedUntil;
     return !_status.disabled && (pause == null || !pause.isAfter(now));
   }
@@ -921,10 +965,14 @@ class DriverHomeViewModel extends ChangeNotifier {
     return _position;
   }
 
-  /// Sin la identidad validada no se pregunta al servidor (002 RF-48); sin
-  /// estado conocido, sí: el servidor decide.
+  /// Sin la identidad validada, o con la tarjeta exigida y sin ella (004
+  /// RF-19), no se pregunta al servidor (002 RF-48); sin estado conocido,
+  /// sí: el servidor decide.
   Result<void>? get _identityBlock => switch (identityAlert) {
     final IdentityState state => Result.error(IdentityRequiredException(state)),
+    null when requiresCard && cardAlert != null => const Result.error(
+      CardRequiredException(),
+    ),
     null => null,
   };
 

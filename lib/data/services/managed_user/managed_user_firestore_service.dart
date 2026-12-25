@@ -1,17 +1,23 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:taxi_app/data/services/functions/callable.dart';
 import 'package:taxi_app/data/services/user/user_firestore_service.dart';
 import 'package:taxi_app/domain/models/admin_profile.dart';
 import 'package:taxi_app/domain/models/managed_user.dart';
+import 'package:taxi_app/utils/app_exception.dart';
 
 /// `usuarios` visto y modificado por el administrador.
 ///
 /// Las escrituras van en transacción: sin red fallan y se puede avisar. Un
 /// `set` suelto quedaba en cola y se aplicaba más tarde, después de ver el error.
 class ManagedUserFirestoreService {
-  ManagedUserFirestoreService({FirebaseFirestore? firestore})
-    : _db = firestore ?? FirebaseFirestore.instance;
+  ManagedUserFirestoreService({
+    FirebaseFirestore? firestore,
+    CallFunction? call,
+  }) : _db = firestore ?? FirebaseFirestore.instance,
+       _call = call;
 
   final FirebaseFirestore _db;
+  final CallFunction? _call;
 
   DocumentReference<Map<String, dynamic>> _doc(String uid) =>
       _db.collection('usuarios').doc(uid);
@@ -85,16 +91,18 @@ class ManagedUserFirestoreService {
   Future<void> _update(String uid, Map<String, dynamic> changes) =>
       _db.runTransaction((tx) async => tx.update(_doc(uid), changes));
 
-  /// Vuelve a ser cliente, sin membresía ni solicitud pendiente.
-  Future<void> removeDriver(String uid) => _update(uid, {
-    'rol': 'cliente',
-    // También la marca vieja: con ella seguía saliendo entre los conductores.
-    'tipoUsuario': 'cliente',
-    'solicitudConductor': false,
-    'membresia': '',
-    'servicioActivo': false,
-    'updatedAt': FieldValue.serverTimestamp(),
-  });
+  /// Vuelve a ser cliente, sin membresía, solicitud pendiente ni activación
+  /// (004 RF-35). Lo hace entero la función `quitarConductor`, con los mismos
+  /// valores de `usuarios` de antes; si falla, no cambia nada.
+  Future<void> removeDriver(String uid) => invokeFunction(
+    _call,
+    'quitarConductor',
+    {'uid': uid},
+    fallback: 'No se pudo quitar al conductor. Intenta de nuevo.',
+    mapError: (e) => e.code == 'not-found'
+        ? const AppException('La cuenta ya no existe.')
+        : null,
+  );
 
   /// No borra nada: la cuenta queda sin poder entrar.
   Future<void> disable(String uid, {required String adminId}) => _update(uid, {
@@ -104,6 +112,10 @@ class ManagedUserFirestoreService {
   });
 
   Future<void> enable(String uid) => _update(uid, {'deshabilitado': false});
+
+  /// Lo lee `tokensDeAdministradores` (functions/avisos_admin.js).
+  Future<void> setRequestAlerts(String adminId, {required bool all}) =>
+      _update(adminId, {'avisarSolicitudes': all});
 
   /// `administradores/{uid}` (viejo, puede no existir) con respaldo en
   /// `usuarios/{uid}`.
@@ -124,6 +136,7 @@ class ManagedUserFirestoreService {
       photoUrl: first([admin['foto'], user['foto'], user['fotoUrl']]),
       email: first([admin['email'], user['correo'], user['email']]),
       guild: first([admin['gremio']]),
+      notifyAllRequests: user['avisarSolicitudes'] != false,
     );
   }
 }

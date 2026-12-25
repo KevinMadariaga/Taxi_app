@@ -54,8 +54,15 @@ class TripRequestRepositoryFirebase implements TripRequestRepository {
   Future<Result<String?>> findActive(
     String clientId, {
     bool scheduled = false,
-  }) =>
-      _run('activa', () => _service.findActive(clientId, scheduled: scheduled));
+    bool onTripOnly = false,
+  }) => _run(
+    'activa',
+    () => _service.findActive(
+      clientId,
+      scheduled: scheduled,
+      onTripOnly: onTripOnly,
+    ),
+  );
 
   @override
   Stream<TripSearch?> watch(String requestId) => _service.watch(requestId);

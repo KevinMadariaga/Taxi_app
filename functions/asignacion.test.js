@@ -37,6 +37,7 @@ function motivoDe(fn) {
 
 const validado = (extra = {}) => ({
   identidad: "validada",
+  activadoEn: Date.UTC(2026, 11, 1),
   saldo: 10000,
   primeraCarreraUsada: "s0",
   fotoAprobadaUrl: "https://aprobada/foto.jpg",
@@ -173,6 +174,21 @@ test("pendiente de la fase previa completada: se suelta sin cobrar, también tra
 test("ningún rechazo por membresía", () => {
   assert.equal(MENSAJES.membresia, undefined);
   assert.equal(MENSAJES.identidad, "Valida tu identidad para aceptar solicitudes");
+});
+
+test("004: con la exigencia de tarjeta, sin la marca o con otra placa en el perfil → tarjeta (D-21)", () => {
+  assert.equal(MENSAJES.tarjeta, "Sube la tarjeta de propiedad de tu vehículo para aceptar solicitudes");
+  const config = { exigirTarjeta: true };
+  const perfil = { rol: "conductor", tipoVehiculo: "moto", placa: "abc 12d" };
+  const conMarca = validado({ tarjetaEnUso: true, tarjetas: { moto: { estado: "aprobada", placa: "ABC12D" } } });
+  for (const previa of [false, true]) {
+    assert.equal(motivoDe(() => revisarConductor({ estado: validado(), valor: 6000, ahora: AHORA, previa, config, perfil })).motivo, "tarjeta");
+    assert.equal(motivoDe(() => revisarConductor({ estado: conMarca, valor: 6000, ahora: AHORA, previa, config,
+      perfil: { ...perfil, placa: "XYZ99Z" } })).motivo, "tarjeta");
+    assert.doesNotThrow(() => revisarConductor({ estado: conMarca, valor: 6000, ahora: AHORA, previa, config, perfil }));
+    // Apagada: como hoy.
+    assert.doesNotThrow(() => revisarConductor({ estado: validado(), valor: 6000, ahora: AHORA, previa, config: {}, perfil }));
+  }
 });
 
 test("con otra carrera activa → carrera_activa (RF-56)", () => {

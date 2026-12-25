@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/data/repositories/admin_inbox/admin_inbox_repository.dart';
+import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
 import 'package:taxi_app/data/repositories/driver_presence/driver_presence_repository.dart';
 import 'package:taxi_app/data/repositories/driver_status/driver_status_repository.dart';
 import 'package:taxi_app/data/repositories/identity/identity_repository.dart';
@@ -10,17 +11,25 @@ import 'package:taxi_app/data/repositories/managed_user/managed_user_repository.
 import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
 import 'package:taxi_app/data/repositories/wallet/wallet_repository.dart';
 import 'package:taxi_app/domain/models/connected_driver.dart';
+import 'package:taxi_app/domain/models/driver_status.dart';
+import 'package:taxi_app/domain/models/identity_review.dart';
 import 'package:taxi_app/domain/models/live_trip.dart';
 import 'package:taxi_app/domain/models/managed_user.dart';
 import 'package:taxi_app/domain/models/recharge.dart';
+import 'package:taxi_app/utils/command.dart';
 import 'package:taxi_app/utils/result.dart';
 
-enum MapFilter { all, free, onTrip }
+enum MapFilter { all, requests, free, onTrip }
 
 /// Lo que espera al administrador, de lo más a lo menos urgente.
 enum PendingKind {
   waitingTrips,
-  identity,
+
+  /// Fotos, registros y tarjetas por validar.
+  drivers,
+
+  /// Fotos de clientes por validar.
+  clients,
 
   /// Recargas de Wompi por revisar, con segundo pago o revertidas.
   payments,
@@ -36,6 +45,7 @@ enum PendingKind {
 /// atención.
 class AdminHomeViewModel extends ChangeNotifier {
   AdminHomeViewModel({
+    required AuthRepository auth,
     required ManagedUserRepository users,
     required DriverPresenceRepository presence,
     required TripRepository trips,
@@ -44,9 +54,21 @@ class AdminHomeViewModel extends ChangeNotifier {
     required WalletRepository wallet,
     required DriverStatusRepository status,
     DateTime Function()? now,
-  }) : _trips = trips,
+  }) : _repository = users,
+       _status = status,
+       _trips = trips,
        _inbox = inbox,
        _now = now ?? DateTime.now {
+    final adminId = _adminId = auth.currentUserId ?? '';
+    setClientDisabled = Command1(
+      (change) =>
+          users.setDisabled(change.user.id, change.disabled, adminId: adminId),
+    );
+    setRequestAlerts = Command1((all) async {
+      final result = await users.setRequestAlerts(adminId, all: all);
+      if (result is Ok) _notifyAllRequests = all;
+      return result;
+    })..addListener(notifyListeners);
     _listen(users.watchDrivers(), (value) {
       _users = value;
       _usersLoaded = true;
@@ -55,7 +77,7 @@ class AdminHomeViewModel extends ChangeNotifier {
     for (final kind in InboxKind.values) {
       _listen(inbox.watch(kind), (count) => _counts[kind] = count);
     }
-    _listen(identity.watchPending(), (value) => _identity = value.length);
+    _listen(identity.watchPending(), (value) => _identity = value);
     _listen(wallet.watchFlagged(), (value) => _flagged = value);
     _listen(status.watchPendingReview(), (value) => _charges = value);
     inbox.startAlerts();
@@ -66,6 +88,8 @@ class AdminHomeViewModel extends ChangeNotifier {
   static const _refresh = Duration(seconds: 30);
   static const _retry = Duration(minutes: 2);
 
+  final ManagedUserRepository _repository;
+  final DriverStatusRepository _status;
   final TripRepository _trips;
   final AdminInboxRepository _inbox;
   final DateTime Function() _now;
@@ -81,8 +105,8 @@ class AdminHomeViewModel extends ChangeNotifier {
   List<LiveTrip> _live = const [];
   final _counts = <InboxKind, int>{};
 
-  /// Conductores por validar; `null` hasta que llegan.
-  int? _identity;
+  /// Fotos, registros y tarjetas por revisar; `null` hasta que llegan.
+  List<IdentityReview>? _identity;
   List<Recharge>? _flagged;
   List<String>? _charges;
 
@@ -107,6 +131,7 @@ class AdminHomeViewModel extends ChangeNotifier {
       );
 
   Future<void> _loadTrips() async {
+    unawaited(loadAlerts());
     if (_loading) return;
     _loading = true;
     final result = await _trips.findLive();
@@ -161,11 +186,75 @@ class AdminHomeViewModel extends ChangeNotifier {
   int get freeCount => _free.length;
   int get onTripCount => _onTrip.length;
 
+  /// Las solicitudes que buscan conductor ahora.
+  List<LiveTrip> get requests => [
+    for (final trip in _live)
+      if (trip.isSearching) trip,
+  ];
+
+  bool _shows(MapFilter kind) => _filter == MapFilter.all || _filter == kind;
+
   List<ConnectedDriver> get visibleDrivers =>
-      _filter == MapFilter.onTrip ? const [] : _free;
+      _shows(MapFilter.free) ? _free : const [];
 
   List<LiveTrip> get visibleTrips =>
-      _filter == MapFilter.free ? const [] : _onTrip;
+      _shows(MapFilter.onTrip) ? _onTrip : const [];
+
+  /// Con otro filtro quedan solo las que nadie ha aceptado.
+  List<LiveTrip> get visibleRequests =>
+      _shows(MapFilter.requests) ? requests : waitingTrips;
+
+  /// `null` si ya no busca: la aceptaron o se canceló.
+  LiveTrip? requestOf(String tripId) =>
+      requests.where((r) => r.trip.id == tripId).firstOrNull;
+
+  /// Si el cliente que pide ya validó su identidad.
+  Stream<bool> watchVerified(String userId) => _status
+      .watch(userId)
+      .map((status) => status.identity == IdentityState.verified);
+
+  /// La ficha de un cliente; `null` si no se pudo leer o ya no existe.
+  Future<ManagedUser?> findUser(String userId) async {
+    try {
+      return await _repository
+          .watch(userId)
+          .first
+          .timeout(const Duration(seconds: 15));
+    } catch (e, st) {
+      ErrorReporter.report(e, st, reason: 'ficha del cliente');
+      return null;
+    }
+  }
+
+  late final Command1<void, ({ManagedUser user, bool disabled})>
+  setClientDisabled;
+
+  // ── Avisos de solicitudes ─────────────────────────────────────────────
+
+  bool? _notifyAllRequests;
+
+  /// Avisarle cada solicitud nueva o solo las que nadie acepta; `null` hasta
+  /// que llega.
+  bool? get notifyAllRequests => _notifyAllRequests;
+
+  late final Command1<void, bool> setRequestAlerts;
+
+  late final String _adminId;
+  bool _loadingAlerts = false;
+
+  /// Si aún no se sabe, se vuelve a leer: con cada lectura de los viajes y al
+  /// abrir "Más".
+  Future<void> loadAlerts() async {
+    if (_notifyAllRequests != null || _loadingAlerts) return;
+    _loadingAlerts = true;
+    final result = await _repository.adminProfile(_adminId);
+    _loadingAlerts = false;
+    if (_disposed || _notifyAllRequests != null) return;
+    if (result case Ok(:final value)) {
+      _notifyAllRequests = value.notifyAllRequests;
+      notifyListeners();
+    }
+  }
 
   /// Los que nadie ha aceptado, del que más lleva esperando al que menos. Se
   /// ven con cualquier filtro.
@@ -201,9 +290,15 @@ class AdminHomeViewModel extends ChangeNotifier {
 
   int get messages => _counts[InboxKind.messages] ?? 0;
 
+  int _reviewsOf(ReviewFilter filter) => filter.count(_identity ?? const []);
+
+  /// Todo lo que hay en "Por validar".
+  int get reviewCount => _identity?.length ?? 0;
+
   int countOf(PendingKind kind) => switch (kind) {
     PendingKind.waitingTrips => waitingTrips.length,
-    PendingKind.identity => _identity ?? 0,
+    PendingKind.drivers => _reviewsOf(ReviewFilter.drivers),
+    PendingKind.clients => _reviewsOf(ReviewFilter.clients),
     PendingKind.payments => flaggedRecharges.length,
     PendingKind.charges => chargeDrivers.length,
     PendingKind.reports => _counts[InboxKind.reports] ?? 0,
@@ -234,6 +329,7 @@ class AdminHomeViewModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _timer?.cancel();
+    setRequestAlerts.removeListener(notifyListeners);
     for (final subscription in _subscriptions) {
       subscription.cancel();
     }

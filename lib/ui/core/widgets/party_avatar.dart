@@ -16,7 +16,7 @@ class PartyAvatar extends StatelessWidget {
   final String photoUrl;
   final double radius;
 
-  static String _initials(String name) {
+  static String initials(String name) {
     final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty);
     if (parts.isEmpty) return '?';
     final last = parts.length > 1 ? parts.last[0] : '';
@@ -37,7 +37,7 @@ class PartyAvatar extends StatelessWidget {
         child: hasPhoto
             ? null
             : Text(
-                _initials(name),
+                initials(name),
                 style: TextStyle(
                   color: AppColores.brand900,
                   fontWeight: FontWeight.w800,

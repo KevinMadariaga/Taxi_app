@@ -42,6 +42,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     isDriver: widget.isDriver,
     updateProfile: context.read(),
     status: context.read(),
+    requests: context.read(),
   );
 
   late final _initial = _vm.initialForm;
@@ -90,7 +91,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           textAlign: TextAlign.center,
         ),
         content: Text(
-          _vm.commissionMode
+          !widget.isDriver
+              ? 'Si cambias tu foto, no podrás pedir viajes hasta que un '
+                    'administrador apruebe la nueva y valide tu identidad '
+                    'otra vez.'
+              : _vm.commissionMode
               ? 'Si cambias tu foto, dejarás de recibir solicitudes hasta que '
                     'un administrador apruebe la nueva y tendrás que validar '
                     'tu identidad otra vez. Mientras tanto, los clientes '
@@ -102,7 +107,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         ),
         actions: [
           DialogActions(
-            action: 'Continuar',
+            action: widget.isDriver ? 'Continuar' : 'Cambiar foto',
             onCancel: () => Navigator.of(ctx).pop(false),
             onAction: () => Navigator.of(ctx).pop(true),
           ),

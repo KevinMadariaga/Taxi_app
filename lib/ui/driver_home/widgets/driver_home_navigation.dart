@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:taxi_app/domain/models/account_profile.dart';
 import 'package:taxi_app/ui/account/widgets/edit_profile_screen.dart';
+import 'package:taxi_app/ui/driver_registration/widgets/driver_registration_screen.dart';
 import 'package:taxi_app/ui/driver_trip/widgets/driver_trip_screen.dart';
+import 'package:taxi_app/ui/vehicles/widgets/vehicles_screen.dart';
 import 'package:taxi_app/widgets/intermediate_transition_view.dart';
 
 /// Pantallas a las que se va desde el inicio del conductor.
@@ -18,6 +20,14 @@ abstract final class DriverHomeNavigation {
     context,
     EditProfileScreen(userId: userId, profile: profile, isDriver: true),
   );
+
+  /// "Ser conductor", desde el aviso del registro (004 RF-25).
+  static Future<void> toDriverRegistration(BuildContext context) =>
+      _push(context, const DriverRegistrationScreen());
+
+  /// "Mis vehículos", para completar el que está en uso.
+  static Future<void> toVehicles(BuildContext context) =>
+      _push(context, const VehiclesScreen());
 
   /// Entra al viaje REEMPLAZANDO el inicio. Si quedara montado debajo, sus
   /// escuchas seguirían vivas y sus diálogos de GPS o de saldo podrían salir

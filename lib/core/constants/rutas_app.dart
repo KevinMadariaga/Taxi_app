@@ -37,6 +37,10 @@ class RutasApp {
   /// "Validar identidad" del conductor (spec 002).
   static const String validarIdentidad = '/conductor/validar-identidad';
 
+  /// Fotos de la tarjeta de propiedad del vehículo que ya tiene, enviadas
+  /// solas (spec 004, RF-41). Args: `tipo` (`carro` o `moto`).
+  static const String tarjetaPropiedad = '/conductor/tarjeta-propiedad';
+
   // Pantallas de la sección "Ayuda" del cliente.
 
   /// Chat de soporte (en vivo con el asesor). Argumento opcional

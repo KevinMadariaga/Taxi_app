@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/core/helpers/responsive_helper.dart';
 import 'package:taxi_app/domain/models/create_trip_outcome.dart';
 import 'package:taxi_app/utils/app_exception.dart';
@@ -9,6 +12,7 @@ import 'package:taxi_app/utils/result.dart';
 import 'package:taxi_app/ui/confirm_trip/view_models/confirm_trip_view_model.dart';
 import 'package:taxi_app/core/theme/control_colors.dart';
 import 'package:taxi_app/ui/core/widgets/dialog_actions.dart';
+import 'identity_required_dialog.dart';
 import 'vehicle_type_sheet.dart';
 
 /// Botón "Buscar conductor" a todo el ancho. Pago y nota viven en
@@ -62,6 +66,24 @@ class ConfirmTripSubmitBar extends StatelessWidget {
                     // silencio a un viaje distinto del que acaba de armar.
                     final continuar = await _confirmarViajeEnCurso(context);
                     if (continuar == true) onCreated(requestId);
+                  case Ok(value: TripNeedsIdentity(:final state)):
+                    // Lo elegido sigue en el ViewModel: al volver está igual.
+                    final navigator = Navigator.of(context);
+                    switch (await showIdentityRequiredDialog(context, state)) {
+                      case IdentityDialogChoice.validate:
+                        unawaited(
+                          navigator.pushNamed(RutasApp.validarIdentidad),
+                        );
+                      case IdentityDialogChoice.support:
+                        unawaited(
+                          navigator.pushNamed(
+                            RutasApp.soporteChat,
+                            arguments: {'userType': 'cliente'},
+                          ),
+                        );
+                      case null:
+                        break;
+                    }
                   case Error(:final error):
                     messenger.showSnackBar(
                       SnackBar(

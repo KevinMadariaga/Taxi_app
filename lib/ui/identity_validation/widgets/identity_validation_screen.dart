@@ -15,9 +15,11 @@ import 'package:taxi_app/widgets/ajustes_ui.dart';
 
 import '../view_models/identity_validation_view_model.dart';
 
-/// "Validar identidad" del conductor (spec 002): autorización, foto de perfil
-/// propia, 3 fotos de frente con la cámara (sin galería) y el estado de la
-/// revisión. No tiene campos de texto: el teclado nunca se abre aquí.
+/// "Validar identidad" del conductor (spec 002) y del cliente (004):
+/// autorización (sin casilla, 004 RF-12), foto de perfil propia, 3 fotos de
+/// frente con la cámara (sin galería) y el estado de la revisión. Los textos
+/// van por el modo de la cuenta (004 RF-15). No tiene campos de texto: el
+/// teclado nunca se abre aquí.
 class IdentityValidationScreen extends StatefulWidget {
   const IdentityValidationScreen({super.key, this.takePhoto});
 
@@ -35,6 +37,7 @@ class _IdentityValidationScreenState extends State<IdentityValidationScreen> {
     status: context.read(),
     identity: context.read(),
     users: context.read(),
+    session: context.read(),
     takePhoto: widget.takePhoto,
   );
 
@@ -50,9 +53,10 @@ class _IdentityValidationScreenState extends State<IdentityValidationScreen> {
     super.dispose();
   }
 
-  void _toSupport() => Navigator.of(
-    context,
-  ).pushNamed(RutasApp.soporteChat, arguments: {'userType': 'conductor'});
+  void _toSupport() => Navigator.of(context).pushNamed(
+    RutasApp.soporteChat,
+    arguments: {'userType': _vm.isClient ? 'cliente' : 'conductor'},
+  );
 
   Future<void> _decline() async {
     final support = await showDialog<bool>(
@@ -63,7 +67,12 @@ class _IdentityValidationScreenState extends State<IdentityValidationScreen> {
           textAlign: TextAlign.center,
         ),
         content: Text(
-          _vm.commissionMode
+          _vm.isClient
+              ? 'No tomaremos ni enviaremos ninguna foto. Sin validar tu '
+                    'identidad no puedes pedir viajes, pero puedes seguir '
+                    'usando el resto de Ride. Si tienes dudas, escríbenos por '
+                    'el chat de soporte.'
+              : _vm.commissionMode
               ? 'No tomaremos ni enviaremos ninguna foto, y sin validar tu '
                     'identidad no recibirás solicitudes. Puedes seguir usando '
                     'tu cuenta, tu historial y el modo cliente. Si tienes '
@@ -97,7 +106,11 @@ class _IdentityValidationScreenState extends State<IdentityValidationScreen> {
         ),
         content: Text(
           'Borraremos las fotos que enviaste para validar tu identidad. No '
-          '${_vm.commissionMode ? 'recibirás' : 'podrás aceptar'} solicitudes '
+          '${_vm.isClient
+              ? 'podrás pedir viajes'
+              : _vm.commissionMode
+              ? 'recibirás solicitudes'
+              : 'podrás aceptar solicitudes'} '
           'hasta que vuelvas a autorizar y un administrador te valide. Los '
           'intentos que ya usaste no se recuperan.',
           textAlign: TextAlign.center,
@@ -130,8 +143,11 @@ class _IdentityValidationScreenState extends State<IdentityValidationScreen> {
     if (uid == null || account == null) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            EditProfileScreen(userId: uid, profile: account, isDriver: true),
+        builder: (_) => EditProfileScreen(
+          userId: uid,
+          profile: account,
+          isDriver: !_vm.isClient,
+        ),
       ),
     );
     if (mounted) await _vm.reloadAccount();
@@ -200,6 +216,66 @@ class _IdentityValidationScreenState extends State<IdentityValidationScreen> {
   // ── Pasos ────────────────────────────────────────────────────────────────
 
   List<Widget> _consent() => [
+    if (_vm.isClient) ..._clientConsentText() else ..._driverConsentText(),
+    if (_vm.consent.result case Error(:final error)) _ErrorText('$error'),
+    AppButton(
+      label: 'Autorizo y continuar',
+      loading: _vm.consent.running,
+      onPressed: _vm.consent.execute,
+    ),
+    AppButton(
+      label: 'No autorizo',
+      secondary: true,
+      onPressed: _vm.consent.running ? null : _decline,
+    ),
+  ];
+
+  /// 004 RF-25: para qué, qué haremos, quién las ve, cuánto y cómo retirar.
+  List<Widget> _clientConsentText() => const [
+    _Header(
+      icon: Icons.verified_user_outlined,
+      title: 'Valida tu identidad',
+      message:
+          'Para cuidar a conductores y pasajeros, en Ride cada persona que '
+          'pide un viaje confirma que es la de su foto de perfil.',
+    ),
+    _Card(
+      children: [
+        _Point(
+          icon: Icons.photo_camera_front_outlined,
+          title: 'Qué haremos',
+          text:
+              'Te tomarás 3 fotos de tu cara con la cámara, en este momento. '
+              'Un administrador de Ride las comparará a ojo con tu foto de '
+              'perfil. No usamos reconocimiento facial automático.',
+        ),
+        _Point(
+          icon: Icons.visibility_outlined,
+          title: 'Quién las ve',
+          text:
+              'Solo los administradores de Ride. No las ven los conductores ni '
+              'otros usuarios, y no las compartimos con nadie.',
+        ),
+        _Point(
+          icon: Icons.delete_outline_rounded,
+          title: 'Cuánto se guardan',
+          text:
+              'Borramos estas fotos en cuanto el administrador decide. '
+              'Guardamos tu foto de perfil aprobada mientras tengas tu cuenta.',
+        ),
+        _Point(
+          icon: Icons.undo_rounded,
+          title: 'Retirar tu autorización',
+          text:
+              'Puedes retirar tu autorización cuando quieras desde Cuenta. Si '
+              'lo haces, borraremos las fotos y no podrás pedir viajes hasta '
+              'validarte de nuevo.',
+        ),
+      ],
+    ),
+  ];
+
+  List<Widget> _driverConsentText() => [
     const _Header(
       icon: Icons.verified_user_outlined,
       title: 'Validar tu identidad',
@@ -249,17 +325,6 @@ class _IdentityValidationScreenState extends State<IdentityValidationScreen> {
                 'lo será también para recibirlas. Si te validas ahora, no '
                 'tendrás que hacer nada más cuando lo sea.',
     ),
-    if (_vm.consent.result case Error(:final error)) _ErrorText('$error'),
-    AppButton(
-      label: 'Autorizo el uso de mis fotos',
-      loading: _vm.consent.running,
-      onPressed: _vm.consent.execute,
-    ),
-    AppButton(
-      label: 'No autorizo',
-      secondary: true,
-      onPressed: _vm.consent.running ? null : _decline,
-    ),
   ];
 
   List<Widget> _profilePhoto() => [
@@ -285,7 +350,11 @@ class _IdentityValidationScreenState extends State<IdentityValidationScreen> {
     return [
       if (_vm.rejection case final rejection?
           when _vm.identity == IdentityState.rejected)
-        _RejectionCard(rejection: rejection, attemptsLeft: _vm.attemptsLeft),
+        _RejectionCard(
+          rejection: rejection,
+          attemptsLeft: _vm.attemptsLeft,
+          isClient: _vm.isClient,
+        ),
       const _Header(
         icon: Icons.photo_camera_front_outlined,
         title: 'Toma 3 fotos de tu cara',
@@ -348,7 +417,11 @@ class _IdentityValidationScreenState extends State<IdentityValidationScreen> {
       title: 'Tus fotos están en revisión',
       message:
           'Un administrador las comparará con tu foto de perfil y te '
-          'avisaremos cuando termine. ${_vm.commissionMode ? 'Mientras tanto no recibes solicitudes.' : 'Mientras tanto te siguen llegando solicitudes, pero no puedes aceptarlas.'}',
+          'avisaremos cuando termine. ${_vm.isClient
+              ? 'Mientras tanto puedes usar Ride, pero no pedir viajes.'
+              : _vm.commissionMode
+              ? 'Mientras tanto no recibes solicitudes.'
+              : 'Mientras tanto te siguen llegando solicitudes, pero no puedes aceptarlas.'}',
     ),
     AppButton(label: 'Entendido', onPressed: () => Navigator.pop(context)),
   ];
@@ -382,7 +455,11 @@ class _IdentityValidationScreenState extends State<IdentityValidationScreen> {
     _Header(
       icon: Icons.verified_rounded,
       title: 'Identidad validada',
-      message: _vm.commissionMode
+      message: _vm.isClient
+          ? 'Ya puedes pedir viajes.'
+          : !_vm.isActivated
+          ? 'Para conducir, falta aprobar tu registro de conductor.'
+          : _vm.commissionMode
           ? 'Ya puedes recibir solicitudes.'
           : 'Ya puedes aceptar solicitudes.',
     ),
@@ -620,10 +697,17 @@ class _Slot extends StatelessWidget {
 
 /// Motivo del rechazo, intentos y cómo corregir, sin acusar (RF-19).
 class _RejectionCard extends StatelessWidget {
-  const _RejectionCard({required this.rejection, required this.attemptsLeft});
+  const _RejectionCard({
+    required this.rejection,
+    required this.attemptsLeft,
+    required this.isClient,
+  });
 
   final IdentityRejection rejection;
   final int attemptsLeft;
+
+  /// Al cliente no se le habla de vehículo ni placa (004 RF-14).
+  final bool isClient;
 
   @override
   Widget build(BuildContext context) {
@@ -648,6 +732,9 @@ class _RejectionCard extends StatelessWidget {
           rejection.byPhotos
               ? 'Toma las fotos de nuevo siguiendo las indicaciones. Si tu '
                     'foto de perfil no se ve bien, cámbiala primero.'
+              : isClient
+              ? 'Corrige tus datos en Cuenta y envía las fotos de nuevo. Este '
+                    'rechazo no gastó un intento.'
               : 'Corrige tus datos, tu vehículo o tu placa en Cuenta y envía '
                     'las fotos de nuevo. Este rechazo no gastó un intento.',
           style: TextStyle(height: 1.35, color: palette.textSecondary),

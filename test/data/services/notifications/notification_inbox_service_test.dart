@@ -50,33 +50,45 @@ void main() {
     expect(bandeja.items.value.any((a) => a.id == 'r' || a.id == 'v'), false);
   });
 
-  test('solo guarda soporte, reportes y promociones', () async {
-    final bandeja = NotificationInboxService.instance;
-    for (final type in [
-      'nueva_solicitud',
-      'trip_status_change',
-      'trip_chat_message',
-      'conductor_cerca',
-      'membresia_activada',
-    ]) {
-      await guardar(type, type: type);
-    }
-    for (final type in [
-      'soporte_chat_respuesta',
-      'soporte_chat',
-      'reporte',
-      'promo',
-    ]) {
-      await guardar(type, type: type);
-    }
-    await bandeja.load();
-    expect(bandeja.items.value.map((a) => a.type).toSet(), {
-      'soporte_chat_respuesta',
-      'soporte_chat',
-      'reporte',
-      'promo',
-    });
-  });
+  test(
+    'solo guarda soporte, reportes, promociones y decisiones de identidad',
+    () async {
+      final bandeja = NotificationInboxService.instance;
+      for (final type in [
+        'nueva_solicitud',
+        'trip_status_change',
+        'trip_chat_message',
+        'conductor_cerca',
+        'membresia_activada',
+        'identidad_por_revisar',
+      ]) {
+        await guardar(type, type: type);
+      }
+      for (final type in [
+        'soporte_chat_respuesta',
+        'soporte_chat',
+        'reporte',
+        'promo',
+        'identidad_aprobada',
+        'identidad_rechazada',
+        'identidad_registro_aprobado',
+        'identidad_registro_rechazado',
+      ]) {
+        await guardar(type, type: type);
+      }
+      await bandeja.load();
+      expect(bandeja.items.value.map((a) => a.type).toSet(), {
+        'soporte_chat_respuesta',
+        'soporte_chat',
+        'reporte',
+        'promo',
+        'identidad_aprobada',
+        'identidad_rechazada',
+        'identidad_registro_aprobado',
+        'identidad_registro_rechazado',
+      });
+    },
+  );
 
   test('lo guardado antes del filtro deja de verse', () async {
     SharedPreferences.setMockInitialValues({

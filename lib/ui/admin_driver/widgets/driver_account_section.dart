@@ -47,7 +47,7 @@ class DriverAccountSection extends StatelessWidget {
     final status = vm.status;
     if (vm.canReceive) return 'Sí';
     final pause = status.pausedUntil;
-    return 'No · ${[if (status.identity != IdentityState.verified) _identityText(status.identity), if (status.disabled) 'deshabilitado', if (pause != null && pause.isAfter(vm.now)) 'en pausa'].join(', ')}';
+    return 'No · ${[if (status.identity != IdentityState.verified) _identityText(status.identity), if (!status.isActivated) 'registro sin aprobar', if (vm.requiresCard && !status.cardInUse) 'sin tarjeta aprobada', if (status.disabled) 'deshabilitado', if (pause != null && pause.isAfter(vm.now)) 'en pausa'].join(', ')}';
   }
 
   String get _acceptText {

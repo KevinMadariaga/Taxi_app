@@ -7,8 +7,8 @@ rules_version = '2';
 // cualquier ruta), sin versionar ni testear.
 //
 // Lo que sube la app va a `usuarios/{uid}/...` (fotos de perfil y de vehículo),
-// a `comprobantes/{uid}/...` (pago de la membresía) y a `validaciones/` (spec
-// 002). Se prueban en `rules-tests/storage.test.js`.
+// a `comprobantes/{uid}/...` (pago de la membresía), a `validaciones/` (spec
+// 002) y a `tarjetas/` (spec 004). Se prueban en `rules-tests/storage.test.js`.
 service firebase.storage {
   match /b/{bucket}/o {
     // Solo `rol`, como `isAdminRole()` en firestore.rules: `role` lo puede
@@ -72,6 +72,24 @@ service firebase.storage {
         fileName in ['1.jpg', '2.jpg', '3.jpg'] &&
         request.resource.size < 5 * 1024 * 1024 &&
         request.resource.contentType.matches('image/.*');
+      allow update, delete: if false;
+    }
+
+    // Tarjeta de propiedad del vehículo (spec 004, D-25). La leen el dueño y
+    // un administrador. El dueño sube `frente.jpg` y `reverso.jpg` una sola
+    // vez y sin el metadato `registrado`: lo pone `tarjetaEnviar` al aceptar
+    // el envío, y el barrido borra los que no lo tienen. Desde la app nadie
+    // las reemplaza ni las borra.
+    match /tarjetas/{uid}/{envioId}/{fileName} {
+      allow read: if request.auth != null &&
+        (request.auth.uid == uid || esAdmin());
+      allow create: if request.auth != null &&
+        request.auth.uid == uid &&
+        resource == null &&
+        fileName in ['frente.jpg', 'reverso.jpg'] &&
+        request.resource.size < 5 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/.*') &&
+        !('registrado' in request.resource.metadata);
       allow update, delete: if false;
     }
 

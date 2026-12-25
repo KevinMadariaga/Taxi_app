@@ -11,10 +11,6 @@ abstract final class AdminNavigation {
   static Future<void> toDriver(BuildContext context, String driverId) =>
       _push(context, AdminDriverScreen(driverId: driverId));
 
-  /// Conductores por validar su identidad.
-  static Future<void> toIdentityReviews(BuildContext context) =>
-      Navigator.of(context).pushNamed(RutasApp.adminIdentidad);
-
   /// Revisar la identidad de un conductor o desbloquearlo.
   static Future<void> toIdentityReview(BuildContext context, String driverId) =>
       _push(context, AdminIdentityReviewScreen(driverId: driverId));

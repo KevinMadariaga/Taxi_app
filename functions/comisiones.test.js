@@ -22,6 +22,7 @@ const ts = (ms) => ({ toMillis: () => ms });
 /** Estado del conductor con la carrera `s1` asignada a la hora dada. */
 const conCarrera = (extra = {}, asignadaEn = VIGOR + HORA) => ({
   identidad: "validada",
+  activadoEn: ts(VIGOR - HORA),
   saldo: 10000,
   primeraCarreraUsada: "s0",
   carreraActiva: { id: "s1", valor: 6000, primera: false, asignadaEn: ts(asignadaEn) },
@@ -254,7 +255,7 @@ const AHORA = VIGOR + HORA;
 const VIGENTE = { entradaEnVigor: ts(VIGOR) };
 
 test("debeSalir: en modo nuevo, quien no puede recibir; el saldo no cuenta", () => {
-  const validado = { identidad: "validada", saldo: 0, primeraCarreraUsada: "s0" };
+  const validado = { identidad: "validada", activadoEn: ts(VIGOR - HORA), saldo: 0, primeraCarreraUsada: "s0" };
   assert.equal(debeSalir(VIGENTE, "u", validado, AHORA), false);
   assert.equal(debeSalir(VIGENTE, "u", { ...validado, saldo: 1999 }, AHORA), false);
   for (const estado of [
@@ -263,6 +264,7 @@ test("debeSalir: en modo nuevo, quien no puede recibir; el saldo no cuenta", () 
     { identidad: "en_revision" },
     { ...validado, deshabilitado: true },
     { ...validado, pausadoHasta: ts(AHORA + HORA) },
+    { ...validado, activadoEn: null },
   ]) {
     assert.equal(debeSalir(VIGENTE, "u", estado, AHORA), true);
   }
@@ -279,10 +281,12 @@ test("debeSalir: antes de la entrada en vigor nadie sale; el grupo de prueba sí
 });
 
 test("pierdeRecibir: solo al pasar de poder recibir a no poder (CA-41)", () => {
-  const validado = { identidad: "validada", saldo: 5000 };
+  const validado = { identidad: "validada", activadoEn: ts(VIGOR - HORA), saldo: 5000 };
   assert.equal(pierdeRecibir(VIGENTE, "u", validado, { ...validado, deshabilitado: true }, AHORA), true);
   assert.equal(pierdeRecibir(VIGENTE, "u", validado, { ...validado, pausadoHasta: ts(AHORA + HORA) }, AHORA), true);
   assert.equal(pierdeRecibir(VIGENTE, "u", validado, { ...validado, identidad: "sin_validar" }, AHORA), true);
+  // Le quitan la activación (004 D-1).
+  assert.equal(pierdeRecibir(VIGENTE, "u", validado, { ...validado, activadoEn: null }, AHORA), true);
   // Quedarse sin saldo no lo quita (CA-41).
   assert.equal(pierdeRecibir(VIGENTE, "u", validado, { ...validado, saldo: 0 }, AHORA), false);
   // Ya no podía recibir: no hay presencia que quitar.
@@ -294,20 +298,42 @@ test("pierdeRecibir: solo al pasar de poder recibir a no poder (CA-41)", () => {
 });
 
 test("presenciasAQuitar: conserva la del validado y quita las demás (D-9b, CA-41)", () => {
+  const activado = { identidad: "validada", activadoEn: ts(VIGOR - 2 * HORA) };
   const estados = {
-    validado: { identidad: "validada" },
-    revision: { identidad: "en_revision" },
-    deshabilitado: { identidad: "validada", deshabilitado: true },
-    pausa: { identidad: "validada", pausadoHasta: ts(VIGOR + HORA) },
-    pausaVencida: { identidad: "validada", pausadoHasta: ts(VIGOR - HORA) },
+    validado: activado,
+    sinActivar: { identidad: "validada" },
+    revision: { identidad: "en_revision", activadoEn: ts(VIGOR - 2 * HORA) },
+    deshabilitado: { ...activado, deshabilitado: true },
+    pausa: { ...activado, pausadoHasta: ts(VIGOR + HORA) },
+    pausaVencida: { ...activado, pausadoHasta: ts(VIGOR - HORA) },
   };
   // `sinDoc` no tiene `conductores_estado`: cuenta como sin validar.
   assert.deepEqual(presenciasAQuitar(["validado", "revision", "sinDoc"], estados, VIGOR), ["revision", "sinDoc"]);
+  // Validado sin activar (004 D-1): también sale.
+  assert.deepEqual(presenciasAQuitar(["validado", "sinActivar"], estados, VIGOR), ["sinActivar"]);
   assert.deepEqual(
     presenciasAQuitar(["deshabilitado", "pausa", "pausaVencida"], estados, VIGOR),
     ["deshabilitado", "pausa"],
   );
   assert.deepEqual(presenciasAQuitar([], estados, VIGOR), []);
+});
+
+test("con la exigencia de tarjeta encendida sale del reparto y del mapa quien no tiene la marca (004 RF-19, D-21)", () => {
+  const exige = { ...VIGENTE, exigirTarjeta: true };
+  const validado = { identidad: "validada", activadoEn: ts(VIGOR - HORA) };
+  const conMarca = { ...validado, tarjetaEnUso: true };
+  assert.equal(debeSalir(exige, "u", validado, AHORA), true);
+  assert.equal(debeSalir(exige, "u", conMarca, AHORA), false);
+  // Apagada o sin valor: como hoy.
+  assert.equal(debeSalir({ ...VIGENTE, exigirTarjeta: false }, "u", validado, AHORA), false);
+  assert.equal(debeSalir(VIGENTE, "u", validado, AHORA), false);
+  // Perder la marca le quita el nivel solo con la exigencia.
+  assert.equal(pierdeRecibir(exige, "u", conMarca, validado, AHORA), true);
+  assert.equal(pierdeRecibir(VIGENTE, "u", conMarca, validado, AHORA), false);
+  // Al encenderla, las presencias de quien no la tiene.
+  const estados = { con: conMarca, sin: validado };
+  assert.deepEqual(presenciasAQuitar(["con", "sin"], estados, AHORA, exige), ["sin"]);
+  assert.deepEqual(presenciasAQuitar(["con", "sin"], estados, AHORA), []);
 });
 
 // ── 001-T6: reintento de la tarea cada 30 min (RF-13, CA-5) ─────────────

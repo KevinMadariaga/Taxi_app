@@ -162,6 +162,25 @@ void main() {
     nav.pop();
     await tester.pumpAndSettle();
 
+    // El de un cliente, en su pestaña.
+    const client = {'type': 'identidad_por_revisar', 'rol': 'cliente'};
+    await tap(client);
+    expect(find.text('${RutasApp.adminIdentidad} {clients: true}'), findsOne);
+    nav.pop();
+    await tester.pumpAndSettle();
+    handleNotificationTap(payloadFor(client));
+    await tester.pumpAndSettle();
+    expect(find.text('${RutasApp.adminIdentidad} {clients: true}'), findsOne);
+    nav.pop();
+    await tester.pumpAndSettle();
+    // Las solicitudes, al inicio del panel.
+    for (final type in ['solicitud_admin', 'solicitud_sin_aceptar']) {
+      expect(
+        payloadFor({'type': type, 'solicitudId': 's1'}),
+        'admin_conductores',
+      );
+    }
+
     final approved = payloadFor({'type': 'identidad_aprobada'});
     expect(approved, 'identidad_aprobada');
     nav.push(MaterialPageRoute<void>(builder: (_) => const Text('otra')));
@@ -170,6 +189,30 @@ void main() {
     await tester.pumpAndSettle();
     // Aprobada: al inicio del conductor (la raíz).
     expect(find.text('otra'), findsNothing);
+
+    // Registro y tarjeta (004 D-30): a la raíz, donde están sus avisos; por
+    // push o por el aviso con la app abierta.
+    for (final type in [
+      'identidad_registro_aprobado',
+      'identidad_registro_rechazado',
+      'identidad_tarjeta_aprobada',
+      'identidad_tarjeta_rechazada',
+    ]) {
+      nav.push(MaterialPageRoute<void>(builder: (_) => const Text('otra')));
+      await tester.pumpAndSettle();
+      await tap({'type': type});
+      expect(find.text('otra'), findsNothing, reason: type);
+      nav.push(MaterialPageRoute<void>(builder: (_) => const Text('otra')));
+      await tester.pumpAndSettle();
+      handleNotificationTap(payloadFor({'type': type}));
+      await tester.pumpAndSettle();
+      expect(find.text('otra'), findsNothing, reason: type);
+    }
+    session.activeTrip = 'v1';
+    nav.push(MaterialPageRoute<void>(builder: (_) => const Text('viaje')));
+    await tester.pumpAndSettle();
+    await tap({'type': 'identidad_tarjeta_rechazada'});
+    expect(find.text('viaje'), findsOne);
   });
 
   testWidgets(
@@ -225,6 +268,8 @@ void main() {
         'solicitud_conductor',
         'nuevo_cliente',
         'solicitud_activacion',
+        'solicitud_admin',
+        'solicitud_sin_aceptar',
         'nueva_solicitud',
         'promo',
         'soporte_chat_respuesta',

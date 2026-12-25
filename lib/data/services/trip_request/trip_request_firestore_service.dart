@@ -2,10 +2,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:taxi_app/core/constants/estado_contraoferta.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
+import 'package:taxi_app/data/services/driver_status/driver_status_firestore_service.dart';
 import 'package:taxi_app/data/services/trip_request/driver_request_firestore_service.dart';
 import 'package:taxi_app/data/services/functions/callable.dart';
 import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/domain/models/pending_trip.dart';
 import 'package:taxi_app/domain/models/trip_client.dart';
 import 'package:taxi_app/domain/models/trip_draft.dart';
@@ -41,20 +43,29 @@ class TripRequestFirestoreService {
     return double.tryParse(value?.toString() ?? '');
   }
 
-  // 'pending'/'pendiente': sinónimos viejos de `buscando`.
-  static const _activeStatuses = [
-    SolicitudEstado.buscando,
-    'pending',
-    'pendiente',
+  static const _onTripStatuses = [
     SolicitudEstado.asignado,
     SolicitudEstado.enEspera,
     SolicitudEstado.enCamino,
     SolicitudEstado.enRuta,
   ];
 
+  // 'pending'/'pendiente': sinónimos viejos de `buscando`.
+  static const _activeStatuses = [
+    SolicitudEstado.buscando,
+    'pending',
+    'pendiente',
+    ..._onTripStatuses,
+  ];
+
   /// Le pregunta al servidor, no a la copia del teléfono: sin red, la copia
-  /// vacía diría "no hay ninguno" y se crearía otro viaje.
-  Future<String?> findActive(String clientId, {bool scheduled = false}) async {
+  /// vacía diría "no hay ninguno" y se crearía otro viaje. [onTripOnly]: solo
+  /// un viaje con conductor, sin la búsqueda abierta (004 RF-24).
+  Future<String?> findActive(
+    String clientId, {
+    bool scheduled = false,
+    bool onTripOnly = false,
+  }) async {
     final found = await _db
         .collection('solicitudes')
         .where('cliente.id', isEqualTo: clientId)
@@ -62,6 +73,8 @@ class TripRequestFirestoreService {
           'estado',
           whereIn: scheduled
               ? const [SolicitudEstado.programada]
+              : onTripOnly
+              ? _onTripStatuses
               : _activeStatuses,
         )
         .limit(1)
@@ -72,13 +85,18 @@ class TripRequestFirestoreService {
   /// Crea la solicitud y devuelve su id. Es el único sitio que crea el
   /// documento: el origen y el precio van repetidos porque cada lector usa
   /// una clave distinta (`esquema_solicitud_contrato_test`).
+  ///
+  /// En transacción (004 RF-8): lee la llave y la identidad del servidor y,
+  /// sin red, falla en el acto en vez de quedar en cola. Si no puede pedir,
+  /// lanza [IdentityRequiredException] con el estado y no crea nada.
   Future<String> create(TripDraft draft, {required TripClient client}) async {
     final TripDraft(:origin, :destination, :scheduledFor) = draft;
     final fare =
         double.tryParse(draft.fare.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
     final lat = origin.position.latitude;
     final lng = origin.position.longitude;
-    final ref = await _db.collection('solicitudes').add({
+    final ref = _db.collection('solicitudes').doc();
+    final data = <String, dynamic>{
       'cliente': {
         'id': client.id,
         'nombre': client.name,
@@ -117,8 +135,47 @@ class TripRequestFirestoreService {
         'estado': EstadoContraoferta.sinContraoferta,
         'valor': null,
       },
-    });
+    };
+    final config = _db.collection('config').doc('clientes');
+    final identity = _db.collection('conductores_estado').doc(client.id);
+    try {
+      await _db.runTransaction((tx) async {
+        final requirement = await tx.get(config);
+        final blocked = _blockedBy(
+          requirement,
+          _requires(requirement) ? await tx.get(identity) : null,
+        );
+        if (blocked != null) throw IdentityRequiredException(blocked);
+        tx.set(ref, data);
+      });
+    } on FirebaseException catch (e) {
+      // La llave o la identidad cambiaron entre la lectura y la escritura:
+      // se vuelve a preguntar para no dar un error genérico (D-5).
+      if (e.code != 'permission-denied') rethrow;
+      const server = GetOptions(source: Source.server);
+      final blocked = _blockedBy(
+        await config.get(server),
+        await identity.get(server),
+      );
+      if (blocked != null) throw IdentityRequiredException(blocked);
+      rethrow;
+    }
     return ref.id;
+  }
+
+  static bool _requires(DocumentSnapshot<Map<String, dynamic>> config) =>
+      config.data()?['exigirIdentidad'] == true;
+
+  /// Estado que impide pedir, o `null` si puede (sin la llave, apagada).
+  static IdentityState? _blockedBy(
+    DocumentSnapshot<Map<String, dynamic>> config,
+    DocumentSnapshot<Map<String, dynamic>>? identity,
+  ) {
+    if (!_requires(config)) return null;
+    final state = DriverStatusFirestoreService.identityState(
+      identity?.data()?['identidad'],
+    );
+    return state == IdentityState.verified ? null : state;
   }
 
   /// `null` cuando el documento ya no existe.

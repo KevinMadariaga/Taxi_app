@@ -6,6 +6,8 @@ import 'package:taxi_app/domain/models/auth_identity.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/create_trip_outcome.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
+import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
+import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/domain/models/trip_draft.dart';
 import 'package:taxi_app/domain/models/trip_stop.dart';
 import 'package:taxi_app/domain/use_cases/create_trip_use_case.dart';
@@ -87,6 +89,21 @@ void main() {
       expect('${(result as Error).error}', contains('programado'));
       expect(trips.calls, ['programado']);
       expect(trips.drafts, isEmpty);
+    });
+  });
+
+  group('identidad (004 RF-7, RF-8)', () {
+    test('sin validar con la llave encendida: TripNeedsIdentity', () async {
+      trips.createResult = const Result.error(
+        IdentityRequiredException(IdentityState.rejected),
+      );
+      final outcome = (await create() as Ok<CreateTripOutcome>).value;
+      expect((outcome as TripNeedsIdentity).state, IdentityState.rejected);
+    });
+
+    test('otro error sigue siendo error', () async {
+      trips.createResult = Result.error(Exception('red'));
+      expect(await create(), isA<Error<CreateTripOutcome>>());
     });
   });
 

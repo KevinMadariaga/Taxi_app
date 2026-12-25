@@ -8,6 +8,7 @@ import 'package:taxi_app/core/services/image_cropper_service.dart';
 import 'package:taxi_app/core/services/image_processing_service.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/data/repositories/driver_status/driver_status_repository.dart';
+import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
 import 'package:taxi_app/domain/models/account_profile.dart';
 import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/domain/models/payment_accounts.dart';
@@ -34,6 +35,7 @@ class EditProfileViewModel extends ChangeNotifier {
     required this.isDriver,
     required UpdateProfileUseCase updateProfile,
     required DriverStatusRepository status,
+    required TripRequestRepository requests,
   }) : _updateProfile = updateProfile {
     save = Command1(_save)..addListener(_notify);
     // También en modo cliente: quien ya fue conductor validado pierde la
@@ -46,7 +48,20 @@ class EditProfileViewModel extends ChangeNotifier {
       _program = value;
       _notify();
     }, onError: (Object _) {});
+    // El viaje del cliente no está en el estado del conductor (004 RF-24).
+    // Solo con conductor: una búsqueda abierta o un programado no bloquean.
+    // Sin red no se bloquea: el servidor no lo impide y no hay cómo saberlo.
+    if (!isDriver) {
+      unawaited(
+        requests.findActive(userId, onTripOnly: true).then((result) {
+          _clientOnTrip = result is Ok<String?> && result.value != null;
+          _notify();
+        }),
+      );
+    }
   }
+
+  bool _clientOnTrip = false;
 
   final String userId;
   final AccountProfile profile;
@@ -79,6 +94,10 @@ class EditProfileViewModel extends ChangeNotifier {
 
   /// Por qué no puede cambiar la foto ahora (RF-29, RF-30); `null` si puede.
   String? get photoLockReason {
+    if (_clientOnTrip) {
+      return 'No puedes cambiar tu foto durante un viaje. Podrás hacerlo '
+          'cuando termine.';
+    }
     final status = _status;
     if (status == null) return null;
     if (_onTrip(status.activeTrip)) {
@@ -180,7 +199,7 @@ class EditProfileViewModel extends ChangeNotifier {
       if (cropped == null) return null;
 
       final ready = await _processing.compressProfilePhoto(cropped);
-      if (await ready.length() > ImageProcessingService.profile.maxBytes) {
+      if (await ready.length() > ImageProcessingService.rejectBytes) {
         return 'La foto pesa demasiado. Intenta con otra.';
       }
       _photo = ready;

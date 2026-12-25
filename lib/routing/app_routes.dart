@@ -14,6 +14,7 @@ import 'package:taxi_app/ui/driver_home/widgets/driver_home_screen.dart';
 import 'package:taxi_app/ui/driver_wallet/widgets/driver_wallet_screen.dart';
 import 'package:taxi_app/ui/identity_validation/widgets/identity_validation_screen.dart';
 import 'package:taxi_app/ui/support/widgets/support_chat_screen.dart';
+import 'package:taxi_app/ui/vehicle_card/widgets/vehicle_card_screen.dart';
 
 import 'startup_screen.dart';
 
@@ -55,7 +56,8 @@ class AppRoutes {
       case RutasApp.adminIdentidad:
         return MaterialPageRoute(
           settings: settings,
-          builder: (_) => const AdminIdentityListView(),
+          builder: (_) =>
+              AdminIdentityListView(showClients: args['clients'] == true),
         );
       case RutasApp.conductorInicio:
         return MaterialPageRoute(
@@ -106,6 +108,14 @@ class AppRoutes {
         return MaterialPageRoute(
           settings: settings,
           builder: (_) => const IdentityValidationScreen(),
+        );
+      case RutasApp.tarjetaPropiedad:
+        return MaterialPageRoute(
+          settings: settings,
+          builder: (_) => VehicleCardScreen(
+            type: args['tipo'] == 'moto' ? 'moto' : 'carro',
+            submits: true,
+          ),
         );
 
       default:

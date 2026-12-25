@@ -8,6 +8,7 @@ import 'package:taxi_app/widgets/ajustes_ui.dart';
 import 'admin_map.dart';
 import 'admin_navigation.dart';
 import 'pending_list.dart';
+import 'request_sheet.dart';
 
 /// Inicio del panel: la ciudad en vivo y, abajo, lo que requiere atención. En
 /// pantallas anchas los pendientes van al lado, completos.
@@ -28,11 +29,11 @@ class AdminLiveView extends StatelessWidget {
   Widget _map(BuildContext context, EdgeInsets padding) => AdminMap(
     drivers: vm.visibleDrivers,
     trips: vm.visibleTrips,
-    waiting: vm.waitingTrips,
+    requests: vm.visibleRequests,
     now: vm.now,
     padding: padding,
     onDriverTap: (id) => AdminNavigation.toDriver(context, id),
-    onWaitingTap: () => onOpen(PendingKind.waitingTrips),
+    onRequestTap: (id) => showRequestSheet(context, vm, id),
   );
 
   void _showAll(BuildContext context) => showAdminSheet(
@@ -208,7 +209,12 @@ class _StatusCard extends StatelessWidget {
                 spacing: 8,
                 children: [
                   for (final (filter, text) in [
-                    (MapFilter.all, 'Todos ${vm.freeCount + vm.onTripCount}'),
+                    (
+                      MapFilter.all,
+                      'Todos '
+                          '${vm.requests.length + vm.freeCount + vm.onTripCount}',
+                    ),
+                    (MapFilter.requests, 'Solicitudes ${vm.requests.length}'),
                     (MapFilter.free, 'Libres ${vm.freeCount}'),
                     (MapFilter.onTrip, 'En viaje ${vm.onTripCount}'),
                   ])

@@ -17,8 +17,11 @@ import 'package:taxi_app/domain/models/app_user.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/domain/models/vehicle.dart';
+import 'package:taxi_app/domain/models/vehicle_card.dart';
 import 'package:taxi_app/domain/use_cases/update_profile_use_case.dart';
+import 'package:taxi_app/ui/account/widgets/account_options.dart';
 import 'package:taxi_app/ui/account/widgets/account_screen.dart';
+import 'package:taxi_app/ui/vehicles/widgets/vehicles_screen.dart';
 import 'package:taxi_app/utils/result.dart';
 
 import '../../../../testing/fakes/fake_app_info_repository.dart';
@@ -38,12 +41,19 @@ const _driver = AccountProfile(
     id: 'u1',
     plate: 'ABC123',
     vehicleType: 'carro',
+    vehiclePhotoUrl: 'https://v/f',
     vehicleModel: 'Chevrolet Spark',
     vehicleColor: 'Blanco',
     rating: 4.9,
     ratingCount: 85,
   ),
   vehicles: [Vehicle(type: 'carro', plate: 'ABC123')],
+);
+
+const _clientWithPhoto = AccountProfile(
+  firstName: 'Ana',
+  photoUrl: 'https://example.com/ana.jpg',
+  driver: DriverProfile(id: 'u1'),
 );
 
 void main() {
@@ -56,7 +66,12 @@ void main() {
     users = FakeUserRepository();
     session = FakeSessionRepository();
     status = FakeDriverStatusRepository(
-      status: const DriverStatus(balance: 9400, firstTripPending: false),
+      status: const DriverStatus(
+        identity: IdentityState.verified,
+        isActivated: true,
+        balance: 9400,
+        firstTripPending: false,
+      ),
       program: CommissionProgram(startsAt: DateTime(2026, 12, 1)),
     );
   });
@@ -189,6 +204,37 @@ void main() {
     }
   }
 
+  for (final isDriver in [false, true]) {
+    testWidgets('${isDriver ? 'conductor' : 'cliente'}: fila "Validar '
+        'identidad" con sus cinco estados (004 RF-9, RF-25)', (tester) async {
+      for (final (state, label) in [
+        (IdentityState.unverified, 'Sin validar'),
+        (IdentityState.inReview, 'En revisión'),
+        (IdentityState.rejected, 'Por corregir'),
+        (IdentityState.blocked, 'Bloqueada'),
+        (IdentityState.verified, 'Validada'),
+      ]) {
+        status.status = DriverStatus(identity: state);
+        await pump(tester, isDriver: isDriver);
+        expect(find.text('Validar identidad'), findsOneWidget);
+        expect(find.text(label), findsOneWidget, reason: '$state');
+        await tester.pumpWidget(const SizedBox());
+      }
+      await pump(tester, isDriver: isDriver);
+      await open(tester, 'Validar identidad');
+      expect(find.text('ruta ${RutasApp.validarIdentidad}'), findsOneWidget);
+    });
+  }
+
+  testWidgets('cliente sin validar: sin "Pendiente de aprobación"', (
+    tester,
+  ) async {
+    users.account = _clientWithPhoto;
+    status.status = const DriverStatus();
+    await pump(tester);
+    expect(find.text('Pendiente de aprobación'), findsNothing);
+  });
+
   testWidgets('cliente: viajes completados, sin saldo ni membresía', (
     tester,
   ) async {
@@ -219,7 +265,12 @@ void main() {
     tester,
   ) async {
     users.account = _driver;
-    status.status = const DriverStatus(balance: 1500, firstTripPending: false);
+    status.status = const DriverStatus(
+      identity: IdentityState.verified,
+      isActivated: true,
+      balance: 1500,
+      firstTripPending: false,
+    );
     await pump(
       tester,
       isDriver: true,
@@ -242,6 +293,7 @@ void main() {
         ..program = CommissionProgram.none
         ..status = const DriverStatus(
           identity: IdentityState.verified,
+          isActivated: true,
           balance: 0,
           firstTripPending: false,
         );
@@ -277,6 +329,7 @@ void main() {
     ) async {
       status.status = DriverStatus(
         identity: IdentityState.verified,
+        isActivated: true,
         firstTripPending: false,
         testerSince: DateTime.now().add(const Duration(milliseconds: 300)),
       );
@@ -296,11 +349,265 @@ void main() {
     ) async {
       status.status = DriverStatus(
         identity: IdentityState.verified,
+        isActivated: true,
         firstTripPending: false,
         testerSince: DateTime(2026, 12, 1),
       );
       await pump(tester, isDriver: true);
       expect(find.text('Mi saldo'), findsOneWidget);
+    });
+  });
+
+  testWidgets('rechazado por el vehículo, en modo cliente: ve el motivo', (
+    tester,
+  ) async {
+    // Sin la foto que borró el rechazo (004, respuesta 33).
+    users.account = const AccountProfile(
+      driver: DriverProfile(id: 'u1', name: 'Ana', plate: 'ABC123'),
+      firstName: 'Ana',
+    );
+    status.status = const DriverStatus(
+      identity: IdentityState.verified,
+      registration: DriverRegistration(
+        rejection: IdentityRejection(
+          byPhotos: false,
+          reason: 'La foto es de otro modelo',
+        ),
+      ),
+    );
+    await pump(tester);
+    expect(find.textContaining('La foto es de otro modelo'), findsOneWidget);
+    expect(find.text('Ser conductor'), findsOneWidget);
+  });
+
+  group('"Mi saldo" con validado y aprobado (004 RF-19, CA-27)', () {
+    setUp(() => users.account = _driver);
+
+    for (final (name, value) in const [
+      (
+        'validado sin aprobación',
+        DriverStatus(identity: IdentityState.verified, balance: 9400),
+      ),
+      ('aprobado sin validar', DriverStatus(isActivated: true, balance: 9400)),
+    ]) {
+      testWidgets('$name: no aparece', (tester) async {
+        status.status = value;
+        await pump(tester, isDriver: true);
+        expect(find.text('Mi saldo'), findsNothing);
+      });
+    }
+
+    testWidgets('con la tarjeta en revisión sigue visible', (tester) async {
+      status.status = const DriverStatus(
+        identity: IdentityState.verified,
+        isActivated: true,
+        balance: 9400,
+        cards: {'carro': VehicleCard(type: 'carro', state: CardState.inReview)},
+      );
+      await pump(tester, isDriver: true);
+      expect(find.text('Mi saldo'), findsOneWidget);
+    });
+  });
+
+  group('registro y tarjeta de propiedad (004 RF-25, RF-41)', () {
+    setUp(() => users.account = _driver);
+
+    testWidgets('la fila del registro con sus cuatro estados (CA-30)', (
+      tester,
+    ) async {
+      for (final (value, label) in const [
+        (DriverStatus(identity: IdentityState.verified), 'Por enviar'),
+        (
+          DriverStatus(
+            identity: IdentityState.verified,
+            registration: DriverRegistration(pending: true),
+          ),
+          'En revisión',
+        ),
+        (
+          DriverStatus(
+            identity: IdentityState.verified,
+            registration: DriverRegistration(
+              rejection: IdentityRejection(byPhotos: false, reason: 'Placa'),
+            ),
+          ),
+          'Por corregir',
+        ),
+        (
+          DriverStatus(identity: IdentityState.verified, isActivated: true),
+          'Aprobado',
+        ),
+      ]) {
+        status.status = value;
+        await pump(tester, isDriver: true);
+        expect(find.text('Registro de conductor'), findsOneWidget);
+        expect(find.text(label), findsOneWidget, reason: label);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('validado sin registro: el aviso y "Enviar registro"', (
+      tester,
+    ) async {
+      status.status = const DriverStatus(identity: IdentityState.verified);
+      await pump(tester, isDriver: true);
+      expect(find.text('Envía tu registro de conductor'), findsOneWidget);
+      expect(find.text('Enviar registro'), findsOneWidget);
+      // Sin aprobación no hay tarjeta suelta que subir.
+      expect(find.text('Tarjeta de propiedad'), findsNothing);
+    });
+
+    testWidgets('enviado antes de validarse: en revisión y sin reenviar', (
+      tester,
+    ) async {
+      status.status = DriverStatus(
+        identity: IdentityState.inReview,
+        registration: DriverRegistration(submittedAt: DateTime(2026, 12, 22)),
+      );
+      await pump(tester, isDriver: true);
+      expect(
+        find.text('Tu registro de conductor está en revisión'),
+        findsOneWidget,
+      );
+      expect(find.text('Envía tu registro de conductor'), findsNothing);
+      expect(find.text('Por enviar'), findsNothing);
+      final row = find.ancestor(
+        of: find.text('Registro de conductor'),
+        matching: find.byType(AccountOption),
+      );
+      expect(tester.widget<AccountOption>(row).onTap, isNull);
+    });
+
+    testWidgets('enviado con la identidad bloqueada: a soporte, sin reenviar', (
+      tester,
+    ) async {
+      status.status = DriverStatus(
+        identity: IdentityState.blocked,
+        registration: DriverRegistration(submittedAt: DateTime(2026, 12, 22)),
+      );
+      await pump(tester, isDriver: true);
+      expect(find.text('Por enviar'), findsNothing);
+      expect(find.text('Envía tu registro de conductor'), findsNothing);
+      expect(
+        find.text('Tu registro de conductor está en revisión'),
+        findsNothing,
+      );
+      expect(
+        find.text('Validación bloqueada · Escribe a soporte'),
+        findsOneWidget,
+      );
+      await open(tester, 'Registro de conductor');
+      expect(find.text('ruta ${RutasApp.soporteChat}'), findsOneWidget);
+    });
+
+    testWidgets('rechazado y después la identidad bloqueada: a soporte '
+        '(respuesta 30)', (tester) async {
+      status.status = const DriverStatus(
+        identity: IdentityState.blocked,
+        registration: DriverRegistration(
+          rejection: IdentityRejection(byPhotos: false, reason: 'Placa'),
+        ),
+      );
+      await pump(tester, isDriver: true);
+      expect(find.text('Por corregir'), findsNothing);
+      expect(find.text('Revisa tu registro de conductor'), findsNothing);
+      expect(
+        find.text('Validación bloqueada · Escribe a soporte'),
+        findsOneWidget,
+      );
+      await open(tester, 'Registro de conductor');
+      expect(find.text('ruta ${RutasApp.soporteChat}'), findsOneWidget);
+    });
+
+    testWidgets('registro rechazado: el motivo', (tester) async {
+      status.status = const DriverStatus(
+        identity: IdentityState.verified,
+        registration: DriverRegistration(
+          rejection: IdentityRejection(byPhotos: false, reason: 'Placa'),
+        ),
+      );
+      await pump(tester, isDriver: true);
+      expect(find.text('Revisa tu registro de conductor'), findsOneWidget);
+      expect(
+        find.text('Un administrador encontró algo por corregir: Placa.'),
+        findsOneWidget,
+      );
+      expect(find.text('Corregir registro'), findsOneWidget);
+    });
+
+    testWidgets('aprobado: sin aviso del registro', (tester) async {
+      await pump(tester, isDriver: true);
+      expect(find.text('Envía tu registro de conductor'), findsNothing);
+      expect(find.text('Corregir registro'), findsNothing);
+    });
+
+    testWidgets('cliente sin vehículo: ni fila ni aviso', (tester) async {
+      users.account = _clientWithPhoto;
+      status.status = const DriverStatus(identity: IdentityState.verified);
+      await pump(tester);
+      expect(find.text('Registro de conductor'), findsNothing);
+      expect(find.text('Envía tu registro de conductor'), findsNothing);
+    });
+
+    testWidgets('fila de la tarjeta: estados y subirla sola', (tester) async {
+      for (final (value, label) in const [
+        (
+          DriverStatus(
+            identity: IdentityState.verified,
+            isActivated: true,
+            cardInUse: true,
+            cards: {
+              'carro': VehicleCard(type: 'carro', state: CardState.approved),
+            },
+          ),
+          'Aprobada',
+        ),
+        (
+          DriverStatus(
+            identity: IdentityState.verified,
+            isActivated: true,
+            cards: {
+              'carro': VehicleCard(type: 'carro', state: CardState.inReview),
+            },
+          ),
+          'En revisión',
+        ),
+        (
+          DriverStatus(
+            identity: IdentityState.verified,
+            isActivated: true,
+            cards: {
+              'carro': VehicleCard(type: 'carro', state: CardState.rejected),
+            },
+          ),
+          'Por corregir',
+        ),
+      ]) {
+        status.status = value;
+        await pump(tester, isDriver: true);
+        expect(find.text('Tarjeta de propiedad'), findsOneWidget);
+        expect(find.text(label), findsOneWidget, reason: label);
+        await tester.pumpWidget(const SizedBox());
+      }
+
+      status.status = const DriverStatus(
+        identity: IdentityState.verified,
+        isActivated: true,
+      );
+      await pump(tester, isDriver: true);
+      expect(find.text('Por enviar'), findsOneWidget);
+      await open(tester, 'Tarjeta de propiedad');
+      expect(find.text('ruta ${RutasApp.tarjetaPropiedad}'), findsOneWidget);
+
+      // Sin foto ni modelo el servidor no la recibe: primero el vehículo.
+      await tester.pumpWidget(const SizedBox());
+      users.account = const AccountProfile(
+        driver: DriverProfile(id: 'u1', plate: 'ABC123', vehicleType: 'carro'),
+        vehicles: [Vehicle(type: 'carro', plate: 'ABC123')],
+      );
+      await pump(tester, isDriver: true);
+      await open(tester, 'Tarjeta de propiedad');
+      expect(find.byType(VehiclesScreen), findsOneWidget);
     });
   });
 

@@ -27,4 +27,8 @@ abstract class ManagedUserRepository {
   });
 
   Future<Result<AdminProfile>> adminProfile(String adminId);
+
+  /// Avisar al administrador todas las solicitudes nuevas o, si no [all], solo
+  /// las que nadie acepta.
+  Future<Result<void>> setRequestAlerts(String adminId, {required bool all});
 }

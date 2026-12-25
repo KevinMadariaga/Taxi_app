@@ -48,7 +48,8 @@ void handleNotificationTap(String? payload) {
     nav.pushNamed(RutasApp.saldoConductor);
   } else if (payload.startsWith('identidad_')) {
     // Mismo destino que el push tocado (spec 002).
-    handlePushTap({'type': payload});
+    final [type, ...rest] = payload.split(':');
+    handlePushTap({'type': type, 'rol': ?rest.firstOrNull});
   } else if (payload.startsWith('viaje_chat:')) {
     final parts = payload.split(':');
     if (parts.length < 4) return;
@@ -83,8 +84,12 @@ void handlePushTap(Map<String, dynamic> data) {
   // contraoferta) no navegan: la pantalla del viaje ya está abierta o la
   // restaura el arranque.
   switch (data['type']) {
-    case 'solicitud_conductor' || 'nuevo_cliente' || 'solicitud_activacion':
-      // La raíz del admin, donde están los pendientes.
+    case 'solicitud_conductor' ||
+        'nuevo_cliente' ||
+        'solicitud_activacion' ||
+        'solicitud_admin' ||
+        'solicitud_sin_aceptar':
+      // La raíz del admin, donde están el mapa y los pendientes.
       nav.popUntil((route) => route.isFirst);
     case 'nueva_solicitud':
       unawaited(_driverHomeUnlessOnTrip(nav));
@@ -99,10 +104,18 @@ void handlePushTap(Map<String, dynamic> data) {
       nav.pushNamed(RutasApp.saldoConductor);
     case 'identidad_rechazada' || 'identidad_desbloqueada':
       nav.pushNamed(RutasApp.validarIdentidad);
-    case 'identidad_aprobada':
+    case 'identidad_aprobada' ||
+        'identidad_registro_aprobado' ||
+        'identidad_registro_rechazado' ||
+        'identidad_tarjeta_aprobada' ||
+        'identidad_tarjeta_rechazada':
+      // A la raíz: el inicio muestra el aviso del registro o de la tarjeta.
       unawaited(_driverHomeUnlessOnTrip(nav));
     case 'identidad_por_revisar':
-      nav.pushNamed(RutasApp.adminIdentidad);
+      nav.pushNamed(
+        RutasApp.adminIdentidad,
+        arguments: data['rol'] == 'cliente' ? const {'clients': true} : null,
+      );
     case 'reporte' || 'emergencia':
       openHub(0);
     case 'soporte_chat':

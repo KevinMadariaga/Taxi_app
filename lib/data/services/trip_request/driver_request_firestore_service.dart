@@ -158,6 +158,8 @@ class DriverRequestFirestoreService {
                 ? null
                 : DriverStatusFirestoreService.identityState(state),
           );
+        case 'tarjeta':
+          return const CardRequiredException();
         case 'no_habilitado' || 'carrera_activa' when message.isNotEmpty:
           return DriverNotAllowedException(message);
       }

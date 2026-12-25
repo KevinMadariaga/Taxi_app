@@ -142,14 +142,14 @@ function cotizar(config) {
 /**
  * ¿[uid] puede iniciar una recarga? (RF-54, RF-70). Antes del modo nuevo
  * (entrada en vigor o su fecha del grupo de prueba) nadie recarga:
- * `fase_previa`. Después, solo un conductor activado (identidad validada) y
+ * `fase_previa`. Después, solo un conductor validado y activado (`activadoEn`) y
  * no deshabilitado: `no_habilitado`. Se mira también el perfil: la copia de
  * `deshabilitado` en `conductores_estado` tarda unos segundos.
  */
 function puedeRecargar(estado, perfil, config, uid, ahora) {
   if (!modoNuevo(config, uid, ahora)) return { ok: false, motivo: "fase_previa" };
   const habilitado = !!perfil && perfil.deshabilitado !== true &&
-    !!estado && estado.identidad === "validada" && estado.deshabilitado !== true;
+    !!estado && estado.identidad === "validada" && estado.activadoEn != null && estado.deshabilitado !== true;
   return habilitado ? { ok: true } : { ok: false, motivo: "no_habilitado" };
 }
 

@@ -2,12 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:taxi_app/core/app_colores.dart';
+import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
+import 'package:taxi_app/domain/models/vehicle_card.dart';
 import 'package:taxi_app/ui/core/vehicle_form.dart';
 import 'package:taxi_app/ui/core/widgets/app_button.dart';
+import 'package:taxi_app/ui/core/widgets/dialog_actions.dart';
 import 'package:taxi_app/ui/core/widgets/load_error.dart';
 import 'package:taxi_app/ui/core/widgets/vehicle_form_fields.dart';
+import 'package:taxi_app/ui/vehicle_card/widgets/vehicle_card_screen.dart';
+import 'package:taxi_app/utils/app_exception.dart';
+import 'package:taxi_app/utils/result.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
 import 'package:taxi_app/widgets/elegir_origen_imagen_sheet.dart';
 
@@ -31,6 +37,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
   late final _vm = VehiclesViewModel(
     auth: context.read(),
     users: context.read(),
+    status: context.read(),
   );
 
   // Un juego por vehículo: al cambiar de carro a moto no se pierde lo escrito.
@@ -95,33 +102,112 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
       HapticFeedback.mediumImpact();
       return;
     }
-    final label = _vm.selected.label;
-    await _vm.save.execute((form: form, use: use));
+    final type = _vm.selected;
+    // RF-40: el vehículo nuevo o la placa nueva no se guardan sin la tarjeta.
+    var card = _vm.unsentCard(form);
+    if (card == null && _vm.needsCard(form)) {
+      if (_vm.cardProblem(form) case final problem?) {
+        mostrarAvisoAdvertencia(
+          context,
+          titulo: 'Tarjeta de propiedad',
+          mensaje: problem,
+        );
+        return;
+      }
+      final loses = _vm.losesApprovedCard(form);
+      if (!await _confirm(
+        'Tarjeta de propiedad',
+        'Para guardar este cambio, toma las fotos de la tarjeta de '
+            'propiedad. Un administrador la revisará${_untilApproved('la')}'
+            '${loses ? ' Tu tarjeta aprobada deja de valer y tendrás que enviarla de nuevo.' : ''}',
+      )) {
+        return;
+      }
+      if (!mounted) return;
+      card = await Navigator.of(context).push<CardPhotos>(
+        MaterialPageRoute(
+          builder: (_) => VehicleCardScreen(type: type.firestoreKey),
+        ),
+      );
+      if (card == null || !mounted) return;
+    }
+    final review = card == null && _vm.backToReview(form);
+    if (review) {
+      if (!await _confirm(
+        'Vuelve a revisión',
+        'Cambiaste la foto o el modelo de un vehículo aprobado. Un '
+            'administrador lo revisará de nuevo${_untilApproved('lo')} No '
+            'tienes que enviar otra vez la tarjeta.',
+      )) {
+        return;
+      }
+      if (!mounted) return;
+    }
+    final label = type.label;
+    await _vm.save.execute((form: form, use: use, card: card));
     if (!mounted) return;
-    if (_vm.save.error) {
+    if (_vm.save.result case Error(:final error)) {
       mostrarAvisoAdvertencia(
         context,
         titulo: 'No se pudo guardar',
-        mensaje: 'Revisa tu conexión e inténtalo de nuevo.',
+        mensaje: error is AppException
+            ? error.message
+            : 'Revisa tu conexión e inténtalo de nuevo.',
       );
     } else if (use) {
       mostrarAvisoExito(
         context,
         titulo: 'Ahora conduces ${label.toLowerCase()}',
-        mensaje: 'Recibirás solicitudes para este vehículo.',
+        mensaje: card != null
+            ? 'Un administrador revisará la tarjeta de propiedad.'
+            : review
+            ? 'Un administrador revisará el cambio.'
+            : 'Recibirás solicitudes para este vehículo.',
       );
       Navigator.pop(context);
     } else {
       mostrarAvisoExito(
         context,
-        titulo:
-            '$label ${_vm.selected == VehicleType.moto ? 'guardada' : 'guardado'}',
-        mensaje: _vm.selectedInUse
+        titulo: '$label ${type == VehicleType.moto ? 'guardada' : 'guardado'}',
+        mensaje: card != null
+            ? 'Un administrador revisará la tarjeta de propiedad.'
+            : review
+            ? 'Un administrador revisará el cambio.'
+            : _vm.selectedInUse
             ? 'Así te verán los pasajeros desde ahora.'
             : 'Tus datos quedaron registrados.',
       );
     }
   }
+
+  /// Cómo queda mientras lo revisan. [it]: "la" tarjeta o "lo" (el vehículo).
+  String _untilApproved(String it) => _vm.requiresCard
+      ? ' y, hasta que $it apruebe, no podrás trabajar con este vehículo.'
+      : '. Mientras tanto puedes seguir trabajando.';
+
+  /// Diálogos de RF-40 (004 RF-25). `true` = "Continuar".
+  Future<bool> _confirm(String title, String message) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          scrollable: true,
+          title: Text(title, textAlign: TextAlign.center),
+          content: Text(message, textAlign: TextAlign.center),
+          actions: [
+            DialogActions(
+              action: 'Continuar',
+              onCancel: () => Navigator.of(dialog).pop(false),
+              onAction: () => Navigator.of(dialog).pop(true),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+
+  void _uploadCard() => Navigator.of(context).pushNamed(
+    RutasApp.tarjetaPropiedad,
+    arguments: {'tipo': _vm.selected.firestoreKey},
+  );
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -163,14 +249,22 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
             children: [
               const FormSectionTitle(
                 'Tus vehículos',
-                'Registra carro y moto por separado. Solo recibes solicitudes '
-                    'del que tengas en uso.',
+                'Cada uno lleva su foto, su modelo y su propia tarjeta de '
+                    'propiedad. Solo recibes solicitudes del que tengas en uso.',
               ),
               VehicleTypeSelector(
                 selected: type,
                 onSelected: busy ? null : _vm.select,
                 status: _status,
               ),
+              if (_vm.isRegistered(type) || _vm.cardOf(type) != null) ...[
+                const SizedBox(height: 16),
+                _CardStatus(
+                  card: _vm.cardOf(type),
+                  complete: _vm.isRegistered(type),
+                  onUpload: busy ? null : _uploadCard,
+                ),
+              ],
               const SizedBox(height: 26),
               VehicleFormFields(
                 // La key evita que carro y moto compartan estado.
@@ -278,4 +372,98 @@ class _Badge extends StatelessWidget {
       style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: color),
     ),
   );
+}
+
+/// Tarjeta de propiedad del vehículo elegido (004 RF-41): su estado y, sin
+/// enviar o por corregir, el botón para subirla sola.
+class _CardStatus extends StatelessWidget {
+  const _CardStatus({
+    required this.card,
+    required this.complete,
+    required this.onUpload,
+  });
+
+  final VehicleCard? card;
+
+  /// Con su foto, modelo y color guardados: sin ellos no se revisa.
+  final bool complete;
+  final VoidCallback? onUpload;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final reason = card?.rejection?.reason.trim() ?? '';
+    final (label, upload) = switch (card?.state) {
+      CardState.inReview => ('En revisión', null),
+      CardState.approved => ('Aprobada', null),
+      CardState.rejected => (
+        reason.isEmpty ? 'Por corregir' : 'Por corregir: $reason',
+        'Subir de nuevo',
+      ),
+      CardState.none || null => ('Sin enviar', 'Subir tarjeta'),
+    };
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: palette.borderSubtle),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            Row(
+              spacing: 12,
+              children: [
+                const Icon(Icons.badge_outlined, color: AppColores.primary),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 2,
+                    children: [
+                      Text(
+                        'Tarjeta de propiedad',
+                        style: TextStyle(
+                          color: palette.textPrimary,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15.5,
+                        ),
+                      ),
+                      Text(
+                        label,
+                        style: TextStyle(
+                          color: palette.textSecondary,
+                          fontWeight: FontWeight.w600,
+                          height: 1.3,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (upload != null && !complete)
+              Text(
+                'Completa la foto, el modelo y el color de este vehículo y '
+                'guárdalos para enviar su tarjeta.',
+                style: TextStyle(color: palette.textSecondary, height: 1.3),
+              )
+            else if (upload != null)
+              Align(
+                alignment: Alignment.centerRight,
+                child: AppButton(
+                  label: upload,
+                  secondary: true,
+                  onPressed: onUpload,
+                  expand: false,
+                  height: 44,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }

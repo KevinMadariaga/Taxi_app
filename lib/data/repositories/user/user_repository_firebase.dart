@@ -6,11 +6,14 @@ import 'package:taxi_app/data/services/notifications/push_service.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/data/services/user/profile_image_storage_service.dart';
 import 'package:taxi_app/data/services/user/user_firestore_service.dart';
+import 'package:taxi_app/data/services/vehicle_card/vehicle_card_service.dart';
 import 'package:taxi_app/domain/models/account_profile.dart';
 import 'package:taxi_app/domain/models/app_user.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/profile_changes.dart';
 import 'package:taxi_app/domain/models/user_snapshot.dart';
+import 'package:taxi_app/domain/models/vehicle_card.dart';
+import 'package:taxi_app/utils/app_exception.dart';
 import 'package:taxi_app/utils/result.dart';
 
 import 'user_repository.dart';
@@ -19,13 +22,16 @@ class UserRepositoryFirebase implements UserRepository {
   UserRepositoryFirebase({
     required UserFirestoreService users,
     required ProfileImageStorageService images,
+    VehicleCardService? cards,
     Future<void> Function()? syncPromos,
   }) : _users = users,
        _images = images,
+       _cards = cards ?? VehicleCardService(),
        _syncPromos = syncPromos;
 
   final UserFirestoreService _users;
   final ProfileImageStorageService _images;
+  final VehicleCardService _cards;
 
   /// Para las pruebas: en la app es `PushService.syncPromos`.
   final Future<void> Function()? _syncPromos;
@@ -79,27 +85,60 @@ class UserRepositoryFirebase implements UserRepository {
     String uid,
     VehicleChanges vehicle, {
     required bool inUse,
+    CardPhotos? card,
   }) => _guard(() async {
+    await _users.keepRootVehicle(uid, vehicle.type).timeout(_writeTimeout);
     final uploaded = await _upload(uid, vehicle.photo, 'vehicle');
     final photoUrl = uploaded ?? vehicle.photoUrl;
-    await _users
-        .saveVehicle(uid, vehicle, photoUrl: photoUrl, inUse: inUse)
-        .timeout(_writeTimeout);
+    if (card == null) {
+      await _users
+          .saveVehicle(uid, vehicle, photoUrl: photoUrl, inUse: inUse)
+          .timeout(_writeTimeout);
+    } else {
+      await _cards.submit(
+        uid: uid,
+        type: vehicle.type,
+        photos: card,
+        vehicle: vehicle,
+        photoUrl: photoUrl,
+        inUse: inUse,
+      );
+    }
     if (uploaded != null) unawaited(_deletePhoto(uid, vehicle.photoUrl));
     return photoUrl;
   });
 
   @override
-  Future<Result<void>> registerDriver(String uid, VehicleChanges vehicle) =>
-      _guard(() async {
-        // La foto anterior no se borra: puede ser la de su otro vehículo.
-        final photoUrl =
-            await _upload(uid, vehicle.photo, 'vehicle') ?? vehicle.photoUrl;
-        await _users
-            .registerDriver(uid, vehicle, photoUrl: photoUrl)
-            .timeout(_writeTimeout);
-        unawaited((_syncPromos ?? PushService.instance.syncPromos)());
-      });
+  Future<Result<void>> registerDriver(
+    String uid,
+    VehicleChanges vehicle, {
+    CardPhotos? card,
+    String? cardSubmissionId,
+  }) => _guard(() async {
+    if (card == null && cardSubmissionId == null) {
+      throw const AppException(
+        'Toma las dos fotos de la tarjeta de propiedad.',
+      );
+    }
+    await _users.keepRootVehicle(uid, vehicle.type).timeout(_writeTimeout);
+    // La foto anterior no se borra: puede ser la de su otro vehículo.
+    final photoUrl =
+        await _upload(uid, vehicle.photo, 'vehicle') ?? vehicle.photoUrl;
+    await _cards.submit(
+      uid: uid,
+      type: vehicle.type,
+      photos: card,
+      reuseId: cardSubmissionId,
+      vehicle: vehicle,
+      photoUrl: photoUrl,
+      registration: true,
+    );
+    unawaited((_syncPromos ?? PushService.instance.syncPromos)());
+  });
+
+  @override
+  Future<Result<void>> submitCard(String uid, String type, CardPhotos card) =>
+      _guard(() => _cards.submit(uid: uid, type: type, photos: card));
 
   @override
   Future<Result<List<ContactoEmergencia>>> getEmergencyContacts(String uid) =>

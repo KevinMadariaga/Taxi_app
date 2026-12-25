@@ -11,6 +11,7 @@ import 'package:taxi_app/data/repositories/user/user_repository.dart';
 import 'package:taxi_app/domain/models/account_profile.dart';
 import 'package:taxi_app/domain/models/app_user.dart';
 import 'package:taxi_app/domain/models/driver_status.dart';
+import 'package:taxi_app/domain/models/vehicle_card.dart';
 import 'package:taxi_app/utils/app_exception.dart';
 import 'package:taxi_app/utils/command.dart';
 import 'package:taxi_app/utils/result.dart';
@@ -38,7 +39,8 @@ class AccountViewModel extends ChangeNotifier {
     load.execute();
     unawaited(_loadVersion(appInfo));
     final uid = userId;
-    if (isDriver && uid != null) {
+    // También el cliente: la fila "Validar identidad" (004 RF-9).
+    if (uid != null) {
       _statusSub = status.watch(uid).listen((value) {
         _driverStatus = value;
         _onPhaseInputs();
@@ -105,12 +107,52 @@ class AccountViewModel extends ChangeNotifier {
   /// conductor.
   int? get balance => _driverStatus?.balance;
 
+  /// Estado de "Validar identidad"; `null` mientras carga.
+  IdentityState? get identity => _driverStatus?.identity;
+
+  /// "Mi saldo" (004 RF-19, CA-27): con la comisión activa, identidad
+  /// validada y conductor aprobado; la tarjeta no cuenta (respuesta 21).
+  bool get walletAvailable {
+    final status = _driverStatus;
+    return isDriver &&
+        commissionMode &&
+        status != null &&
+        status.identity == IdentityState.verified &&
+        status.isActivated;
+  }
+
+  /// Fila "Registro de conductor" y su aviso (004 RF-25); `null` mientras
+  /// carga.
+  RegistrationState? get registration => _driverStatus?.registrationState;
+
+  /// Motivo del rechazo del registro.
+  String? get registrationRejection =>
+      _driverStatus?.registration?.rejection?.reason;
+
+  /// Fila "Tarjeta de propiedad" del vehículo en uso (004 RF-41): solo para
+  /// el conductor aprobado; `null` si no. Sin la marca del servidor, la que
+  /// está en revisión o por corregir, o una sin enviar (`CardState.none`).
+  VehicleCard? get card {
+    final status = _driverStatus;
+    if (!isDriver || status == null || !status.isActivated) return null;
+    final type = _profile?.driver.isMoto == true ? 'moto' : 'carro';
+    if (status.cardInUse) {
+      return VehicleCard(type: type, state: CardState.approved);
+    }
+    final card = status.cards[type];
+    return switch (card?.state) {
+      CardState.inReview || CardState.rejected => card,
+      _ => VehicleCard(type: type),
+    };
+  }
+
   /// Su foto aún no la ven los clientes: no está validado con ella (002
   /// RF-27). Validado implica foto aprobada: el servidor quita la validación
   /// al cambiarla.
   bool get photoPending {
     final identity = _driverStatus?.identity;
-    return identity != null &&
+    return isDriver &&
+        identity != null &&
         identity != IdentityState.verified &&
         (_profile?.photoUrl ?? '').isNotEmpty;
   }

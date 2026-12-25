@@ -66,7 +66,7 @@ Future<({File? photo, String? problem})> pickVehiclePhoto(
     final ready = await const ImageProcessingService().compressVehiclePhoto(
       cropped,
     );
-    if (await ready.length() > ImageProcessingService.vehicle16x9.maxBytes) {
+    if (await ready.length() > ImageProcessingService.rejectBytes) {
       return (
         photo: null,
         problem: 'La foto pesa demasiado. Intenta con otra.',

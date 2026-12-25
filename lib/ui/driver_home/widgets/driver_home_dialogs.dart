@@ -5,6 +5,8 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/domain/models/driver_status.dart';
+import 'package:taxi_app/domain/models/vehicle_card.dart';
+import 'package:taxi_app/ui/identity_validation/widgets/identity_status_banner.dart';
 import 'package:taxi_app/ui/core/widgets/dialog_actions.dart';
 import 'package:taxi_app/ui/core/membership_text.dart';
 
@@ -165,6 +167,58 @@ identityRequiredTexts(IdentityState? state, {required bool commissionMode}) {
       action: 'Validar identidad',
     ),
   };
+}
+
+/// Validado pero sin el registro aprobado (004, respuesta 34): mismos textos
+/// que el aviso del inicio. `true` = ir a enviarlo o corregirlo (en revisión
+/// no hay a dónde ir: solo "Entendido").
+Future<bool> showRegistrationRequired(
+  BuildContext context,
+  RegistrationState state, {
+  String? reason,
+}) async {
+  final notice = registrationNotice(state, reason: reason);
+  if (notice == null) return false;
+  final action = notice.action;
+  return await showDialog<bool>(
+            context: context,
+            builder: (_) => _IconDialog(
+              icon: notice.icon,
+              title: notice.title,
+              message: notice.message,
+              action: action ?? 'Entendido',
+              dismiss: action == null ? null : 'Ahora no',
+            ),
+          ) ==
+          true &&
+      action != null;
+}
+
+/// 004 RF-19: tocó Aceptar u Ofertar con la tarjeta exigida y sin ella, o el
+/// servidor lo rechazó por eso. Mismos textos que el aviso del inicio con la
+/// exigencia encendida, siempre con "aceptar". `true` = ir a la captura (en
+/// revisión no hay a dónde ir: solo "Entendido").
+Future<bool> showCardRequired(BuildContext context, VehicleCard card) async {
+  final notice = cardNotice(
+    state: card.state,
+    vehicleType: card.type,
+    requiresCard: true,
+    commissionMode: false,
+    reason: card.rejection?.reason,
+  );
+  final action = notice.action;
+  return await showDialog<bool>(
+            context: context,
+            builder: (_) => _IconDialog(
+              icon: notice.icon,
+              title: notice.title,
+              message: notice.message,
+              action: action ?? 'Entendido',
+              dismiss: action == null ? null : 'Ahora no',
+            ),
+          ) ==
+          true &&
+      action != null;
 }
 
 /// RF-19: no le alcanza el saldo para esta solicitud. `true` = ir a recargar.

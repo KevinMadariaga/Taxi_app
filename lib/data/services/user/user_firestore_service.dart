@@ -81,6 +81,9 @@ class UserFirestoreService {
     DriverProfile driver,
   ) {
     final result = <Vehicle>[];
+    final inUse = (driver.vehicleType ?? '').trim().toLowerCase();
+    String plateOf(String? plate) =>
+        (plate ?? '').replaceAll(RegExp(r'\s'), '').toUpperCase();
     if (data['vehiculos'] case final Map<dynamic, dynamic> all) {
       for (final MapEntry(:key, :value) in all.entries) {
         if (value is! Map) continue;
@@ -88,16 +91,23 @@ class UserFirestoreService {
         final type = '$key';
         if (text('foto').isEmpty && text('placa').isEmpty) continue;
         // El vehículo en uso puede tener modelo y color solo en la raíz (lo
-        // escribía así el registro de conductor).
-        final inUse = type == driver.vehicleType;
+        // escribía así el registro de conductor). Su foto y su modelo son los
+        // de la raíz, que es lo que ve el cliente: así el administrador revisa
+        // lo mismo (`loRevisado` de `functions/tarjetas.js`).
+        // Sin `tipoVehiculo`, el que tiene la placa de la raíz.
+        final isInUse = inUse.isEmpty
+            ? plateOf(text('placa')) == plateOf(driver.plate)
+            : type == inUse;
+        final rootPhoto = isInUse ? driver.vehiclePhotoUrl ?? '' : '';
+        final rootModel = isInUse ? driver.vehicleModel : '';
         String orRoot(String field, String root) =>
-            text(field).isEmpty && inUse ? root : text(field);
+            text(field).isEmpty && isInUse ? root : text(field);
         result.add(
           Vehicle(
             type: type,
-            photoUrl: text('foto'),
+            photoUrl: rootPhoto.isEmpty ? text('foto') : rootPhoto,
             plate: text('placa'),
-            model: orRoot('modelo', driver.vehicleModel),
+            model: rootModel.isEmpty ? text('modelo') : rootModel,
             color: orRoot('color', driver.vehicleColor),
           ),
         );
@@ -105,10 +115,14 @@ class UserFirestoreService {
     }
     final plate = driver.plate ?? '';
     final photo = driver.vehiclePhotoUrl ?? '';
-    if (result.isEmpty && (plate.isNotEmpty || photo.isNotEmpty)) {
+    // Los perfiles viejos tienen el que está en uso solo en la raíz.
+    final inRoot =
+        result.isEmpty ||
+        (inUse.isNotEmpty && result.every((v) => v.type != inUse));
+    if (inRoot && (plate.isNotEmpty || photo.isNotEmpty)) {
       result.add(
         Vehicle(
-          type: driver.vehicleType ?? '',
+          type: inUse,
           photoUrl: photo,
           plate: plate,
           model: driver.vehicleModel,
@@ -147,23 +161,35 @@ class UserFirestoreService {
     'updatedAt': FieldValue.serverTimestamp(),
   }, SetOptions(merge: true));
 
-  /// Un cliente se registra como conductor. No toca su foto de perfil.
-  ///
-  /// `solicitudConductor` avisa a los administradores
-  /// (`onSolicitudActivacionConductor`); la fecha ordena su lista.
-  Future<void> registerDriver(
-    String uid,
-    VehicleChanges vehicle, {
-    required String photoUrl,
-  }) => _doc(uid).set({
-    ..._vehicleFields(vehicle, photoUrl, inUse: true),
-    'rol': UserRole.driver.value,
-    'solicitudConductor': true,
-    'solicitudConductorAt': FieldValue.serverTimestamp(),
-    'servicioActivo': false,
-    'updatedAt': FieldValue.serverTimestamp(),
-  }, SetOptions(merge: true));
+  /// Los perfiles viejos tienen el vehículo en uso solo en la raíz: se copia
+  /// a `vehiculos` antes de guardar el otro ([type]), que lo pisaría.
+  Future<void> keepRootVehicle(String uid, String type) async {
+    final data = (await _doc(uid).get()).data() ?? const {};
+    String text(String field) => '${data[field] ?? ''}'.trim();
+    final inUse = text('tipoVehiculo').toLowerCase();
+    final all = data['vehiculos'];
+    if (inUse.isEmpty ||
+        inUse == type ||
+        text('placa').isEmpty ||
+        (all is Map && all[inUse] != null)) {
+      return;
+    }
+    final photo = text('fotoVehiculo');
+    await _doc(uid).set({
+      'vehiculos': {
+        inUse: {
+          'foto': photo.isEmpty ? text('vehiclePhotoUrl') : photo,
+          'placa': text('placa'),
+          'modelo': text('modeloVehiculo'),
+          'color': text('colorVehiculo'),
+        },
+      },
+    }, SetOptions(merge: true));
+  }
 
+  /// Mismos campos que escribe `tarjetaEnviar` (`camposVehiculo` de
+  /// `functions/tarjetas.js`): "Ser conductor" y una placa nueva van por la
+  /// función (004 D-24).
   static Map<String, dynamic> _vehicleFields(
     VehicleChanges vehicle,
     String photoUrl, {

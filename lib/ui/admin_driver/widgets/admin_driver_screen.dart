@@ -10,6 +10,7 @@ import 'package:taxi_app/ui/admin_home/widgets/pending_list.dart'
     show showAdminSheet;
 import 'package:taxi_app/ui/admin_driver/widgets/driver_account_section.dart';
 import 'package:taxi_app/ui/admin_driver/widgets/payment_tile.dart';
+import 'package:taxi_app/ui/admin_driver/widgets/validation_section.dart';
 import 'package:taxi_app/ui/admin_users/widgets/client_sheet.dart'
     show confirmDisable;
 import 'package:taxi_app/ui/admin_users/widgets/managed_user_tile.dart';
@@ -44,6 +45,7 @@ class _AdminDriverScreenState extends State<AdminDriverScreen> {
     pauses: context.read(),
     memberships: context.read(),
     status: context.read(),
+    identity: context.read(),
     wallet: context.read(),
     trips: context.read(),
     reports: context.read(),
@@ -96,6 +98,18 @@ class _AdminDriverScreenState extends State<AdminDriverScreen> {
       return;
     }
     await _vm.act.execute(DriverAction.removeDriver);
+    if (!mounted) return;
+    // Lo hace entero el servidor: si falla no cambió nada (RF-35).
+    if (_vm.act.result is Error) {
+      mostrarAvisoAdvertencia(
+        context,
+        titulo: 'No se quitó',
+        mensaje:
+            'No se pudo quitar el conductor. Revisa tu conexión e intenta '
+            'de nuevo.',
+      );
+      return;
+    }
     if (_told(_vm.act, 'Ya no es conductor') && mounted) {
       Navigator.of(context).pop();
     }
@@ -179,7 +193,11 @@ class _AdminDriverScreenState extends State<AdminDriverScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 18,
                   children: [
-                    _Header(driver, pausedUntil: _vm.pausedUntil),
+                    _Header(
+                      driver,
+                      pausedUntil: _vm.pausedUntil,
+                      isValidated: _vm.isValidated,
+                    ),
                     Row(
                       spacing: 10,
                       children: [
@@ -203,6 +221,7 @@ class _AdminDriverScreenState extends State<AdminDriverScreen> {
                         ),
                       ],
                     ),
+                    ValidationSection(_vm, driver),
                     _Stats(_vm, driver),
                     DriverAccountSection(_vm),
                     _history(driver),
@@ -292,10 +311,15 @@ class _AdminDriverScreenState extends State<AdminDriverScreen> {
 }
 
 class _Header extends StatelessWidget {
-  const _Header(this.driver, {required this.pausedUntil});
+  const _Header(
+    this.driver, {
+    required this.pausedUntil,
+    required this.isValidated,
+  });
 
   final ManagedUser driver;
   final DateTime? pausedUntil;
+  final bool isValidated;
 
   @override
   Widget build(BuildContext context) {
@@ -313,7 +337,20 @@ class _Header extends StatelessWidget {
             onTap: photo.isEmpty
                 ? null
                 : () => mostrarFotoPantallaCompleta(context, photo),
-            child: PartyAvatar(name: driver.name, photoUrl: photo, radius: 44),
+            child: Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: isValidated
+                    ? Border.all(color: palette.successText, width: 3)
+                    : null,
+              ),
+              child: PartyAvatar(
+                name: driver.name,
+                photoUrl: photo,
+                radius: 44,
+              ),
+            ),
           ),
         ),
         const SizedBox(height: 2),
@@ -326,13 +363,13 @@ class _Header extends StatelessWidget {
             color: palette.textPrimary,
           ),
         ),
-        for (final text in [driver.vehicleText, driver.profile.phone])
-          if (text.isNotEmpty)
-            Text(
-              text,
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 14.5, color: palette.textSecondary),
-            ),
+        if (isValidated) const VerifiedTag('Conductor validado'),
+        if (driver.profile.phone.isNotEmpty)
+          Text(
+            driver.profile.phone,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 14.5, color: palette.textSecondary),
+          ),
         if (driver.isDisabled)
           StatusTag('Deshabilitado', color: palette.errorText),
         if (pausedUntil != null)

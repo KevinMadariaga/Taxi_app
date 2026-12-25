@@ -13,6 +13,7 @@ import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/domain/models/driver_request_exceptions.dart';
 import 'package:taxi_app/domain/models/driver_status.dart';
+import 'package:taxi_app/domain/models/vehicle_card.dart';
 import 'package:taxi_app/ui/core/widgets/app_button.dart';
 import 'package:taxi_app/ui/driver_comments/widgets/driver_comments_screen.dart';
 import 'package:taxi_app/ui/trip_history/widgets/trip_history_screen.dart';
@@ -392,6 +393,10 @@ class _DriverHomeViewState extends State<_DriverHomeView>
     if (_accepting || _enteringTrip) return;
     // Antes que la primera carrera y el permiso: no podría aceptar igual.
     if (_vm.identityAlert case final state?) return _explainIdentity(state);
+    if (_vm.registrationAlert case final state?) {
+      return _explainRegistration(state);
+    }
+    if (_cardBlock case final card?) return _explainCard(card);
     setState(() => _accepting = true);
     try {
       if (_vm.firstTripNotice && !await showFirstTripNotice(context)) return;
@@ -420,6 +425,10 @@ class _DriverHomeViewState extends State<_DriverHomeView>
   Future<void> _counteroffer() async {
     if (_enteringTrip) return;
     if (_vm.identityAlert case final state?) return _explainIdentity(state);
+    if (_vm.registrationAlert case final state?) {
+      return _explainRegistration(state);
+    }
+    if (_cardBlock case final card?) return _explainCard(card);
     if (_vm.firstTripNotice && !await showFirstTripNotice(context)) return;
     if (!mounted || _enteringTrip) return;
     await showCounterofferSheet(context, _vm);
@@ -431,13 +440,50 @@ class _DriverHomeViewState extends State<_DriverHomeView>
       case Error(error: IdentityRequiredException(:final state)):
         _vm.sendCounteroffer.clearResult();
         await _explainIdentity(state);
+      case Error(error: CardRequiredException()):
+        _vm.sendCounteroffer.clearResult();
+        await _explainCard(_rejectedCard);
       default:
     }
+  }
+
+  /// Con la tarjeta exigida y sin ella no se pregunta al servidor (004 RF-19).
+  VehicleCard? get _cardBlock => _vm.requiresCard ? _vm.cardAlert : null;
+
+  /// El servidor rechazó por la tarjeta: la que se conoce o, si aquí parecía
+  /// en regla (placa recién cambiada), una por subir.
+  VehicleCard get _rejectedCard =>
+      _vm.cardAlert ?? VehicleCard(type: _vm.vehicleType);
+
+  /// La solicitud sigue en pantalla; el principal lleva a la captura.
+  Future<void> _explainCard(VehicleCard card) async {
+    if (await showCardRequired(context, card) && mounted) _toCard(card.type);
+  }
+
+  void _toCard(String type) => _vm.isVehicleComplete
+      ? Navigator.of(
+          context,
+        ).pushNamed(RutasApp.tarjetaPropiedad, arguments: {'tipo': type})
+      : DriverHomeNavigation.toVehicles(context);
+
+  Future<void> _explainRegistration(RegistrationState state) async {
+    final go = await showRegistrationRequired(
+      context,
+      state,
+      reason: _vm.registrationRejection,
+    );
+    if (go && mounted) DriverHomeNavigation.toDriverRegistration(context);
   }
 
   /// 002 RF-48: la solicitud sigue en pantalla; el principal lleva a validar
   /// o, si se bloqueó, al chat de soporte.
   Future<void> _explainIdentity(IdentityState? state) async {
+    // El servidor responde lo mismo a quien está validado sin el registro
+    // aprobado: validar otra vez no lo arregla.
+    final registration = _vm.registrationAlert;
+    if (_vm.identityAlert == null && registration != null) {
+      return _explainRegistration(registration);
+    }
     final go = await showIdentityRequired(
       context,
       state: state,
@@ -470,6 +516,9 @@ class _DriverHomeViewState extends State<_DriverHomeView>
         return;
       case IdentityRequiredException(:final state):
         unawaited(_explainIdentity(state));
+        return;
+      case CardRequiredException():
+        unawaited(_explainCard(_rejectedCard));
         return;
       case FareChangedException(:final newFare):
         return mostrarAvisoAdvertencia(
@@ -693,7 +742,9 @@ class _DriverHomeViewState extends State<_DriverHomeView>
                     ),
                     if (vm.showPaymentsHint ||
                         vm.showLowBalance ||
-                        vm.identityAlert != null)
+                        vm.identityAlert != null ||
+                        vm.registrationAlert != null ||
+                        vm.cardAlert != null)
                       Positioned(
                         top: headerTop + headerHeight + 12,
                         left: 16,
@@ -707,16 +758,8 @@ class _DriverHomeViewState extends State<_DriverHomeView>
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               spacing: 12,
                               children: [
-                                if (vm.identityAlert case final state?)
-                                  IdentityStatusBanner(
-                                    state: state,
-                                    commissionMode: vm.commissionMode,
-                                    onTap: () => Navigator.of(
-                                      context,
-                                    ).pushNamed(RutasApp.validarIdentidad),
-                                  ),
-                                if (vm.showLowBalance)
-                                  _LowBalanceBanner(onRecharge: _toWallet),
+                                // Primero: su punta sale de la foto del
+                                // conductor, en el encabezado.
                                 if (vm.showPaymentsHint)
                                   HintBalloon(
                                     message:
@@ -727,6 +770,38 @@ class _DriverHomeViewState extends State<_DriverHomeView>
                                     onTap: _openPayments,
                                     onClose: _vm.dismissPaymentsHint,
                                   ),
+                                if (vm.identityAlert case final state?)
+                                  IdentityStatusBanner(
+                                    state: state,
+                                    commissionMode: vm.commissionMode,
+                                    onTap: () => Navigator.of(
+                                      context,
+                                    ).pushNamed(RutasApp.validarIdentidad),
+                                  ),
+                                if (vm.registrationAlert case final state?)
+                                  StatusBanner(
+                                    notice: registrationNotice(
+                                      state,
+                                      reason: vm.registrationRejection,
+                                    )!,
+                                    onTap: () =>
+                                        DriverHomeNavigation.toDriverRegistration(
+                                          context,
+                                        ),
+                                  ),
+                                if (vm.cardAlert case final card?)
+                                  StatusBanner(
+                                    notice: cardNotice(
+                                      state: card.state,
+                                      vehicleType: card.type,
+                                      requiresCard: vm.requiresCard,
+                                      commissionMode: vm.commissionMode,
+                                      reason: card.rejection?.reason,
+                                    ),
+                                    onTap: () => _toCard(card.type),
+                                  ),
+                                if (vm.showLowBalance)
+                                  _LowBalanceBanner(onRecharge: _toWallet),
                               ],
                             ),
                           ),

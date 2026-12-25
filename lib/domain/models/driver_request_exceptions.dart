@@ -44,6 +44,15 @@ class IdentityRequiredException extends AppException {
   final IdentityState? state;
 }
 
+/// Con la exigencia de tarjeta encendida, el vehículo en uso no tiene su
+/// tarjeta de propiedad aprobada con la placa del perfil (004 RF-19, D-21).
+class CardRequiredException extends AppException {
+  const CardRequiredException()
+    : super(
+        'Sube la tarjeta de propiedad de tu vehículo para aceptar solicitudes',
+      );
+}
+
 /// No puede aceptar por algo que no es el saldo ni la identidad: pausa,
 /// cuenta deshabilitada u otra carrera activa. El mensaje viene del servidor.
 class DriverNotAllowedException extends AppException {

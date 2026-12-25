@@ -14,6 +14,7 @@ import 'package:taxi_app/core/modelos/location_model.dart';
 import 'package:taxi_app/core/modelos/vehicle_type.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/domain/models/favorite_place.dart';
 import 'package:taxi_app/domain/models/pending_trip.dart';
 import 'package:taxi_app/ui/account/widgets/account_screen.dart';
@@ -33,6 +34,7 @@ import 'favorites_section.dart';
 import 'for_you_section.dart';
 import 'home_bottom_nav_bar.dart';
 import 'home_header.dart';
+import 'identity_note.dart';
 import 'pending_trip_banner.dart';
 import 'services_tab.dart';
 import 'welcome_dialog.dart';
@@ -59,6 +61,8 @@ class ClientHomeScreen extends StatelessWidget {
         trips: c.read(),
         requests: c.read(),
         support: c.read(),
+        status: c.read(),
+        identity: c.read(),
         initialUserId: authUid,
       )..load.execute(),
       child: const _ClientHomeView(),
@@ -109,6 +113,8 @@ class _ClientHomeViewState extends State<_ClientHomeView>
   String? _pickupHint;
   bool _pickupHintChecked = false;
   bool _welcomeDone = false;
+  // Mientras se pregunta si toca el globo: la nota de identidad espera.
+  bool _checkingPickupHint = false;
   Timer? _pickupHintTimer;
   static const _pickupHintDuration = Duration(seconds: 8);
 
@@ -124,7 +130,7 @@ class _ClientHomeViewState extends State<_ClientHomeView>
       _startLocation()
           .then((_) => _maybeShowWelcome())
           .then((_) {
-            _welcomeDone = true;
+            if (mounted) setState(() => _welcomeDone = true);
             _maybeShowPickupHint();
             return _maybeShowPendingRating();
           })
@@ -311,14 +317,20 @@ class _ClientHomeViewState extends State<_ClientHomeView>
       return;
     }
     _pickupHintChecked = true;
+    setState(() => _checkingPickupHint = true);
     final updated = _vm.locationWasUpdated;
-    if (!await _vm.shouldShowPickupHint() || !mounted) return;
-    setState(
-      () => _pickupHint =
-          '${updated ? 'Actualizamos tu ubicación. ' : ''}'
-          'Te recogeremos aquí. Si no es el lugar, toca la dirección para '
-          'cambiarla.',
-    );
+    final show = await _vm.shouldShowPickupHint();
+    if (!mounted) return;
+    setState(() {
+      _checkingPickupHint = false;
+      if (show) {
+        _pickupHint =
+            '${updated ? 'Actualizamos tu ubicación. ' : ''}'
+            'Te recogeremos aquí. Si no es el lugar, toca la dirección para '
+            'cambiarla.';
+      }
+    });
+    if (!show) return;
     _pickupHintTimer = Timer(_pickupHintDuration, _hidePickupHint);
   }
 
@@ -696,6 +708,33 @@ class _ClientHomeViewState extends State<_ClientHomeView>
                       onTap: _openDestinationSearch,
                     ),
                   ),
+                  // Fija mientras no esté validado: no se cierra; nunca a la
+                  // vez que el globo de la recogida (004 RF-37, D-36).
+                  if (_welcomeDone &&
+                      _pickupHint == null &&
+                      !_checkingPickupHint)
+                    Selector<ClientHomeViewModel, (IdentityState?, bool)>(
+                      selector: (_, vm) =>
+                          (vm.identityState, vm.identityRequired),
+                      builder: (_, data, _) => switch (data.$1) {
+                        final state? when state != IdentityState.verified =>
+                          Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: IdentityNote(
+                              state: state,
+                              required: data.$2,
+                              onValidate: () => Navigator.of(
+                                context,
+                              ).pushNamed(RutasApp.validarIdentidad),
+                              onSupport: () => Navigator.of(context).pushNamed(
+                                RutasApp.soporteChat,
+                                arguments: {'userType': 'cliente'},
+                              ),
+                            ),
+                          ),
+                        _ => const SizedBox.shrink(),
+                      },
+                    ),
                   // Viaje programado o búsqueda con "Avísame".
                   Selector<ClientHomeViewModel, List<PendingTrip>>(
                     selector: (_, vm) => vm.pendingTrips,

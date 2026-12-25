@@ -34,6 +34,14 @@ class NotificationInboxService {
     'soporte_chat', // admin: mensaje nuevo de un usuario a soporte
     'reporte', // admin: reporte o queja nueva
     'promo',
+    // Lo que decidió el administrador, en modo cliente o conductor.
+    'identidad_aprobada',
+    'identidad_rechazada',
+    'identidad_desbloqueada',
+    'identidad_registro_aprobado',
+    'identidad_registro_rechazado',
+    'identidad_tarjeta_aprobada',
+    'identidad_tarjeta_rechazada',
   };
 
   /// Guarda un push desde cualquier isolate. Repetir el mismo [id] (p. ej. el

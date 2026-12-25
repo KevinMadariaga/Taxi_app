@@ -17,4 +17,13 @@ abstract class DriverStatusRepository {
 
   /// Administrador: el fin de la membresía (RF-72). No se deshace.
   Future<Result<void>> terminateMemberships();
+
+  /// Administrador: las cuentas con la identidad validada, por uid.
+  Stream<Map<String, DriverStatus>> watchVerified();
+
+  /// Administrador: "N conductores sin tarjeta aprobada" (004 RF-41).
+  Stream<int> watchMissingCards();
+
+  /// Administrador: "Exigir tarjeta de propiedad" (004 D-20). Se deshace.
+  Future<Result<void>> setCardRequirement(bool on);
 }

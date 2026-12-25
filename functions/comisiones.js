@@ -162,12 +162,12 @@ function ajuste(estado, monto, motivo, perfil, resolverRevision = false) {
  * nadie sale por esto (el reparto de hoy sigue igual).
  */
 function debeSalir(config, uid, estado, ahora) {
-  return modoNuevo(config, uid, ahora) && !puedeRecibir(estado, ahora);
+  return modoNuevo(config, uid, ahora) && !puedeRecibir(estado, ahora, config);
 }
 
 /** ¿Este cambio de `conductores_estado/{uid}` le quita el nivel de recibir? (RF-65) */
 function pierdeRecibir(config, uid, antes, despues, ahora) {
-  return modoNuevo(config, uid, ahora) && puedeRecibir(antes, ahora) && !puedeRecibir(despues, ahora);
+  return modoNuevo(config, uid, ahora) && puedeRecibir(antes, ahora, config) && !puedeRecibir(despues, ahora, config);
 }
 
 /** Cuánto reintenta la tarea programada un cobro sin aplicar (RF-13). */
@@ -189,10 +189,11 @@ function cobroVencido(estado, ahora) {
  * Uid de [presencias] (`conductores_conectados`) que salen al activar la
  * entrada en vigor: los que no cumplen el nivel de recibir según [estados]
  * (`conductores_estado` por uid; sin documento = sin validar). Los validados
- * siguen en el mapa sin reconectarse (D-9b, RF-65).
+ * siguen en el mapa sin reconectarse (D-9b, RF-65). Con [config]
+ * (`config/comision`), también la exigencia de tarjeta (004 D-20).
  */
-function presenciasAQuitar(presencias, estados, ahora) {
-  return presencias.filter((uid) => !puedeRecibir(estados && estados[uid], ahora));
+function presenciasAQuitar(presencias, estados, ahora, config = null) {
+  return presencias.filter((uid) => !puedeRecibir(estados && estados[uid], ahora, config));
 }
 
 module.exports = {

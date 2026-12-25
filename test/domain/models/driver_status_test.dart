@@ -12,10 +12,24 @@ void main() {
       expect(status.canReceive(now), isFalse);
     });
 
-    test('validado con \$0 puede recibir: el saldo no cuenta', () {
-      const status = DriverStatus(identity: IdentityState.verified);
+    test('validado y activado con \$0 puede recibir: el saldo no cuenta', () {
+      const status = DriverStatus(
+        identity: IdentityState.verified,
+        isActivated: true,
+      );
       expect(status.canReceive(now), isTrue);
     });
+
+    test(
+      '004 RF-19: validado sin activar o activado sin validar no recibe',
+      () {
+        expect(
+          const DriverStatus(identity: IdentityState.verified).canReceive(now),
+          isFalse,
+        );
+        expect(const DriverStatus(isActivated: true).canReceive(now), isFalse);
+      },
+    );
 
     test('ninguna otra identidad recibe, aunque tenga saldo', () {
       for (final identity in IdentityState.values) {
@@ -31,19 +45,37 @@ void main() {
     test('deshabilitado o en pausa no recibe; con la pausa vencida sí', () {
       const disabled = DriverStatus(
         identity: IdentityState.verified,
+        isActivated: true,
         disabled: true,
       );
       final paused = DriverStatus(
         identity: IdentityState.verified,
+        isActivated: true,
         pausedUntil: now.add(const Duration(minutes: 5)),
       );
       final pauseOver = DriverStatus(
         identity: IdentityState.verified,
+        isActivated: true,
         pausedUntil: now.subtract(const Duration(minutes: 5)),
       );
       expect(disabled.canReceive(now), isFalse);
       expect(paused.canReceive(now), isFalse);
       expect(pauseOver.canReceive(now), isTrue);
+    });
+
+    test('004 RF-19: con la exigencia de tarjeta, sin la marca no recibe', () {
+      const ready = DriverStatus(
+        identity: IdentityState.verified,
+        isActivated: true,
+      );
+      const withCard = DriverStatus(
+        identity: IdentityState.verified,
+        isActivated: true,
+        cardInUse: true,
+      );
+      expect(ready.canReceive(now), isTrue);
+      expect(ready.canReceive(now, requiresCard: true), isFalse);
+      expect(withCard.canReceive(now, requiresCard: true), isTrue);
     });
 
     test('intentos que le quedan, nunca menos de 0', () {
@@ -61,6 +93,127 @@ void main() {
 
     test('sin aviso de saldo bajo en la primera carrera', () {
       expect(const DriverStatus(balance: 0).lowBalance, isFalse);
+    });
+  });
+
+  group('registro de conductor (004 D-15, RF-25)', () {
+    const verified = IdentityState.verified;
+
+    test('sin documento: sin registro y rol de conductor', () {
+      expect(DriverStatus.empty.registrationState, RegistrationState.none);
+      expect(DriverStatus.empty.accountRole, AccountRole.driver);
+    });
+
+    test('activado: aprobado, aunque tenga datos viejos del registro', () {
+      const status = DriverStatus(
+        identity: verified,
+        isActivated: true,
+        registration: DriverRegistration(pending: false),
+      );
+      expect(status.registrationState, RegistrationState.approved);
+    });
+
+    test('pendiente: en revisión', () {
+      const status = DriverStatus(
+        identity: verified,
+        registration: DriverRegistration(pending: true),
+      );
+      expect(status.registrationState, RegistrationState.pending);
+    });
+
+    test('rechazado: por corregir, con el motivo', () {
+      const status = DriverStatus(
+        identity: verified,
+        registration: DriverRegistration(
+          rejection: IdentityRejection(byPhotos: false, reason: 'Placa'),
+        ),
+      );
+      expect(status.registrationState, RegistrationState.rejected);
+      expect(status.registration!.rejection!.reason, 'Placa');
+    });
+
+    test('validado sin registro pendiente ni rechazo: por enviar', () {
+      const status = DriverStatus(
+        identity: verified,
+        registration: DriverRegistration(),
+      );
+      expect(status.registrationState, RegistrationState.unconfirmed);
+      expect(
+        const DriverStatus(identity: verified).registrationState,
+        RegistrationState.unconfirmed,
+      );
+    });
+
+    test('enviado antes de validarse: en revisión con las fotos, no por '
+        'enviar', () {
+      final sent = DriverRegistration(submittedAt: DateTime(2026, 12, 22));
+      for (final identity in [
+        IdentityState.unverified,
+        IdentityState.inReview,
+        IdentityState.rejected,
+      ]) {
+        expect(
+          DriverStatus(
+            identity: identity,
+            registration: sent,
+          ).registrationState,
+          RegistrationState.pending,
+          reason: '$identity',
+        );
+      }
+      // Bloqueada: nadie lo revisará; ni reenviar ni "en revisión" (RF-32).
+      expect(
+        DriverStatus(
+          identity: IdentityState.blocked,
+          registration: sent,
+        ).registrationState,
+        RegistrationState.blocked,
+      );
+      // Validado en modo cliente (RF-16): salió de la lista, por enviar.
+      expect(
+        DriverStatus(identity: verified, registration: sent).registrationState,
+        RegistrationState.unconfirmed,
+      );
+    });
+
+    test('rechazado "por los datos" y después la identidad bloqueada: '
+        'bloqueado (respuesta 30)', () {
+      const rejected = DriverRegistration(
+        rejection: IdentityRejection(byPhotos: false, reason: 'Placa'),
+      );
+      expect(
+        const DriverStatus(
+          identity: IdentityState.blocked,
+          registration: rejected,
+        ).registrationState,
+        RegistrationState.blocked,
+      );
+      for (final identity in [
+        IdentityState.unverified,
+        IdentityState.inReview,
+        IdentityState.rejected,
+        verified,
+      ]) {
+        expect(
+          DriverStatus(
+            identity: identity,
+            registration: rejected,
+          ).registrationState,
+          RegistrationState.rejected,
+          reason: '$identity',
+        );
+      }
+    });
+
+    test('sin validar y sin nada más: sin registro', () {
+      for (final identity in IdentityState.values) {
+        if (identity == verified) continue;
+        expect(
+          DriverStatus(identity: identity).registrationState,
+          RegistrationState.none,
+          reason: '$identity',
+        );
+      }
     });
   });
 
