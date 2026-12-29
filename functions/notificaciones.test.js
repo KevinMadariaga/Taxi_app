@@ -226,6 +226,13 @@ test("buildRetiroMessage es silencioso y apunta a la misma clave", () => {
 
 // ─── Canales con sonido propio (contrato con canales_notificacion.dart) ───
 
+test("un canal pedido gana al del tipo: el mensaje del admin sale como aviso", () => {
+  const m = buildFcmMessage({ token: "t", title: "a", body: "b", type: "promo", canal: CANALES.avisos });
+  assert.equal(m.android.notification.channelId, "avisos_v1");
+  assert.equal(m.data.canal, "avisos_v1");
+  assert.equal(m.data.type, "promo");
+});
+
 test("canalPara elige el canal de cada evento", () => {
   assert.equal(canalPara("nueva_solicitud"), CANALES.solicitudes);
   assert.equal(canalPara("conductor_cerca"), CANALES.estadoViaje);

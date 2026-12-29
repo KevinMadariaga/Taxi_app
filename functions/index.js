@@ -24,6 +24,7 @@ const {
   buildFcmMessage,
   buildRetiroMessage,
   esEfimera,
+  CANALES,
 } = require("./notificaciones");
 const { diaYHoraColombia, resultadoNuevo } = require("./estadisticas");
 const { unaVez, consumirCupo } = require("./limites");
@@ -2742,9 +2743,12 @@ async function exigirAdmin(db, uid) {
   }
 }
 
-exports.enviarPromocion = onCall(
-  { region: "us-central1", timeoutSeconds: 15 },
-  async (request) => {
+/**
+ * Enviar una promoción. Las pruebas van por `enviarPromocionPrueba`, una
+ * función aparte: si no está publicada, la app falla en vez de mandarla a
+ * todos.
+ */
+async function crearPromocion(request, esPrueba) {
     const uid = request.auth?.uid;
     if (!uid) {
       throw new HttpsError("unauthenticated", "Se requiere sesión iniciada.");
@@ -2772,6 +2776,11 @@ exports.enviarPromocion = onCall(
     const imagenUrl = String(request.data?.imagenUrl ?? "").trim();
     const audiencia = String(request.data?.audiencia ?? "todos");
     const diasVigencia = Number(request.data?.diasVigencia ?? 3);
+    // Prueba: solo les llega a estos, antes de mandarla a todos.
+    const pruebaPara = esPrueba && Array.isArray(request.data?.pruebaPara) ? [...new Set(request.data.pruebaPara)] : [];
+    if ((esPrueba && !pruebaPara.length) || pruebaPara.length > 500 || !pruebaPara.every((u) => typeof u === "string" && u && !u.includes("/"))) {
+      throw new HttpsError("invalid-argument", "Elige entre 1 y 500 usuarios.");
+    }
     if (!titulo || !cuerpo) {
       throw new HttpsError("invalid-argument", "Faltan título o mensaje.");
     }
@@ -2785,6 +2794,25 @@ exports.enviarPromocion = onCall(
       throw new HttpsError("invalid-argument", "Vigencia entre 1 y 30 días.");
     }
 
+    let tokens = [];
+    if (esPrueba) {
+      const perfiles = await db.getAll(...pruebaPara.map((u) => db.collection("usuarios").doc(u)));
+      const rol = { clientes: "cliente", conductores: "conductor" }[audiencia];
+      const delPublico = (d) => !rol || (d.get("rol") || d.get("tipoUsuario") || "cliente") === rol;
+      tokens = [...new Set(perfiles
+        .filter((d) => delPublico(d) && recordatorios.recibe(d.data()))
+        .map((d) => d.get("fcmToken"))
+        .filter(Boolean))];
+      if (!tokens.length) {
+        throw new HttpsError(
+          "failed-precondition",
+          "Ninguno de los elegidos la puede recibir: revisa que sean del público marcado " +
+            "y que no hayan apagado las promociones."
+        );
+      }
+    }
+
+    const vence = Timestamp.fromMillis(Date.now() + diasVigencia * 86400000);
     const ref = await db.collection("promociones").add({
       titulo,
       cuerpo,
@@ -2792,7 +2820,10 @@ exports.enviarPromocion = onCall(
       audiencia,
       creadoPor: uid,
       creadoEn: FieldValue.serverTimestamp(),
-      venceEn: Timestamp.fromMillis(Date.now() + diasVigencia * 86400000),
+      // Una prueba se guarda vencida: las versiones instaladas no la muestran.
+      ...(pruebaPara.length
+        ? { venceEn: Timestamp.fromMillis(0), pruebaPara, venceReal: vence }
+        : { venceEn: vence }),
     });
 
     const { token, ...mensaje } = buildFcmMessage({
@@ -2804,6 +2835,24 @@ exports.enviarPromocion = onCall(
       extraData: { promocionId: ref.id },
     });
     if (imagenUrl) mensaje.notification.image = imagenUrl;
+    if (pruebaPara.length) {
+      const { successCount } = await getMessaging().sendEachForMulticast({ ...mensaje, tokens });
+      if (!successCount) {
+        await ref.delete();
+        throw new HttpsError(
+          "failed-precondition",
+          "La prueba no llegó a ningún teléfono: que los elegidos abran la app e inténtalo de nuevo."
+        );
+      }
+      // Solo queda la última prueba: las versiones instaladas leen apenas las
+      // 5 promociones más recientes y las pruebas taparían la vigente. Solo las
+      // pruebas tienen `venceReal`.
+      const anteriores = await db.collection("promociones")
+        .where("venceReal", ">", Timestamp.fromMillis(0)).get();
+      await Promise.all(anteriores.docs.filter((d) => d.id !== ref.id).map((d) => d.ref.delete()));
+      console.log(`📣 Promoción de prueba ${ref.id} para ${pruebaPara.length} usuarios, por ${uid}.`);
+      return { ok: true, id: ref.id };
+    }
     const messageId = await getMessaging().send({
       ...mensaje,
       condition: TEMAS_PROMO[audiencia],
@@ -2812,8 +2861,11 @@ exports.enviarPromocion = onCall(
       `📣 Promoción ${ref.id} (${audiencia}) enviada por ${uid}: "${titulo}" (${messageId})`
     );
     return { ok: true, id: ref.id };
-  }
-);
+}
+
+const OPCIONES_PROMOCION = { region: "us-central1", timeoutSeconds: 15 };
+exports.enviarPromocion = onCall(OPCIONES_PROMOCION, (request) => crearPromocion(request, false));
+exports.enviarPromocionPrueba = onCall(OPCIONES_PROMOCION, (request) => crearPromocion(request, true));
 
 /**
  * Mensaje libre del administrador: solo notificación, sin ventana en el
@@ -2862,6 +2914,9 @@ exports.enviarMensaje = onCall(
       // Uno nuevo no reemplaza al anterior en la bandeja.
       entidad: `mensaje_${Date.now()}`,
       channelId: "taxi_system_channel",
+      // No es publicidad en silencio: sale arriba como un aviso de la app. El
+      // tipo sigue siendo `promo` para las versiones ya instaladas.
+      canal: CANALES.avisos,
     });
     if (audiencia !== "usuarios") {
       await getMessaging().send({ ...mensaje, condition: TEMAS_PROMO[audiencia] });

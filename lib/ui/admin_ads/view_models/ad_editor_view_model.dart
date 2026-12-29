@@ -4,6 +4,7 @@ import 'package:taxi_app/core/services/image_cropper_service.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/data/repositories/ads/ads_repository.dart';
 import 'package:taxi_app/domain/models/ad.dart';
+import 'package:taxi_app/domain/models/promotion.dart';
 import 'package:taxi_app/utils/app_exception.dart';
 import 'package:taxi_app/utils/command.dart';
 import 'package:taxi_app/utils/contact_links.dart';
@@ -67,12 +68,40 @@ class AdEditorViewModel extends ChangeNotifier {
     _cropped = null;
     currentImageUrl = ad?.imageUrl ?? '';
     _days = ad == null ? noExpiry : null;
+    _place = ad?.place;
+    _audience = ad?.audience ?? PromotionAudience.clients;
+    _testers = ad != null && ad.isTest ? ad.testers : null;
   }
 
   /// Deja el formulario listo para el siguiente (pestaña "Crear").
   void clear() {
     _reset();
     save.clearResult();
+    notifyListeners();
+  }
+
+  /// `null`: para todos. Si no, es una prueba para estos usuarios.
+  List<String>? _testers;
+  List<String>? get testers => _testers;
+
+  void setTesters(List<String>? value) {
+    _testers = value;
+    notifyListeners();
+  }
+
+  AdPlace? _place;
+  AdPlace? get place => _place;
+
+  void setPlace(AdPlace? value) {
+    _place = value;
+    notifyListeners();
+  }
+
+  late PromotionAudience _audience;
+  PromotionAudience get audience => _audience;
+
+  void setAudience(PromotionAudience value) {
+    _audience = value;
     notifyListeners();
   }
 
@@ -129,16 +158,42 @@ class AdEditorViewModel extends ChangeNotifier {
         instagramError(text.instagram) != null) {
       return _fail('Revisa el WhatsApp o el Instagram.');
     }
+    final testers = _testers;
+    if (testers != null && testers.isEmpty) {
+      return _fail('Elige al menos un usuario de prueba.');
+    }
+    // Si no, saldría ya vencido y nadie lo vería.
+    if (testers == null &&
+        _days == null &&
+        ad != null &&
+        ad.isTest &&
+        !ad.isActive(DateTime.now())) {
+      return _fail('La prueba ya venció: elige cuánto tiempo se muestra.');
+    }
     final trimmed = (
       title: text.title.trim(),
       detail: text.detail.trim(),
       whatsapp: text.whatsapp.trim(),
       instagram: text.instagram.trim(),
+      place: _place,
     );
     if (ad == null) {
-      return _ads.create(image!, trimmed, days: _days);
+      return _ads.create(
+        image!,
+        trimmed,
+        days: _days,
+        testers: testers ?? const [],
+        audience: _audience,
+      );
     }
-    return _ads.update(ad, trimmed, days: _days, newImage: image);
+    return _ads.update(
+      ad,
+      trimmed,
+      days: _days,
+      newImage: image,
+      testers: testers ?? const [],
+      audience: _audience,
+    );
   }
 
   Result<void> _fail(String message) => Result.error(AppException(message));

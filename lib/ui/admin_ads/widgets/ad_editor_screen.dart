@@ -4,10 +4,16 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
+import 'package:taxi_app/ui/admin_message/widgets/testers_field.dart';
+import 'package:taxi_app/data/repositories/location/location_repository.dart';
+import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/ui/map_picker/view_models/map_picker_view_model.dart';
+import 'package:taxi_app/ui/map_picker/widgets/map_picker_screen.dart';
 import 'package:taxi_app/domain/models/ad.dart';
 import 'package:taxi_app/ui/core/membership_text.dart';
 import 'package:taxi_app/ui/core/widgets/ad_card.dart';
 import 'package:taxi_app/ui/core/widgets/app_button.dart';
+import 'package:taxi_app/ui/core/widgets/audience_picker.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
 
 import '../view_models/ad_editor_view_model.dart';
@@ -89,6 +95,44 @@ class _AdEditorScreenState extends State<AdEditorScreen> {
     }
   }
 
+  bool _pickingPlace = false;
+
+  Future<void> _pickPlace() async {
+    // Mientras llega el GPS, un segundo toque abriría otro mapa.
+    if (_pickingPlace) return;
+    _pickingPlace = true;
+    try {
+      await _choosePlace();
+    } finally {
+      _pickingPlace = false;
+    }
+  }
+
+  Future<void> _choosePlace() async {
+    FocusScope.of(context).unfocus();
+    final location = context.read<LocationRepository>();
+    final start =
+        _vm.place?.position ??
+        await location.currentPosition() ??
+        // Sin GPS: el centro de Bogotá, y se mueve el mapa.
+        const Coordinates(4.6486, -74.0628);
+    if (!mounted) return;
+    final pick = await Navigator.of(context).push<MapPick>(
+      MaterialPageRoute(
+        builder: (_) => MapPickerScreen(
+          initial: start,
+          title: 'Ubicación del negocio',
+          initialAddress: _vm.place?.address,
+        ),
+      ),
+    );
+    if (pick == null) return;
+    final address = pick.address.isNotEmpty
+        ? pick.address
+        : await location.addressFor(pick.position);
+    if (mounted) _vm.setPlace((position: pick.position, address: address));
+  }
+
   Future<void> _save() async {
     FocusScope.of(context).unfocus();
     await _vm.save.execute((
@@ -96,6 +140,7 @@ class _AdEditorScreenState extends State<AdEditorScreen> {
       detail: _detail.text,
       whatsapp: _whatsapp.text,
       instagram: _instagram.text,
+      place: _vm.place,
     ));
     if (!mounted || !_vm.save.completed) return;
     if (widget.embedded) {
@@ -273,6 +318,52 @@ class _AdEditorScreenState extends State<AdEditorScreen> {
             ),
         ],
       ),
+      const SizedBox(height: 18),
+      Text('Ubicación del negocio (opcional)', style: label),
+      const SizedBox(height: 8),
+      if (_vm.place case final place?) ...[
+        Text(
+          place.address.isEmpty ? 'Punto marcado en el mapa' : place.address,
+          style: hint,
+        ),
+        const SizedBox(height: 8),
+      ],
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          AppButton(
+            label: _vm.place == null ? 'Marcar en el mapa' : 'Cambiar',
+            leading: Icons.place_rounded,
+            secondary: true,
+            expand: false,
+            height: 44,
+            onPressed: saving ? null : _pickPlace,
+          ),
+          if (_vm.place != null)
+            AppButton(
+              label: 'Quitar',
+              leading: Icons.close_rounded,
+              secondary: true,
+              expand: false,
+              height: 44,
+              onPressed: saving ? null : () => _vm.setPlace(null),
+            ),
+        ],
+      ),
+      const SizedBox(height: 18),
+      Text('¿A quién le sale?', style: label),
+      const SizedBox(height: 8),
+      AudiencePicker(
+        value: _vm.audience,
+        onChanged: saving ? null : _vm.setAudience,
+      ),
+      const SizedBox(height: 8),
+      TestersField(
+        testers: _vm.testers,
+        audience: _vm.audience,
+        onChanged: saving ? null : _vm.setTesters,
+      ),
       if (_vm.error case final error?)
         Padding(
           padding: const EdgeInsets.only(top: 12),
@@ -282,6 +373,10 @@ class _AdEditorScreenState extends State<AdEditorScreen> {
       AppButton(
         label: saving
             ? 'Guardando...'
+            : _vm.testers != null
+            ? 'Guardar prueba'
+            : (_vm.editing?.isTest ?? false)
+            ? 'Publicar para todos'
             : (_vm.isEditing ? 'Guardar cambios' : 'Publicar anuncio'),
         leading: _vm.isEditing ? Icons.save_rounded : Icons.publish_rounded,
         loading: saving,

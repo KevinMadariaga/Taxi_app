@@ -26,6 +26,8 @@ class Promotion {
     required this.audience,
     this.expiresAt,
     this.sentAt,
+    this.testers = const [],
+    this.forMe = true,
   });
 
   final String id;
@@ -39,6 +41,14 @@ class Promotion {
 
   /// `null` un instante, hasta que llega la hora del servidor.
   final DateTime? sentAt;
+
+  /// Vacío: es para el público elegido. Con usuarios, es una prueba.
+  final List<String> testers;
+
+  /// `false`: es una prueba y este usuario no está en ella.
+  final bool forMe;
+
+  bool get isTest => testers.isNotEmpty;
 
   bool isFor(PromotionAudience who) =>
       audience == PromotionAudience.everyone || audience == who;
@@ -55,7 +65,12 @@ Promotion? promotionToShow(
   required DateTime now,
 }) {
   for (final p in recent) {
-    if (p.isFor(audience) && p.isActive(now) && !seen.contains(p.id)) return p;
+    if (p.forMe &&
+        p.isFor(audience) &&
+        p.isActive(now) &&
+        !seen.contains(p.id)) {
+      return p;
+    }
   }
   return null;
 }

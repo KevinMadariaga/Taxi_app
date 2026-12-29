@@ -611,6 +611,16 @@ describe('anuncios y promociones', () => {
     await assertSucceeds(como(env, ADMIN).doc('promociones/p1').delete());
   });
 
+  test('solo el admin convierte en prueba un anuncio o una promoción', async () => {
+    await sembrar(env, 'anuncios/a1', { imagenUrl: 'https://x/a.jpg' });
+    await sembrar(env, 'promociones/p1', { titulo: 'Hoy', creadoPor: ADMIN });
+    const prueba = { pruebaPara: [CLIENTE], venceReal: new Date() };
+    for (const ruta of ['anuncios/a1', 'promociones/p1']) {
+      await assertFails(como(env, CLIENTE).doc(ruta).update(prueba));
+      await assertSucceeds(como(env, ADMIN).doc(ruta).update(prueba));
+    }
+  });
+
   test('ni el admin puede cambiar quién la creó', async () => {
     await sembrar(env, 'promociones/p1', { titulo: 'Hoy', creadoPor: ADMIN });
     await assertFails(

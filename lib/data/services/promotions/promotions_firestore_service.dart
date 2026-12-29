@@ -40,24 +40,35 @@ class PromotionsFirestoreService {
       .orderBy('creadoEn', descending: true)
       .limit(limit)
       .snapshots()
-      .map((snap) => [for (final d in snap.docs) parse(d.id, d.data())]);
+      .map(
+        (snap) => [for (final d in snap.docs) parse(d.id, d.data(), uid: _uid)],
+      );
 
   /// `null` si ya no existe.
   Future<Promotion?> get(String id) async {
     final doc = await _promotions.doc(id).get();
     final data = doc.data();
-    return data == null ? null : parse(doc.id, data);
+    return data == null ? null : parse(doc.id, data, uid: _uid);
   }
 
-  static Promotion parse(String id, Map<String, dynamic> data) => Promotion(
-    id: id,
-    title: '${data['titulo'] ?? ''}',
-    body: '${data['cuerpo'] ?? ''}',
-    imageUrl: '${data['imagenUrl'] ?? ''}',
-    audience: PromotionAudience.from(data['audiencia']),
-    expiresAt: (data['venceEn'] as Timestamp?)?.toDate(),
-    sentAt: (data['creadoEn'] as Timestamp?)?.toDate(),
-  );
+  static Promotion parse(
+    String id,
+    Map<String, dynamic> data, {
+    String? Function()? uid,
+  }) {
+    final expiry = readExpiry(data, uid);
+    return Promotion(
+      id: id,
+      title: '${data['titulo'] ?? ''}',
+      body: '${data['cuerpo'] ?? ''}',
+      imageUrl: '${data['imagenUrl'] ?? ''}',
+      audience: PromotionAudience.from(data['audiencia']),
+      expiresAt: expiry.expiresAt,
+      testers: expiry.testers,
+      forMe: expiry.forMe,
+      sentAt: (data['creadoEn'] as Timestamp?)?.toDate(),
+    );
+  }
 
   Future<String> _upload(Uint8List image) => uploadAdminImage(
     _images,
@@ -77,19 +88,24 @@ class PromotionsFirestoreService {
     required PromotionAudience audience,
     required int days,
     Uint8List? image,
+    String imageUrl = '',
+    List<String> testers = const [],
   }) async {
-    final url = image == null ? '' : await _upload(image);
+    final url = image == null ? imageUrl : await _upload(image);
     final data = <String, Object?>{
       'titulo': title,
       'cuerpo': body,
       'imagenUrl': url,
       'audiencia': audience.value,
       'diasVigencia': days,
+      if (testers.isNotEmpty) 'pruebaPara': testers,
     };
     final call = _callSend;
     if (call != null) return call(data);
     await FirebaseFunctions.instance
-        .httpsCallable('enviarPromocion')
+        .httpsCallable(
+          testers.isEmpty ? 'enviarPromocion' : 'enviarPromocionPrueba',
+        )
         .call(data);
   }
 
@@ -126,6 +142,7 @@ class PromotionsFirestoreService {
     int? days,
     Uint8List? newImage,
     bool removeImage = false,
+    List<String> testers = const [],
   }) async {
     var url = promo.imageUrl;
     if (newImage != null) {
@@ -138,8 +155,15 @@ class PromotionsFirestoreService {
       'cuerpo': body,
       'audiencia': audience.value,
       'imagenUrl': url,
-      if (days != null)
-        'venceEn': Timestamp.fromDate(DateTime.now().add(Duration(days: days))),
+      // Sigue como estaba: prueba (con sus usuarios) o para todos.
+      if (days != null || testers.isNotEmpty)
+        ...testableExpiry(
+          days == null
+              ? promo.expiresAt
+              : DateTime.now().add(Duration(days: days)),
+          testers,
+          editing: true,
+        ),
       'editadoEn': FieldValue.serverTimestamp(),
     });
     // La imagen vieja ya no la usa nadie.
@@ -150,6 +174,10 @@ class PromotionsFirestoreService {
     await _promotions.doc(promo.id).delete();
     await _images.deleteByUrl(promo.imageUrl);
   }
+
+  /// Quita la prueba ya enviada a todos; la imagen la sigue usando la nueva.
+  Future<void> deleteTest(Promotion promo) =>
+      _promotions.doc(promo.id).delete();
 
   static const _seenKey = 'promociones_vistas';
 

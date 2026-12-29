@@ -179,6 +179,9 @@ lib/
 │   ├── core/widgets/penalty_notice.dart      # aviso y nota de la penalización
 │   ├── core/widgets/sos_button.dart          # llamar al 123
 │   ├── core/promotion_listener_view_model.dart # qué promoción mostrar en el inicio
+│   ├── core/ads_carousel_view_model.dart     # anuncios vigentes para quien mira
+│   ├── core/widgets/{ads_carousel,ad_detail}.dart  # carrusel de anuncios y su ventana
+│   ├── core/widgets/audience_picker.dart     # clientes, conductores o todos
 │   ├── core/widgets/{ad_card,promotion_popup,promotion_listener}.dart  # anuncio, ventana y escucha de promociones
 │   ├── core/widgets/hint_balloon.dart        # globo de ayuda con punta (recogida, medios de pago)
 │   ├── core/widgets/leg_camera.dart          # cámara mirando del vehículo a su destino
@@ -262,7 +265,7 @@ lib/
 │   │   └── widgets/{admin_promotions_screen,promotion_editor_screen}.dart
 │   ├── admin_message/                        # mensaje libre a todos, a un grupo o a los elegidos
 │   │   ├── view_models/admin_message_view_model.dart
-│   │   └── widgets/{admin_message_screen,message_recipients_screen}.dart
+│   │   └── widgets/{admin_message_screen,message_recipients_screen,testers_field}.dart
 │   ├── vehicles/                             # Mis vehículos del conductor
 │   │   ├── view_models/vehicles_view_model.dart
 │   │   └── widgets/vehicles_screen.dart
@@ -310,8 +313,8 @@ lib/
 │   │   └── widgets/{driver_trip_screen,driver_trip_card,client_header,trip_confirm_sheets,
 │   │                pickup_code_sheet}.dart
 │   └── client_home/                          # inicio del cliente
-│       ├── view_models/{client_home,ads_carousel}_view_model.dart
-│       └── widgets/{client_home_screen,ads_carousel,ad_detail,client_home_navigation,home_header,
+│       ├── view_models/client_home_view_model.dart
+│       └── widgets/{client_home_screen,client_home_navigation,home_header,
 │                    destination_search_box,favorites_section,
 │                    for_you_section,services_tab,ride_services,
 │                    home_bottom_nav_bar,advertise_business,

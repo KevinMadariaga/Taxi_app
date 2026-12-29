@@ -60,6 +60,8 @@ validación a clientes" y "Terminar membresías"; "Activar comisión" queda para
   hasta 3 avisos (`functions/recordatorios.js`, en `tareasCada30Min`; `usuarios.registroConductorIniciadoAt`).
   Mensajes libres del admin: `enviarMensaje` (push sin ventana, a un tema o hasta 500 elegidos). Fijos, solo los
   de registro a medias. `usuarios.promos: false` = apagó las promociones; no recibe ninguno de los dos.
+- "Solo prueba" (anuncios y promociones, 2026-12-29): `pruebaPara` + `venceReal`, con `venceEn` en 1970 para que
+  las versiones instaladas no la muestren (igual un anuncio solo de conductores). Anuncios con `publico` y `ubicacion` {lat,lng,direccion}. Publicar reglas y funciones antes de usarlo. Mensajes del admin: canal `avisos_v1`.
 - Mapa del cliente mientras espera (`TripMap.centerTarget`): recogida fija en el centro y el conductor viene desde
   arriba. "¿Qué opinas de Ride?" cada 5 viajes. La conciliación mira también las recargas rechazadas de 72 h.
 - Contraoferta sin `pagos` (la solicitud abierta la leen otros conductores): entran al aceptarla, con el vehículo del

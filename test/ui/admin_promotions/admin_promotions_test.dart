@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:taxi_app/core/theme/app_theme.dart';
 import 'package:taxi_app/data/repositories/promotions/promotions_repository.dart';
 import 'package:taxi_app/domain/models/promotion.dart';
+import 'package:taxi_app/ui/admin_promotions/view_models/promotion_editor_view_model.dart';
 import 'package:taxi_app/ui/admin_promotions/view_models/admin_promotions_view_model.dart';
 import 'package:taxi_app/ui/admin_promotions/widgets/admin_promotions_screen.dart';
 import 'package:taxi_app/ui/admin_promotions/widgets/promotion_editor_screen.dart';
@@ -164,4 +165,39 @@ void main() {
     expect(repo.updated.single.days, isNull);
     expect(find.text('Detalle de la promoción'), findsOneWidget);
   });
+
+  test(
+    'guardar una prueba sin "Solo prueba" la envía a todos y la quita',
+    () async {
+      final repo = _repo();
+      final vm = PromotionEditorViewModel(
+        promotions: repo,
+        editing: const Promotion(
+          id: 't1',
+          title: 'Prueba',
+          body: 'Texto',
+          imageUrl: 'https://x/a.webp',
+          audience: PromotionAudience.clients,
+          testers: ['u1'],
+        ),
+      );
+
+      await vm.save.execute((title: 'Prueba', body: 'Texto'));
+      expect(repo.updatedFor.single, ['u1']);
+      expect(repo.sent, isEmpty);
+
+      vm.setTesters(const []);
+      await vm.save.execute((title: 'Prueba', body: 'Texto'));
+      expect(vm.error, 'Elige al menos un usuario de prueba.');
+
+      vm.setTesters(null);
+      await vm.save.execute((title: 'Prueba', body: 'Texto'));
+      expect(repo.sent.single.days, 3);
+      expect(repo.sentFor.single, isEmpty);
+      expect(repo.sentImageUrls.single, 'https://x/a.webp');
+      // Conserva la imagen: la usa la que se envió.
+      expect(repo.deletedTests, ['t1']);
+      expect(repo.deleted, isEmpty);
+    },
+  );
 }

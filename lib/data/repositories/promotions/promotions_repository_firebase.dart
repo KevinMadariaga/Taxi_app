@@ -44,6 +44,8 @@ class PromotionsRepositoryFirebase implements PromotionsRepository {
     required PromotionAudience audience,
     required int days,
     Uint8List? image,
+    String imageUrl = '',
+    List<String> testers = const [],
   }) => _run(
     'enviar',
     () => _service.send(
@@ -52,6 +54,8 @@ class PromotionsRepositoryFirebase implements PromotionsRepository {
       audience: audience,
       days: days,
       image: image,
+      imageUrl: imageUrl,
+      testers: testers,
     ),
   );
 
@@ -80,6 +84,7 @@ class PromotionsRepositoryFirebase implements PromotionsRepository {
     int? days,
     Uint8List? newImage,
     bool removeImage = false,
+    List<String> testers = const [],
   }) => _run(
     'guardar',
     () => _service.update(
@@ -90,12 +95,17 @@ class PromotionsRepositoryFirebase implements PromotionsRepository {
       days: days,
       newImage: newImage,
       removeImage: removeImage,
+      testers: testers,
     ),
   );
 
   @override
   Future<Result<void>> delete(Promotion promo) =>
       _run('eliminar', () => _service.delete(promo));
+
+  @override
+  Future<Result<void>> deleteTest(Promotion promo) =>
+      _run('eliminar', () => _service.deleteTest(promo));
 
   @override
   Future<Set<String>> seenIds() async {

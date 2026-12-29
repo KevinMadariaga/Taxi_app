@@ -14,8 +14,8 @@ class PromotionListenerViewModel extends ChangeNotifier {
     required this.audience,
   }) : _promotions = promotions {
     _promotions.requests.addListener(notifyListeners);
-    // Pocas: el inicio solo mira las últimas.
-    _sub = _promotions.watch(limit: 5).listen(
+    // Las últimas; con margen porque las pruebas de otros ocupan puesto.
+    _sub = _promotions.watch(limit: 20).listen(
       (list) {
         _recent = list;
         notifyListeners();

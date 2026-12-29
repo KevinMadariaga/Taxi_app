@@ -11,13 +11,17 @@ abstract class PromotionsRepository {
   /// `null` si ya no existe o no se pudo leer.
   Future<Promotion?> get(String id);
 
-  /// Llega por notificación a [audience] y sale una vez en su inicio.
+  /// Llega por notificación a [audience] y sale una vez en su inicio. Con
+  /// [testers] es una prueba que solo les llega a ellos. [imageUrl]: una ya
+  /// subida.
   Future<Result<void>> send({
     required String title,
     required String body,
     required PromotionAudience audience,
     required int days,
     Uint8List? image,
+    String imageUrl = '',
+    List<String> testers = const [],
   });
 
   /// Solo notificación, sin ventana en el inicio: a [audience] o, si es `null`,
@@ -38,9 +42,13 @@ abstract class PromotionsRepository {
     int? days,
     Uint8List? newImage,
     bool removeImage = false,
+    List<String> testers = const [],
   });
 
   Future<Result<void>> delete(Promotion promo);
+
+  /// Quita una prueba que ya se envió a todos, sin borrar su imagen.
+  Future<Result<void>> deleteTest(Promotion promo);
 
   /// Las que ya salieron en este teléfono.
   Future<Set<String>> seenIds();

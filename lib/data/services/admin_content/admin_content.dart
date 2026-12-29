@@ -1,6 +1,6 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'dart:typed_data';
 
-import 'package:firebase_core/firebase_core.dart';
 import 'package:taxi_app/core/services/image_upload_service.dart';
 import 'package:taxi_app/core/services/optimizador_imagen.dart';
 
@@ -51,4 +51,44 @@ String adminActionError(Object error, {String action = 'guardar'}) {
     }
   }
   return 'No se pudo $action. Revisa tu conexión e inténtalo de nuevo.';
+}
+
+/// Las versiones instaladas solo miran `venceEn`: para que no muestren algo
+/// (una prueba, o un anuncio solo de conductores), se guarda ya vencido
+/// (1970) y su vencimiento real va en `venceReal`. Con [editing] se borran los
+/// campos que ya no aplican.
+Map<String, Object?> testableExpiry(
+  DateTime? expiresAt,
+  List<String> testers, {
+  bool hidden = false,
+  bool editing = false,
+}) {
+  final hide = hidden || testers.isNotEmpty;
+  final real = expiresAt == null ? null : Timestamp.fromDate(expiresAt);
+  return {
+    'venceEn': hide ? Timestamp.fromMillisecondsSinceEpoch(0) : real,
+    if (hide)
+      'venceReal': real
+    else if (editing)
+      'venceReal': FieldValue.delete(),
+    if (testers.isNotEmpty)
+      'pruebaPara': testers
+    else if (editing)
+      'pruebaPara': FieldValue.delete(),
+  };
+}
+
+/// Lo contrario de [testableExpiry], para quien tiene la sesión [uid].
+({DateTime? expiresAt, List<String> testers, bool forMe}) readExpiry(
+  Map<String, dynamic> data,
+  String? Function()? uid,
+) {
+  final list = data['pruebaPara'];
+  final testers = list is List ? list.whereType<String>().toList() : <String>[];
+  final expiry = data[data.containsKey('venceReal') ? 'venceReal' : 'venceEn'];
+  return (
+    expiresAt: (expiry as Timestamp?)?.toDate(),
+    testers: testers,
+    forMe: testers.isEmpty || testers.contains(uid?.call()),
+  );
 }

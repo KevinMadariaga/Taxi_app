@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/domain/models/ad.dart';
+import 'package:taxi_app/domain/models/promotion.dart';
 import 'package:taxi_app/ui/core/widgets/ad_card.dart';
 import 'package:taxi_app/ui/core/widgets/app_button.dart';
 import 'package:taxi_app/ui/core/widgets/load_error.dart';
@@ -53,7 +54,7 @@ class _AdminAdsScreenState extends State<AdminAdsScreen>
     final ok = await mostrarConfirmacion(
       context,
       titulo: 'Eliminar anuncio',
-      mensaje: 'Deja de verse en el inicio de los pasajeros.',
+      mensaje: 'Deja de verse en el inicio.',
       accion: 'Eliminar',
       peligro: true,
     );
@@ -132,8 +133,10 @@ class _AdminAdsScreenState extends State<AdminAdsScreen>
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 640),
                     child: Text(
-                      'Rotan cada 10 segundos en el inicio de los pasajeros, '
-                      'junto a "¿Quieres promocionar tu negocio?". Usa '
+                      'Rotan cada 10 segundos en el inicio. En el de los '
+                      'pasajeros, junto a "¿Quieres promocionar tu '
+                      'negocio?"; en el de los conductores, en un cuadro '
+                      'pequeño bajo su foto. Usa '
                       'imágenes horizontales (por ejemplo 1200×800).',
                       style: TextStyle(
                         color: palette.textSecondary,
@@ -210,11 +213,17 @@ class _AdTile extends StatelessWidget {
     final palette = context.palette;
     final active = ad.isActive(now);
     final expires = ad.expiresAt;
-    final status = expires == null
+    final when = expires == null
         ? 'Sin vencimiento'
         : active
         ? 'Vence el ${DateFormat('d/M HH:mm').format(colombiaTime(expires))}'
         : 'Vencido: ya no se muestra';
+    final who = switch (ad.audience) {
+      PromotionAudience.clients => 'Clientes',
+      PromotionAudience.drivers => 'Conductores',
+      PromotionAudience.everyone => 'Todos',
+    };
+    final status = '${ad.isTest ? 'Solo prueba' : who} · $when';
     return Card(
       elevation: 0,
       color: palette.surface,

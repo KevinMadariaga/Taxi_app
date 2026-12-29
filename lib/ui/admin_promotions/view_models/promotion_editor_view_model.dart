@@ -58,6 +58,7 @@ class PromotionEditorViewModel extends ChangeNotifier {
     currentImageUrl = p?.imageUrl ?? '';
     _audience = p?.audience ?? PromotionAudience.everyone;
     _days = p == null ? 3 : null;
+    _testers = p != null && p.isTest ? p.testers : null;
   }
 
   /// Lista para la siguiente (pestaña "Crear").
@@ -71,6 +72,20 @@ class PromotionEditorViewModel extends ChangeNotifier {
     _audience = value;
     notifyListeners();
   }
+
+  /// `null`: para el público elegido. Si no, es una prueba para estos.
+  List<String>? _testers;
+  List<String>? get testers => _testers;
+
+  void setTesters(List<String>? value) {
+    _testers = value;
+    // Al enviarla a todos no hay vigencia anterior que mantener.
+    if (publishesTest) _days ??= 3;
+    notifyListeners();
+  }
+
+  /// Guardar una prueba sin usuarios de prueba: se envía de verdad.
+  bool get publishesTest => (editing?.isTest ?? false) && _testers == null;
 
   void setDays(int? value) {
     _days = value;
@@ -106,7 +121,32 @@ class PromotionEditorViewModel extends ChangeNotifier {
         AppException('Escribe el título y el mensaje.'),
       );
     }
+    final testers = _testers;
+    if (testers != null && testers.isEmpty) {
+      return const Result.error(
+        AppException('Elige al menos un usuario de prueba.'),
+      );
+    }
     final promo = editing;
+    if (promo != null && publishesTest) {
+      final sent = await _promotions.send(
+        title: title,
+        body: body,
+        audience: _audience,
+        days: _days ?? 3,
+        image: _image,
+        imageUrl: currentImageUrl,
+      );
+      if (sent is! Ok) return sent;
+      // Ya llegó a todos: si quitar la prueba falla, no se ofrece reenviar.
+      // Con otra imagen (o sin ella), la anterior se borra con la prueba.
+      if (_image == null && currentImageUrl.isNotEmpty) {
+        await _promotions.deleteTest(promo);
+      } else {
+        await _promotions.delete(promo);
+      }
+      return sent;
+    }
     if (promo != null) {
       return _promotions.update(
         promo,
@@ -116,6 +156,7 @@ class PromotionEditorViewModel extends ChangeNotifier {
         days: _days,
         newImage: _image,
         removeImage: _image == null && currentImageUrl.isEmpty,
+        testers: testers ?? const [],
       );
     }
     return _promotions.send(
@@ -124,6 +165,7 @@ class PromotionEditorViewModel extends ChangeNotifier {
       audience: _audience,
       days: _days ?? 3,
       image: _image,
+      testers: testers ?? const [],
     );
   }
 

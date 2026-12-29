@@ -1062,8 +1062,8 @@ service cloud.firestore {
       // Editar: imagen, textos, enlaces y vencimiento; no quién ni cuándo.
       allow update: if isAdminRole() &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'imagenUrl', 'titulo', 'detalle', 'whatsapp', 'instagram',
-          'venceEn', 'editadoEn',
+          'imagenUrl', 'titulo', 'detalle', 'whatsapp', 'instagram', 'ubicacion',
+          'venceEn', 'editadoEn', 'pruebaPara', 'venceReal', 'publico',
         ]);
     }
 
@@ -1083,7 +1083,8 @@ service cloud.firestore {
       allow create: if false;
       allow update: if isAdminRole() &&
         request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['titulo', 'cuerpo', 'imagenUrl', 'audiencia', 'venceEn', 'editadoEn']);
+          .hasOnly(['titulo', 'cuerpo', 'imagenUrl', 'audiencia', 'venceEn', 'editadoEn',
+          'pruebaPara', 'venceReal']);
       allow delete: if isAdminRole();
     }
   }

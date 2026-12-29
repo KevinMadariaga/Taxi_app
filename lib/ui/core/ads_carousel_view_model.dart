@@ -5,12 +5,14 @@ import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/data/repositories/ads/ads_repository.dart';
 import 'package:taxi_app/data/repositories/external_apps/external_apps_repository.dart';
 import 'package:taxi_app/domain/models/ad.dart';
+import 'package:taxi_app/domain/models/promotion.dart';
 
 /// Anuncios del carrusel del inicio del cliente.
 class AdsCarouselViewModel extends ChangeNotifier {
   AdsCarouselViewModel({
     required AdsRepository ads,
     required ExternalAppsRepository externalApps,
+    this.audience = PromotionAudience.clients,
   }) : _externalApps = externalApps {
     _sub = ads.watch().listen(
       (list) {
@@ -23,6 +25,8 @@ class AdsCarouselViewModel extends ChangeNotifier {
     );
   }
 
+  /// Quién mira el carrusel.
+  final PromotionAudience audience;
   final ExternalAppsRepository _externalApps;
   StreamSubscription<List<Ad>>? _sub;
   List<Ad> _all = const [];
@@ -32,7 +36,7 @@ class AdsCarouselViewModel extends ChangeNotifier {
     final now = DateTime.now();
     return [
       for (final ad in _all)
-        if (ad.isActive(now)) ad,
+        if (ad.forMe && ad.isFor(audience) && ad.isActive(now)) ad,
     ];
   }
 

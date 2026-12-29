@@ -40,7 +40,13 @@ import 'package:taxi_app/ui/driver_home/widgets/driver_idle_map.dart';
 import 'package:taxi_app/ui/driver_home/widgets/request_preview_map.dart';
 import 'package:taxi_app/ui/vehicles/widgets/vehicles_screen.dart';
 import 'package:taxi_app/utils/result.dart';
+import 'package:taxi_app/data/repositories/ads/ads_repository.dart';
+import 'package:taxi_app/data/repositories/external_apps/external_apps_repository.dart';
+import 'package:taxi_app/domain/models/ad.dart';
+import 'package:taxi_app/domain/models/promotion.dart';
 
+import '../../../../testing/fakes/fake_ads_repository.dart';
+import '../../../../testing/fakes/fake_external_apps_repository.dart';
 import '../../../../testing/fakes/fake_promotions_repository.dart';
 import '../../../../testing/fakes/fake_app_info_repository.dart';
 import '../../../../testing/fakes/fake_auth_repository.dart';
@@ -72,6 +78,7 @@ void main() {
     FakeSessionRepository? session,
     FakeDriverStatusRepository? status,
     FakeWalletRepository? wallet,
+    FakeAdsRepository? ads,
   }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -96,6 +103,10 @@ void main() {
             value: location ?? FakeLocationRepository(),
           ),
           Provider<RouteRepository>.value(value: FakeRouteRepository()),
+          Provider<AdsRepository>.value(value: ads ?? FakeAdsRepository()),
+          Provider<ExternalAppsRepository>.value(
+            value: FakeExternalAppsRepository(),
+          ),
           Provider<TripAlertsRepository>.value(
             value: FakeTripAlertsRepository(),
           ),
@@ -212,6 +223,31 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('salen los anuncios para conductores, no los de clientes', (
+    tester,
+  ) async {
+    Ad ad(String id, PromotionAudience audience) => Ad(
+      id: id,
+      imageUrl: 'https://x/$id.webp',
+      createdAt: DateTime(2026),
+      audience: audience,
+    );
+    await pumpHome(
+      tester,
+      users: FakeUserRepository(),
+      ads: FakeAdsRepository(
+        ads: [
+          ad('a', PromotionAudience.drivers),
+          ad('b', PromotionAudience.clients),
+        ],
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    // Solo uno: el de conductores.
+    expect(find.text('Publicidad'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('conectar: espera el perfil y avisa si no se pudo', (

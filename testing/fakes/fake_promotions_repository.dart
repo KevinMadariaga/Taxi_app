@@ -19,6 +19,10 @@ class FakePromotionsRepository implements PromotionsRepository {
   final sent = <({String title, PromotionAudience audience, int days})>[];
   final updated = <({String id, String title, int? days, bool removeImage})>[];
   final deleted = <String>[];
+  final deletedTests = <String>[];
+  final sentFor = <List<String>>[];
+  final sentImageUrls = <String>[];
+  final updatedFor = <List<String>>[];
 
   static const _error = AppException('No se pudo enviar.');
 
@@ -46,9 +50,13 @@ class FakePromotionsRepository implements PromotionsRepository {
     required PromotionAudience audience,
     required int days,
     Uint8List? image,
+    String imageUrl = '',
+    List<String> testers = const [],
   }) async {
     if (fail) return const Result.error(_error);
     sent.add((title: title, audience: audience, days: days));
+    sentFor.add(testers);
+    sentImageUrls.add(imageUrl);
     return const Result.ok(null);
   }
 
@@ -79,8 +87,10 @@ class FakePromotionsRepository implements PromotionsRepository {
     int? days,
     Uint8List? newImage,
     bool removeImage = false,
+    List<String> testers = const [],
   }) async {
     if (fail) return const Result.error(_error);
+    updatedFor.add(testers);
     updated.add((
       id: promo.id,
       title: title,
@@ -95,6 +105,13 @@ class FakePromotionsRepository implements PromotionsRepository {
     if (fail) return const Result.error(_error);
     deleted.add(promo.id);
     emit(_promotions.where((p) => p.id != promo.id).toList());
+    return const Result.ok(null);
+  }
+
+  @override
+  Future<Result<void>> deleteTest(Promotion promo) async {
+    if (fail) return const Result.error(_error);
+    deletedTests.add(promo.id);
     return const Result.ok(null);
   }
 

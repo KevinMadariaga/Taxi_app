@@ -14,11 +14,13 @@ class AdminMessageViewModel extends ChangeNotifier {
   AdminMessageViewModel({
     required PromotionsRepository promotions,
     required ManagedUserRepository users,
+    Iterable<String> chosen = const [],
   }) : _promotions = promotions,
        _repository = users {
     send = Command1<int?, ({String title, String body})>(_send)
       ..addListener(notifyListeners);
     loadUsers = Command0(_load)..addListener(notifyListeners);
+    _chosen.addAll(chosen);
   }
 
   /// Lo que acepta `enviarMensaje` (functions/index.js) de una vez.
@@ -77,6 +79,7 @@ class AdminMessageViewModel extends ChangeNotifier {
 
   final _chosen = <String>{};
   int get chosenCount => _chosen.length;
+  List<String> get chosen => _chosen.toList();
   bool isChosen(ManagedUser user) => _chosen.contains(user.id);
 
   void toggle(ManagedUser user) {

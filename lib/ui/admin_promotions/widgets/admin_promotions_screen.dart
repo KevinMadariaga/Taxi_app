@@ -212,7 +212,9 @@ class _PromotionTile extends StatelessWidget {
                       children: [
                         _Tag(
                           icon: audienceIcon(promo.audience),
-                          text: audienceText(promo.audience),
+                          text: promo.isTest
+                              ? 'Solo prueba'
+                              : audienceText(promo.audience),
                         ),
                         _Tag(
                           icon: active
@@ -436,7 +438,9 @@ class _PromotionDetailScreenState extends State<PromotionDetailScreen> {
               _InfoRow(
                 icon: audienceIcon(promo.audience),
                 title: 'Público',
-                value: audienceText(promo.audience),
+                value: promo.isTest
+                    ? 'Solo prueba'
+                    : audienceText(promo.audience),
               ),
               Divider(height: 1, color: palette.divider),
               _InfoRow(

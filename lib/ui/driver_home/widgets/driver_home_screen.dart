@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:taxi_app/ui/core/widgets/ads_carousel.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:provider/provider.dart';
 import 'package:taxi_app/domain/models/promotion.dart';
@@ -774,73 +775,83 @@ class _DriverHomeViewState extends State<_DriverHomeView>
                         ),
                       ),
                     ),
-                    if (vm.showPaymentsHint ||
-                        vm.showLowBalance ||
-                        vm.identityAlert != null ||
-                        vm.registrationAlert != null ||
-                        vm.cardAlert != null)
-                      Positioned(
-                        top: headerTop + headerHeight + 12,
-                        left: 16,
-                        right: 16,
-                        child: Center(
-                          heightFactor: 1,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 640),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              spacing: 12,
-                              children: [
-                                // Primero: su punta sale de la foto del
-                                // conductor, en el encabezado.
-                                if (vm.showPaymentsHint)
-                                  HintBalloon(
-                                    message:
-                                        'Configura tus medios de pago: '
-                                        'registra tu Nequi o tu cuenta para '
-                                        'que el cliente sepa a dónde '
-                                        'transferirte. Toca aquí.',
-                                    onTap: _openPayments,
-                                    onClose: _vm.dismissPaymentsHint,
-                                  ),
-                                if (vm.identityAlert case final state?)
-                                  IdentityStatusBanner(
-                                    state: state,
+                    Positioned(
+                      top: headerTop + headerHeight + 12,
+                      left: 16,
+                      right: 16,
+                      child: Center(
+                        heightFactor: 1,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 640),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: 12,
+                            children: [
+                              // Primero: su punta sale de la foto del
+                              // conductor, en el encabezado.
+                              if (vm.showPaymentsHint)
+                                HintBalloon(
+                                  message:
+                                      'Configura tus medios de pago: '
+                                      'registra tu Nequi o tu cuenta para '
+                                      'que el cliente sepa a dónde '
+                                      'transferirte. Toca aquí.',
+                                  onTap: _openPayments,
+                                  onClose: _vm.dismissPaymentsHint,
+                                ),
+                              if (vm.identityAlert case final state?)
+                                IdentityStatusBanner(
+                                  state: state,
+                                  commissionMode: vm.commissionMode,
+                                  onTap: () => Navigator.of(
+                                    context,
+                                  ).pushNamed(RutasApp.validarIdentidad),
+                                ),
+                              if (vm.registrationAlert case final state?)
+                                StatusBanner(
+                                  notice: registrationNotice(
+                                    state,
+                                    reason: vm.registrationRejection,
+                                  )!,
+                                  onTap: () =>
+                                      DriverHomeNavigation.toDriverRegistration(
+                                        context,
+                                      ),
+                                ),
+                              if (vm.cardAlert case final card?)
+                                StatusBanner(
+                                  notice: cardNotice(
+                                    state: card.state,
+                                    vehicleType: card.type,
+                                    requiresCard: vm.requiresCard,
                                     commissionMode: vm.commissionMode,
-                                    onTap: () => Navigator.of(
-                                      context,
-                                    ).pushNamed(RutasApp.validarIdentidad),
+                                    reason: card.rejection?.reason,
                                   ),
-                                if (vm.registrationAlert case final state?)
-                                  StatusBanner(
-                                    notice: registrationNotice(
-                                      state,
-                                      reason: vm.registrationRejection,
-                                    )!,
-                                    onTap: () =>
-                                        DriverHomeNavigation.toDriverRegistration(
-                                          context,
-                                        ),
+                                  onTap: () => _toCard(card.type),
+                                ),
+                              if (vm.showLowBalance)
+                                _LowBalanceBanner(onRecharge: _toWallet),
+                              // Anuncio de un negocio; sin anuncios no
+                              // ocupa espacio. Con solicitudes en el
+                              // mapa se quita, para no taparlas.
+                              if (!vm.isConnected || vm.requests.isEmpty)
+                                AdsCarousel(
+                                  audience: PromotionAudience.drivers,
+                                  compact: true,
+                                  // Crece con la letra del sistema.
+                                  height: math.max(
+                                    72,
+                                    MediaQuery.textScalerOf(context).scale(20) *
+                                            2 +
+                                        20,
                                   ),
-                                if (vm.cardAlert case final card?)
-                                  StatusBanner(
-                                    notice: cardNotice(
-                                      state: card.state,
-                                      vehicleType: card.type,
-                                      requiresCard: vm.requiresCard,
-                                      commissionMode: vm.commissionMode,
-                                      reason: card.rejection?.reason,
-                                    ),
-                                    onTap: () => _toCard(card.type),
-                                  ),
-                                if (vm.showLowBalance)
-                                  _LowBalanceBanner(onRecharge: _toWallet),
-                              ],
-                            ),
+                                ),
+                            ],
                           ),
                         ),
                       ),
+                    ),
                   ],
                 ),
               ),

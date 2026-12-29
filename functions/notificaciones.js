@@ -175,6 +175,7 @@ function canalPara(type, estado) {
  *   Si el evento tiene canal propio ([canalPara]), ese gana en Android y su
  *   sonido va también a iOS; `channelId` queda en `data.channelId` para las
  *   versiones viejas de la app (ver `data.canal`).
+ * @param {object} [opts.canal] De [CANALES], en lugar del que le toca al tipo.
  * @returns {object} Mensaje para `send()` o `sendEachForMulticast()`.
  */
 function buildFcmMessage({
@@ -188,11 +189,12 @@ function buildFcmMessage({
   extraData = {},
   soloData = false,
   channelId = "taxi_trip_channel",
+  canal: canalPedido,
 }) {
   const clave = claveNotificacion(type, entidad);
   const enBandeja = claveBandeja || clave;
   const notifId = idNotificacion(enBandeja);
-  const canal = canalPara(type, extraData.estado);
+  const canal = canalPedido || canalPara(type, extraData.estado);
   const sonido = canal && canal.sonido;
 
   const base = {

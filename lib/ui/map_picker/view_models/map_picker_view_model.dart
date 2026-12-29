@@ -64,7 +64,13 @@ class MapPickerViewModel extends ChangeNotifier {
     });
   }
 
-  MapPick confirm() => (position: _center, address: _address);
+  MapPick confirm() {
+    final resolved = _lastResolved;
+    // Aún buscando, o el mapa ya se movió: la que hay es de otro punto.
+    final stale =
+        _resolving || resolved == null || _movedEnough(resolved, _center);
+    return (position: _center, address: stale ? '' : _address);
+  }
 
   static String _keyOf(Coordinates c) =>
       '${c.latitude.toStringAsFixed(5)},${c.longitude.toStringAsFixed(5)}';

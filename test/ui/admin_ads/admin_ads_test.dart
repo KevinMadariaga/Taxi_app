@@ -82,14 +82,11 @@ void main() {
     );
     await tester.pumpWidget(_app(repo, const AdminAdsScreen()));
     await tester.pump();
-    expect(find.text('Vencido: ya no se muestra'), findsOneWidget);
+    expect(find.textContaining('Vencido: ya no se muestra'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Eliminar').first);
     await tester.pumpAndSettle();
-    expect(
-      find.text('Deja de verse en el inicio de los pasajeros.'),
-      findsOneWidget,
-    );
+    expect(find.text('Deja de verse en el inicio.'), findsOneWidget);
     await tester.tap(find.text('Eliminar').last);
     await tester.pumpAndSettle();
     expect(repo.deleted, ['a1']);
@@ -155,5 +152,35 @@ void main() {
     expect(saved.text.whatsapp, '3001234567');
     expect(saved.days, isNull);
     expect(saved.newImage, isFalse);
+  });
+
+  test('una prueba vencida no se publica sin elegir vigencia', () async {
+    final repo = FakeAdsRepository();
+    final vm = AdEditorViewModel(
+      ads: repo,
+      editing: Ad(
+        id: 't',
+        imageUrl: 'https://x/a.webp',
+        createdAt: DateTime(2020),
+        expiresAt: DateTime(2020),
+        testers: const ['u1'],
+      ),
+    );
+    const text = (
+      title: '',
+      detail: '',
+      whatsapp: '',
+      instagram: '',
+      place: null,
+    );
+
+    vm.setTesters(null);
+    await vm.save.execute(text);
+    expect(vm.error, 'La prueba ya venció: elige cuánto tiempo se muestra.');
+    expect(repo.updated, isEmpty);
+
+    vm.setDays(3);
+    await vm.save.execute(text);
+    expect(repo.updated.single.days, 3);
   });
 }

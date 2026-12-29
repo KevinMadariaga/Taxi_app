@@ -28,6 +28,26 @@ void main() {
     expect(PromotionAudience.from(null), PromotionAudience.everyone);
   });
 
+  test('una prueba solo sale a sus elegidos del público marcado', () {
+    Promotion test_({required bool forMe}) => Promotion(
+      id: 't',
+      title: 't',
+      body: '',
+      imageUrl: '',
+      audience: PromotionAudience.clients,
+      testers: const ['u1'],
+      forMe: forMe,
+    );
+    Promotion? show(Promotion p) => promotionToShow(
+      [p],
+      audience: PromotionAudience.clients,
+      seen: const {},
+      now: now,
+    );
+    expect(show(test_(forMe: true))?.id, 't');
+    expect(show(test_(forMe: false)), isNull);
+  });
+
   group('promotionToShow', () {
     Promotion p(
       String id, {

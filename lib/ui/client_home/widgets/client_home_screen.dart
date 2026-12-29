@@ -26,7 +26,7 @@ import 'package:taxi_app/ui/trip_history/widgets/trip_history_screen.dart';
 import 'package:taxi_app/utils/result.dart';
 import 'package:taxi_app/widgets/confirmar_dialog.dart';
 
-import 'ads_carousel.dart';
+import 'package:taxi_app/ui/core/widgets/ads_carousel.dart';
 import 'advertise_business.dart';
 import 'client_home_navigation.dart';
 import 'destination_search_box.dart';
@@ -242,8 +242,8 @@ class _ClientHomeViewState extends State<_ClientHomeView>
         icono: Icons.campaign_rounded,
         titulo: 'Tu negocio en Ride',
         descripcion:
-            '¿Tienes un negocio? Toca aquí y escríbenos para promocionarlo. '
-            'Los anuncios aparecen más abajo, en el inicio.',
+            'Aquí rotan los anuncios. ¿Tienes un negocio? Toca "¿Quieres '
+            'promocionar tu negocio?" y escríbenos.',
       ),
       PasoTour(
         objetivo: _tourForYou,
@@ -729,8 +729,9 @@ class _ClientHomeViewState extends State<_ClientHomeView>
 
   Widget _buildHomeTab(bool isTablet) {
     final carouselHeight = (MediaQuery.sizeOf(context).height * 0.24).clamp(
-      150.0,
-      220.0,
+      // El cuadro "¿Quieres promocionar?" mide unos 200.
+      210.0,
+      230.0,
     );
     // Centrado con ancho máximo: en tablet no se estira de borde a borde.
     // `topCenter` y no `Center`: con poco contenido, `Center` lo centraba
@@ -846,7 +847,10 @@ class _ClientHomeViewState extends State<_ClientHomeView>
                   const SizedBox(height: sectionGap),
                   KeyedSubtree(
                     key: _tourAds,
-                    child: AdvertiseBusinessCard(onTap: _showAdvertising),
+                    child: AdsCarousel(
+                      height: carouselHeight,
+                      lastCard: AdvertiseBusinessCard(onTap: _showAdvertising),
+                    ),
                   ),
                   // El título de la sección ya trae 6 de aire (zona táctil).
                   const SizedBox(height: sectionGap - 6),
@@ -857,9 +861,6 @@ class _ClientHomeViewState extends State<_ClientHomeView>
                       onSeeAll: () => _onTabTap(HomeBottomNavBar.services),
                     ),
                   ),
-                  const SizedBox(height: sectionGap),
-                  // Solo los anuncios del admin; sin anuncios no ocupa espacio.
-                  AdsCarousel(height: carouselHeight),
                 ],
               ),
               // Flota sobre el contenido: aparece sin mover la pantalla y se

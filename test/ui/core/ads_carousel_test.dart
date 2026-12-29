@@ -6,8 +6,9 @@ import 'package:taxi_app/core/theme/app_theme.dart';
 import 'package:taxi_app/data/repositories/ads/ads_repository.dart';
 import 'package:taxi_app/data/repositories/external_apps/external_apps_repository.dart';
 import 'package:taxi_app/domain/models/ad.dart';
-import 'package:taxi_app/ui/client_home/widgets/ad_detail.dart';
-import 'package:taxi_app/ui/client_home/widgets/ads_carousel.dart';
+import 'package:taxi_app/domain/models/coordinates.dart';
+import 'package:taxi_app/ui/core/widgets/ad_detail.dart';
+import 'package:taxi_app/ui/core/widgets/ads_carousel.dart';
 
 import '../../../testing/fakes/fake_ads_repository.dart';
 import '../../../testing/fakes/fake_external_apps_repository.dart';
@@ -102,9 +103,11 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Ver en Instagram'), findsOneWidget);
+    expect(find.text('Redes'), findsOneWidget);
+    expect(find.byTooltip('Instagram'), findsOneWidget);
     expect(tester.takeException(), isNull);
-    await tester.tap(find.text('Escribir por WhatsApp'));
+    await tester.ensureVisible(find.byTooltip('WhatsApp'));
+    await tester.tap(find.byTooltip('WhatsApp'));
     await tester.pump();
     expect(opened?.host, 'wa.me');
     expect(opened?.queryParameters['text'], 'Hola, vi su anuncio en Ride.');
@@ -130,6 +133,65 @@ void main() {
       ),
     );
     expect(find.text('Solo título'), findsOneWidget);
-    expect(find.text('Escribir por WhatsApp'), findsNothing);
+    expect(find.text('Redes'), findsNothing);
+    expect(find.byTooltip('WhatsApp'), findsNothing);
+  });
+
+  testWidgets('con ubicación muestra el mapa y al tocarlo abre Maps', (
+    tester,
+  ) async {
+    Uri? opened;
+    await tester.pumpWidget(
+      _app(
+        Scaffold(
+          body: AdDetail(
+            ad: Ad(
+              id: 'c',
+              imageUrl: 'https://x/c.jpg',
+              createdAt: DateTime(2026),
+              place: (
+                position: const Coordinates(8.2, -73.3),
+                address: 'Calle 1',
+              ),
+            ),
+            open: (link) async {
+              opened = link;
+              return true;
+            },
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Calle 1'), findsOneWidget);
+    expect(find.text('Cómo llegar'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    // Con la foto cuadrada, el mapa queda más abajo.
+    await tester.ensureVisible(find.text('Cómo llegar'));
+    await tester.pump();
+    await tester.tap(find.text('Cómo llegar'));
+    expect(opened?.queryParameters['query'], '8.2,-73.3');
+  });
+
+  testWidgets('el cuadro de promocionar cabe aunque la lámina sea baja', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        ads: [
+          Ad(id: 'a', imageUrl: 'https://x/a.jpg', createdAt: DateTime.now()),
+        ],
+        const Scaffold(
+          body: AdsCarousel(
+            height: 100,
+            lastCard: SizedBox(height: 180, child: Text('promociona')),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('promociona'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

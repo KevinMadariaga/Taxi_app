@@ -4,6 +4,7 @@ import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/data/services/admin_content/admin_content.dart';
 import 'package:taxi_app/data/services/ads/ads_firestore_service.dart';
 import 'package:taxi_app/domain/models/ad.dart';
+import 'package:taxi_app/domain/models/promotion.dart';
 import 'package:taxi_app/utils/app_exception.dart';
 import 'package:taxi_app/utils/result.dart';
 
@@ -32,8 +33,22 @@ class AdsRepositoryFirebase implements AdsRepository {
   Stream<List<Ad>> watch() => _service.watch();
 
   @override
-  Future<Result<void>> create(Uint8List image, AdText text, {int? days}) =>
-      _run('guardar', () => _service.create(image, text, days: days));
+  Future<Result<void>> create(
+    Uint8List image,
+    AdText text, {
+    int? days,
+    List<String> testers = const [],
+    PromotionAudience audience = PromotionAudience.clients,
+  }) => _run(
+    'guardar',
+    () => _service.create(
+      image,
+      text,
+      days: days,
+      testers: testers,
+      audience: audience,
+    ),
+  );
 
   @override
   Future<Result<void>> update(
@@ -41,9 +56,18 @@ class AdsRepositoryFirebase implements AdsRepository {
     AdText text, {
     int? days,
     Uint8List? newImage,
+    List<String> testers = const [],
+    PromotionAudience audience = PromotionAudience.clients,
   }) => _run(
     'guardar',
-    () => _service.update(ad, text, days: days, newImage: newImage),
+    () => _service.update(
+      ad,
+      text,
+      days: days,
+      newImage: newImage,
+      testers: testers,
+      audience: audience,
+    ),
   );
 
   @override
