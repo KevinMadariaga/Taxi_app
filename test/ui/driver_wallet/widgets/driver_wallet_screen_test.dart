@@ -245,6 +245,20 @@ void main() {
     expect(find.textContaining('Tu saldo no cambió'), findsOneWidget);
     await tapText(tester, 'Pagar \$11.200');
     expect(wallet.createdRecharges, [10000]);
+
+    // La X lo cierra también para la próxima vez; otro fallo sí avisa.
+    await tester.ensureVisible(find.byTooltip('Cerrar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Cerrar'));
+    await tester.pumpAndSettle();
+    expect(find.text('El pago no se completó'), findsNothing);
+    await pump(tester);
+    expect(find.text('El pago no se completó'), findsNothing);
+    wallet.emitRecharges(const [
+      Recharge(reference: 'r2', balance: 5000, status: RechargeStatus.expired),
+    ]);
+    await tester.pumpAndSettle();
+    expect(find.text('El pago no se completó'), findsOneWidget);
   });
 
   testWidgets('saldo bajo: dice cuánto falta', (tester) async {

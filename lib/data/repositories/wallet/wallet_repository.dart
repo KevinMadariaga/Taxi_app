@@ -19,6 +19,11 @@ abstract class WalletRepository {
   /// De la más reciente a la más vieja.
   Stream<List<Recharge>> watchRecharges(String uid);
 
+  /// Referencia del último abono fallido cuyo aviso se cerró en este teléfono.
+  Future<Result<String?>> dismissedRecharge();
+
+  Future<Result<void>> dismissRecharge(String reference);
+
   /// Las recargas con el desglose del servidor.
   Future<Result<List<RechargeQuote>>> quote();
 

@@ -64,6 +64,51 @@ void main() {
     expect(vm.selected?.balance, 2000);
   });
 
+  test('un pago abandonado deja de avisar cuando se aprueba otro', () async {
+    const abandoned = Recharge(
+      reference: 'r1',
+      balance: 10000,
+      status: RechargeStatus.pending,
+    );
+    Recharge second(RechargeStatus status) =>
+        Recharge(reference: 'r2', balance: 5000, status: status);
+    wallet.recharges = [second(RechargeStatus.pending), abandoned];
+    final vm = build();
+    await pumpEventQueue();
+    expect(vm.pendingRecharge?.reference, 'r2');
+
+    wallet.emitRecharges([second(RechargeStatus.approved), abandoned]);
+    await pumpEventQueue();
+    expect(vm.pendingRecharge, isNull);
+    expect(vm.failedRecharge, isNull);
+
+    // Si el banco lo sigue procesando, no se abandonó.
+    wallet.emitRecharges([
+      second(RechargeStatus.approved),
+      const Recharge(
+        reference: 'r1',
+        balance: 10000,
+        status: RechargeStatus.pending,
+        paying: true,
+      ),
+    ]);
+    await pumpEventQueue();
+    expect(vm.pendingRecharge?.reference, 'r1');
+
+    // Uno nuevo sin terminar sí avisa.
+    wallet.emitRecharges([
+      const Recharge(
+        reference: 'r3',
+        balance: 2000,
+        status: RechargeStatus.pending,
+      ),
+      second(RechargeStatus.approved),
+      abandoned,
+    ]);
+    await pumpEventQueue();
+    expect(vm.pendingRecharge?.reference, 'r3');
+  });
+
   test('los movimientos más viejos se cargan de 100 en 100', () async {
     wallet.movements = [
       for (var i = 0; i < 150; i++)

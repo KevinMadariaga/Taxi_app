@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taxi_app/data/services/wallet/wallet_service.dart';
 import 'package:taxi_app/domain/models/recharge.dart';
 import 'package:taxi_app/domain/models/wallet_movement.dart';
@@ -132,6 +133,32 @@ void main() {
   });
 
   group('recargas (RF-27)', () {
+    test('dice si Wompi tiene un pago en curso', () async {
+      for (final (id, transactions) in [
+        ('sin', <String, String>{}),
+        ('curso', {'t1': 'DECLINED', 't2': 'PENDING'}),
+      ]) {
+        await db.collection('recargas').doc(id).set({
+          'conductorId': id,
+          'estado': 'pendiente',
+          'transacciones': transactions,
+          'creadoEn': Timestamp.fromDate(now),
+        });
+      }
+      final service = WalletService(firestore: db);
+      expect((await service.watchRecharges('sin').first).single.paying, false);
+      expect((await service.watchRecharges('curso').first).single.paying, true);
+    });
+
+    test('recuerda el aviso de abono fallido que se cerró', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({});
+      final service = WalletService(firestore: db);
+      expect(await service.readDismissedRecharge(), isNull);
+      await service.saveDismissedRecharge('r1');
+      expect(await service.readDismissedRecharge(), 'r1');
+    });
+
     test('solo las del conductor, de la más reciente a la más vieja', () async {
       await db.collection('recargas').doc('r1').set({
         'conductorId': 'd1',

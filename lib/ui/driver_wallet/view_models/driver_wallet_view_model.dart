@@ -131,21 +131,57 @@ class DriverWalletViewModel extends ChangeNotifier {
       quotes.where((q) => q.balance == _selectedBalance).firstOrNull;
 
   /// "Pago en proceso" (RF-27): se advierte antes de iniciar otro.
-  Recharge? get pendingRecharge =>
-      recharges.where((r) => r.inProgress).firstOrNull;
+  /// Uno anterior al último aprobado solo cuenta si Wompi lo está procesando:
+  /// si no, se dejó sin pagar y se pagó otro.
+  Recharge? get pendingRecharge {
+    var paidLater = false;
+    for (final r in recharges) {
+      if (r.inProgress && (r.paying || !paidLater)) return r;
+      if (r.status == RechargeStatus.approved) paidLater = true;
+    }
+    return null;
+  }
 
-  /// La última recarga se rechazó o venció sin pagarse (RF-28).
+  /// `null` hasta leerlo: así un aviso ya cerrado no aparece un instante.
+  ({String? reference})? _dismissed;
+
+  /// El último abono se rechazó o venció sin pagarse (RF-28) y no se ha
+  /// cerrado su aviso.
   Recharge? get failedRecharge {
     final last = recharges.firstOrNull;
+    final dismissed = _dismissed;
     return last != null &&
+            dismissed != null &&
+            dismissed.reference != last.reference &&
             (last.status == RechargeStatus.rejected ||
                 last.status == RechargeStatus.expired)
         ? last
         : null;
   }
 
+  void dismissFailedRecharge() {
+    final failed = failedRecharge;
+    if (failed == null) return;
+    _dismissed = (reference: failed.reference);
+    _notify();
+    // Si no se guarda, el aviso vuelve a salir al entrar otra vez.
+    _wallet.dismissRecharge(failed.reference);
+  }
+
+  Future<void> _loadDismissed() async {
+    final result = await _wallet.dismissedRecharge();
+    _dismissed ??= (
+      reference: switch (result) {
+        Ok(:final value) => value,
+        Error() => null,
+      },
+    );
+    _notify();
+  }
+
   void start() {
     _listen();
+    _loadDismissed();
     loadQuotes.execute();
   }
 

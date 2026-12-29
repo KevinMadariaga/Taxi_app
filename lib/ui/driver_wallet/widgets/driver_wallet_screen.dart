@@ -153,6 +153,7 @@ class _DriverWalletScreenState extends State<DriverWalletScreen> {
                       title: 'El pago no se completó',
                       message:
                           'Tu saldo no cambió. Puedes intentarlo de nuevo.',
+                      onClose: _vm.dismissFailedRecharge,
                     ),
                   _recharges(context),
                   _movements(context),
@@ -482,12 +483,16 @@ class _Notice extends StatelessWidget {
     required this.color,
     required this.title,
     required this.message,
+    this.onClose,
   });
 
   final IconData icon;
   final Color color;
   final String title;
   final String message;
+
+  /// Con la X.
+  final VoidCallback? onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -528,6 +533,18 @@ class _Notice extends StatelessWidget {
               ],
             ),
           ),
+          if (onClose != null)
+            IconButton(
+              tooltip: 'Cerrar',
+              onPressed: onClose,
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+              padding: EdgeInsets.zero,
+              icon: Icon(
+                Icons.close_rounded,
+                size: 22,
+                color: palette.textPrimary,
+              ),
+            ),
         ],
       ),
     );

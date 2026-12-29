@@ -2610,19 +2610,20 @@ async function reintentarCobros(db, config) {
 
 /**
  * Conciliación de recargas (RF-51): las de `wompi.porConciliar` se consultan a
- * Wompi, por si el evento se perdió. A las 72 h sin aprobación queda `vencida`; si
+ * Wompi, por si el evento se perdió. A las 72 h sin aprobación (o 1 h después de
+ * vencer el enlace, si nadie intentó pagar) queda `vencida`; si
  * después llega la aprobación, `wompiEventos` la acredita igual (RF-28).
  */
 async function conciliarRecargas(db, llavePrivada) {
   const conciliar = async (doc) => {
     try {
       const recarga = doc.data();
-      const txs = await wompi.buscarTransacciones(llavePrivada, doc.id, Object.keys(recarga.transacciones || {}));
-      for (const t of wompi.porProcesar(recarga, txs)) await procesarTransaccion(db, t);
-      if (!wompi.vence(recarga, Date.now())) return;
+      const { lista, sinPagos } = await wompi.buscarTransacciones(llavePrivada, doc.id, Object.keys(recarga.transacciones || {}));
+      for (const t of wompi.porProcesar(recarga, lista)) await procesarTransaccion(db, t);
+      if (!wompi.vence(recarga, Date.now(), { sinPagos })) return;
       await db.runTransaction(async (tx) => {
         const actual = await tx.get(doc.ref);
-        if (wompi.vence(actual.data() || {}, Date.now())) tx.update(doc.ref, { estado: "vencida" });
+        if (wompi.vence(actual.data() || {}, Date.now(), { sinPagos })) tx.update(doc.ref, { estado: "vencida" });
       });
     } catch (err) {
       console.error(`❌ Conciliando la recarga ${doc.id}: ${err.message}`);

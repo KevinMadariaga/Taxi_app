@@ -91,6 +91,8 @@ function apiBase(llavePrivada) {
  * - `{accion: "marcar", motivo, estado?}`: no tocar el saldo; visible al
  *   administrador (RF-26, RF-29, RF-30).
  * - `{accion: "ignorar", estado?}`: nada que acreditar; `estado` si cambia.
+ * En la misma página de Wompi se puede intentar otra vez con la misma
+ * referencia: mientras un intento siga en curso, la recarga está pendiente.
  */
 function resolverTransaccion(recarga, tx, { cuentaEliminada = false } = {}) {
   const acreditada = recarga.transaccionAcreditada || null;
@@ -109,7 +111,13 @@ function resolverTransaccion(recarga, tx, { cuentaEliminada = false } = {}) {
 
   if (tx.status === "VOIDED" && acreditada === tx.id) return { accion: "marcar", motivo: "revertida" };
 
-  if ((tx.status === "DECLINED" || tx.status === "ERROR") && !acreditada && recarga.estado === "pendiente") {
+  if (tx.status === "PENDING" && !acreditada && (recarga.estado === "rechazada" || recarga.estado === "vencida")) {
+    return { accion: "ignorar", estado: "pendiente" };
+  }
+
+  const otroEnCurso = Object.entries(recarga.transacciones || {})
+    .some(([id, estado]) => id !== tx.id && estado === "PENDING");
+  if ((tx.status === "DECLINED" || tx.status === "ERROR") && !acreditada && !otroEnCurso && recarga.estado === "pendiente") {
     return { accion: "ignorar", estado: "rechazada" };
   }
   return { accion: "ignorar" };
@@ -117,6 +125,9 @@ function resolverTransaccion(recarga, tx, { cuentaEliminada = false } = {}) {
 
 /** Un pago sigue "en proceso" hasta 72 h; después, vencido (RF-51). */
 const PLAZO_PENDIENTE_MS = 72 * 60 * 60 * 1000;
+
+/** Margen tras vencer el enlace (1 h) para dar por abandonado un pago. */
+const MARGEN_ABANDONO_MS = 60 * 60 * 1000;
 
 /** Porcentaje, cargo fijo e IVA de `config/comision` (RF-62). Sin ellos, error. */
 function tarifa(config) {
@@ -178,22 +189,31 @@ function nuevaRecarga({ conductorId, saldo, config }) {
   };
 }
 
-/** ¿Una recarga pendiente cumplió 72 h? Pasa a `vencida` (RF-51). */
-function vence(recarga, ahora) {
-  const t = ms(recarga && recarga.creadoEn);
-  return recarga.estado === "pendiente" && t != null && t + PLAZO_PENDIENTE_MS <= ahora;
+/**
+ * ¿Una recarga pendiente pasa a `vencida`? (RF-51). A las 72 h; o 1 h después
+ * de vencer el enlace si nadie llegó a pagar: [sinPagos] es que Wompi confirmó
+ * que no tiene transacciones de esa referencia.
+ */
+function vence(recarga, ahora, { sinPagos = false } = {}) {
+  if (recarga.estado !== "pendiente") return false;
+  const creada = ms(recarga.creadoEn);
+  if (creada != null && creada + PLAZO_PENDIENTE_MS <= ahora) return true;
+  const expira = ms(recarga.expiraEn);
+  return sinPagos && Object.keys(recarga.transacciones || {}).length === 0 &&
+    expira != null && expira + MARGEN_ABANDONO_MS <= ahora;
 }
 
 /**
  * Recargas que la conciliación consulta a Wompi: las pendientes y las
- * rechazadas de las últimas 72 h, porque el conductor puede pagar en un segundo
- * intento con la misma referencia y perderse ese evento.
+ * rechazadas o vencidas de las últimas 72 h: el conductor puede pagar en un
+ * segundo intento con la misma referencia, o a última hora, y perderse ese
+ * evento.
  */
 function porConciliar(db, ahora) {
   const recargas = db.collection("recargas");
   return [
     recargas.where("estado", "==", "pendiente"),
-    recargas.where("estado", "==", "rechazada").where("creadoEn", ">", new Date(ahora - PLAZO_PENDIENTE_MS)),
+    recargas.where("estado", "in", ["rechazada", "vencida"]).where("creadoEn", ">", new Date(ahora - PLAZO_PENDIENTE_MS)),
   ];
 }
 
@@ -227,13 +247,19 @@ async function consultarTransaccion(llavePrivada, id, fetchFn = fetch) {
  * prueba la búsqueda por referencia (`GET /transactions?reference=`, sin
  * confirmar en la documentación: punto 2 de la sección 5 del plan); si no
  * existe o falla, consulta los id que ya llegaron por evento o por el regreso.
+ * `sinPagos`: Wompi respondió que no tiene ninguna. Con un error, o con otras
+ * referencias (no filtró), no se sabe y es `false`.
  */
 async function buscarTransacciones(llavePrivada, ref, idsConocidos = [], fetchFn = fetch) {
   const base = apiBase(llavePrivada);
   let lista = [];
+  let sinPagos = false;
   try {
     const json = await pedir(`${base}/transactions?reference=${encodeURIComponent(ref)}`, llavePrivada, fetchFn);
-    if (json && Array.isArray(json.data)) lista = json.data.filter((t) => t && t.reference === ref && t.id);
+    if (json && Array.isArray(json.data)) {
+      lista = json.data.filter((t) => t && t.reference === ref && t.id);
+      sinPagos = json.data.length === 0 && idsConocidos.length === 0;
+    }
   } catch (_) {
     // Sin búsqueda por referencia: quedan los id conocidos.
   }
@@ -245,7 +271,7 @@ async function buscarTransacciones(llavePrivada, ref, idsConocidos = [], fetchFn
       // Se reintenta en la siguiente vuelta.
     }
   }
-  return lista;
+  return { lista, sinPagos };
 }
 
 module.exports = {

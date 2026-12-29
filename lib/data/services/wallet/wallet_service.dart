@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taxi_app/data/services/firestore_fields.dart';
 import 'package:taxi_app/data/services/functions/callable.dart';
 import 'package:taxi_app/domain/models/recharge.dart';
@@ -176,6 +177,18 @@ class WalletService {
   static const _badResponse =
       'El servidor respondió algo inesperado. Intenta de nuevo.';
 
+  static const _dismissedKey = 'abono_fallido_cerrado';
+
+  /// El último abono fallido cuyo aviso se cerró, en este teléfono.
+  Future<String?> readDismissedRecharge() async =>
+      (await SharedPreferences.getInstance()).getString(_dismissedKey);
+
+  Future<void> saveDismissedRecharge(String reference) async =>
+      (await SharedPreferences.getInstance()).setString(
+        _dismissedKey,
+        reference,
+      );
+
   static WalletMovement _movement(String id, Map<String, dynamic> d) =>
       WalletMovement(
         id: id,
@@ -211,6 +224,10 @@ class WalletService {
       'vencida' => RechargeStatus.expired,
       'revisar' => RechargeStatus.review,
       _ => RechargeStatus.pending,
+    },
+    paying: switch (d['transacciones']) {
+      final Map<Object?, Object?> all => all.containsValue('PENDING'),
+      _ => false,
     },
     flags: [
       if (d['marcas'] case final List marks) ...marks.whereType<String>(),

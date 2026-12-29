@@ -210,6 +210,19 @@ test("rechazada o con error sin acreditar → rechazada; pendiente → ignorar",
   assert.deepEqual(resolverTransaccion(recarga(), tx({ status: "PENDING" })), { accion: "ignorar" });
 });
 
+test("un segundo intento en curso devuelve la recarga a pendiente, y el rechazo del primero no la cierra", () => {
+  for (const estado of ["rechazada", "vencida"]) {
+    const r = recarga({ estado, transacciones: { tx1: "DECLINED" } });
+    assert.deepEqual(resolverTransaccion(r, tx({ id: "tx2", status: "PENDING" })), { accion: "ignorar", estado: "pendiente" });
+  }
+  const conOtro = recarga({ transacciones: { tx1: "DECLINED", tx2: "PENDING" } });
+  assert.deepEqual(resolverTransaccion(conOtro, tx({ status: "DECLINED" })), { accion: "ignorar" });
+  // El que estaba en curso sí la cierra.
+  assert.deepEqual(resolverTransaccion(conOtro, tx({ id: "tx2", status: "DECLINED" })), { accion: "ignorar", estado: "rechazada" });
+  const acreditada = recarga({ estado: "aprobada", transaccionAcreditada: "tx1" });
+  assert.deepEqual(resolverTransaccion(acreditada, tx({ id: "tx2", status: "PENDING" })), { accion: "ignorar" });
+});
+
 test("rechazo de otra transacción no toca una recarga ya acreditada ni una vencida", () => {
   const acreditada = recarga({ estado: "aprobada", transaccionAcreditada: "tx1" });
   assert.deepEqual(resolverTransaccion(acreditada, tx({ id: "tx2", status: "DECLINED" })), {
@@ -338,6 +351,27 @@ test("pendiente a las 72 h → vencida; antes, o ya resuelta, no (CA-20)", () =>
   assert.equal(vence({ estado: "pendiente" }, Date.now()), false);
 });
 
+test("sin ningún pago vence 1 h después del enlace, solo si Wompi lo confirma", () => {
+  const HORA = 60 * 60 * 1000;
+  const en = (t) => ({ toMillis: () => t });
+  const r = { estado: "pendiente", creadoEn: en(0), expiraEn: en(HORA), transacciones: {} };
+  assert.equal(vence(r, 2 * HORA, { sinPagos: true }), true);
+  assert.equal(vence(r, 2 * HORA - 1, { sinPagos: true }), false);
+  assert.equal(vence(r, 2 * HORA), false);
+  assert.equal(vence({ ...r, transacciones: { tx1: "PENDING" } }, 2 * HORA, { sinPagos: true }), false);
+  assert.equal(vence({ ...r, expiraEn: undefined }, 2 * HORA, { sinPagos: true }), false);
+});
+
+test("sinPagos: solo con una respuesta vacía de Wompi", async () => {
+  const url = `${BASE}/transactions?reference=ref1`;
+  const con = async (respuestas, ids = []) =>
+    (await buscarTransacciones("prv_test_ficticia", "ref1", ids, fetchFalso(respuestas))).sinPagos;
+  assert.equal(await con({ [url]: { data: [] } }), true);
+  assert.equal(await con({ [url]: { data: [] } }, ["tx1"]), false);
+  assert.equal(await con({ [url]: { data: [tx({ reference: "otra" })] } }), false);
+  assert.equal(await con({}), false);
+});
+
 test("conciliar salta las transacciones con el mismo estado guardado", () => {
   const txs = [tx({ id: "tx1", status: "PENDING" }), tx({ id: "tx2", status: "APPROVED" }), tx({ id: "tx3", status: "DECLINED" })];
   const rec = recarga({ transacciones: { tx1: "PENDING", tx2: "PENDING" } });
@@ -391,7 +425,7 @@ test("conciliar: con búsqueda por referencia usa esa lista (punto 2 de Wompi)",
   const f = fetchFalso({
     [`${BASE}/transactions?reference=ref1`]: { data: [tx(), tx({ id: "tx2", reference: "otra" })] },
   });
-  assert.deepEqual(await buscarTransacciones("prv_test_ficticia", "ref1", [], f), [tx()]);
+  assert.deepEqual(await buscarTransacciones("prv_test_ficticia", "ref1", [], f), { lista: [tx()], sinPagos: false });
 });
 
 test("conciliar: sin búsqueda por referencia consulta los id conocidos", async () => {
@@ -399,7 +433,7 @@ test("conciliar: sin búsqueda por referencia consulta los id conocidos", async 
     [`${BASE}/transactions/tx1`]: { data: tx() },
     [`${BASE}/transactions/tx2`]: { data: tx({ id: "tx2", status: "DECLINED" }) },
   });
-  const r = await buscarTransacciones("prv_test_ficticia", "ref1", ["tx1", "tx2", "tx9"], f);
+  const { lista: r } = await buscarTransacciones("prv_test_ficticia", "ref1", ["tx1", "tx2", "tx9"], f);
   assert.deepEqual(r.map((t) => t.id), ["tx1", "tx2"]);
   await assert.rejects(buscarTransacciones("pub_test_ficticia", "ref1", ["tx1"], f), /Llave privada/);
 });

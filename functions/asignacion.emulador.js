@@ -336,19 +336,19 @@ test("fase previa: validado con $0 y sin membresía acepta, contraoferta y le ac
   assert.equal((await db.doc("conductores_estado/vie/movimientos/comision_a").get()).exists, false);
 });
 
-test("conciliación: las pendientes y las rechazadas de hasta 72 h, que se pueden pagar en otro intento", async () => {
+test("conciliación: las pendientes, y las rechazadas y vencidas de hasta 72 h", async () => {
   const ahora = Date.now();
   const hace = (horas) => Timestamp.fromMillis(ahora - horas * 60 * 60 * 1000);
   const recargas = {
     pendiente: ["pendiente", 1], pendienteVieja: ["pendiente", 100],
     rechazada: ["rechazada", 71], rechazadaVieja: ["rechazada", 73],
-    aprobada: ["aprobada", 1], vencida: ["vencida", 80],
+    aprobada: ["aprobada", 1], vencida: ["vencida", 3], vencidaVieja: ["vencida", 80],
   };
   for (const [id, [estado, horas]] of Object.entries(recargas)) {
     await db.doc(`recargas/${id}`).set({ estado, creadoEn: hace(horas) });
   }
   const snaps = await Promise.all(porConciliar(db, ahora).map((q) => q.get()));
-  assert.deepEqual(snaps.flatMap((s) => s.docs.map((d) => d.id)).sort(), ["pendiente", "pendienteVieja", "rechazada"]);
+  assert.deepEqual(snaps.flatMap((s) => s.docs.map((d) => d.id)).sort(), ["pendiente", "pendienteVieja", "rechazada", "vencida"]);
 });
 
 test("fase previa: sin la identidad validada se rechaza con identidad y su estado, con o sin membresía (002 CA-25)", async () => {

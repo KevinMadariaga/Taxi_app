@@ -305,7 +305,8 @@ En la fase previa no se exige saldo ni se muestra ningún aviso de saldo (RF-70)
   ENTONCES no se acredita otra vez y queda visible al administrador, como en RF-29. El plan comprueba
   en la documentación de Wompi si una referencia puede pagarse dos veces.
 - RF-27: MIENTRAS un pago esté pendiente, el sistema DEBE mostrarlo como "en proceso", sin sumar
-  saldo, y advertirlo antes de iniciar otro.
+  saldo, y advertirlo antes de iniciar otro. Uno anterior al último aprobado solo cuenta si Wompi
+  tiene un pago suyo en curso: si no, se abandonó (2026-12-29).
 - RF-28: SI el pago se rechaza, vence o se abandona, ENTONCES el sistema NO DEBE cambiar el saldo y
   DEBE explicarlo y permitir otro intento. SI Wompi lo aprueba más tarde, aunque Ride ya lo hubiera
   marcado vencido a las 72 horas (RF-51), ENTONCES se acredita igual con RF-49, una sola vez: un pago
@@ -331,7 +332,9 @@ En la fase previa no se exige saldo ni se muestra ningún aviso de saldo (RF-70)
 - RF-51: MIENTRAS haya pagos pendientes, el servidor DEBE consultarlos a Wompi por su cuenta, al menos
   cada 30 minutos durante 72 horas desde que se crearon, y acreditar los aprobados (RF-49): Wompi
   reintenta el evento como máximo 3 veces en 24 horas, y sin esto un evento perdido dejaría un pago
-  sin acreditar. Pasadas 72 horas sin aprobación, el pago queda vencido para Ride, pero un evento de
+  sin acreditar. Pasadas 72 horas sin aprobación, el pago queda vencido para Ride (1 hora después de
+  vencer el enlace si Wompi confirma que nadie intentó pagar, y se sigue consultando hasta las 72;
+  2026-12-29), pero un evento de
   aprobación que llegue después se acredita (RF-28) y el administrador ve los vencidos para
   revisarlos si el conductor reclama. La misma tarea programada reintenta las comisiones y los abonos
   (RF-13).

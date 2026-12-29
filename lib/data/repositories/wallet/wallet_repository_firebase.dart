@@ -27,6 +27,14 @@ class WalletRepositoryFirebase implements WalletRepository {
       _service.watchRecharges(uid);
 
   @override
+  Future<Result<String?>> dismissedRecharge() =>
+      guardResult(_service.readDismissedRecharge);
+
+  @override
+  Future<Result<void>> dismissRecharge(String reference) =>
+      guardResult(() => _service.saveDismissedRecharge(reference));
+
+  @override
   Future<Result<List<RechargeQuote>>> quote() => guardResult(_service.quote);
 
   @override

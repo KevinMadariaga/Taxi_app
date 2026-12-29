@@ -81,6 +81,17 @@ class FakeWalletRepository implements WalletRepository {
     yield* _commissions.stream.map((_) => commissions[tripId]);
   }
 
+  String? dismissed;
+
+  @override
+  Future<Result<String?>> dismissedRecharge() async => Result.ok(dismissed);
+
+  @override
+  Future<Result<void>> dismissRecharge(String reference) async {
+    dismissed = reference;
+    return const Result.ok(null);
+  }
+
   @override
   Future<Result<List<RechargeQuote>>> quote() async {
     final e = error;

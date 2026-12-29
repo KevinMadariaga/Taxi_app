@@ -10,6 +10,7 @@ class Recharge {
     required this.status,
     this.driverId = '',
     this.amountToPay = 0,
+    this.paying = false,
     this.flags = const [],
     this.createdAt,
   });
@@ -25,6 +26,10 @@ class Recharge {
   /// Lo que paga en Wompi: saldo + costo de transacción (RF-61).
   final int amountToPay;
   final RechargeStatus status;
+
+  /// Wompi tiene un pago en curso (p. ej. PSE); si no, puede que solo se haya
+  /// abierto la página.
+  final bool paying;
 
   /// Marcas para el administrador (`monto_distinto`, `segunda_transaccion`,
   /// `revertida`, `cuenta_eliminada`, `aprobada_tarde`).
