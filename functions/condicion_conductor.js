@@ -107,8 +107,11 @@ function valorPactado(solicitud) {
   return bruto != null && Number.isFinite(valor) && valor > 0 ? valor : null;
 }
 
-/** 10 % al peso; las mitades hacia arriba ($655,5 → $656). */
-const comision = (valor) => Math.round(valor / 10);
+/** Comisión por carrera, en %. */
+const PORCENTAJE = 5;
+
+/** Al peso; las mitades hacia arriba ($327,5 → $328). */
+const comision = (valor) => Math.round((valor * PORCENTAJE) / 100);
 
 const saldoExigido = (valor) => Math.max(SALDO_MINIMO, comision(valor));
 
@@ -182,59 +185,60 @@ const conTarjeta = (extra = {}) => validado({ ...YA_USO_PRIMERA, saldo: 50000, t
 const sinTarjeta = validado({ ...YA_USO_PRIMERA, saldo: 50000 });
 
 const CASOS = [
-  caso("sin documento", () => undefined, 6000, false, false, false, "identidad"),
+  caso("sin documento", () => undefined, 12000, false, false, false, "identidad"),
   ...["sin_validar", "en_revision", "rechazada", "bloqueada"].map((identidad) =>
-    caso(`identidad ${identidad} con saldo`, () => ({ identidad, saldo: 50000 }), 6000, false, false, false, "identidad")),
-  caso("activado sin validar", () => ({ identidad: "en_revision", activadoEn: ACTIVADO, saldo: 50000 }), 6000, false, false, false, "identidad"),
-  caso("validado sin activar", () => ({ identidad: "validada", saldo: 50000, ...YA_USO_PRIMERA }), 6000, false, false, false, "identidad"),
-  caso("validado deshabilitado", validado({ saldo: 50000, deshabilitado: true }), 6000, false, false, false, "no_habilitado"),
+    caso(`identidad ${identidad} con saldo`, () => ({ identidad, saldo: 50000 }), 12000, false, false, false, "identidad")),
+  caso("activado sin validar", () => ({ identidad: "en_revision", activadoEn: ACTIVADO, saldo: 50000 }), 12000, false, false, false, "identidad"),
+  caso("validado sin activar", () => ({ identidad: "validada", saldo: 50000, ...YA_USO_PRIMERA }), 12000, false, false, false, "identidad"),
+  caso("validado deshabilitado", validado({ saldo: 50000, deshabilitado: true }), 12000, false, false, false, "no_habilitado"),
   caso("validado en pausa", (ahora) => ({ identidad: "validada", activadoEn: ACTIVADO, saldo: 50000, pausadoHasta: new Date(ahora + HORA) }),
-    6000, false, false, false, "no_habilitado"),
+    12000, false, false, false, "no_habilitado"),
   caso("pausa vencida", (ahora) => ({ identidad: "validada", activadoEn: ACTIVADO, saldo: 50000, ...YA_USO_PRIMERA, pausadoHasta: new Date(ahora - HORA) }),
-    6000, true, true, true, null),
-  caso("primera carrera con $0", validado(), 25000, true, true, true, null),
-  caso("$0 tras la primera", validado(YA_USO_PRIMERA), 6000, true, false, true, "saldo"),
-  caso("$1.999 tras la primera", validado({ ...YA_USO_PRIMERA, saldo: 1999 }), 6000, true, false, true, "saldo"),
-  caso("$2.000 y carrera de $6.000", validado({ ...YA_USO_PRIMERA, saldo: 2000 }), 6000, true, true, true, null),
-  caso("$2.000 y carrera de $25.000", validado({ ...YA_USO_PRIMERA, saldo: 2000 }), 25000, true, false, true, "saldo"),
-  caso("$2.500 y carrera de $25.000", validado({ ...YA_USO_PRIMERA, saldo: 2500 }), 25000, true, true, true, null),
-  caso("$1.999 y carrera gratis", validado({ ...YA_USO_PRIMERA, saldo: 1999 }), 6000, true, false, true, "saldo", { gratis: true }),
+    12000, true, true, true, null),
+  caso("primera carrera con $0", validado(), 50000, true, true, true, null),
+  caso("$0 tras la primera", validado(YA_USO_PRIMERA), 12000, true, false, true, "saldo"),
+  caso("$1.999 tras la primera", validado({ ...YA_USO_PRIMERA, saldo: 1999 }), 12000, true, false, true, "saldo"),
+  caso("$2.000 y carrera de $12.000", validado({ ...YA_USO_PRIMERA, saldo: 2000 }), 12000, true, true, true, null),
+  caso("$2.000 y carrera de $50.000", validado({ ...YA_USO_PRIMERA, saldo: 2000 }), 50000, true, false, true, "saldo"),
+  caso("$2.500 y carrera de $50.000", validado({ ...YA_USO_PRIMERA, saldo: 2500 }), 50000, true, true, true, null),
+  caso("$1.999 y carrera gratis", validado({ ...YA_USO_PRIMERA, saldo: 1999 }), 12000, true, false, true, "saldo", { gratis: true }),
   caso("$2.000 y carrera gratis", validado({ ...YA_USO_PRIMERA, saldo: 2000 }), 30000, true, true, true, null, { gratis: true }),
-  caso("otra carrera activa", validado({ ...YA_USO_PRIMERA, saldo: 50000, carreraActiva: { id: "s1", valor: 6000, primera: false } }),
-    6000, true, false, false, "carrera_activa", { estadoCarreraActiva: "en ruta" }),
-  caso("comisión pendiente sin cobrar", validado({ ...YA_USO_PRIMERA, saldo: 2500, carreraActiva: { id: "s1", valor: 6000, primera: false } }),
-    6000, true, false, true, "saldo", { estadoCarreraActiva: "completado" }),
-  caso("primera pendiente sin marcar", validado({ carreraActiva: { id: "s1", valor: 6000, primera: true } }),
-    6000, true, false, true, "saldo", { estadoCarreraActiva: "completado" }),
-  caso("primera cancelada sigue disponible", validado({ carreraActiva: { id: "s1", valor: 6000, primera: true } }),
-    6000, true, true, true, null, { estadoCarreraActiva: "cancelado" }),
+  caso("otra carrera activa", validado({ ...YA_USO_PRIMERA, saldo: 50000, carreraActiva: { id: "s1", valor: 12000, primera: false } }),
+    12000, true, false, false, "carrera_activa", { estadoCarreraActiva: "en ruta" }),
+  caso("comisión pendiente sin cobrar", validado({ ...YA_USO_PRIMERA, saldo: 2500, carreraActiva: { id: "s1", valor: 12000, primera: false } }),
+    12000, true, false, true, "saldo", { estadoCarreraActiva: "completado" }),
+  caso("primera pendiente sin marcar", validado({ carreraActiva: { id: "s1", valor: 12000, primera: true } }),
+    12000, true, false, true, "saldo", { estadoCarreraActiva: "completado" }),
+  caso("primera cancelada sigue disponible", validado({ carreraActiva: { id: "s1", valor: 12000, primera: true } }),
+    12000, true, true, true, null, { estadoCarreraActiva: "cancelado" }),
   caso("pendiente de la fase previa completada no resta", validado({ ...YA_USO_PRIMERA, saldo: 2000, carreraActiva: PENDIENTE_PREVIA }),
-    6000, true, true, true, null, { estadoCarreraActiva: "completado" }),
+    12000, true, true, true, null, { estadoCarreraActiva: "completado" }),
   caso("pendiente de la fase previa no gasta la primera", validado({ carreraActiva: PENDIENTE_PREVIA }),
-    25000, true, true, true, null, { estadoCarreraActiva: "completado" }),
+    50000, true, true, true, null, { estadoCarreraActiva: "completado" }),
   caso("carrera de la fase previa en curso", validado({ ...YA_USO_PRIMERA, saldo: 50000, carreraActiva: PENDIENTE_PREVIA }),
-    6000, true, false, false, "carrera_activa", { estadoCarreraActiva: "en camino" }),
+    12000, true, false, false, "carrera_activa", { estadoCarreraActiva: "en camino" }),
   // Con la exigencia de tarjeta.
-  caso("exigencia apagada, aprobado sin tarjeta", sinTarjeta, 6000, true, true, true, null, { config: { exigirTarjeta: false } }),
-  caso("exigencia sin valor, aprobado sin tarjeta", sinTarjeta, 6000, true, true, true, null, { config: {} }),
-  caso("exigencia encendida, aprobado sin la marca", sinTarjeta, 6000, false, false, false, "tarjeta", { config: EXIGE }),
+  caso("exigencia apagada, aprobado sin tarjeta", sinTarjeta, 12000, true, true, true, null, { config: { exigirTarjeta: false } }),
+  caso("exigencia sin valor, aprobado sin tarjeta", sinTarjeta, 12000, true, true, true, null, { config: {} }),
+  caso("exigencia encendida, aprobado sin la marca", sinTarjeta, 12000, false, false, false, "tarjeta", { config: EXIGE }),
   caso("exigencia encendida, tarjeta en revisión", validado({ ...YA_USO_PRIMERA, saldo: 50000, tarjetaEnUso: false, tarjetas: { moto: { estado: "en_revision", placa: PLACA } } }),
-    6000, false, false, false, "tarjeta", { config: EXIGE, perfil: PERFIL_MOTO }),
-  caso("exigencia encendida, con la tarjeta del vehículo en uso", conTarjeta(), 6000, true, true, true, null, { config: EXIGE, perfil: PERFIL_MOTO }),
-  caso("exigencia encendida, primera carrera con la tarjeta", validado({ tarjetaEnUso: true, tarjetas: TARJETA_MOTO }), 25000, true, true, true, null,
+    12000, false, false, false, "tarjeta", { config: EXIGE, perfil: PERFIL_MOTO }),
+  caso("exigencia encendida, con la tarjeta del vehículo en uso", conTarjeta(), 12000, true, true, true, null, { config: EXIGE, perfil: PERFIL_MOTO }),
+  caso("exigencia encendida, primera carrera con la tarjeta", validado({ tarjetaEnUso: true, tarjetas: TARJETA_MOTO }), 50000, true, true, true, null,
     { config: EXIGE, perfil: PERFIL_MOTO }),
   caso("exigencia encendida, sin validar con la marca", () => ({ identidad: "en_revision", activadoEn: ACTIVADO, saldo: 50000, tarjetaEnUso: true, tarjetas: TARJETA_MOTO }),
-    6000, false, false, false, "identidad", { config: EXIGE, perfil: PERFIL_MOTO }),
-  caso("exigencia encendida, deshabilitado con la marca", conTarjeta({ deshabilitado: true }), 6000, false, false, false, "no_habilitado",
+    12000, false, false, false, "identidad", { config: EXIGE, perfil: PERFIL_MOTO }),
+  caso("exigencia encendida, deshabilitado con la marca", conTarjeta({ deshabilitado: true }), 12000, false, false, false, "no_habilitado",
     { config: EXIGE, perfil: PERFIL_MOTO }),
   // Solo funciones: la marca todavía no se recalculó, la placa del perfil del momento manda.
-  caso("exigencia encendida, marca puesta y placa del perfil distinta", conTarjeta(), 6000, true, false, false, "tarjeta",
+  caso("exigencia encendida, marca puesta y placa del perfil distinta", conTarjeta(), 12000, true, false, false, "tarjeta",
     { config: EXIGE, perfil: { ...PERFIL_MOTO, placa: "XYZ99Z" } }),
-  caso("exigencia encendida, marca puesta y el perfil usa el otro tipo", conTarjeta(), 6000, true, false, false, "tarjeta",
+  caso("exigencia encendida, marca puesta y el perfil usa el otro tipo", conTarjeta(), 12000, true, false, false, "tarjeta",
     { config: EXIGE, perfil: { ...PERFIL_MOTO, tipoVehiculo: "carro" } }),
 ];
 
 module.exports = {
+  PORCENTAJE,
   SALDO_MINIMO,
   ms,
   saldoDe,

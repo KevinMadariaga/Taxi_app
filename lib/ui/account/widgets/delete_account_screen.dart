@@ -136,7 +136,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
         const SizedBox(height: 4),
         Text(
           'Tu cuenta y tu perfil: nombre, celular, correo, contactos de '
-          'emergencia y, si eres conductor, tus vehículos y tu saldo. Si '
+          'emergencia y, si eres conductor, tus vehículos y tu saldo para comisiones. Si '
           'vuelves a entrar, empezarás con una cuenta nueva.',
           style: detail,
         ),
@@ -249,7 +249,7 @@ class _BalanceWarning extends StatelessWidget {
               spacing: 4,
               children: [
                 Text(
-                  'Pierdes tu saldo de ${pesos(balance)}',
+                  'Pierdes tu saldo para comisiones de ${pesos(balance)}',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w800,

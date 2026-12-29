@@ -891,8 +891,8 @@ class _LowBalanceBanner extends StatelessWidget {
             ),
             Expanded(
               child: Text(
-                'Recarga saldo para aceptar nuevas solicitudes. Necesitas al '
-                'menos \$2.000.',
+                '${DriverStatus.topUpMessage}. Mínimo '
+                '${pesos(DriverStatus.minBalance)}.',
                 style: TextStyle(
                   color: palette.textPrimary,
                   fontWeight: FontWeight.w700,
@@ -901,7 +901,7 @@ class _LowBalanceBanner extends StatelessWidget {
               ),
             ),
             AppButton(
-              label: 'Recargar',
+              label: 'Abonar',
               onPressed: onRecharge,
               expand: false,
               height: 44,

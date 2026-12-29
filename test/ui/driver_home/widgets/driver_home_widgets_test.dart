@@ -182,18 +182,18 @@ void main() {
       size: size,
     );
 
-    testWidgets('sin saldo: mensaje aprobado, monto y Recargar en '
+    testWidgets('sin saldo: mensaje aprobado, monto y Abonar en '
         '${size.width} (RF-19)', (tester) async {
       final ctx = await pumpLarge(tester);
       final answer = showRechargeNeeded(ctx, required: 2500);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(
-        find.text('Recarga saldo para aceptar nuevas solicitudes'),
+        find.text('Abona a tus comisiones para aceptar nuevas solicitudes'),
         findsOneWidget,
       );
       expect(find.textContaining(r'$2.500'), findsOneWidget);
-      await tester.tap(find.text('Recargar'));
+      await tester.tap(find.text('Abonar'));
       await tester.pumpAndSettle();
       expect(await answer, isTrue);
     });
@@ -216,19 +216,21 @@ void main() {
       expect(await answer, isFalse);
     });
 
-    testWidgets('primera completada: recargar, con el mínimo, en '
+    testWidgets('primera completada: abonar, con el mínimo, en '
         '${size.width} (RF-59)', (tester) async {
       final ctx = await pumpLarge(tester);
       final answer = showFirstTripDone(ctx);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(
-        find.textContaining('Para aceptar más solicitudes, recarga saldo'),
+        find.textContaining(
+          'Para aceptar más solicitudes, abona a tus comisiones',
+        ),
         findsOneWidget,
       );
       expect(find.textContaining(r'$2.000'), findsOneWidget);
       expect(find.textContaining('créditos'), findsNothing);
-      await tester.tap(find.text('Recargar'));
+      await tester.tap(find.text('Abonar'));
       await tester.pumpAndSettle();
       expect(await answer, isTrue);
     });

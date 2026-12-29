@@ -16,7 +16,7 @@ import 'package:taxi_app/ui/core/membership_text.dart';
 import '../view_models/driver_wallet_view_model.dart';
 import 'wallet_movement_tile.dart';
 
-/// "Mi saldo" del conductor: saldo para comisiones de carreras, recargas con
+/// "Mis comisiones" del conductor: saldo para comisiones de carreras, recargas con
 /// Wompi (en el navegador) y movimientos.
 class DriverWalletScreen extends StatefulWidget {
   const DriverWalletScreen({super.key});
@@ -53,7 +53,7 @@ class _DriverWalletScreenState extends State<DriverWalletScreen> {
     if (_vm.pay.result case Error(:final error)) {
       mostrarAvisoAdvertencia(
         context,
-        titulo: 'No se pudo iniciar la recarga',
+        titulo: 'No se pudo iniciar el abono',
         mensaje: error is AppException
             ? error.message
             : 'Revisa tu conexión e inténtalo de nuevo.',
@@ -70,14 +70,14 @@ class _DriverWalletScreenState extends State<DriverWalletScreen> {
             textAlign: TextAlign.center,
           ),
           content: Text(
-            'Si ya pagaste la recarga de ${pesos(pending.balance)}, espera a '
+            'Si ya pagaste el abono de ${pesos(pending.balance)}, espera a '
             'que se confirme para no pagar dos veces.',
             textAlign: TextAlign.center,
           ),
           actions: [
             DialogActions(
               cancel: 'Esperar',
-              action: 'Pagar otra',
+              action: 'Pagar otro',
               onCancel: () => Navigator.of(ctx).pop(false),
               onAction: () => Navigator.of(ctx).pop(true),
             ),
@@ -89,7 +89,7 @@ class _DriverWalletScreenState extends State<DriverWalletScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: context.palette.background,
-    appBar: appBarNeutra(context, titulo: 'Mi saldo'),
+    appBar: appBarNeutra(context, titulo: 'Mis comisiones'),
     body: ListenableBuilder(
       listenable: _vm,
       builder: (context, _) {
@@ -97,7 +97,7 @@ class _DriverWalletScreenState extends State<DriverWalletScreen> {
           return Center(
             child: SingleChildScrollView(
               child: LoadError(
-                title: 'No pudimos cargar tu saldo',
+                title: 'No pudimos cargar tus comisiones',
                 loading: false,
                 onRetry: _vm.retry,
               ),
@@ -133,7 +133,7 @@ class _DriverWalletScreenState extends State<DriverWalletScreen> {
                       color: AppColores.warning,
                       title: 'Pago en proceso',
                       message:
-                          'Tu recarga de ${pesos(pending.balance)} se sumará '
+                          'Tu abono de ${pesos(pending.balance)} se sumará '
                           'cuando Wompi confirme el pago. Si no lo terminaste, '
                           'puedes iniciar otro.',
                     )
@@ -160,7 +160,7 @@ class _DriverWalletScreenState extends State<DriverWalletScreen> {
     final palette = context.palette;
     final quotes = _vm.quotes;
     final selected = _vm.selected;
-    final children = <Widget>[_SectionTitle('Recargar saldo')];
+    final children = <Widget>[_SectionTitle('Abonar a comisiones')];
     if (_vm.loadQuotes.running && quotes.isEmpty) {
       children.add(
         const Padding(
@@ -173,7 +173,7 @@ class _DriverWalletScreenState extends State<DriverWalletScreen> {
         Text(
           error is AppException
               ? error.message
-              : 'No se pudieron cargar las recargas. Intenta de nuevo.',
+              : 'No se pudieron cargar los abonos. Intenta de nuevo.',
           style: TextStyle(fontSize: 15, color: palette.textSecondary),
         ),
         AppButton(
@@ -194,7 +194,7 @@ class _DriverWalletScreenState extends State<DriverWalletScreen> {
         // El desglose solo de la elegida, junto al botón (RF-69).
         if (selected != null)
           Text(
-            'Saldo ${pesos(selected.balance)} + costo de transacción '
+            'Abono ${pesos(selected.balance)} + costo de transacción '
             '${pesos(selected.fee)} = ${pesos(selected.amountToPay)}',
             style: TextStyle(fontSize: 14, color: palette.textSecondary),
           ),
@@ -209,7 +209,7 @@ class _DriverWalletScreenState extends State<DriverWalletScreen> {
             ),
             Expanded(
               child: Text(
-                'El saldo solo paga comisiones y no se retira.',
+                'Este abono solo paga la comisión de Ride y no se retira.',
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
@@ -226,8 +226,9 @@ class _DriverWalletScreenState extends State<DriverWalletScreen> {
             onPressed: _pay,
           ),
         Text(
-          'El pago se hace con Wompi en tu navegador. Tu saldo se actualiza '
-          'cuando Wompi lo confirme.',
+          'El pago se hace con Wompi en tu navegador. Tu saldo para comisiones se actualiza '
+          'cuando Wompi lo confirme.\nEl cliente te paga directamente. Ride no '
+          'recibe el dinero de las carreras.',
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 13,
@@ -251,7 +252,7 @@ class _DriverWalletScreenState extends State<DriverWalletScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SectionTitle('Movimientos'),
+        _SectionTitle('Historial de comisiones'),
         if (_vm.movementsFailed) ...[
           Text('No pudimos cargar tus movimientos.', style: muted),
           const SizedBox(height: 8),

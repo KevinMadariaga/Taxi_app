@@ -74,6 +74,7 @@ void main() {
           navigatorKey: appNavigatorKey,
           home: const Text('inicio'),
           onGenerateRoute: (settings) => MaterialPageRoute<void>(
+            settings: settings,
             builder: (_) => Text('${settings.name} ${settings.arguments}'),
           ),
         ),
@@ -136,7 +137,7 @@ void main() {
     nav.pop();
     await tester.pumpAndSettle();
 
-    // Recarga acreditada: a "Mi saldo", por push o por el aviso local.
+    // Recarga acreditada: a "Mis comisiones", por push o por el aviso local.
     await tap({'type': 'recarga_acreditada', 'referencia': 'r1'});
     expect(find.text('${RutasApp.saldoConductor} null'), findsOne);
     nav.pop();
@@ -146,8 +147,12 @@ void main() {
     handleNotificationTap(payload);
     await tester.pumpAndSettle();
     expect(find.text('${RutasApp.saldoConductor} null'), findsOne);
+    // Ya en "Mis comisiones", ni el aviso ni el push apilan otra.
+    handleNotificationTap(payload);
+    await tap({'type': 'recarga_acreditada'});
     nav.pop();
     await tester.pumpAndSettle();
+    expect(find.text('inicio'), findsOne);
 
     // Identidad rechazada o desbloqueada: a "Validar identidad" (spec 002).
     for (final type in ['identidad_rechazada', 'identidad_desbloqueada']) {

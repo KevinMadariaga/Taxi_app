@@ -229,12 +229,12 @@ Future<bool> showRechargeNeeded(
 }) => _iconChoice(
   context,
   icon: Icons.account_balance_wallet_rounded,
-  title: 'Recarga saldo para aceptar nuevas solicitudes',
+  title: DriverStatus.topUpMessage,
   message:
       'Para esta solicitud necesitas al menos '
-      '${pesos(required)} de saldo. Las solicitudes te siguen '
+      '${pesos(required)} de saldo para comisiones. Las solicitudes te siguen '
       'llegando.',
-  action: 'Recargar',
+  action: 'Abonar',
   dismiss: 'Ahora no',
 );
 
@@ -249,7 +249,7 @@ Future<bool> showFirstTripNotice(BuildContext context) => _iconChoice(
       'valor completo.',
   note:
       'El cliente te paga directamente a ti. Después, para aceptar más '
-      'solicitudes, recarga saldo.',
+      'solicitudes, abona a tus comisiones.',
   action: 'Continuar',
   dismiss: 'Cancelar',
 );
@@ -262,9 +262,9 @@ Future<bool> showFirstTripDone(BuildContext context) => _iconChoice(
   iconColor: Colors.white,
   title: '¡Completaste tu primera carrera!',
   message:
-      'Para aceptar más solicitudes, recarga saldo. Necesitas al menos '
-      '\$2.000 de saldo, o la comisión de la carrera si es mayor.',
-  action: 'Recargar',
+      'Para aceptar más solicitudes, abona a tus comisiones. Necesitas al '
+      'menos ${pesos(DriverStatus.minBalance)} de saldo, o la comisión de la carrera si es mayor.',
+  action: 'Abonar',
   dismiss: 'Después',
 );
 

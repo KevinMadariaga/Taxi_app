@@ -19,10 +19,10 @@ Ride is an on-demand transportation app (car and motorcycle) operating in Ocaña
 
 PAYMENTS AND WHY IN-APP PURCHASE IS NOT USED
 - Riders pay nothing in the app. They pay the driver directly, in cash or by bank transfer, at the end of the trip.
-- Ride charges drivers a 10% commission on each completed trip (a driver's first trip has no commission). Drivers prepay a "Balance for ride commissions" ("Saldo para comisiones de carreras") with Wompi, a Colombian payment gateway, in the external browser (Safari). No card form is shown inside the app.
+- Ride charges drivers a 5% commission on each completed trip (a driver's first trip has no commission). Drivers prepay a "Balance for ride commissions" ("Saldo para comisiones de carreras") with Wompi, a Colombian payment gateway, in the external browser (Safari). No card form is shown inside the app.
 - The balance is in Colombian pesos and is used only to pay that commission. It does not buy digital content, does not unlock app features, cannot be withdrawn and cannot be transferred. A driver needs at least COP 2,000 (or the trip's commission, if higher) to accept a trip.
 - We respectfully understand this falls under guideline 3.1.3(e) "Goods and Services Outside of the App", as the commission is a fee on a physical transportation service consumed outside the app. We are glad to adjust if the review team sees it differently.
-- Rollout: in this version the commission is NOT yet active for all drivers. Ride will switch it on later from its admin panel, without a new app version. Until then, regular drivers see no balance, no top-up and pay no commission. The driver test account below is in our internal test group, so the reviewer sees the commission, "Mi saldo" and the top-up already active, exactly as every driver will once it is switched on.
+- Rollout: in this version the commission is NOT yet active for all drivers. Ride will switch it on later from its admin panel, without a new app version. Until then, regular drivers see no balance, no top-up and pay no commission. The driver test account below is in our internal test group, so the reviewer sees the commission, "Mis comisiones" and the top-up already active, exactly as every driver will once it is switched on.
 
 DRIVER IDENTITY VERIFICATION
 To accept trip requests, a driver must first verify their identity (once commissions are switched on, this will also be required to receive requests). The driver takes 3 photos of their face with the camera (no photo library). A human administrator compares them with the driver's profile photo. The app asks for explicit consent first, and the photos are deleted once the review is decided. There is no automated biometric matching or facial recognition: on-device ML Kit only checks that one face is visible in the photo.
@@ -34,7 +34,7 @@ TEST ACCOUNTS
 
 HOW TO TEST THE TOP-UP
 1. Sign in with the driver account.
-2. Open the "Cuenta" (Account) tab, then "Mi saldo" (My balance).
+2. Open the "Cuenta" (Account) tab, then "Mis comisiones" (My commissions).
 3. Pick a top-up from the list (COP 2,000 to 20,000). It shows balance + transaction fee = amount to pay, and that the balance only pays commissions and cannot be withdrawn.
 4. Tap "Pagar" (Pay). Wompi's checkout opens in Safari (sandbox, no real money).
 5. Pay with the Wompi test card [WOMPI_TEST_CARD].
@@ -43,10 +43,10 @@ HOW TO TEST THE TOP-UP
 A full trip needs two devices: the rider account requests it and the driver account accepts it. If that is hard to arrange, contact us at [CONTACT_EMAIL] / [PHONE] and we will join a live test.
 
 KEY SCREENS (the app is in Spanish)
-"Mi saldo" = My balance
+"Mis comisiones" = My commissions
 "Saldo para comisiones de carreras" = Balance for ride commissions
 "Validar identidad" = Verify identity
-"Recarga saldo para aceptar nuevas solicitudes" = Top up your balance to accept new requests
+"Abona a tus comisiones para aceptar nuevas solicitudes" = Pay into your commissions to accept new requests
 "Cuenta" = Account
 ```
 
@@ -61,13 +61,13 @@ Ride is an on-demand transportation app (car and motorcycle) in Ocaña, Colombia
 
 Riders do not pay in the app: they pay the driver directly, in cash or by bank transfer.
 
-Ride charges drivers a 10% commission per completed trip (the first trip has no commission). Drivers prepay a "Balance for ride commissions" through Wompi, a Colombian payment gateway, opened in the external browser. The balance is in Colombian pesos and is used only to pay that commission on physical transportation services. It does not buy digital goods or content, does not unlock app features, cannot be withdrawn and cannot be transferred.
+Ride charges drivers a 5% commission per completed trip (the first trip has no commission). Drivers prepay a "Balance for ride commissions" through Wompi, a Colombian payment gateway, opened in the external browser. The balance is in Colombian pesos and is used only to pay that commission on physical transportation services. It does not buy digital goods or content, does not unlock app features, cannot be withdrawn and cannot be transferred.
 
 Because the payment is for a physical service, we understand it is outside the Google Play Billing requirement under the Payments policy, which excludes payments for physical goods and services.
 
 In this version the commission is not yet active for all drivers; Ride will switch it on later from its admin panel. The test driver account is in our internal test group, so the reviewer sees the commission, the balance and the top-up already active.
 
-Test driver account (Continue with Google): [DRIVER_TEST_EMAIL] / [PASSWORD]. Top-up: Account > "Mi saldo" (My balance) > pick an amount > "Pagar" (Pay) > Wompi sandbox in the browser > test card [WOMPI_TEST_CARD] > return to the app. Contact: [CONTACT_EMAIL] / [PHONE].
+Test driver account (Continue with Google): [DRIVER_TEST_EMAIL] / [PASSWORD]. Top-up: Account > "Mis comisiones" (My commissions) > pick an amount > "Pagar" (Pay) > Wompi sandbox in the browser > test card [WOMPI_TEST_CARD] > return to the app. Contact: [CONTACT_EMAIL] / [PHONE].
 ```
 
 ### 2.2 Notas para "Data safety" (solo lo que cambia con 001 y 002)
@@ -97,7 +97,7 @@ viaje real y el conductor lo hace en la calle.
 **Pagos y por qué no se usa la compra integrada de Apple**
 - El cliente no paga nada en la app: le paga al conductor directamente, en efectivo o por
   transferencia, al terminar el viaje.
-- Ride le cobra al conductor una comisión del 10 % por cada carrera completada (la primera carrera
+- Ride le cobra al conductor una comisión del 5 % por cada carrera completada (la primera carrera
   no paga comisión). El conductor prepaga un "Saldo para comisiones de carreras" con Wompi, una
   pasarela de pagos colombiana, en el navegador externo (Safari). La app no muestra ningún
   formulario de tarjeta.
@@ -111,7 +111,7 @@ viaje real y el conductor lo hace en la calle.
   conductores. Ride la activará después desde su panel de administración, sin otra versión de la
   app. Hasta entonces, un conductor normal no ve saldo ni recargas y no paga comisión. La cuenta de
   prueba del conductor está en el grupo de prueba interno (`config/comision.pruebas`), por eso el
-  revisor ve la comisión, "Mi saldo" y la recarga ya activos, igual que los verá cada conductor
+  revisor ve la comisión, "Mis comisiones" y el abono ya activos, igual que los verá cada conductor
   cuando se active.
 
 **Validación de identidad del conductor**
@@ -128,10 +128,10 @@ conductor."
   [DRIVER_TEST_EMAIL] / [PASSWORD].
 - Cliente: [CLIENT_TEST_ACCOUNT].
 
-**Cómo probar la recarga**
+**Cómo probar el abono**
 1. Entrar con la cuenta del conductor.
-2. Pestaña "Cuenta" → "Mi saldo".
-3. Elegir una recarga de la lista ($2.000 a $20.000). Muestra saldo + costo de transacción = total,
+2. Pestaña "Cuenta" → "Mis comisiones".
+3. Elegir un abono de la lista ($2.000 a $20.000). Muestra saldo + costo de transacción = total,
    y que el saldo solo paga comisiones y no se retira.
 4. Tocar "Pagar": Wompi se abre en Safari (pruebas, sin dinero real).
 5. Pagar con la tarjeta de prueba de Wompi [WOMPI_TEST_CARD].
@@ -141,15 +141,15 @@ conductor."
 Un viaje completo necesita dos teléfonos: la cuenta cliente lo pide y la del conductor lo acepta.
 Si es difícil, escríbannos a [CONTACT_EMAIL] / [PHONE] y hacemos una prueba en vivo.
 
-**Pantallas clave:** "Mi saldo" = My balance · "Saldo para comisiones de carreras" = Balance for
-ride commissions · "Validar identidad" = Verify identity · "Recarga saldo para aceptar nuevas
-solicitudes" = Top up your balance to accept new requests · "Cuenta" = Account.
+**Pantallas clave:** "Mis comisiones" = My commissions · "Saldo para comisiones de carreras" = Balance for
+ride commissions · "Validar identidad" = Verify identity · "Abona a tus comisiones para aceptar nuevas
+solicitudes" = Pay into your commissions to accept new requests · "Cuenta" = Account.
 
 ### 3.2 Nota para Google Play
 
 Ride es una app de transporte bajo demanda en Ocaña; los viajes son servicios físicos. El cliente
 no paga en la app: le paga al conductor en efectivo o por transferencia. Ride le cobra al conductor
-el 10 % por carrera completada (la primera no paga) y el conductor prepaga un saldo con Wompi en el
+el 5 % por carrera completada (la primera no paga) y el conductor prepaga un saldo con Wompi en el
 navegador externo. Ese saldo, en pesos, solo paga la comisión de servicios de transporte físicos: no
 compra bienes ni contenido digital, no desbloquea funciones, no se retira ni se transfiere. Como el
 pago es por un servicio físico, entendemos que queda fuera de la exigencia de Google Play Billing de
@@ -177,7 +177,7 @@ recarga y el contacto.
 - [ ] La cuenta del conductor de prueba es de Google, sin verificación en dos pasos (la app no tiene
       entrada con correo y contraseña).
 - [ ] Los uid del conductor y del cliente de prueba están en `config/comision.pruebas` con una fecha
-      ya pasada (si no, el conductor está en la fase previa: no ve "Mi saldo" ni puede recargar,
+      ya pasada (si no, el conductor está en la fase previa: no ve "Mis comisiones" ni puede recargar,
       RF-70 y RF-54), el conductor tiene la identidad validada (aprobada por un administrador; sin
       eso no puede aceptar, RF-71) y saldo suficiente para aceptar.
 - [ ] Las llaves de Wompi cargadas en el servidor son las de pruebas (`pub_test_`, `prv_test_`) y la

@@ -285,7 +285,7 @@ class _AccountScreenState extends State<AccountScreen> {
   }
 }
 
-/// "Mi saldo": el saldo para comisiones de carreras, con aviso si le falta
+/// "Mis comisiones": el saldo para comisiones de carreras, con aviso si le falta
 /// para aceptar.
 class _BalanceCard extends StatelessWidget {
   const _BalanceCard({
@@ -337,7 +337,7 @@ class _BalanceCard extends StatelessWidget {
                       spacing: 12,
                       children: [
                         Text(
-                          'Mi saldo',
+                          'Mis comisiones',
                           style: TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.w800,
@@ -357,7 +357,7 @@ class _BalanceCard extends StatelessWidget {
                     ),
                     Text(
                       low
-                          ? 'Recarga saldo para aceptar nuevas solicitudes'
+                          ? DriverStatus.topUpMessage
                           : 'Saldo para comisiones de carreras',
                       style: TextStyle(
                         fontSize: 14.5,

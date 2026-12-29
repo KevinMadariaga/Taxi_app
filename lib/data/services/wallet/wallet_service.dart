@@ -143,7 +143,7 @@ class WalletService {
       _call,
       'cotizarRecargas',
       const {},
-      fallback: 'No se pudieron cargar las recargas. Intenta de nuevo.',
+      fallback: 'No se pudieron cargar los abonos. Intenta de nuevo.',
     );
     if (data case {'recargas': final List list}) {
       return [
@@ -165,7 +165,7 @@ class WalletService {
       _call,
       'crearRecarga',
       {'saldo': balance},
-      fallback: 'No se pudo iniciar la recarga. Intenta de nuevo.',
+      fallback: 'No se pudo iniciar el abono. Intenta de nuevo.',
     );
     if (data case {'referencia': String _, 'url': final String url}) return url;
     throw const AppException(_badResponse);

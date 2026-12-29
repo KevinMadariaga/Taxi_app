@@ -30,7 +30,7 @@ const ACTIVOS = ["asignado", "en espera", "en camino", "en ruta"];
 const MENSAJES = {
   no_disponible: "La solicitud ya no está disponible.",
   valor_cambio: "El valor de la solicitud cambió.",
-  saldo: "Recarga saldo para aceptar nuevas solicitudes",
+  saldo: "Abona a tus comisiones para aceptar nuevas solicitudes",
   no_habilitado: "Todavía no puedes aceptar solicitudes.",
   carrera_activa: "Ya tienes una carrera activa.",
   identidad: "Valida tu identidad para aceptar solicitudes",

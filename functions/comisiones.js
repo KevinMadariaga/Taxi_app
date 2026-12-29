@@ -6,10 +6,8 @@
 // `movimientos/comision_{solicitudId}` o `recarga_{referencia}` es a la vez la
 // marca de cobrada o acreditada (RF-9, RF-26): si ya existe, no se aplica.
 
-const { ms, saldoDe, fallo, modoNuevo, puedeRecibir, valorPactado, comision } = require("./condicion_conductor");
+const { ms, saldoDe, fallo, modoNuevo, puedeRecibir, valorPactado, comision, PORCENTAJE } = require("./condicion_conductor");
 const { rolDe } = require("./usuarios");
-
-const PORCENTAJE = 10;
 
 /**
  * Cobro de la carrera completada [solicitud] (`{id, ...datos}`), o `null` si

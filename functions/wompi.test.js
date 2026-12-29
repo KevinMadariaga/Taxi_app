@@ -316,7 +316,7 @@ test("la recarga de $50.000 ya no existe: se rechaza con un mensaje claro (CA-16
     () => {
       r = nuevaRecarga({ conductorId: "c1", saldo: 50000, config: CONFIG });
     },
-    { code: "invalid-argument", message: "Esa recarga ya no está disponible. Elige otra." },
+    { code: "invalid-argument", message: "Ese abono ya no está disponible. Elige otro." },
   );
   assert.equal(r, undefined);
 });

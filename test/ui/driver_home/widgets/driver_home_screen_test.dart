@@ -701,7 +701,7 @@ void main() {
     }
 
     testWidgets('sin saldo: aviso fijo que no dice que dejará de recibir y '
-        'lleva a Mi saldo (RF-22)', (tester) async {
+        'lleva a Mis comisiones (RF-22)', (tester) async {
       final users = FakeUserRepository();
       final trips = FakeTripRequestRepository();
       final presence = FakeDriverPresenceRepository();
@@ -738,13 +738,13 @@ void main() {
       // Sigue apareciendo en el mapa del cliente (RF-16).
       expect(presence.published, isNotEmpty);
       final banner = find.textContaining(
-        'Recarga saldo para aceptar nuevas solicitudes',
+        'Abona a tus comisiones para aceptar nuevas solicitudes',
       );
       expect(banner, findsOneWidget);
       expect(find.textContaining('recibir'), findsNothing);
       expect(find.textContaining('membresía'), findsNothing);
       expect(tester.takeException(), isNull);
-      await tester.tap(find.text('Recargar'));
+      await tester.tap(find.text('Abonar'));
       for (var i = 0; i < 3; i++) {
         await tester.pump(const Duration(milliseconds: 300));
       }
@@ -752,7 +752,7 @@ void main() {
       await dispose(tester);
     });
 
-    testWidgets('aceptar sin saldo: el mensaje con el monto y Recargar '
+    testWidgets('aceptar sin saldo: el mensaje con el monto y Abonar '
         '(RF-19, CA-12)', (tester) async {
       final trips = await openRequest(
         tester,
@@ -769,11 +769,11 @@ void main() {
       await tapAccept(tester);
       expect(trips.lastSeenFare, 25000);
       expect(
-        find.text('Recarga saldo para aceptar nuevas solicitudes'),
+        find.text('Abona a tus comisiones para aceptar nuevas solicitudes'),
         findsOneWidget,
       );
       expect(find.textContaining(r'necesitas al menos $2.500'), findsOneWidget);
-      await tester.tap(find.text('Recargar'));
+      await tester.tap(find.text('Abonar'));
       for (var i = 0; i < 3; i++) {
         await tester.pump(const Duration(milliseconds: 300));
       }
@@ -878,7 +878,9 @@ void main() {
       );
       expect(find.text('Validar identidad'), findsOneWidget);
       expect(
-        find.textContaining('Recarga saldo para aceptar nuevas solicitudes'),
+        find.textContaining(
+          'Abona a tus comisiones para aceptar nuevas solicitudes',
+        ),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);

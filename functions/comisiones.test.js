@@ -25,56 +25,56 @@ const conCarrera = (extra = {}, asignadaEn = VIGOR + HORA) => ({
   activadoEn: ts(VIGOR - HORA),
   saldo: 10000,
   primeraCarreraUsada: "s0",
-  carreraActiva: { id: "s1", valor: 6000, primera: false, asignadaEn: ts(asignadaEn) },
+  carreraActiva: { id: "s1", valor: 12000, primera: false, asignadaEn: ts(asignadaEn) },
   ...extra,
 });
 const carrera = (total, extra = {}) => ({ id: "s1", tarifa: { total }, ...extra });
 
-test("descuenta el 10 % y deja el saldo (CA-2)", () => {
-  const r = calcularCobro(conCarrera(), carrera(6000), { desde: VIGOR });
+test("descuenta el 5 % y deja el saldo (CA-2)", () => {
+  const r = calcularCobro(conCarrera(), carrera(12000), { desde: VIGOR });
   assert.equal(r.id, "comision_s1");
   assert.deepEqual(r.movimiento, {
     tipo: "comision",
     monto: -600,
     saldoResultante: 9400,
     solicitudId: "s1",
-    valorCarrera: 6000,
-    porcentaje: 10,
+    valorCarrera: 12000,
+    porcentaje: 5,
     asumidoPorRide: 0,
   });
   assert.deepEqual(r.cambios, { saldo: 9400, carreraActiva: null });
-  assert.equal(calcularCobro(conCarrera(), carrera(6550), { desde: VIGOR }).movimiento.monto, -655);
-  assert.equal(calcularCobro(conCarrera(), carrera(6555), { desde: VIGOR }).movimiento.monto, -656);
+  assert.equal(calcularCobro(conCarrera(), carrera(13100), { desde: VIGOR }).movimiento.monto, -655);
+  assert.equal(calcularCobro(conCarrera(), carrera(13110), { desde: VIGOR }).movimiento.monto, -656);
 });
 
-test("contraoferta de $8.000 sobre una de $6.000 descuenta $800 (CA-3)", () => {
-  const r = calcularCobro(conCarrera(), carrera(8000, { valorServicioPropuesto: 8000 }), { desde: VIGOR });
+test("contraoferta de $16.000 sobre una de $12.000 descuenta $800 (CA-3)", () => {
+  const r = calcularCobro(conCarrera(), carrera(16000, { valorServicioPropuesto: 16000 }), { desde: VIGOR });
   assert.equal(r.movimiento.monto, -800);
 });
 
 test("con penalización, sobre el valor pactado (CA-4)", () => {
   for (const [total, valor] of [[11000, 1000], [9000, -1000]]) {
-    const s = carrera(total, { ajustePenalizacion: { valorOriginal: 10000, valor } });
+    const s = carrera(total, { ajustePenalizacion: { valorOriginal: 20000, valor } });
     const r = calcularCobro(conCarrera(), s, { desde: VIGOR });
     assert.equal(r.movimiento.monto, -1000);
-    assert.equal(r.movimiento.valorCarrera, 10000);
+    assert.equal(r.movimiento.valorCarrera, 20000);
   }
 });
 
 test("bajo el mínimo termina normal y lo que queda se conserva (CA-13)", () => {
-  const r = calcularCobro(conCarrera({ saldo: 2300 }), carrera(6000), { desde: VIGOR });
+  const r = calcularCobro(conCarrera({ saldo: 2300 }), carrera(12000), { desde: VIGOR });
   assert.equal(r.cambios.saldo, 1700);
 });
 
 test("comisión mayor que el saldo: queda en $0 y Ride asume el resto (CA-14)", () => {
-  const r = calcularCobro(conCarrera({ saldo: 2000 }), carrera(25000), { desde: VIGOR });
+  const r = calcularCobro(conCarrera({ saldo: 2000 }), carrera(50000), { desde: VIGOR });
   assert.equal(r.movimiento.monto, -2000);
   assert.equal(r.movimiento.asumidoPorRide, 500);
   assert.equal(r.cambios.saldo, 0);
 });
 
 test("primera carrera: $0 registrado y la primera queda gastada", () => {
-  const r = calcularCobro(conCarrera({ saldo: 0, primeraCarreraUsada: null }), carrera(6000), { desde: VIGOR });
+  const r = calcularCobro(conCarrera({ saldo: 0, primeraCarreraUsada: null }), carrera(12000), { desde: VIGOR });
   assert.equal(r.id, "comision_s1");
   assert.equal(r.movimiento.tipo, "primera_carrera");
   assert.equal(r.movimiento.monto, 0);
@@ -83,18 +83,18 @@ test("primera carrera: $0 registrado y la primera queda gastada", () => {
 });
 
 test("carrera gratis de un cliente: sin comisión (RF-12)", () => {
-  const r = calcularCobro(conCarrera(), carrera(6000), { desde: VIGOR, gratis: true });
+  const r = calcularCobro(conCarrera(), carrera(12000), { desde: VIGOR, gratis: true });
   assert.equal(r.movimiento.monto, 0);
   assert.equal(r.cambios.saldo, 10000);
 });
 
 test("asignada antes de la entrada en vigor o sin fecha del servidor: ni cobro ni primera (RF-44)", () => {
   const nueva = { saldo: 0, primeraCarreraUsada: null };
-  assert.equal(calcularCobro(conCarrera(nueva, VIGOR - 1), carrera(6000), { desde: VIGOR }), null);
-  assert.equal(calcularCobro(conCarrera(nueva), carrera(6000), { desde: null }), null);
-  assert.equal(calcularCobro({ ...conCarrera(nueva), carreraActiva: null }, carrera(6000), { desde: VIGOR }), null);
+  assert.equal(calcularCobro(conCarrera(nueva, VIGOR - 1), carrera(12000), { desde: VIGOR }), null);
+  assert.equal(calcularCobro(conCarrera(nueva), carrera(12000), { desde: null }), null);
+  assert.equal(calcularCobro({ ...conCarrera(nueva), carreraActiva: null }, carrera(12000), { desde: VIGOR }), null);
   const otra = { ...conCarrera(nueva), carreraActiva: { id: "s9", asignadaEn: ts(VIGOR + HORA) } };
-  assert.equal(calcularCobro(otra, carrera(6000), { desde: VIGOR }), null);
+  assert.equal(calcularCobro(otra, carrera(12000), { desde: VIGOR }), null);
 });
 
 test("sin valor pactado ($0, ausente o ilegible): comisión $0 y para revisión", () => {
@@ -114,7 +114,7 @@ test("sin valor pactado ($0, ausente o ilegible): comisión $0 y para revisión"
 });
 
 const liquidarS1 = (estado, estadoSolicitud, extra = {}) =>
-  liquidar(estado, carrera(6000), { estadoSolicitud, cobrado: false, desde: VIGOR, ...extra });
+  liquidar(estado, carrera(12000), { estadoSolicitud, cobrado: false, desde: VIGOR, ...extra });
 
 test("liquidar: completada cobra con el id de la carrera (CA-5)", () => {
   const r = liquidarS1(conCarrera(), "completado");
@@ -134,7 +134,7 @@ test("liquidar: cobro repetido = un solo movimiento (CA-5, RF-9)", () => {
 test("liquidar: sin `carreraActiva` de esa carrera = sin cobro (RF-44)", () => {
   assert.equal(liquidarS1({ saldo: 10000 }, "completado"), null);
   assert.equal(liquidarS1(undefined, "completado"), null);
-  const otra = conCarrera({ carreraActiva: { id: "s9", valor: 6000, asignadaEn: ts(VIGOR + HORA) } });
+  const otra = conCarrera({ carreraActiva: { id: "s9", valor: 12000, asignadaEn: ts(VIGOR + HORA) } });
   assert.equal(liquidarS1(otra, "completado"), null);
 });
 
@@ -162,7 +162,7 @@ test("primera carrera desde el cambio sin comisión y la segunda con comisión (
   assert.equal(primera.cambios.primeraCarreraUsada, "s1");
   // Recarga $5.000 y le asignan otra (mismo id `s1` para reusar `carrera`).
   const despues = { ...primera.cambios, saldo: 5000,
-    carreraActiva: { id: "s1", valor: 6000, asignadaEn: ts(VIGOR + 2 * HORA) } };
+    carreraActiva: { id: "s1", valor: 12000, asignadaEn: ts(VIGOR + 2 * HORA) } };
   assert.equal(liquidarS1(despues, "completado").movimiento.datos.monto, -600);
 });
 
@@ -215,7 +215,7 @@ test("ajuste de $0: solo al resolver una revisión, con motivo, sin mover el sal
 test("resolver la revisión suelta la carrera completada en revisión y gasta la primera", () => {
   const enRevision = (extra = {}) => conCarrera({
     porRevisar: true,
-    carreraActiva: { id: "s1", valor: 6000, primera: false, asignadaEn: ts(VIGOR + HORA), revisar: true },
+    carreraActiva: { id: "s1", valor: 12000, primera: false, asignadaEn: ts(VIGOR + HORA), revisar: true },
     ...extra,
   });
   assert.deepEqual(cerrarRevision(enRevision(), "completado"), { porRevisar: false, carreraActiva: null });
@@ -229,16 +229,16 @@ test("resolver la revisión suelta la carrera completada en revisión y gasta la
 
 test("revisión ya resuelta: al liberarla no vuelve a marcar porRevisar ni deja otro registro", () => {
   const estado = conCarrera({
-    carreraActiva: { id: "s1", valor: 6000, primera: false, asignadaEn: ts(VIGOR + HORA), revisar: true },
+    carreraActiva: { id: "s1", valor: 12000, primera: false, asignadaEn: ts(VIGOR + HORA), revisar: true },
   });
-  const pendiente = liberarEnRevision({ ...estado, porRevisar: true }, carrera(6000), { desde: VIGOR });
+  const pendiente = liberarEnRevision({ ...estado, porRevisar: true }, carrera(12000), { desde: VIGOR });
   assert.equal(pendiente.movimiento.id, "revision_s1");
   assert.equal(pendiente.cambios.porRevisar, true);
 
-  const resuelta = liberarEnRevision({ ...estado, porRevisar: false }, carrera(6000), { desde: VIGOR });
+  const resuelta = liberarEnRevision({ ...estado, porRevisar: false }, carrera(12000), { desde: VIGOR });
   assert.equal(resuelta.movimiento, null);
   assert.deepEqual(resuelta.cambios, { saldo: 10000, carreraActiva: null });
-  const primera = liberarEnRevision({ ...estado, porRevisar: false, primeraCarreraUsada: null }, carrera(6000), { desde: VIGOR });
+  const primera = liberarEnRevision({ ...estado, porRevisar: false, primeraCarreraUsada: null }, carrera(12000), { desde: VIGOR });
   assert.equal(primera.cambios.primeraCarreraUsada, "s1");
 });
 
@@ -342,7 +342,7 @@ const { cobroVencido, PLAZO_COBRO_MS } = require("./comisiones");
 
 test("la tarea liquida una carreraActiva completada que falló antes (CA-5)", () => {
   const estado = conCarrera({ carreraActiva: { ...conCarrera().carreraActiva, fallos: 3 } });
-  const r = liquidar(estado, carrera(6000), { estadoSolicitud: "completado", cobrado: false, desde: VIGOR });
+  const r = liquidar(estado, carrera(12000), { estadoSolicitud: "completado", cobrado: false, desde: VIGOR });
   assert.equal(r.movimiento.id, "comision_s1");
   assert.equal(r.cambios.saldo, 9400);
   assert.equal(r.cambios.carreraActiva, null);
@@ -361,10 +361,10 @@ test("cobro sin aplicar a las 72 h de asignada → porRevisar, una sola vez (RF-
 
 test("en revisión nunca se cobra sola: ni la tarea ni el disparador (RF-13, RF-33)", () => {
   const revisar = conCarrera({ porRevisar: true, carreraActiva: { ...conCarrera().carreraActiva, revisar: true } });
-  assert.equal(liquidar(revisar, carrera(6000), { estadoSolicitud: "completado", cobrado: false, desde: VIGOR }), null);
+  assert.equal(liquidar(revisar, carrera(12000), { estadoSolicitud: "completado", cobrado: false, desde: VIGOR }), null);
   // Ya cobrada o cancelada: se suelta como siempre, sin cobrar.
   for (const [estadoSolicitud, cobrado] of [["completado", true], ["cancelado", false]]) {
-    const r = liquidar(revisar, carrera(6000), { estadoSolicitud, cobrado, desde: VIGOR });
+    const r = liquidar(revisar, carrera(12000), { estadoSolicitud, cobrado, desde: VIGOR });
     assert.deepEqual(r, { movimiento: null, cambios: { carreraActiva: null } });
   }
 });
@@ -374,21 +374,21 @@ test("en revisión nunca se cobra sola: ni la tarea ni el disparador (RF-13, RF-
 test("carrera de la fase previa: liquidarla no cobra ni gasta la primera, ni tras la entrada en vigor", () => {
   const previa = (extra = {}) => conCarrera({
     primeraCarreraUsada: null,
-    carreraActiva: { id: "s1", valor: 6000, primera: false, previa: true, asignadaEn: ts(VIGOR + HORA) },
+    carreraActiva: { id: "s1", valor: 12000, primera: false, previa: true, asignadaEn: ts(VIGOR + HORA) },
     ...extra,
   });
   // Sin entrada en vigor, o con una anterior a la asignación (reloj del servidor).
   for (const desde of [null, VIGOR]) {
-    assert.equal(calcularCobro(previa(), carrera(6000), { desde }), null, String(desde));
+    assert.equal(calcularCobro(previa(), carrera(12000), { desde }), null, String(desde));
     for (const estadoSolicitud of ["completado", "cancelado", "sin respuesta", null]) {
-      assert.deepEqual(liquidar(previa(), carrera(6000), { estadoSolicitud, cobrado: false, desde }),
+      assert.deepEqual(liquidar(previa(), carrera(12000), { estadoSolicitud, cobrado: false, desde }),
         { movimiento: null, cambios: { carreraActiva: null } }, `${estadoSolicitud} ${desde}`);
     }
-    assert.equal(liquidar(previa(), carrera(6000), { estadoSolicitud: "en ruta", cobrado: false, desde }), null);
+    assert.equal(liquidar(previa(), carrera(12000), { estadoSolicitud: "en ruta", cobrado: false, desde }), null);
   }
 });
 
 test("carrera de la fase previa: a las 72 h no pasa a revisión", () => {
-  const previa = conCarrera({ carreraActiva: { id: "s1", valor: 6000, primera: false, previa: true, asignadaEn: ts(VIGOR) } });
+  const previa = conCarrera({ carreraActiva: { id: "s1", valor: 12000, primera: false, previa: true, asignadaEn: ts(VIGOR) } });
   assert.equal(cobroVencido(previa, VIGOR + PLAZO_COBRO_MS * 2), false);
 });

@@ -20,7 +20,7 @@ class OfferUnavailableException extends AppException {
 /// $2.000 o la comisión de la carrera, si es mayor.
 class InsufficientBalanceException extends AppException {
   const InsufficientBalanceException(this.required)
-    : super('Recarga saldo para aceptar nuevas solicitudes');
+    : super(DriverStatus.topUpMessage);
 
   final int required;
 }

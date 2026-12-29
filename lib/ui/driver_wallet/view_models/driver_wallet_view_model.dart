@@ -12,7 +12,7 @@ import 'package:taxi_app/utils/app_exception.dart';
 import 'package:taxi_app/utils/command.dart';
 import 'package:taxi_app/utils/result.dart';
 
-/// "Mi saldo": saldo para comisiones de carreras, recargas con Wompi y
+/// "Mis comisiones": saldo para comisiones de carreras, recargas con Wompi y
 /// movimientos. Todo lo que se muestra viene del servidor: volver del pago no
 /// suma nada hasta que el servidor lo confirma (RF-50).
 class DriverWalletViewModel extends ChangeNotifier {
@@ -143,7 +143,7 @@ class DriverWalletViewModel extends ChangeNotifier {
     if (result case Ok(:final value) when value.isEmpty) {
       return const Result.error(
         AppException(
-          'Las recargas no están disponibles en este momento. Intenta más '
+          'Los abonos no están disponibles en este momento. Intenta más '
           'tarde.',
         ),
       );
@@ -162,7 +162,7 @@ class DriverWalletViewModel extends ChangeNotifier {
   Future<Result<void>> _pay() async {
     final quote = selected;
     if (quote == null) {
-      return const Result.error(AppException('Elige una recarga.'));
+      return const Result.error(AppException('Elige un abono.'));
     }
     final result = await _wallet.createRecharge(quote.balance);
     switch (result) {

@@ -70,7 +70,10 @@ void main() {
       status.status = const DriverStatus(balance: 5000);
       await pumpDelete(tester, variant: v);
       expect(find.text('Qué se conserva'), findsOneWidget);
-      expect(find.text('Pierdes tu saldo de \$5.000'), findsOneWidget);
+      expect(
+        find.text('Pierdes tu saldo para comisiones de \$5.000'),
+        findsOneWidget,
+      );
       await tapText(tester, 'Eliminar mi cuenta');
       expect(fakes.users.profileDeleted, isFalse);
       expect(tester.takeException(), isNull);

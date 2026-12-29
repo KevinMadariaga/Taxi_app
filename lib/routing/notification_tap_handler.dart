@@ -16,7 +16,7 @@ import 'package:taxi_app/ui/trip_chat/widgets/trip_chat_screen.dart';
 ///   'admin_hub:N'       → AdminInboxScreen con pestaña N
 ///   'admin_conductores' → pop al root (AdminHomeScreen, con los pendientes)
 ///   'soporte_chat'      → SupportChatScreen (usuario)
-///   'recarga_acreditada' → "Mi saldo" del conductor
+///   'recarga_acreditada' → "Mis comisiones" del conductor
 ///   'identidad_*'       → como el push del mismo tipo (`handlePushTap`)
 ///   'viaje_chat:`viajeId`:`currentUserId`:`otherPartyLabel`' → TripChatScreen
 ///     del viaje (ver `TripAlertsRepositoryLocal.chatMessage`)
@@ -46,7 +46,7 @@ void handleNotificationTap(String? payload) {
   } else if (payload == 'soporte_chat') {
     _openSupportChat(nav);
   } else if (payload == 'recarga_acreditada') {
-    nav.pushNamed(RutasApp.saldoConductor);
+    _openWallet(nav);
   } else if (payload.startsWith('identidad_')) {
     // Mismo destino que el push tocado (spec 002).
     final [type, ...rest] = payload.split(':');
@@ -102,7 +102,7 @@ void handlePushTap(Map<String, dynamic> data) {
       // Avisos viejos del modo anterior a la comisión (spec 001 RF-3).
       unawaited(_driverHomeUnlessOnTrip(nav));
     case 'recarga_acreditada':
-      nav.pushNamed(RutasApp.saldoConductor);
+      _openWallet(nav);
     case 'completar_conductor':
       unawaited(
         _pushUnlessOnTrip(nav, () => unawaited(openDriverRegistration(nav))),
@@ -140,6 +140,19 @@ void handlePushTap(Map<String, dynamic> data) {
 /// El toque se ignora.
 NavigatorState? _navigator() =>
     MandatoryUpdateScreen.isOpen ? null : appNavigatorKey.currentState;
+
+/// Se toca estando en "Mis comisiones" (al volver de pagar): apilar otra obligaba a
+/// salir dos veces.
+void _openWallet(NavigatorState nav) {
+  Route<dynamic>? current;
+  // No saca nada: es la forma de saber qué ruta está arriba.
+  nav.popUntil((route) {
+    current = route;
+    return true;
+  });
+  if (current?.settings.name == RutasApp.saldoConductor) return;
+  nav.pushNamed(RutasApp.saldoConductor);
+}
 
 /// Si ya está a la vista, no apila otro.
 void _openSupportChat(NavigatorState nav) {

@@ -45,7 +45,7 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
           context,
           titulo: 'Activar comisión',
           mensaje:
-              'Todos los conductores pasan a pagar el 10 % de cada carrera '
+              'Todos los conductores pasan a pagar el ${DriverStatus.commissionPercent} % de cada carrera '
               'con su saldo. Los que ya validaron su identidad siguen '
               'recibiendo solicitudes; los demás, desde ahora, solo cuando '
               'apruebes su identidad.'
@@ -183,7 +183,8 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
           FilaOpcion(
             icono: Icons.percent_rounded,
             titulo: 'Activar comisión',
-            subtitulo: 'El 10 % por carrera para todos. No se deshace.',
+            subtitulo:
+                'El ${DriverStatus.commissionPercent} % por carrera para todos. No se deshace.',
             peligro: true,
             onTap: _vm.activate.running ? null : _activate,
           ),

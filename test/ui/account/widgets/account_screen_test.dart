@@ -452,7 +452,7 @@ void main() {
     await pump(tester);
     expect(find.text('12'), findsOneWidget);
     expect(find.textContaining('Membresía'), findsNothing);
-    expect(find.text('Mi saldo'), findsNothing);
+    expect(find.text('Mis comisiones'), findsNothing);
   });
 
   testWidgets('conductor: viajes, calificación, saldo y vehículo', (
@@ -463,7 +463,7 @@ void main() {
     expect(find.text('Conductor'), findsOneWidget);
     expect(find.text('12'), findsOneWidget);
     expect(find.text('4.9'), findsOneWidget);
-    expect(find.text('Mi saldo'), findsOneWidget);
+    expect(find.text('Mis comisiones'), findsOneWidget);
     expect(find.text('\$9.400'), findsOneWidget);
     expect(find.textContaining('Membresía'), findsNothing);
     expect(find.text('Vehículo'), findsNothing);
@@ -474,7 +474,7 @@ void main() {
     );
   });
 
-  testWidgets('Mi saldo abre su pantalla y avisa si falta saldo', (
+  testWidgets('Mis comisiones abre su pantalla y avisa si falta saldo', (
     tester,
   ) async {
     users.account = _driver;
@@ -491,11 +491,11 @@ void main() {
       textScale: 1.6,
     );
     expect(
-      find.text('Recarga saldo para aceptar nuevas solicitudes'),
+      find.text('Abona a tus comisiones para aceptar nuevas solicitudes'),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
-    await open(tester, 'Mi saldo');
+    await open(tester, 'Mis comisiones');
     expect(find.text('ruta ${RutasApp.saldoConductor}'), findsOneWidget);
   });
 
@@ -513,13 +513,12 @@ void main() {
     });
 
     void expectNoWallet() {
-      expect(find.text('Mi saldo'), findsNothing);
       expect(find.textContaining('saldo'), findsNothing);
-      expect(find.textContaining('Recarga'), findsNothing);
+      expect(find.textContaining('Abona'), findsNothing);
       expect(find.textContaining('comisi'), findsNothing);
     }
 
-    testWidgets('sin "Mi saldo" ni su aviso', (tester) async {
+    testWidgets('sin "Mis comisiones" ni su aviso', (tester) async {
       await pump(tester, isDriver: true);
       expect(find.text('Conductor'), findsOneWidget);
       expectNoWallet();
@@ -530,9 +529,9 @@ void main() {
       expectNoWallet();
       status.emitProgram(CommissionProgram(startsAt: DateTime(2026, 12, 1)));
       await tester.pumpAndSettle();
-      expect(find.text('Mi saldo'), findsOneWidget);
+      expect(find.text('Mis comisiones'), findsOneWidget);
       expect(
-        find.text('Recarga saldo para aceptar nuevas solicitudes'),
+        find.text('Abona a tus comisiones para aceptar nuevas solicitudes'),
         findsOneWidget,
       );
     });
@@ -554,7 +553,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
-      expect(find.text('Mi saldo'), findsOneWidget);
+      expect(find.text('Mis comisiones'), findsOneWidget);
     });
 
     testWidgets('grupo de prueba con la fecha ya pasada: lo ve', (
@@ -567,7 +566,7 @@ void main() {
         testerSince: DateTime(2026, 12, 1),
       );
       await pump(tester, isDriver: true);
-      expect(find.text('Mi saldo'), findsOneWidget);
+      expect(find.text('Mis comisiones'), findsOneWidget);
     });
   });
 
@@ -593,7 +592,7 @@ void main() {
     expect(find.text('Ser conductor'), findsOneWidget);
   });
 
-  group('"Mi saldo" con validado y aprobado (004 RF-19, CA-27)', () {
+  group('"Mis comisiones" con validado y aprobado (004 RF-19, CA-27)', () {
     setUp(() => users.account = _driver);
 
     for (final (name, value) in const [
@@ -606,7 +605,7 @@ void main() {
       testWidgets('$name: no aparece', (tester) async {
         status.status = value;
         await pump(tester, isDriver: true);
-        expect(find.text('Mi saldo'), findsNothing);
+        expect(find.text('Mis comisiones'), findsNothing);
       });
     }
 
@@ -618,7 +617,7 @@ void main() {
         cards: {'carro': VehicleCard(type: 'carro', state: CardState.inReview)},
       );
       await pump(tester, isDriver: true);
-      expect(find.text('Mi saldo'), findsOneWidget);
+      expect(find.text('Mis comisiones'), findsOneWidget);
     });
   });
 

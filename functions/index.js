@@ -3735,7 +3735,7 @@ async function procesarTransaccion(db, t) {
   if (r.accion === "acreditar") {
     console.log(`💳 Recarga ${t.reference} acreditada a ${r.conductorId} (tx ${t.id}).`);
     await avisarConductor(db, r.conductorId, {
-      title: "Recarga acreditada",
+      title: "Abono acreditado",
       body: `Tu saldo para comisiones de carreras es $${r.saldo.toLocaleString("es-CO")}.`,
       type: "recarga_acreditada",
       entidad: t.reference,
@@ -3781,8 +3781,8 @@ exports.crearRecarga = onCall(
     const permiso = wompi.puedeRecargar(estado.data(), perfil.data(), config, uid, Date.now());
     if (!permiso.ok) {
       const mensaje = permiso.motivo === "fase_previa"
-        ? "Las recargas todavía no están disponibles."
-        : "Tu cuenta todavía no puede recargar saldo.";
+        ? "Los abonos todavía no están disponibles."
+        : "Tu cuenta todavía no puede hacer abonos.";
       throw new HttpsError("failed-precondition", mensaje, { motivo: permiso.motivo });
     }
     let datos;
@@ -3861,7 +3861,7 @@ const PAGINA_REGRESO = `<!DOCTYPE html>
 min-height:100vh;display:flex;align-items:center;justify-content:center;text-align:center}
 main{max-width:360px;padding:24px}h1{font-weight:800;font-size:22px}p{line-height:1.5;color:#C9CED6}</style>
 </head><body><main><h1>Vuelve a Ride</h1>
-<p>Ya puedes cerrar esta página y volver a la app. Allí verás el estado de tu recarga de saldo
+<p>Ya puedes cerrar esta página y volver a la app. Allí verás el estado de tu abono a comisiones
 para comisiones de carreras.</p></main></body></html>`;
 
 /**

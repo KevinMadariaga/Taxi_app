@@ -57,13 +57,13 @@ test("normaliza como SolicitudEstado de la app", () => {
 
 test("solicitud que ya no busca o borrada → no_disponible", () => {
   assert.equal(motivoDe(() => revisarAbierta(undefined)).motivo, "no_disponible");
-  assert.equal(motivoDe(() => revisarAbierta(abierta(6000, { estado: "asignado" }))).motivo, "no_disponible");
-  assert.doesNotThrow(() => revisarAbierta(abierta(6000, { estado: "pendiente" })));
+  assert.equal(motivoDe(() => revisarAbierta(abierta(12000, { estado: "asignado" }))).motivo, "no_disponible");
+  assert.doesNotThrow(() => revisarAbierta(abierta(12000, { estado: "pendiente" })));
   assert.doesNotThrow(() => revisarAbierta({ status: "buscando" }));
 });
 
 test("valor visto distinto → valor_cambio con el valor nuevo (RF-55)", () => {
-  const d = motivoDe(() => revisarValor(abierta(7000), 6000));
+  const d = motivoDe(() => revisarValor(abierta(7000), 12000));
   assert.deepEqual(d, { motivo: "valor_cambio", valorNuevo: 7000 });
   assert.equal(motivoDe(() => revisarValor(abierta(7000), undefined)).motivo, "valor_cambio");
   assert.equal(revisarValor(abierta(7000), 7000), 7000);
@@ -71,18 +71,18 @@ test("valor visto distinto → valor_cambio con el valor nuevo (RF-55)", () => {
 });
 
 test("sin saldo → saldo con saldoExigido (RF-19, CA-11, CA-12)", () => {
-  const d = motivoDe(() => revisarConductor({ estado: validado({ saldo: 2000 }), valor: 25000, ahora: AHORA }));
+  const d = motivoDe(() => revisarConductor({ estado: validado({ saldo: 2000 }), valor: 50000, ahora: AHORA }));
   assert.deepEqual(d, { motivo: "saldo", saldoExigido: 2500 });
-  assert.doesNotThrow(() => revisarConductor({ estado: validado({ saldo: 2500 }), valor: 25000, ahora: AHORA }));
+  assert.doesNotThrow(() => revisarConductor({ estado: validado({ saldo: 2500 }), valor: 50000, ahora: AHORA }));
   assert.doesNotThrow(() => revisarConductor({ estado: validado({ saldo: 2000 }), valor: 20000, ahora: AHORA }));
-  assert.equal(motivoDe(() => revisarConductor({ estado: validado({ saldo: 1999 }), valor: 6000, ahora: AHORA })).motivo, "saldo");
+  assert.equal(motivoDe(() => revisarConductor({ estado: validado({ saldo: 1999 }), valor: 12000, ahora: AHORA })).motivo, "saldo");
 });
 
 test("primera carrera sin saldo: se acepta y queda marcada como primera (RF-18)", () => {
-  const r = revisarConductor({ estado: validado({ saldo: 0, primeraCarreraUsada: null }), valor: 25000, ahora: AHORA, solicitudId: "s9" });
+  const r = revisarConductor({ estado: validado({ saldo: 0, primeraCarreraUsada: null }), valor: 50000, ahora: AHORA, solicitudId: "s9" });
   assert.equal(r.primera, true);
   assert.equal(r.cambios.carreraActiva.id, "s9");
-  assert.equal(r.cambios.carreraActiva.valor, 25000);
+  assert.equal(r.cambios.carreraActiva.valor, 50000);
   assert.equal(r.cambios.carreraActiva.primera, true);
   assert.equal(r.cambios.carreraActiva.fallos, 0);
   assert.ok(r.cambios.carreraActiva.asignadaEn, "fecha del servidor (RF-63)");
@@ -98,7 +98,7 @@ test("sin la identidad validada → identidad con su estado, en las dos fases (D
     for (const previa of [false, true]) {
       const e = (() => {
         try {
-          revisarConductor({ estado, valor: 6000, ahora: AHORA, previa });
+          revisarConductor({ estado, valor: 12000, ahora: AHORA, previa });
         } catch (err) {
           return err;
         }
@@ -114,7 +114,7 @@ test("sin la identidad validada → identidad con su estado, en las dos fases (D
 test("validado en pausa o deshabilitado en la copia → no_habilitado (CA-34)", () => {
   for (const estado of [validado({ deshabilitado: true }), validado({ pausadoHasta: ts(AHORA + HORA) })]) {
     for (const previa of [false, true]) {
-      assert.equal(motivoDe(() => revisarConductor({ estado, valor: 6000, ahora: AHORA, previa })).motivo, "no_habilitado");
+      assert.equal(motivoDe(() => revisarConductor({ estado, valor: 12000, ahora: AHORA, previa })).motivo, "no_habilitado");
     }
   }
 });
@@ -130,7 +130,7 @@ test("fase previa sin copia: deshabilitado en usuarios o pausa en sanciones → 
 
 test("fase previa: validado con $0 acepta; carreraActiva con previa y sin primera (D-14, D-16)", () => {
   for (const primeraCarreraUsada of ["s0", null]) {
-    const r = revisarConductor({ estado: validado({ saldo: 0, primeraCarreraUsada }), valor: 25000, ahora: AHORA,
+    const r = revisarConductor({ estado: validado({ saldo: 0, primeraCarreraUsada }), valor: 50000, ahora: AHORA,
       previa: true, solicitudId: "s9" });
     assert.equal(r.primera, false);
     assert.equal(r.movimiento, null);
@@ -143,25 +143,25 @@ test("fase previa: validado con $0 acepta; carreraActiva con previa y sin primer
     assert.equal(r.cambios.primeraCarreraUsada, undefined);
   }
   // En modo nuevo no se marca como previa.
-  assert.equal(revisarConductor({ estado: validado(), valor: 6000, ahora: AHORA, solicitudId: "s9" })
+  assert.equal(revisarConductor({ estado: validado(), valor: 12000, ahora: AHORA, solicitudId: "s9" })
     .cambios.carreraActiva.previa, undefined);
 });
 
 test("fase previa: valor cambiado y otra carrera activa se rechazan igual (RF-55, RF-56)", () => {
-  assert.equal(motivoDe(() => revisarValor(abierta(7000), 6000)).motivo, "valor_cambio");
-  const conActiva = validado({ saldo: 0, carreraActiva: { id: "s1", valor: 6000, primera: false, previa: true } });
-  assert.equal(motivoDe(() => revisarConductor({ estado: conActiva, valor: 6000, ahora: AHORA, previa: true,
+  assert.equal(motivoDe(() => revisarValor(abierta(7000), 12000)).motivo, "valor_cambio");
+  const conActiva = validado({ saldo: 0, carreraActiva: { id: "s1", valor: 12000, primera: false, previa: true } });
+  assert.equal(motivoDe(() => revisarConductor({ estado: conActiva, valor: 12000, ahora: AHORA, previa: true,
     pendiente: { estado: "en camino" } })).motivo, "carrera_activa");
-  assert.equal(motivoDe(() => revisarConductor({ estado: validado({ saldo: 0 }), valor: 6000, ahora: AHORA, previa: true,
+  assert.equal(motivoDe(() => revisarConductor({ estado: validado({ saldo: 0 }), valor: 12000, ahora: AHORA, previa: true,
     otraActiva: true })).motivo, "carrera_activa");
 });
 
 test("pendiente de la fase previa completada: se suelta sin cobrar, también tras la entrada en vigor (D-16)", () => {
-  const activa = { id: "s1", valor: 6000, primera: false, previa: true, asignadaEn: ts(AHORA - HORA) };
-  const pendiente = { estado: "completado", datos: { tarifa: { total: 6000 } } };
+  const activa = { id: "s1", valor: 12000, primera: false, previa: true, asignadaEn: ts(AHORA - HORA) };
+  const pendiente = { estado: "completado", datos: { tarifa: { total: 12000 } } };
   for (const desde of [null, AHORA - 2 * HORA]) {
     const estado = validado({ saldo: 2000, primeraCarreraUsada: null, carreraActiva: activa });
-    const r = revisarConductor({ estado, valor: 6000, ahora: AHORA, pendiente, desde, solicitudId: "s2" });
+    const r = revisarConductor({ estado, valor: 12000, ahora: AHORA, pendiente, desde, solicitudId: "s2" });
     assert.equal(r.movimiento, null, String(desde));
     assert.equal(r.cambios.saldo, undefined);
     assert.equal(r.cambios.primeraCarreraUsada, undefined);
@@ -182,32 +182,32 @@ test("004: con la exigencia de tarjeta, sin la marca o con otra placa en el perf
   const perfil = { rol: "conductor", tipoVehiculo: "moto", placa: "abc 12d" };
   const conMarca = validado({ tarjetaEnUso: true, tarjetas: { moto: { estado: "aprobada", placa: "ABC12D" } } });
   for (const previa of [false, true]) {
-    assert.equal(motivoDe(() => revisarConductor({ estado: validado(), valor: 6000, ahora: AHORA, previa, config, perfil })).motivo, "tarjeta");
-    assert.equal(motivoDe(() => revisarConductor({ estado: conMarca, valor: 6000, ahora: AHORA, previa, config,
+    assert.equal(motivoDe(() => revisarConductor({ estado: validado(), valor: 12000, ahora: AHORA, previa, config, perfil })).motivo, "tarjeta");
+    assert.equal(motivoDe(() => revisarConductor({ estado: conMarca, valor: 12000, ahora: AHORA, previa, config,
       perfil: { ...perfil, placa: "XYZ99Z" } })).motivo, "tarjeta");
-    assert.doesNotThrow(() => revisarConductor({ estado: conMarca, valor: 6000, ahora: AHORA, previa, config, perfil }));
+    assert.doesNotThrow(() => revisarConductor({ estado: conMarca, valor: 12000, ahora: AHORA, previa, config, perfil }));
     // Apagada: como hoy.
-    assert.doesNotThrow(() => revisarConductor({ estado: validado(), valor: 6000, ahora: AHORA, previa, config: {}, perfil }));
+    assert.doesNotThrow(() => revisarConductor({ estado: validado(), valor: 12000, ahora: AHORA, previa, config: {}, perfil }));
   }
 });
 
 test("con otra carrera activa → carrera_activa (RF-56)", () => {
-  const conActiva = validado({ carreraActiva: { id: "s1", valor: 6000, primera: false } });
-  assert.equal(motivoDe(() => revisarConductor({ estado: conActiva, valor: 6000, ahora: AHORA,
+  const conActiva = validado({ carreraActiva: { id: "s1", valor: 12000, primera: false } });
+  assert.equal(motivoDe(() => revisarConductor({ estado: conActiva, valor: 12000, ahora: AHORA,
     pendiente: { estado: "en ruta" } })).motivo, "carrera_activa");
   // Asignada antes del modo nuevo (sin `carreraActiva`), la encuentra la consulta.
-  assert.equal(motivoDe(() => revisarConductor({ estado: validado(), valor: 6000, ahora: AHORA, otraActiva: true })).motivo,
+  assert.equal(motivoDe(() => revisarConductor({ estado: validado(), valor: 12000, ahora: AHORA, otraActiva: true })).motivo,
     "carrera_activa");
 });
 
 test("comisión pendiente: cuenta ya descontada y se liquida al aceptar (RF-68, CA-34)", () => {
-  const estado = validado({ saldo: 2500, carreraActiva: { id: "s1", valor: 6000, primera: false, asignadaEn: ts(AHORA - HORA) } });
-  const pendiente = { estado: "completado", datos: { tarifa: { total: 6000 } } };
+  const estado = validado({ saldo: 2500, carreraActiva: { id: "s1", valor: 12000, primera: false, asignadaEn: ts(AHORA - HORA) } });
+  const pendiente = { estado: "completado", datos: { tarifa: { total: 12000 } } };
   // 2.500 − 600 = 1.900 < 2.000
-  assert.deepEqual(motivoDe(() => revisarConductor({ estado, valor: 6000, ahora: AHORA, pendiente, desde: AHORA - 2 * HORA })),
+  assert.deepEqual(motivoDe(() => revisarConductor({ estado, valor: 12000, ahora: AHORA, pendiente, desde: AHORA - 2 * HORA })),
     { motivo: "saldo", saldoExigido: 2000 });
 
-  const r = revisarConductor({ estado: { ...estado, saldo: 5000 }, valor: 6000, ahora: AHORA, pendiente,
+  const r = revisarConductor({ estado: { ...estado, saldo: 5000 }, valor: 12000, ahora: AHORA, pendiente,
     desde: AHORA - 2 * HORA, solicitudId: "s2" });
   assert.equal(r.movimiento.id, "comision_s1");
   assert.equal(r.movimiento.datos.monto, -600);
@@ -217,8 +217,8 @@ test("comisión pendiente: cuenta ya descontada y se liquida al aceptar (RF-68, 
 });
 
 test("pendiente sin valor legible: no bloquea; se liquida en $0 y queda para revisión", () => {
-  const estado = validado({ saldo: 5000, carreraActiva: { id: "s1", valor: 6000, primera: false, asignadaEn: ts(AHORA - HORA) } });
-  const r = revisarConductor({ estado, valor: 6000, ahora: AHORA, pendiente: { estado: "completado", datos: {} },
+  const estado = validado({ saldo: 5000, carreraActiva: { id: "s1", valor: 12000, primera: false, asignadaEn: ts(AHORA - HORA) } });
+  const r = revisarConductor({ estado, valor: 12000, ahora: AHORA, pendiente: { estado: "completado", datos: {} },
     desde: AHORA - 2 * HORA, solicitudId: "s2" });
   assert.equal(r.movimiento.id, "comision_s1");
   assert.equal(r.movimiento.datos.monto, 0);
@@ -230,8 +230,8 @@ test("pendiente sin valor legible: no bloquea; se liquida en $0 y queda para rev
 
 test("primera pendiente sin marcar: cuenta gastada y se marca al aceptar (RF-68)", () => {
   const estado = validado({ saldo: 3000, primeraCarreraUsada: null,
-    carreraActiva: { id: "s1", valor: 6000, primera: true, asignadaEn: ts(AHORA - HORA) } });
-  const r = revisarConductor({ estado, valor: 6000, ahora: AHORA, pendiente: { estado: "completado", datos: { tarifa: { total: 6000 } } },
+    carreraActiva: { id: "s1", valor: 12000, primera: true, asignadaEn: ts(AHORA - HORA) } });
+  const r = revisarConductor({ estado, valor: 12000, ahora: AHORA, pendiente: { estado: "completado", datos: { tarifa: { total: 12000 } } },
     desde: AHORA - 2 * HORA, solicitudId: "s2" });
   assert.equal(r.cambios.primeraCarreraUsada, "s1");
   assert.equal(r.movimiento.datos.tipo, "primera_carrera");
@@ -239,21 +239,21 @@ test("primera pendiente sin marcar: cuenta gastada y se marca al aceptar (RF-68)
 });
 
 test("pendiente ya cobrada o cancelada: no se descuenta otra vez", () => {
-  const estado = validado({ saldo: 2000, carreraActiva: { id: "s1", valor: 6000, primera: false, asignadaEn: ts(AHORA - HORA) } });
-  const cobrada = revisarConductor({ estado, valor: 6000, ahora: AHORA,
-    pendiente: { estado: "completado", cobrado: true, datos: { tarifa: { total: 6000 } } }, solicitudId: "s2" });
+  const estado = validado({ saldo: 2000, carreraActiva: { id: "s1", valor: 12000, primera: false, asignadaEn: ts(AHORA - HORA) } });
+  const cobrada = revisarConductor({ estado, valor: 12000, ahora: AHORA,
+    pendiente: { estado: "completado", cobrado: true, datos: { tarifa: { total: 12000 } } }, solicitudId: "s2" });
   assert.equal(cobrada.movimiento, null);
   assert.equal(cobrada.cambios.saldo, undefined);
-  const cancelada = revisarConductor({ estado, valor: 6000, ahora: AHORA, pendiente: { estado: "cancelado" }, solicitudId: "s2" });
+  const cancelada = revisarConductor({ estado, valor: 12000, ahora: AHORA, pendiente: { estado: "cancelado" }, solicitudId: "s2" });
   assert.equal(cancelada.movimiento, null);
 });
 
 test("pendiente en revisión: se suelta sin cobrar y sigue para el ajuste (RF-13, RF-33)", () => {
-  const activa = { id: "s1", valor: 6000, primera: false, asignadaEn: ts(AHORA - 80 * HORA), revisar: true };
+  const activa = { id: "s1", valor: 12000, primera: false, asignadaEn: ts(AHORA - 80 * HORA), revisar: true };
   const estado = validado({ saldo: 2500, porRevisar: true, carreraActiva: activa });
-  const pendiente = { estado: "completado", datos: { tarifa: { total: 6000 } } };
-  // No se descuenta la comisión: con 2.500 alcanza para una de 6.000.
-  const r = revisarConductor({ estado, valor: 6000, ahora: AHORA, pendiente, desde: AHORA - 100 * HORA, solicitudId: "s2" });
+  const pendiente = { estado: "completado", datos: { tarifa: { total: 12000 } } };
+  // No se descuenta la comisión: con 2.500 alcanza para una de 12.000.
+  const r = revisarConductor({ estado, valor: 12000, ahora: AHORA, pendiente, desde: AHORA - 100 * HORA, solicitudId: "s2" });
   assert.equal(r.movimiento.id, "revision_s1");
   assert.equal(r.movimiento.datos.monto, 0);
   assert.equal(r.movimiento.datos.revisar, true);
@@ -265,12 +265,12 @@ test("pendiente en revisión: se suelta sin cobrar y sigue para el ajuste (RF-13
 });
 
 test("primera en revisión: se gasta sin cobrar (RF-10); en curso sigue bloqueando (RF-56)", () => {
-  const activa = { id: "s1", valor: 6000, primera: true, asignadaEn: ts(AHORA - 80 * HORA), revisar: true };
+  const activa = { id: "s1", valor: 12000, primera: true, asignadaEn: ts(AHORA - 80 * HORA), revisar: true };
   const estado = validado({ saldo: 0, primeraCarreraUsada: null, porRevisar: true, carreraActiva: activa });
-  const pendiente = { estado: "completado", datos: { tarifa: { total: 6000 } } };
-  assert.equal(motivoDe(() => revisarConductor({ estado, valor: 6000, ahora: AHORA, pendiente,
+  const pendiente = { estado: "completado", datos: { tarifa: { total: 12000 } } };
+  assert.equal(motivoDe(() => revisarConductor({ estado, valor: 12000, ahora: AHORA, pendiente,
     desde: AHORA - 100 * HORA, solicitudId: "s2" })).motivo, "saldo");
-  const r = revisarConductor({ estado: { ...estado, saldo: 2000 }, valor: 6000, ahora: AHORA, pendiente,
+  const r = revisarConductor({ estado: { ...estado, saldo: 2000 }, valor: 12000, ahora: AHORA, pendiente,
     desde: AHORA - 100 * HORA, solicitudId: "s2" });
   assert.equal(r.movimiento.id, "revision_s1");
   assert.equal(r.movimiento.datos.tipo, "primera_carrera");
@@ -278,13 +278,13 @@ test("primera en revisión: se gasta sin cobrar (RF-10); en curso sigue bloquean
   assert.equal(r.cambios.saldo ?? 2000, 2000);
   assert.equal(r.primera, false);
 
-  assert.equal(motivoDe(() => revisarConductor({ estado, valor: 6000, ahora: AHORA,
+  assert.equal(motivoDe(() => revisarConductor({ estado, valor: 12000, ahora: AHORA,
     pendiente: { estado: "en ruta" }, solicitudId: "s2" })).motivo, "carrera_activa");
 });
 
 test("contraoferta retirada, rechazada o sin valor → no_disponible", () => {
-  const oferta = (o) => abierta(6000, { contraofertas: { con: o } });
-  assert.equal(motivoDe(() => ofertaVigente(abierta(6000), "con")).motivo, "no_disponible");
+  const oferta = (o) => abierta(12000, { contraofertas: { con: o } });
+  assert.equal(motivoDe(() => ofertaVigente(abierta(12000), "con")).motivo, "no_disponible");
   assert.equal(motivoDe(() => ofertaVigente(oferta({ estado: "rechazada_cliente", valor: 8000 }), "con")).motivo, "no_disponible");
   assert.equal(motivoDe(() => ofertaVigente(oferta({ estado: "pendiente_cliente" }), "con")).motivo, "no_disponible");
   const ok = ofertaVigente(oferta({ estado: "pendiente_cliente", valor: 8000, conductor: { id: "con", nombre: "Ana" } }), "con");

@@ -36,7 +36,7 @@ validación a clientes" y "Terminar membresías"; "Activar comisión" queda para
    paso, "Exigir tarjeta". 6. Mínimo 6 h después: "Exigir validación a clientes". Nunca antes en prod.
 
 ## Decisiones (y por qué)
-- Comisión: 10 % prepago, mínimo $2.000; recargas 2k a 20k; la primera carrera no paga. Sin saldo
+- Comisión: 5 % prepago (era 10 % hasta 2026-12-29; las specs aún dicen 10), mínimo $2.000; recargas 2k a 20k; la primera carrera no paga. Sin saldo
   recibe pero no acepta. Aceptar y contraofertar van por funciones invocables.
 - Fase previa (hasta "Activar comisión"): aceptar exige identidad validada (motivo `identidad`).
   Identidad: la valida un administrador, 3 intentos; cambiar la foto = validar de nuevo.

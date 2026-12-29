@@ -30,7 +30,7 @@ class WalletMovementTile extends StatelessWidget {
             '${m.percentage ?? DriverStatus.commissionPercent} %',
       WalletMovementType.firstTrip =>
         'Primera carrera$_date$_fare · sin comisión',
-      WalletMovementType.recharge => 'Recarga$_date',
+      WalletMovementType.recharge => 'Abono$_date',
       WalletMovementType.bonus => 'Bono$_date',
       WalletMovementType.freeTripCredit => 'Carrera gratis de un cliente$_date',
       WalletMovementType.adjustment => 'Ajuste$_date',

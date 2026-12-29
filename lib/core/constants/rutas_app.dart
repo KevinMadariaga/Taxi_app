@@ -31,7 +31,7 @@ class RutasApp {
   /// Args: `solicitudId` (String).
   static const String resumenConductor = '/conductor/resumen';
 
-  /// "Mi saldo": saldo para comisiones de carreras y recargas.
+  /// "Mis comisiones": saldo para comisiones de carreras y recargas.
   static const String saldoConductor = '/conductor/saldo';
 
   /// "Validar identidad" del conductor (spec 002).

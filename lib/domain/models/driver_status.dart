@@ -152,7 +152,10 @@ class DriverStatus {
 
   // Mismos números que `functions/condicion_conductor.js`.
   static const minBalance = 2000;
-  static const commissionPercent = 10;
+  static const commissionPercent = 5;
+
+  static const topUpMessage =
+      'Abona a tus comisiones para aceptar nuevas solicitudes';
 
   /// Igual que `MAX_INTENTOS` de `functions/identidad.js`.
   static const maxAttempts = 3;

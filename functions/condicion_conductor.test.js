@@ -64,14 +64,14 @@ test("activación (004 D-1, D-2): validado sin activar o activado sin validar no
   for (const estado of [sinActivar, { ...sinActivar, activadoEn: null }, sinValidar]) {
     assert.equal(puedeRecibir(estado, AHORA), false);
     for (const previa of [false, true]) {
-      assert.equal(puedeAceptar(estado, 6000, AHORA, { previa }).motivo, "identidad", JSON.stringify({ estado, previa }));
+      assert.equal(puedeAceptar(estado, 12000, AHORA, { previa }).motivo, "identidad", JSON.stringify({ estado, previa }));
     }
   }
   // Validado y activado: como hoy.
   assert.equal(puedeRecibir({ ...sinActivar, activadoEn: ts(AHORA - HORA) }, AHORA), true);
-  assert.equal(puedeAceptar({ ...sinActivar, activadoEn: ts(AHORA - HORA) }, 6000, AHORA).ok, true);
+  assert.equal(puedeAceptar({ ...sinActivar, activadoEn: ts(AHORA - HORA) }, 12000, AHORA).ok, true);
   // Sin activar y además deshabilitado: el motivo sigue siendo identidad (lo resuelve su registro).
-  assert.equal(puedeAceptar({ ...sinActivar, deshabilitado: true }, 6000, AHORA).motivo, "identidad");
+  assert.equal(puedeAceptar({ ...sinActivar, deshabilitado: true }, 12000, AHORA).motivo, "identidad");
 });
 
 test("puede recibir: validado, no deshabilitado y sin pausa vigente; el saldo no cuenta", () => {
@@ -86,7 +86,7 @@ test("puede recibir: validado, no deshabilitado y sin pausa vigente; el saldo no
 });
 
 test("valor pactado: el original de la penalización, si no tarifa.total", () => {
-  assert.equal(valorPactado({ tarifa: { total: 6000 } }), 6000);
+  assert.equal(valorPactado({ tarifa: { total: 12000 } }), 12000);
   // Contraoferta aceptada: tarifa.total ya es el valor de la contraoferta.
   assert.equal(valorPactado({ tarifa: { total: 8000 } }), 8000);
   const sube = { tarifa: { total: 11000 }, ajustePenalizacion: { valorOriginal: 10000, valor: 1000 } };
@@ -98,72 +98,72 @@ test("valor pactado: el original de la penalización, si no tarifa.total", () =>
   assert.equal(valorPactado({ tarifa: { total: 0 } }), null);
 });
 
-test("comisión del 10 % al peso, mitades hacia arriba (CA-2, CA-3, CA-4)", () => {
-  assert.equal(comision(6000), 600);
-  assert.equal(comision(6550), 655);
-  assert.equal(comision(6555), 656);
-  assert.equal(comision(8000), 800);
-  assert.equal(comision(10000), 1000);
+test("comisión del 5 % al peso, mitades hacia arriba (CA-2, CA-3, CA-4)", () => {
+  assert.equal(comision(12000), 600);
+  assert.equal(comision(13100), 655);
+  assert.equal(comision(13110), 656);
+  assert.equal(comision(16000), 800);
+  assert.equal(comision(20000), 1000);
 });
 
 test("saldo exigido: el mayor entre $2.000 y la comisión", () => {
-  assert.equal(saldoExigido(6000), 2000);
+  assert.equal(saldoExigido(12000), 2000);
   assert.equal(saldoExigido(20000), 2000);
-  assert.equal(saldoExigido(25000), 2500);
+  assert.equal(saldoExigido(50000), 2500);
 });
 
-test("con $2.000 una de $25.000 no se acepta; con $2.500 sí", () => {
+test("con $2.000 una de $50.000 no se acepta; con $2.500 sí", () => {
   const ya = { primeraCarreraUsada: "s0" };
-  const r = puedeAceptar(validado({ ...ya, saldo: 2000 }), 25000, AHORA);
+  const r = puedeAceptar(validado({ ...ya, saldo: 2000 }), 50000, AHORA);
   assert.deepEqual(r, { ok: false, motivo: "saldo", saldoExigido: 2500, saldoDisponible: 2000 });
-  assert.equal(puedeAceptar(validado({ ...ya, saldo: 2500 }), 25000, AHORA).ok, true);
-  assert.equal(puedeAceptar(validado({ ...ya, saldo: 1999 }), 6000, AHORA).motivo, "saldo");
-  assert.equal(puedeAceptar(validado({ ...ya, saldo: 2000 }), 6000, AHORA).ok, true);
+  assert.equal(puedeAceptar(validado({ ...ya, saldo: 2500 }), 50000, AHORA).ok, true);
+  assert.equal(puedeAceptar(validado({ ...ya, saldo: 1999 }), 12000, AHORA).motivo, "saldo");
+  assert.equal(puedeAceptar(validado({ ...ya, saldo: 2000 }), 12000, AHORA).ok, true);
 });
 
 test("primera carrera: acepta sin saldo, pero no sin lo demás", () => {
-  assert.equal(puedeAceptar(validado({ saldo: 0 }), 25000, AHORA).ok, true);
+  assert.equal(puedeAceptar(validado({ saldo: 0 }), 50000, AHORA).ok, true);
   assert.equal(
-    puedeAceptar(validado({ saldo: 0, deshabilitado: true }), 6000, AHORA).motivo,
+    puedeAceptar(validado({ saldo: 0, deshabilitado: true }), 12000, AHORA).motivo,
     "no_habilitado",
   );
-  assert.equal(puedeAceptar({ identidad: "en_revision" }, 6000, AHORA).motivo, "identidad");
+  assert.equal(puedeAceptar({ identidad: "en_revision" }, 12000, AHORA).motivo, "identidad");
 });
 
 test("sin la identidad validada el motivo es identidad, con su estado (D-15)", () => {
   for (const identidad of ["sin_validar", "en_revision", "rechazada", "bloqueada"]) {
     const estado = { identidad, saldo: 50000 };
-    assert.equal(puedeAceptar(estado, 6000, AHORA).motivo, "identidad", identidad);
-    assert.equal(puedeAceptar(estado, 6000, AHORA, { previa: true }).motivo, "identidad", identidad);
+    assert.equal(puedeAceptar(estado, 12000, AHORA).motivo, "identidad", identidad);
+    assert.equal(puedeAceptar(estado, 12000, AHORA, { previa: true }).motivo, "identidad", identidad);
     assert.equal(identidadDe(estado), identidad);
   }
-  assert.equal(puedeAceptar(undefined, 6000, AHORA).motivo, "identidad");
+  assert.equal(puedeAceptar(undefined, 12000, AHORA).motivo, "identidad");
   assert.equal(identidadDe(undefined), "sin_validar");
   assert.equal(identidadDe({ saldo: 0 }), "sin_validar");
   // Validado pero deshabilitado o en pausa: sigue siendo no_habilitado.
-  assert.equal(puedeAceptar(validado({ deshabilitado: true }), 6000, AHORA).motivo, "no_habilitado");
-  assert.equal(puedeAceptar(validado({ pausadoHasta: ts(AHORA + HORA) }), 6000, AHORA, { previa: true }).motivo,
+  assert.equal(puedeAceptar(validado({ deshabilitado: true }), 12000, AHORA).motivo, "no_habilitado");
+  assert.equal(puedeAceptar(validado({ pausadoHasta: ts(AHORA + HORA) }), 12000, AHORA, { previa: true }).motivo,
     "no_habilitado");
 });
 
 test("fase previa: validado acepta sin saldo; lo demás se revisa igual (D-14)", () => {
   const ya = { primeraCarreraUsada: "s0" };
-  const r = puedeAceptar(validado({ ...ya, saldo: 0 }), 25000, AHORA, { previa: true });
+  const r = puedeAceptar(validado({ ...ya, saldo: 0 }), 50000, AHORA, { previa: true });
   assert.equal(r.ok, true);
   assert.equal(r.motivo, null);
-  const activa = validado({ ...ya, carreraActiva: { id: "s1", valor: 6000, primera: false, previa: true } });
-  assert.equal(puedeAceptar(activa, 6000, AHORA, { previa: true, estadoCarreraActiva: "en ruta" }).motivo, "carrera_activa");
+  const activa = validado({ ...ya, carreraActiva: { id: "s1", valor: 12000, primera: false, previa: true } });
+  assert.equal(puedeAceptar(activa, 12000, AHORA, { previa: true, estadoCarreraActiva: "en ruta" }).motivo, "carrera_activa");
 });
 
 test("pendiente de la fase previa completada: no resta comisión ni gasta la primera (D-16)", () => {
   const op = { estadoCarreraActiva: "completado" };
   const sinPrimera = validado({ saldo: 2000, primeraCarreraUsada: "s0",
-    carreraActiva: { id: "s1", valor: 6000, primera: false, previa: true } });
-  const r = puedeAceptar(sinPrimera, 6000, AHORA, op);
+    carreraActiva: { id: "s1", valor: 12000, primera: false, previa: true } });
+  const r = puedeAceptar(sinPrimera, 12000, AHORA, op);
   assert.deepEqual(r, { ok: true, motivo: null, saldoExigido: 2000, saldoDisponible: 2000 });
   // Su primera carrera sigue disponible después de la entrada en vigor.
-  const conPrimera = validado({ saldo: 0, carreraActiva: { id: "s1", valor: 6000, primera: false, previa: true } });
-  assert.equal(puedeAceptar(conPrimera, 25000, AHORA, op).ok, true);
+  const conPrimera = validado({ saldo: 0, carreraActiva: { id: "s1", valor: 12000, primera: false, previa: true } });
+  assert.equal(puedeAceptar(conPrimera, 50000, AHORA, op).ok, true);
 });
 
 test("carrera gratis de un cliente: comisión $0, exige $2.000 fuera de la primera (CA-28)", () => {
@@ -175,30 +175,30 @@ test("carrera gratis de un cliente: comisión $0, exige $2.000 fuera de la prime
 });
 
 test("otra carrera activa: no acepta (RF-56)", () => {
-  const estado = validado({ saldo: 50000, carreraActiva: { id: "s1", valor: 6000, primera: false } });
+  const estado = validado({ saldo: 50000, carreraActiva: { id: "s1", valor: 12000, primera: false } });
   for (const e of ["asignado", "en espera", "en camino", "en ruta"]) {
-    assert.equal(puedeAceptar(estado, 6000, AHORA, { estadoCarreraActiva: e }).motivo, "carrera_activa");
+    assert.equal(puedeAceptar(estado, 12000, AHORA, { estadoCarreraActiva: e }).motivo, "carrera_activa");
   }
 });
 
 test("RF-68: completada sin cobrar resta su comisión y gasta la primera", () => {
   const conPendiente = (extra) =>
-    validado({ carreraActiva: { id: "s1", valor: 6000, primera: false }, ...extra });
+    validado({ carreraActiva: { id: "s1", valor: 12000, primera: false }, ...extra });
   const op = { estadoCarreraActiva: "completado" };
-  const r = puedeAceptar(conPendiente({ saldo: 2500, primeraCarreraUsada: "s0" }), 6000, AHORA, op);
+  const r = puedeAceptar(conPendiente({ saldo: 2500, primeraCarreraUsada: "s0" }), 12000, AHORA, op);
   assert.deepEqual(r, { ok: false, motivo: "saldo", saldoExigido: 2000, saldoDisponible: 1900 });
-  assert.equal(puedeAceptar(conPendiente({ saldo: 2600, primeraCarreraUsada: "s0" }), 6000, AHORA, op).ok, true);
+  assert.equal(puedeAceptar(conPendiente({ saldo: 2600, primeraCarreraUsada: "s0" }), 12000, AHORA, op).ok, true);
 
   // La pendiente era su primera: la primera cuenta como gastada y no resta comisión.
-  const primera = validado({ saldo: 0, carreraActiva: { id: "s1", valor: 6000, primera: true } });
-  const p = puedeAceptar(primera, 6000, AHORA, op);
+  const primera = validado({ saldo: 0, carreraActiva: { id: "s1", valor: 12000, primera: true } });
+  const p = puedeAceptar(primera, 12000, AHORA, op);
   assert.deepEqual(p, { ok: false, motivo: "saldo", saldoExigido: 2000, saldoDisponible: 0 });
 });
 
 test("RF-68: cancelada o sin respuesta no resta y la primera sigue disponible", () => {
   for (const e of ["cancelado", "sin respuesta", null]) {
-    const estado = validado({ saldo: 0, carreraActiva: { id: "s1", valor: 6000, primera: true } });
-    assert.equal(puedeAceptar(estado, 25000, AHORA, { estadoCarreraActiva: e }).ok, true, String(e));
+    const estado = validado({ saldo: 0, carreraActiva: { id: "s1", valor: 12000, primera: true } });
+    assert.equal(puedeAceptar(estado, 50000, AHORA, { estadoCarreraActiva: e }).ok, true, String(e));
   }
 });
 
@@ -206,9 +206,9 @@ test("la comisión pendiente no deja el saldo disponible negativo", () => {
   const estado = validado({
     saldo: 300,
     primeraCarreraUsada: "s0",
-    carreraActiva: { id: "s1", valor: 6000, primera: false },
+    carreraActiva: { id: "s1", valor: 12000, primera: false },
   });
-  assert.equal(puedeAceptar(estado, 6000, AHORA, { estadoCarreraActiva: "completado" }).saldoDisponible, 0);
+  assert.equal(puedeAceptar(estado, 12000, AHORA, { estadoCarreraActiva: "completado" }).saldoDisponible, 0);
 });
 
 test("CASOS: la tabla compartida con rules-tests coincide con la condición", () => {
@@ -254,11 +254,11 @@ test("puedeRecibir y puedeAceptar sin configuración: la exigencia está apagada
   const sinMarca = validado({ primeraCarreraUsada: "x", saldo: 50000 });
   assert.equal(puedeRecibir(sinMarca, AHORA), true);
   assert.equal(puedeRecibir(sinMarca, AHORA, null), true);
-  assert.equal(puedeAceptar(sinMarca, 6000, AHORA).ok, true);
-  assert.equal(puedeAceptar(sinMarca, 6000, AHORA, { config: { exigirTarjeta: "si" } }).ok, true);
+  assert.equal(puedeAceptar(sinMarca, 12000, AHORA).ok, true);
+  assert.equal(puedeAceptar(sinMarca, 12000, AHORA, { config: { exigirTarjeta: "si" } }).ok, true);
   // Encendida, sin el perfil (no se pudo comparar la placa): no acepta.
   const conMarca = { ...sinMarca, tarjetaEnUso: true, tarjetas: { moto: { estado: "aprobada", placa: "ABC12D" } } };
-  assert.equal(puedeAceptar(conMarca, 6000, AHORA, { config: { exigirTarjeta: true } }).motivo, "tarjeta");
+  assert.equal(puedeAceptar(conMarca, 12000, AHORA, { config: { exigirTarjeta: true } }).motivo, "tarjeta");
 });
 
 test("recargar no exige la tarjeta (004 RF-19, respuesta 21)", () => {

@@ -35,7 +35,7 @@ abstract final class AccountNavigation {
     arguments: {'userType': isDriver ? 'conductor' : 'cliente'},
   );
 
-  /// "Mi saldo": saldo para comisiones de carreras y recargas.
+  /// "Mis comisiones": saldo para comisiones de carreras y recargas.
   static Future<void> toWallet(BuildContext context) =>
       Navigator.of(context).pushNamed(RutasApp.saldoConductor);
 

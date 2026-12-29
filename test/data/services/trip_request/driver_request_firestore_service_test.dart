@@ -105,7 +105,7 @@ void main() {
               .having(
                 (e) => e.message,
                 'message',
-                'Recarga saldo para aceptar nuevas solicitudes',
+                'Abona a tus comisiones para aceptar nuevas solicitudes',
               ),
         ),
       );

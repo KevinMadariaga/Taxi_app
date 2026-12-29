@@ -128,7 +128,7 @@ void main() {
     ) async {
       wallet.movements = _movements;
       await pump(tester, variant: v);
-      expect(find.text('Mi saldo'), findsOneWidget);
+      expect(find.text('Mis comisiones'), findsOneWidget);
       expect(find.text('Saldo para comisiones de carreras'), findsOneWidget);
       expect(find.text('\$3.000'), findsOneWidget);
       expect(
@@ -144,11 +144,11 @@ void main() {
       // Un solo desglose: el de la elegida al abrir (D-13).
       expect(find.textContaining('costo de transacción'), findsOneWidget);
       expect(
-        find.text('Saldo \$10.000 + costo de transacción \$1.200 = \$11.200'),
+        find.text('Abono \$10.000 + costo de transacción \$1.200 = \$11.200'),
         findsOneWidget,
       );
       expect(
-        find.text('El saldo solo paga comisiones y no se retira.'),
+        find.text('Este abono solo paga la comisión de Ride y no se retira.'),
         findsOneWidget,
       );
       expect(find.text('Pagar \$11.200'), findsOneWidget);
@@ -184,7 +184,7 @@ void main() {
   ) async {
     await pump(tester);
     final note = tester.getTopLeft(
-      find.text('El saldo solo paga comisiones y no se retira.'),
+      find.text('Este abono solo paga la comisión de Ride y no se retira.'),
     );
     final button = tester.getTopLeft(find.text('Pagar \$11.200'));
     expect(note.dy, lessThan(button.dy));
@@ -195,7 +195,7 @@ void main() {
     await pump(tester);
     await tapText(tester, '\$5.000 · pagas \$6.100');
     expect(
-      find.text('Saldo \$5.000 + costo de transacción \$1.100 = \$6.100'),
+      find.text('Abono \$5.000 + costo de transacción \$1.100 = \$6.100'),
       findsOneWidget,
     );
     expect(find.textContaining('costo de transacción'), findsOneWidget);
@@ -218,7 +218,7 @@ void main() {
     expect(wallet.createdRecharges, isEmpty);
 
     await tapText(tester, 'Pagar \$11.200');
-    await tapText(tester, 'Pagar otra');
+    await tapText(tester, 'Pagar otro');
     expect(wallet.createdRecharges, [10000]);
   });
 
@@ -252,7 +252,7 @@ void main() {
     expect(find.text('Saldo: \$9.400'), findsOneWidget);
     expect(find.text('Carrera del 20/12/2026 · \$8.000'), findsOneWidget);
     expect(find.text('En revisión'), findsOneWidget);
-    expect(find.text('Recarga del 20/12/2026'), findsOneWidget);
+    expect(find.text('Abono del 20/12/2026'), findsOneWidget);
     expect(find.text('+\$10.000'), findsOneWidget);
     expect(
       find.text('Primera carrera del 20/12/2026 · \$6.000 · sin comisión'),
@@ -277,7 +277,7 @@ void main() {
     final failing = _FailingStatus();
     status = failing;
     await pump(tester);
-    expect(find.text('No pudimos cargar tu saldo'), findsOneWidget);
+    expect(find.text('No pudimos cargar tus comisiones'), findsOneWidget);
     failing.fail = false;
     await tapText(tester, 'Reintentar');
     expect(find.text('\$0'), findsOneWidget);
@@ -288,7 +288,7 @@ void main() {
     await pump(tester);
     expect(
       find.text(
-        'Las recargas no están disponibles en este momento. Intenta más tarde.',
+        'Los abonos no están disponibles en este momento. Intenta más tarde.',
       ),
       findsOneWidget,
     );

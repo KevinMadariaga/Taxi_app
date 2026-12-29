@@ -84,12 +84,12 @@ class AccountViewModel extends ChangeNotifier {
   Timer? _phaseTimer;
 
   /// Con la comisión activa para él (la general o su fecha del grupo de
-  /// prueba). Antes no ve "Mi saldo" ni su aviso (001 RF-70).
+  /// prueba). Antes no ve "Mis comisiones" ni su aviso (001 RF-70).
   bool get commissionMode =>
       _program.activeFor(_driverStatus ?? DriverStatus.empty, DateTime.now());
 
   /// Firestore no avisa por el solo paso del tiempo: al llegar la fecha del
-  /// grupo de prueba, "Mi saldo" aparece sin reiniciar. Si el reloj aún no
+  /// grupo de prueba, "Mis comisiones" aparece sin reiniciar. Si el reloj aún no
   /// llega, se vuelve a programar.
   void _onPhaseInputs() {
     _phaseTimer?.cancel();
@@ -135,7 +135,7 @@ class AccountViewModel extends ChangeNotifier {
     },
   ].where((pending) => pending).length;
 
-  /// "Mi saldo" (004 RF-19, CA-27): con la comisión activa, identidad
+  /// "Mis comisiones" (004 RF-19, CA-27): con la comisión activa, identidad
   /// validada y conductor aprobado; la tarjeta no cuenta (respuesta 21).
   bool get walletAvailable {
     final status = _driverStatus;

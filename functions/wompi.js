@@ -122,7 +122,7 @@ const PLAZO_PENDIENTE_MS = 72 * 60 * 60 * 1000;
 function tarifa(config) {
   const t = [config && config.porcentajeWompi, config && config.cargoFijoWompi, config && config.iva];
   if (!t.every((v) => typeof v === "number" && Number.isFinite(v))) {
-    throw fallo("failed-precondition", "Las recargas no están disponibles en este momento.");
+    throw fallo("failed-precondition", "Los abonos no están disponibles en este momento.");
   }
   return t;
 }
@@ -158,7 +158,7 @@ function puedeRecargar(estado, perfil, config, uid, ahora) {
  * con la tarifa de ese momento y no cambia después (RF-47, CA-39).
  */
 function nuevaRecarga({ conductorId, saldo, config }) {
-  if (!RECARGAS.includes(saldo)) throw fallo("invalid-argument", "Esa recarga ya no está disponible. Elige otra.");
+  if (!RECARGAS.includes(saldo)) throw fallo("invalid-argument", "Ese abono ya no está disponible. Elige otro.");
   const [p, f, iva] = tarifa(config);
   const montoPagar = montoAPagar(saldo, p, f, iva);
   return {

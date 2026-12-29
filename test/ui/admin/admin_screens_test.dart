@@ -694,7 +694,7 @@ void main() {
   testWidgets('activar la comisión pide dos confirmaciones', (tester) async {
     await show(tester, const AdminSettingsScreen());
     await tapText(tester, 'Activar comisión');
-    expect(find.textContaining('10 % de cada carrera'), findsOneWidget);
+    expect(find.textContaining('5 % de cada carrera'), findsOneWidget);
     // RF-64: los validados siguen recibiendo; sin fin de la membresía, también
     // la termina.
     expect(
@@ -793,7 +793,7 @@ void main() {
 
     // Ya no se ofrece terminarlas al activar la comisión.
     await tapText(tester, 'Activar comisión');
-    expect(find.textContaining('10 % de cada carrera'), findsOneWidget);
+    expect(find.textContaining('5 % de cada carrera'), findsOneWidget);
     expect(
       find.textContaining('también se terminan las membresías'),
       findsNothing,

@@ -112,7 +112,7 @@ async function sembrar(uid, estado = {}) {
 }
 
 const solicitud = (id, extra = {}) =>
-  db.doc(`solicitudes/${id}`).set({ estado: "buscando", tarifa: { total: 6000 }, cliente: { id: "cli" }, ...extra });
+  db.doc(`solicitudes/${id}`).set({ estado: "buscando", tarifa: { total: 12000 }, cliente: { id: "cli" }, ...extra });
 
 async function asignadasA(uid) {
   const snap = await db.collection("solicitudes").where("conductor.id", "==", uid).where("estado", "==", "asignado").get();
@@ -127,8 +127,8 @@ test("dos aceptaciones simultáneas del mismo conductor dejan una sola asignada 
     await sembrar("con");
     await Promise.all([solicitud("a"), solicitud("b")]);
     const r = await Promise.allSettled([
-      aceptar(db, "con", { solicitudId: "a", valorVisto: 6000 }),
-      aceptar(db, "con", { solicitudId: "b", valorVisto: 6000 }),
+      aceptar(db, "con", { solicitudId: "a", valorVisto: 12000 }),
+      aceptar(db, "con", { solicitudId: "b", valorVisto: 12000 }),
     ]);
     const asignadas = await asignadasA("con");
     assert.equal(asignadas.length, 1, `ronda ${i}: ${asignadas}`);
@@ -149,7 +149,7 @@ test("una propia y una contraoferta aceptada a la vez dejan una sola asignada (C
     await solicitud("oferta");
     await contraofertar(db, "con", { solicitudId: "oferta", valor: 8000 });
     const r = await Promise.allSettled([
-      aceptar(db, "con", { solicitudId: "propia", valorVisto: 6000 }),
+      aceptar(db, "con", { solicitudId: "propia", valorVisto: 12000 }),
       aceptarOferta(db, "cli", { solicitudId: "oferta", conductorId: "con" }),
     ]);
     const asignadas = await asignadasA("con");
@@ -161,7 +161,7 @@ test("una propia y una contraoferta aceptada a la vez dejan una sola asignada (C
 test("aceptar: mismas claves de hoy, foto aprobada, sin presencia", async () => {
   await sembrar("con");
   await solicitud("a");
-  assert.deepEqual(await aceptar(db, "con", { solicitudId: "a", valorVisto: 6000, posicion: { lat: 8.2, lng: -73.3 } }),
+  assert.deepEqual(await aceptar(db, "con", { solicitudId: "a", valorVisto: 12000, posicion: { lat: 8.2, lng: -73.3 } }),
     { primera: false });
   const s = (await db.doc("solicitudes/a").get()).data();
   assert.equal(s.estado, "asignado");
@@ -175,17 +175,17 @@ test("aceptar: mismas claves de hoy, foto aprobada, sin presencia", async () => 
 test("valor cambiado: no asigna y devuelve el nuevo (RF-55)", async () => {
   await sembrar("con");
   await solicitud("a", { tarifa: { total: 7000 } });
-  await assert.rejects(aceptar(db, "con", { solicitudId: "a", valorVisto: 6000 }),
+  await assert.rejects(aceptar(db, "con", { solicitudId: "a", valorVisto: 12000 }),
     (e) => e.details.motivo === "valor_cambio" && e.details.valorNuevo === 7000);
   assert.equal((await db.doc("solicitudes/a").get()).data().estado, "buscando");
 });
 
 test("sin saldo: ni acepta ni contraoferta, y la solicitud sigue abierta (CA-11)", async () => {
   await sembrar("con", { saldo: 2000 });
-  await solicitud("a", { tarifa: { total: 25000 } });
-  await assert.rejects(aceptar(db, "con", { solicitudId: "a", valorVisto: 25000 }),
+  await solicitud("a", { tarifa: { total: 50000 } });
+  await assert.rejects(aceptar(db, "con", { solicitudId: "a", valorVisto: 50000 }),
     (e) => e.details.motivo === "saldo" && e.details.saldoExigido === 2500);
-  await assert.rejects(contraofertar(db, "con", { solicitudId: "a", valor: 25000 }),
+  await assert.rejects(contraofertar(db, "con", { solicitudId: "a", valor: 50000 }),
     (e) => e.details.motivo === "saldo");
   const s = (await db.doc("solicitudes/a").get()).data();
   assert.equal(s.estado, "buscando");
@@ -195,7 +195,7 @@ test("sin saldo: ni acepta ni contraoferta, y la solicitud sigue abierta (CA-11)
 test("el cliente acepta una oferta de quien ya no tiene saldo: no_disponible, sin decir por qué (RF-17)", async () => {
   await sembrar("con", { saldo: 50000 });
   await solicitud("a");
-  await contraofertar(db, "con", { solicitudId: "a", valor: 25000 });
+  await contraofertar(db, "con", { solicitudId: "a", valor: 50000 });
   await db.doc("conductores_estado/con").update({ saldo: 2000 });
   await assert.rejects(aceptarOferta(db, "cli", { solicitudId: "a", conductorId: "con" }),
     (e) => e.details.motivo === "no_disponible" && e.details.saldoExigido === undefined);
@@ -206,11 +206,11 @@ test("el cliente acepta una oferta de quien ya no tiene saldo: no_disponible, si
 test("comisión pendiente: se liquida en la misma transacción al aceptar (RF-68, D-5)", async () => {
   await sembrar("con", {
     saldo: 5000,
-    carreraActiva: { id: "vieja", valor: 6000, primera: false, asignadaEn: Timestamp.now(), fallos: 1 },
+    carreraActiva: { id: "vieja", valor: 12000, primera: false, asignadaEn: Timestamp.now(), fallos: 1 },
   });
   await solicitud("vieja", { estado: "completado", conductor: { id: "con" } });
   await solicitud("a");
-  await aceptar(db, "con", { solicitudId: "a", valorVisto: 6000 });
+  await aceptar(db, "con", { solicitudId: "a", valorVisto: 12000 });
   const estado = (await db.doc("conductores_estado/con").get()).data();
   assert.equal(estado.saldo, 4400);
   assert.equal(estado.carreraActiva.id, "a");
@@ -224,11 +224,11 @@ test("carrera en revisión: al aceptar otra se suelta sin cobrar ni tocar el sal
   await sembrar("con", {
     saldo: 2500,
     porRevisar: true,
-    carreraActiva: { id: "vieja", valor: 6000, primera: false, asignadaEn: Timestamp.now(), fallos: 9, revisar: true },
+    carreraActiva: { id: "vieja", valor: 12000, primera: false, asignadaEn: Timestamp.now(), fallos: 9, revisar: true },
   });
   await solicitud("vieja", { estado: "completado", conductor: { id: "con" } });
   await solicitud("a");
-  await aceptar(db, "con", { solicitudId: "a", valorVisto: 6000 });
+  await aceptar(db, "con", { solicitudId: "a", valorVisto: 12000 });
   const estado = (await db.doc("conductores_estado/con").get()).data();
   assert.equal(estado.saldo, 2500);
   assert.equal(estado.porRevisar, true);
@@ -243,7 +243,7 @@ test("revisión resuelta con un ajuste: al aceptar otra no reaparece ni deja otr
   await sembrar("con", {
     saldo: 2500,
     porRevisar: true,
-    carreraActiva: { id: "vieja", valor: 6000, primera: false, asignadaEn: Timestamp.now(), fallos: 9, revisar: true },
+    carreraActiva: { id: "vieja", valor: 12000, primera: false, asignadaEn: Timestamp.now(), fallos: 9, revisar: true },
   });
   await db.doc("usuarios/adm").set({ rol: "admin" });
   await solicitud("vieja", { estado: "completado", conductor: { id: "con" } });
@@ -253,7 +253,7 @@ test("revisión resuelta con un ajuste: al aceptar otra no reaparece ni deja otr
   assert.equal(estado.carreraActiva, null);
 
   await solicitud("a");
-  await aceptar(db, "con", { solicitudId: "a", valorVisto: 6000 });
+  await aceptar(db, "con", { solicitudId: "a", valorVisto: 12000 });
   estado = (await db.doc("conductores_estado/con").get()).data();
   assert.equal(estado.saldo, 2500);
   assert.equal(estado.porRevisar, false);
@@ -282,11 +282,11 @@ test("revisión resuelta antes de este arreglo (carreraActiva sin soltar): no se
   await sembrar("con", {
     saldo: 2500,
     porRevisar: false,
-    carreraActiva: { id: "vieja", valor: 6000, primera: false, asignadaEn: Timestamp.now(), fallos: 9, revisar: true },
+    carreraActiva: { id: "vieja", valor: 12000, primera: false, asignadaEn: Timestamp.now(), fallos: 9, revisar: true },
   });
   await solicitud("vieja", { estado: "completado", conductor: { id: "con" } });
   await solicitud("a");
-  await aceptar(db, "con", { solicitudId: "a", valorVisto: 6000 });
+  await aceptar(db, "con", { solicitudId: "a", valorVisto: 12000 });
   const estado = (await db.doc("conductores_estado/con").get()).data();
   assert.equal(estado.saldo, 2500);
   assert.equal(estado.porRevisar, false);
@@ -359,7 +359,7 @@ test("fase previa: sin la identidad validada se rechaza con identidad y su estad
       await sembrarPrevia("con", identidad ? { identidad, saldo: 50000 } : null, membresia);
       await solicitud("a");
       const esIdentidad = (e) => e.details.motivo === "identidad" && e.details.identidad === esperado;
-      await assert.rejects(aceptar(db, "con", { solicitudId: "a", valorVisto: 6000 }), esIdentidad, esperado);
+      await assert.rejects(aceptar(db, "con", { solicitudId: "a", valorVisto: 12000 }), esIdentidad, esperado);
       await assert.rejects(contraofertar(db, "con", { solicitudId: "a", valor: 8000 }), esIdentidad, esperado);
       const s = (await db.doc("solicitudes/a").get()).data();
       assert.equal(s.estado, "buscando");
@@ -372,21 +372,21 @@ test("fase previa: deshabilitado solo en usuarios o pausa solo en sanciones → 
   await sembrarPrevia("con", { identidad: "validada", activadoEn: haceUnaHora(), saldo: 0 }, { deshabilitado: true });
   await solicitud("a");
   const noHabilitado = (e) => e.details.motivo === "no_habilitado";
-  await assert.rejects(aceptar(db, "con", { solicitudId: "a", valorVisto: 6000 }), noHabilitado);
+  await assert.rejects(aceptar(db, "con", { solicitudId: "a", valorVisto: 12000 }), noHabilitado);
   await assert.rejects(contraofertar(db, "con", { solicitudId: "a", valor: 8000 }), noHabilitado);
 
   await limpiar();
   await sembrarPrevia("con", { identidad: "validada", activadoEn: haceUnaHora(), saldo: 0 });
   await db.doc("sanciones_conductores/con").set({ bloqueadoHasta: Timestamp.fromMillis(Date.now() + 60 * 60 * 1000) });
   await solicitud("a");
-  await assert.rejects(aceptar(db, "con", { solicitudId: "a", valorVisto: 6000 }), noHabilitado);
+  await assert.rejects(aceptar(db, "con", { solicitudId: "a", valorVisto: 12000 }), noHabilitado);
   await assert.rejects(contraofertar(db, "con", { solicitudId: "a", valor: 8000 }), noHabilitado);
 });
 
 test("fase previa: valor cambiado y otra carrera activa se rechazan (RF-55, RF-56)", async () => {
   await sembrarPrevia("con", { identidad: "validada", activadoEn: haceUnaHora(), saldo: 0 });
   await solicitud("a", { tarifa: { total: 7000 } });
-  await assert.rejects(aceptar(db, "con", { solicitudId: "a", valorVisto: 6000 }),
+  await assert.rejects(aceptar(db, "con", { solicitudId: "a", valorVisto: 12000 }),
     (e) => e.details.motivo === "valor_cambio" && e.details.valorNuevo === 7000);
   // Asignada antes de esta versión (sin `carreraActiva`): la encuentra la consulta.
   await solicitud("vieja", { estado: "en ruta", conductor: { id: "con" } });
@@ -410,8 +410,8 @@ test("fase previa: dos aceptaciones simultáneas del mismo conductor dejan una s
     await sembrarPrevia("con", { identidad: "validada", activadoEn: haceUnaHora(), saldo: 0, primeraCarreraUsada: "s0" });
     await Promise.all([solicitud("a"), solicitud("b")]);
     const r = await Promise.allSettled([
-      aceptar(db, "con", { solicitudId: "a", valorVisto: 6000 }),
-      aceptar(db, "con", { solicitudId: "b", valorVisto: 6000 }),
+      aceptar(db, "con", { solicitudId: "a", valorVisto: 12000 }),
+      aceptar(db, "con", { solicitudId: "b", valorVisto: 12000 }),
     ]);
     const asignadas = await asignadasA("con");
     assert.equal(asignadas.length, 1, `ronda ${i}: ${asignadas}`);
@@ -1115,12 +1115,12 @@ test("004: aceptar con la exigencia, sin la marca o con la placa distinta → ta
   await db.doc("config/comision").set({ exigirTarjeta: true }, { merge: true });
   await db.doc("usuarios/con").set({ tipoVehiculo: "moto", placa: "ABC12D" }, { merge: true });
   await solicitud("a");
-  await assert.rejects(aceptar(db, "con", { solicitudId: "a", valorVisto: 6000 }), (e) => e.details.motivo === "tarjeta");
+  await assert.rejects(aceptar(db, "con", { solicitudId: "a", valorVisto: 12000 }), (e) => e.details.motivo === "tarjeta");
   await assert.rejects(contraofertar(db, "con", { solicitudId: "a", valor: 7000 }), (e) => e.details.motivo === "tarjeta");
 
   await db.doc("conductores_estado/con").set({ tarjetaEnUso: true, tarjetas: { moto: aprobadaMoto("t0") } }, { merge: true });
   await db.doc("usuarios/con").set({ placa: "XYZ99Z" }, { merge: true });
-  await assert.rejects(aceptar(db, "con", { solicitudId: "a", valorVisto: 6000 }), (e) => e.details.motivo === "tarjeta");
+  await assert.rejects(aceptar(db, "con", { solicitudId: "a", valorVisto: 12000 }), (e) => e.details.motivo === "tarjeta");
   assert.equal((await db.doc("solicitudes/a").get()).data().estado, "buscando");
 
   // Contraoferta hecha con la tarjeta; el cliente la acepta cuando ya no cumple → no_disponible.
@@ -1130,7 +1130,7 @@ test("004: aceptar con la exigencia, sin la marca o con la placa distinta → ta
   await assert.rejects(aceptarOferta(db, "cli", { solicitudId: "a", conductorId: "con" }), (e) => e.details.motivo === "no_disponible");
 
   await db.doc("usuarios/con").set({ placa: "ABC12D" }, { merge: true });
-  await aceptar(db, "con", { solicitudId: "a", valorVisto: 6000 });
+  await aceptar(db, "con", { solicitudId: "a", valorVisto: 12000 });
   assert.equal((await db.doc("solicitudes/a").get()).data().estado, "asignado");
 });
 
