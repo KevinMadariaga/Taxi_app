@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
@@ -74,6 +75,7 @@ class AdminDriverViewModel extends ChangeNotifier {
         driverId: driverId,
         amount: _subtract ? -amount : amount,
         reason: _adjustReason.trim(),
+        adjustmentId: _adjustmentId ??= _newAdjustmentId(),
         resolveReview: _resolving,
       );
       if (result is Ok) _resetAdjust();
@@ -172,6 +174,13 @@ class AdminDriverViewModel extends ChangeNotifier {
   bool _subtract = false;
   bool _resolveReview = false;
 
+  /// El mismo mientras no cambie el formulario: si el servidor aplicó el ajuste
+  /// pero se perdió la respuesta, reintentar no lo repite.
+  String? _adjustmentId;
+
+  static String _newAdjustmentId() =>
+      '${DateTime.now().microsecondsSinceEpoch}_${Random().nextInt(1 << 32)}';
+
   int? get _adjustAmount =>
       int.tryParse(_adjustText.replaceAll(RegExp('[^0-9]'), ''));
 
@@ -191,26 +200,31 @@ class AdminDriverViewModel extends ChangeNotifier {
   }
 
   void writeAdjustAmount(String text) {
+    if (text != _adjustText) _adjustmentId = null;
     _adjustText = text;
     notifyListeners();
   }
 
   void writeAdjustReason(String text) {
+    if (text != _adjustReason) _adjustmentId = null;
     _adjustReason = text;
     notifyListeners();
   }
 
   void chooseSubtract(bool value) {
+    if (value != _subtract) _adjustmentId = null;
     _subtract = value;
     notifyListeners();
   }
 
   void chooseResolveReview(bool value) {
+    if (value != _resolveReview) _adjustmentId = null;
     _resolveReview = value;
     notifyListeners();
   }
 
   void _resetAdjust() {
+    _adjustmentId = null;
     _adjustText = '';
     _adjustReason = '';
     _subtract = false;

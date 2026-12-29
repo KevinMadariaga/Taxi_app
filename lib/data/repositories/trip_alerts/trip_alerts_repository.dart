@@ -62,7 +62,9 @@ abstract class TripAlertsRepository {
   Future<void> paymentMethodChanged(String tripId, String method);
   Future<void> clientOnTheWay(String tripId);
   Future<void> clientNoResponse(String tripId);
-  Future<void> cancelledByClient(String tripId);
+
+  /// [onBoard]: ya iban hacia el destino; si no, el aviso se borra solo.
+  Future<void> cancelledByClient(String tripId, {required bool onBoard});
 
   /// Borra de la bandeja del conductor el "Solicitud entrante" de estos
   /// clientes, que ya no tienen ninguna disponible.

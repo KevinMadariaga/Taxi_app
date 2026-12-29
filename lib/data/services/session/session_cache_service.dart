@@ -131,6 +131,19 @@ class SessionCacheService {
         true,
       );
 
+  /// Explicación de la ubicación en segundo plano, al conectarse.
+  Future<bool> readBackgroundNoticeShown(String uid) async =>
+      (await SharedPreferences.getInstance()).getBool(
+        'aviso_ubicacion_segundo_plano_visto_$uid',
+      ) ==
+      true;
+
+  Future<void> writeBackgroundNoticeShown(String uid) async =>
+      (await SharedPreferences.getInstance()).setBool(
+        'aviso_ubicacion_segundo_plano_visto_$uid',
+        true,
+      );
+
   /// Globo "Valida tu identidad" del inicio del cliente.
   Future<bool> readIdentityHintShown(String uid) async =>
       (await SharedPreferences.getInstance()).getBool(

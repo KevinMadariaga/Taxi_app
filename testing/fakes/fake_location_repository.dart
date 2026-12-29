@@ -66,7 +66,8 @@ class FakeLocationRepository implements LocationRepository {
 
   @override
   Future<bool> requestBackgroundPermission() async =>
-      backgroundGranted = grantBackgroundOnRequest;
+      // Como el sistema: sin la normal no concede "siempre".
+      backgroundGranted = permissionGranted && grantBackgroundOnRequest;
 
   @override
   Future<void> openAppSettings() async => appSettingsOpened++;

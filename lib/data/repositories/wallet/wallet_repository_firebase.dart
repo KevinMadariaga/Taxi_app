@@ -35,12 +35,14 @@ class WalletRepositoryFirebase implements WalletRepository {
     required String driverId,
     required int amount,
     required String reason,
+    required String adjustmentId,
     bool resolveReview = false,
   }) => guardResult(
     () => _service.adjust(
       driverId: driverId,
       amount: amount,
       reason: reason,
+      adjustmentId: adjustmentId,
       resolveReview: resolveReview,
     ),
   );

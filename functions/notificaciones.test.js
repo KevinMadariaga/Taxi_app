@@ -9,6 +9,7 @@ const {
   MAX_CLAVE_BYTES,
   CANALES,
   canalPara,
+  esEfimera,
   claveNotificacion,
   idNotificacion,
   buildFcmMessage,
@@ -89,11 +90,22 @@ test("buildFcmMessage aplica la MISMA clave en las tres plataformas", () => {
 
   assert.equal(msg.android.collapseKey, clave);
   assert.equal(msg.android.notification.tag, clave);
-  assert.equal(msg.apns.headers["apns-collapse-id"], clave);
+  // En iPhone, el número: es con lo que la app la puede borrar.
+  assert.equal(msg.apns.headers["apns-collapse-id"], msg.data.notifId);
   assert.equal(msg.data.notifClave, clave);
   assert.equal(msg.data.notifId, String(idNotificacion(clave)));
   assert.equal(msg.token, "tok");
   assert.equal(msg.tokens, undefined);
+});
+
+test("se borra sola al completar o si se cancela antes de ir en ruta", () => {
+  for (const antes of ["asignado", "en espera", "en camino"]) {
+    assert.equal(esEfimera(antes, "cancelado"), true, antes);
+  }
+  assert.equal(esEfimera("en ruta", "completado"), true);
+  assert.equal(esEfimera("en ruta", "cancelado"), false);
+  assert.equal(esEfimera("buscando", "cancelado"), false);
+  assert.equal(esEfimera("buscando", "asignado"), false);
 });
 
 test("buildFcmMessage por defecto sigue mostrando la notificación", () => {

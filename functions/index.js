@@ -23,6 +23,7 @@ const {
   claveNotificacion,
   buildFcmMessage,
   buildRetiroMessage,
+  esEfimera,
 } = require("./notificaciones");
 const { diaYHoraColombia, resultadoNuevo } = require("./estadisticas");
 const { unaVez, consumirCupo } = require("./limites");
@@ -527,6 +528,7 @@ alCambiarSolicitud(
       return null;
     }
 
+    const efimera = esEfimera(estadoAnterior, estadoNuevo);
     const message = buildFcmMessage({
       token: fcmToken,
       title: mensaje.title,
@@ -536,6 +538,7 @@ alCambiarSolicitud(
       extraData: {
         solicitudId: event.params.solicitudId,
         estado: estadoNuevo,
+        ...(efimera ? { efimera: "1" } : {}),
       },
     });
 
@@ -730,6 +733,7 @@ alCambiarSolicitud(
 
     // Enviar notificación push vía FCM
     // Configuración específica para iOS (APNs)
+    const efimera = esEfimera(estadoAnterior, estadoNuevo);
     const fcmMessage = buildFcmMessage({
       token: fcmToken,
       title: mensaje.title,
@@ -745,6 +749,7 @@ alCambiarSolicitud(
       extraData: {
         solicitudId: event.params.solicitudId,
         estado: estadoNuevo,
+        ...(efimera ? { efimera: "1" } : {}),
       },
     });
 

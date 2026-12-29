@@ -41,6 +41,9 @@ abstract class SessionRepository {
   /// conductor.
   Future<bool> takePaymentsHint(String uid);
 
+  /// Igual, para explicarle la ubicación en segundo plano al conectarse.
+  Future<bool> takeBackgroundNotice(String uid);
+
   /// Igual, para el globo "Valida tu identidad" del cliente.
   Future<bool> takeIdentityHint(String uid);
 

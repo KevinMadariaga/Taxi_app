@@ -59,6 +59,13 @@ class FakeSessionRepository implements SessionRepository {
   @override
   Future<bool> takePaymentsHint(String uid) async => paymentsHinted.add(uid);
 
+  /// Conductores a los que ya se les explicó la ubicación en segundo plano.
+  final backgroundNoticed = <String>{};
+
+  @override
+  Future<bool> takeBackgroundNotice(String uid) async =>
+      backgroundNoticed.add(uid);
+
   /// Usuarios que ya vieron el globo "Valida tu identidad".
   final identityHinted = <String>{};
 

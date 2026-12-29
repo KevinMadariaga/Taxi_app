@@ -72,6 +72,9 @@ validación a clientes" y "Terminar membresías"; "Activar comisión" queda para
 - Cambios de `solicitudes` (desplegado 2026-12-29): un solo disparador, `onSolicitudActualizada`; las tareas se
   registran con `alCambiarSolicitud`. Los 9 viejos ya se
   borraron: seguían activos y `onLlegadaEnVivo` cerraba la tarjeta del iPhone al subir.
+- Avisos del viaje (2026-12-29): completado, o cancelado antes de ir en ruta, llevan `efimera` (`esEfimera`): los dibuja el
+  sistema y la app los borra a los 5 s; el cancelado queda en la campana. Cancelado en ruta se queda en la barra.
+- Ubicación "siempre": se explica una vez al conectarse (Google Play) y es obligatoria al aceptar un viaje.
 - Calificaciones: solo sobre un viaje `completado`, una vez. El promedio del conductor lo escribe solo
   `onCalificacionRegistrada`; las reglas cierran el perfil y la copia del viaje, y solo el asignado termina el viaje.
 - Remote Config en el legacy `core/services/`. Calificar es obligatorio. GPS en segundo plano hasta terminar el viaje.

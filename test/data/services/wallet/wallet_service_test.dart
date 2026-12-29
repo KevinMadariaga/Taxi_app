@@ -350,6 +350,7 @@ void main() {
           driverId: 'd1',
           amount: -5000,
           reason: '  Cobro repetido ',
+          adjustmentId: 'a1',
           resolveReview: true,
         );
         expect(calls, {
@@ -357,6 +358,7 @@ void main() {
             'conductorId': 'd1',
             'monto': -5000,
             'motivo': 'Cobro repetido',
+            'ajusteId': 'a1',
             'resolverRevision': true,
           },
         });
@@ -371,7 +373,12 @@ void main() {
         ),
       );
       await expectLater(
-        service.adjust(driverId: 'd1', amount: 3000, reason: 'Error'),
+        service.adjust(
+          driverId: 'd1',
+          amount: 3000,
+          reason: 'Error',
+          adjustmentId: 'a1',
+        ),
         throwsA(
           isA<AppException>().having(
             (e) => e.message,

@@ -486,12 +486,16 @@ async function aceptarOferta(db, uid, datos, ahora = Date.now()) {
 /**
  * `ajustarSaldo` del administrador [uid] (RF-33). Con `resolverRevision`,
  * además cierra la revisión (`cerrarRevision`): para eso lee la carrera de
- * `carreraActiva` si está en revisión.
+ * `carreraActiva` si está en revisión. [datos.ajusteId] (las versiones viejas
+ * no lo mandan) identifica el intento: si se perdió la respuesta y lo repite,
+ * no se aplica dos veces.
  */
 async function ajustarSaldo(db, uid, datos) {
   const conductorId = idDe(datos && datos.conductorId, "el conductor");
   const resolver = datos.resolverRevision === true;
   const estadoRef = estadoRefDe(db, conductorId);
+  const movimientos = estadoRef.collection("movimientos");
+  const movRef = datos.ajusteId == null ? movimientos.doc() : movimientos.doc(`ajuste_${idDe(datos.ajusteId, "el ajuste")}`);
   return db.runTransaction(async (tx) => {
     const [perfil, estadoSnap] = await tx.getAll(db.collection("usuarios").doc(uid), estadoRef);
     const estado = estadoSnap.data();
@@ -501,13 +505,15 @@ async function ajustarSaldo(db, uid, datos) {
     } catch (e) {
       throw new HttpsError(e.code || "invalid-argument", e.message);
     }
+    const previo = await tx.get(movRef);
+    if (previo.exists) return { saldo: previo.get("saldoResultante"), monto: previo.get("monto") };
     const activa = estado && estado.carreraActiva;
     let estadoCarrera = null;
     if (resolver && activa && activa.revisar && activa.id) {
       const snap = await tx.get(db.collection("solicitudes").doc(activa.id));
       estadoCarrera = snap.exists ? estadoDe(snap.data()) : null;
     }
-    tx.set(estadoRef.collection("movimientos").doc(), {
+    tx.create(movRef, {
       ...r.movimiento,
       por: uid,
       creadoEn: FieldValue.serverTimestamp(),

@@ -593,7 +593,10 @@ class LocalNotificationsService {
   /// `cancel` por id no las toca. La clave viaja en `data.notifClave`.
   Future<void> cancel(int id, {String? tag}) async {
     await _ensureInitialized();
-    await _plugin.cancel(id, tag: tag);
+    // Con `tag`, Android solo borra la que tenga ese tag y ese id: la de la app
+    // va sin tag y la del sistema con id 0.
+    await _plugin.cancel(id);
+    if (tag != null && Platform.isAndroid) await _plugin.cancel(0, tag: tag);
   }
 
   /// Asegura que el servicio esté inicializado antes de usarlo

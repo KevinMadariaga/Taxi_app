@@ -334,15 +334,26 @@ class DriverTripViewModel extends ChangeNotifier {
     unawaited(_alerts.paymentMethodChanged(tripId, current));
   }
 
+  /// Cancelado en ruta: el aviso se queda, así que se limpia antes de mostrarlo
+  /// y no al salir.
+  bool _keepAlerts = false;
+
+  Future<void> _notifyCancelled(bool onBoard) async {
+    if (onBoard) await _alerts.clearAll();
+    await _alerts.cancelledByClient(tripId, onBoard: onBoard);
+  }
+
   void _onStatus(String status) {
     if (_lastStatus == status) return;
+    final wasOnBoard = _lastStatus == SolicitudEstado.enRuta;
     _lastStatus = status;
     switch (status) {
       case SolicitudEstado.cancelado:
         if (_cancelledByMe) {
           return _exit('Cancelaste el viaje. El cliente fue notificado.');
         }
-        unawaited(_alerts.cancelledByClient(tripId));
+        _keepAlerts = wasOnBoard;
+        unawaited(_notifyCancelled(wasOnBoard));
         _exit('El cliente canceló la solicitud.');
       case SolicitudEstado.sinRespuesta:
         // Con la app a la vista ya lo dice la pantalla al salir.
@@ -541,7 +552,7 @@ class DriverTripViewModel extends ChangeNotifier {
     unawaited(_tracking.stop());
     _alerts.screenClosed(tripId);
     // Que no se acumulen los avisos de un viaje que ya terminó.
-    unawaited(_alerts.clearAll());
+    if (!_keepAlerts) unawaited(_alerts.clearAll());
     super.dispose();
   }
 }

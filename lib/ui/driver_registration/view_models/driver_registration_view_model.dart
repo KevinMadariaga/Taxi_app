@@ -221,7 +221,7 @@ class DriverRegistrationViewModel extends ChangeNotifier {
     if (result is Ok) {
       // Para que al reabrir la app entre como conductor.
       await _session.remember(role: UserRole.driver);
-      // Ubicación en segundo plano no: se pide al aceptar el primer viaje.
+      // Ubicación en segundo plano no: se pide al conectarse.
       await _notifications.requestPermission();
       await _location.requestPermission();
     }

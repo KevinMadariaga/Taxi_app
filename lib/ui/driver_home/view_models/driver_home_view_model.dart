@@ -585,6 +585,13 @@ class DriverHomeViewModel extends ChangeNotifier {
   }
 
   Future<bool> hasBackgroundPermission() => _location.hasBackgroundPermission();
+
+  /// Toca explicar la ubicación en segundo plano al conectarse: una sola vez.
+  Future<bool> takeBackgroundNotice() async {
+    final uid = userId;
+    return uid != null && await _session.takeBackgroundNotice(uid);
+  }
+
   Future<void> openAppSettings() => _location.openAppSettings();
 
   /// Pide el permiso "siempre" y, si lo dan, que el ahorro de batería no

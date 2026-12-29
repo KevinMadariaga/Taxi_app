@@ -31,6 +31,9 @@ class FakeWalletRepository implements WalletRepository {
   final adjustments =
       <({String driverId, int amount, String reason, bool resolveReview})>[];
 
+  /// El id de cada intento de [adjust], también los que fallan.
+  final adjustmentIds = <String>[];
+
   final _movements = StreamController<List<WalletMovement>>.broadcast();
   final _recharges = StreamController<List<Recharge>>.broadcast();
   final _commissions = StreamController<void>.broadcast();
@@ -90,8 +93,10 @@ class FakeWalletRepository implements WalletRepository {
     required String driverId,
     required int amount,
     required String reason,
+    required String adjustmentId,
     bool resolveReview = false,
   }) async {
+    adjustmentIds.add(adjustmentId);
     final e = error;
     if (e != null) return Result.error(e);
     adjustments.add((

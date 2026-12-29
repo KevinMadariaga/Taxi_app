@@ -21,11 +21,13 @@ abstract class WalletRepository {
   Future<Result<String>> createRecharge(int balance);
 
   /// Administrador: suma ([amount] > 0) o resta saldo con motivo (RF-33).
-  /// [resolveReview] también resuelve el cobro por revisar.
+  /// [resolveReview] también resuelve el cobro por revisar. Repetirlo con el
+  /// mismo [adjustmentId] (se perdió la respuesta) no lo aplica dos veces.
   Future<Result<void>> adjust({
     required String driverId,
     required int amount,
     required String reason,
+    required String adjustmentId,
     bool resolveReview = false,
   });
 

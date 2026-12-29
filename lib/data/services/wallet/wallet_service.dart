@@ -117,11 +117,13 @@ class WalletService {
   }
 
   /// Suma o resta saldo (RF-33). Lo aplica el servidor: no baja de $0 y
-  /// guarda quién y cuándo. [resolveReview] quita el cobro por revisar.
+  /// guarda quién y cuándo. [resolveReview] quita el cobro por revisar. Con el
+  /// mismo [adjustmentId] se aplica una sola vez.
   Future<void> adjust({
     required String driverId,
     required int amount,
     required String reason,
+    required String adjustmentId,
     bool resolveReview = false,
   }) => invokeFunction(
     _call,
@@ -130,6 +132,7 @@ class WalletService {
       'conductorId': driverId,
       'monto': amount,
       'motivo': reason.trim(),
+      'ajusteId': adjustmentId,
       'resolverRevision': resolveReview,
     },
     fallback: 'No se pudo ajustar el saldo. Intenta de nuevo.',

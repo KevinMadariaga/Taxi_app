@@ -247,18 +247,20 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
   );
 
   @override
-  Future<void> cancelledByClient(String tripId) => _show(
-    () => LocalNotificationsService.instance.showNotification(
-      id: idNotificacionDe('servicio_cancelado', tripId),
-      title: 'Servicio cancelado',
-      body: 'El cliente ha cancelado el servicio.',
-      push: AvisoPush(
-        'trip_status_change',
-        tripId,
-        estado: SolicitudEstado.cancelado,
-      ),
-    ),
-  );
+  Future<void> cancelledByClient(String tripId, {required bool onBoard}) =>
+      _show(
+        () => LocalNotificationsService.instance.showNotification(
+          id: idNotificacionDe('servicio_cancelado', tripId),
+          title: 'Servicio cancelado',
+          body: 'El cliente ha cancelado el servicio.',
+          dismissAfter: onBoard ? null : const Duration(seconds: 8),
+          push: AvisoPush(
+            'trip_status_change',
+            tripId,
+            estado: SolicitudEstado.cancelado,
+          ),
+        ),
+      );
 
   @override
   Future<void> dismissIncomingRequests(Set<String> clientIds) async {

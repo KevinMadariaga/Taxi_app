@@ -395,6 +395,12 @@ void main() {
       expect(cache.forgotten, ['v1']);
     });
 
+    test('cancelada en ruta: el aviso no se borra solo', () async {
+      await emit(_trip(SolicitudEstado.enRuta));
+      await emit(_trip(SolicitudEstado.cancelado));
+      expect(alerts.alerts, contains('cancelado por cliente en ruta'));
+    });
+
     test('sin respuesta: la notificación, solo en segundo plano', () async {
       await emit(_trip(SolicitudEstado.enEspera));
       vm.onPaused();

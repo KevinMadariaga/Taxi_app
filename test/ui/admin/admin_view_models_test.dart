@@ -652,6 +652,30 @@ void main() {
       await vm.adjust.execute();
       expect(vm.adjust.result, isA<Error<void>>());
     });
+
+    test(
+      'reintentar tras un error manda el mismo id; otro ajuste, no',
+      () async {
+        wallet.error = const AppException('El servidor tardó en responder.');
+        final vm = build()
+          ..writeAdjustAmount('3000')
+          ..writeAdjustReason('Bono');
+        addTearDown(vm.dispose);
+        await vm.adjust.execute();
+        await vm.adjust.execute();
+        vm.writeAdjustAmount('4000');
+        wallet.error = null;
+        await vm.adjust.execute();
+        vm
+          ..writeAdjustAmount('4000')
+          ..writeAdjustReason('Bono');
+        await vm.adjust.execute();
+        final ids = wallet.adjustmentIds;
+        expect(ids, hasLength(4));
+        expect(ids[1], ids[0]);
+        expect({...ids}, hasLength(3));
+      },
+    );
   });
 
   group('ajustes: activar la comisión (RF-64)', () {

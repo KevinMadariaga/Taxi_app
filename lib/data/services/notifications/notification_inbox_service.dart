@@ -26,11 +26,15 @@ class NotificationInboxService {
 
   int get unread => items.value.where((a) => !a.read).length;
 
+  /// Cancelado con conductor asignado, antes de ir en ruta.
+  static const String tripCancelledType = 'viaje_cancelado';
+
   /// Lo único que llega a la campana: lo que el usuario querría revisar
-  /// después. Solicitudes, estados del viaje, chat del viaje y demás ya se
+  /// después. Solicitudes, los demás estados del viaje, chat del viaje y demás ya se
   /// atendieron en su pantalla y solo llenaban la lista. Lo que publica el
   /// administrador (`promo`: promociones y mensajes) tampoco.
   static const Set<String> visibleTypes = {
+    tripCancelledType,
     'soporte_chat_respuesta', // soporte le respondió (quejas, reportes)
     'soporte_chat', // admin: mensaje nuevo de un usuario a soporte
     'reporte', // admin: reporte o queja nueva

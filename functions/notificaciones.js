@@ -104,6 +104,18 @@ const TIPOS_SIN_FAMILIA = new Set(["emergencia"]);
 const ESTADOS_DEL_VIAJE = new Set(["buscando", "asignado", "en espera", "en camino", "en ruta", "completado"]);
 const ESTADOS_CANCELADOS = new Set(["cancelado", "sin respuesta"]);
 
+const ANTES_DE_EN_RUTA = new Set(["asignado", "en espera", "en camino"]);
+
+/**
+ * El aviso sale y se borra solo de la bandeja: al completar, o si se cancela
+ * con conductor asignado pero antes de ir en ruta (queda en la campana). En
+ * ruta se queda: ahí ya puede haber penalización.
+ */
+function esEfimera(estadoAnterior, estadoNuevo) {
+  return estadoNuevo === "completado" ||
+    (ESTADOS_CANCELADOS.has(estadoNuevo) && ANTES_DE_EN_RUTA.has(estadoAnterior));
+}
+
 /**
  * Canal con sonido de la familia Ride para el evento; `null` solo para
  * [TIPOS_SIN_FAMILIA], que siguen en su canal de siempre.
@@ -215,7 +227,9 @@ function buildFcmMessage({
       headers: {
         "apns-priority": "10",
         // Reemplaza la anterior con la misma clave en vez de apilarla.
-        "apns-collapse-id": enBandeja,
+        // Es también su identificador en iPhone, y la app solo sabe borrar por
+        // número.
+        "apns-collapse-id": String(notifId),
       },
     },
     android: {
@@ -286,6 +300,7 @@ module.exports = {
   MAX_CLAVE_BYTES,
   CANALES,
   canalPara,
+  esEfimera,
   claveNotificacion,
   idNotificacion,
   buildFcmMessage,

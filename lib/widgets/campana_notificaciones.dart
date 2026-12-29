@@ -160,7 +160,7 @@ class _FilaAviso extends StatelessWidget {
     if (tipo.startsWith('identidad_')) return Icons.verified_user_rounded;
     if (tipo.startsWith('completar_')) return Icons.assignment_ind_rounded;
     if (tipo == 'membresia_activada') return Icons.verified_rounded;
-    if (tipo == 'nueva_solicitud' || tipo.startsWith('trip')) {
+    if (tipo == 'nueva_solicitud' || tipo.contains('viaje')) {
       return Icons.local_taxi_rounded;
     }
     return Icons.notifications_rounded;

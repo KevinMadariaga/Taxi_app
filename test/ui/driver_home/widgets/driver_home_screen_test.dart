@@ -364,6 +364,123 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
+  group('al conectarse se explica la ubicación en segundo plano', () {
+    Future<(FakeUserRepository, FakeLocationRepository)> open(
+      WidgetTester tester, {
+      required bool granted,
+      bool connected = false,
+    }) async {
+      final users = FakeUserRepository();
+      final location = FakeLocationRepository(gps: const Coordinates(10, 10))
+        ..backgroundGranted = granted;
+      await pumpHome(tester, users: users, location: location);
+      await tester.pump();
+      users.emitDriver(
+        DriverProfile(
+          id: 'c1',
+          name: 'Ana',
+          isConnected: connected,
+          rating: 5,
+          ratingCount: 1,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 750));
+      await tester.pump(const Duration(milliseconds: 750));
+      return (users, location);
+    }
+
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+    }
+
+    void toggle(WidgetTester tester) => tester
+        .widget<DriverSheet>(find.byType(DriverSheet))
+        .onToggleConnection();
+
+    final notice = find.text('Ubicación en segundo plano');
+
+    testWidgets('primero el aviso; al activarla pide el permiso y se conecta', (
+      tester,
+    ) async {
+      final (users, location) = await open(tester, granted: false);
+      await tester.tap(find.text('Conectarme'));
+      await settle(tester);
+      expect(notice, findsOneWidget);
+      expect(find.textContaining('app está cerrada'), findsOneWidget);
+      // Nada antes de que responda.
+      expect(location.backgroundGranted, isFalse);
+      expect(users.driverCalls, isEmpty);
+
+      await tester.tap(find.text('Activar ubicación'));
+      await settle(tester);
+      expect(location.backgroundGranted, isTrue);
+      expect(users.driverCalls, ['conectar']);
+    });
+
+    testWidgets('"Recordar más tarde": no pide el permiso y se conecta', (
+      tester,
+    ) async {
+      final (users, location) = await open(tester, granted: false);
+      await tester.tap(find.text('Conectarme'));
+      await settle(tester);
+      await tester.tap(find.text('Recordar más tarde'));
+      await settle(tester);
+      expect(location.backgroundGranted, isFalse);
+      expect(users.driverCalls, ['conectar']);
+
+      // La próxima vez no se repite.
+      toggle(tester);
+      await settle(tester);
+      expect(notice, findsNothing);
+      expect(users.driverCalls, ['conectar', 'conectar']);
+    });
+
+    testWidgets('dos toques seguidos: conecta una sola vez', (tester) async {
+      final (users, _) = await open(tester, granted: false);
+      toggle(tester);
+      toggle(tester);
+      await settle(tester);
+      expect(notice, findsOneWidget);
+      expect(users.driverCalls, isEmpty);
+      await tester.tap(find.text('Recordar más tarde'));
+      await settle(tester);
+      expect(users.driverCalls, ['conectar']);
+    });
+
+    testWidgets('había negado la ubicación: pide primero la normal', (
+      tester,
+    ) async {
+      final (users, location) = await open(tester, granted: false);
+      location.permissionGranted = false;
+      await tester.tap(find.text('Conectarme'));
+      await settle(tester);
+      await tester.tap(find.text('Activar ubicación'));
+      await settle(tester);
+      expect(location.permissionGranted, isTrue);
+      expect(location.backgroundGranted, isTrue);
+      expect(users.driverCalls, ['conectar']);
+    });
+
+    testWidgets('con el permiso dado no sale', (tester) async {
+      final (users, _) = await open(tester, granted: true);
+      toggle(tester);
+      await settle(tester);
+      expect(notice, findsNothing);
+      expect(users.driverCalls, ['conectar']);
+    });
+
+    testWidgets('al desconectarse no sale', (tester) async {
+      final (users, _) = await open(tester, granted: false, connected: true);
+      toggle(tester);
+      await settle(tester);
+      expect(notice, findsNothing);
+      expect(users.driverCalls, ['desconectar']);
+    });
+  });
+
   testWidgets(
     'aceptar y un viaje asignado a la vez: una sola pregunta del permiso',
     (tester) async {

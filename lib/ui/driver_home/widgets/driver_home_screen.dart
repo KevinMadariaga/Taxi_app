@@ -304,8 +304,9 @@ class _DriverHomeViewState extends State<_DriverHomeView>
     return true;
   }
 
-  /// Permiso "siempre": se pide recién al tomar un viaje, que es cuando hace
-  /// falta.
+  /// Permiso "siempre": se pide la primera vez que se conecta, para que el aviso se vea sin
+  /// esperar una solicitud (Google Play lo exige a la vista), y es obligatorio
+  /// al tomar un viaje.
   ///
   /// Una sola pregunta a la vez: si "Aceptar" y un viaje asignado la piden
   /// juntos, los dos esperan la misma en vez de apilar avisos.
@@ -316,7 +317,11 @@ class _DriverHomeViewState extends State<_DriverHomeView>
   Future<bool> _askBackgroundLocation() async {
     if (await _vm.hasBackgroundPermission()) return true;
     if (!mounted || !await explainBackgroundLocation(context)) return false;
-    if (await _vm.requestBackgroundPermission()) return true;
+    // Android no concede "siempre" sin la normal.
+    final located =
+        await _vm.hasLocationPermission() ||
+        await _vm.requestLocationPermission();
+    if (located && await _vm.requestBackgroundPermission()) return true;
     if (mounted && await askToOpenLocationSettings(context)) {
       await _vm.openAppSettings();
     }
@@ -384,7 +389,32 @@ class _DriverHomeViewState extends State<_DriverHomeView>
 
   // ── Acciones ─────────────────────────────────────────────────────────────
 
+  bool _toggling = false;
+
   Future<void> _toggleConnection() async {
+    // Un segundo toque mientras se pregunta el permiso lo desconectaría.
+    if (_toggling) return;
+    _toggling = true;
+    try {
+      await _changeConnection();
+    } finally {
+      _toggling = false;
+    }
+  }
+
+  Future<void> _changeConnection() async {
+    final wasConnected = _vm.isConnected;
+    // Si dice que no, se conecta igual: al aceptar un viaje se vuelve a pedir.
+    if (!wasConnected && !await _vm.hasBackgroundPermission()) {
+      if (await _vm.takeBackgroundNotice()) {
+        await _ensureBackgroundLocation();
+      } else if (!await _vm.hasLocationPermission()) {
+        await _ensureLocation();
+      }
+      // Mientras se preguntaba pudo entrar un viaje.
+      if (!mounted || _enteringTrip) return;
+    }
+    if (_vm.isConnected != wasConnected) return;
     await _vm.toggleConnection.execute();
     if (_vm.toggleConnection.result case Error(:final error)) _snack('$error');
   }

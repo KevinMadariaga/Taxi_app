@@ -7,6 +7,20 @@ import 'package:taxi_app/core/utils/notificacion_clave.dart';
 /// conductor, el id con el que se muestra tiene que ser el mismo con el que
 /// se cancela. Qué avisos retirar lo prueba `driver_home_view_model_test`.
 void main() {
+  test('a la campana solo va la cancelación que se borra de la bandeja', () {
+    Map<String, dynamic> push(String estado, {bool efimera = true}) => {
+      'type': 'trip_status_change',
+      'estado': estado,
+      if (efimera) 'efimera': '1',
+    };
+    expect(inboxTypeFor(push('cancelado')), 'viaje_cancelado');
+    expect(inboxTypeFor(push('completado')), 'trip_status_change');
+    expect(
+      inboxTypeFor(push('cancelado', efimera: false)),
+      'trip_status_change',
+    );
+  });
+
   group('notificationIdFor', () {
     test('usa el notifId que manda el backend', () {
       final id = notificationIdFor({

@@ -261,6 +261,23 @@ test("revisión resuelta con un ajuste: al aceptar otra no reaparece ni deja otr
   assert.equal((await db.doc("conductores_estado/con/movimientos/revision_vieja").get()).exists, false);
 });
 
+test("ajustarSaldo repetido con el mismo id se aplica una vez; con otro o sin id, otra", async () => {
+  await sembrar("con", { saldo: 1000 });
+  await db.doc("usuarios/adm").set({ rol: "admin" });
+  const datos = { conductorId: "con", monto: 10000, motivo: "Recarga en efectivo", ajusteId: "a1" };
+  const saldo = async () => (await db.doc("conductores_estado/con").get()).data().saldo;
+
+  const [uno, dos] = await Promise.all([ajustarSaldo(db, "adm", datos), ajustarSaldo(db, "adm", datos)]);
+  assert.deepEqual(uno, { saldo: 11000, monto: 10000 });
+  assert.deepEqual(dos, uno);
+  assert.equal(await saldo(), 11000);
+  await assert.rejects(ajustarSaldo(db, "con", datos), { code: "permission-denied" });
+
+  await ajustarSaldo(db, "adm", { ...datos, ajusteId: "a2" });
+  await ajustarSaldo(db, "adm", { ...datos, ajusteId: undefined });
+  assert.equal(await saldo(), 31000);
+});
+
 test("revisión resuelta antes de este arreglo (carreraActiva sin soltar): no se vuelve a abrir", async () => {
   await sembrar("con", {
     saldo: 2500,

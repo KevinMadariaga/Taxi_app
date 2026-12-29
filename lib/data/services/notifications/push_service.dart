@@ -44,6 +44,12 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   if (message.notification != null) {
     final aviso = AvisoPush.desdeDatos(data);
     if (aviso.esEventoUnico) await ShownEventsStore.claim(aviso.claveEvento);
+    // La dibuja el sistema, para que salga aunque este handler no corra; aquí
+    // solo se borra.
+    if (isEphemeral(data)) {
+      await Future<void>.delayed(ephemeralLife);
+      await _withdraw(data);
+    }
     return;
   }
 
@@ -74,6 +80,24 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   }
 }
 
+/// El servidor pide que salga y se borre solo de la bandeja (`esEfimera` en
+/// `functions/notificaciones.js`).
+@visibleForTesting
+bool isEphemeral(Map<String, dynamic> data) => data['efimera'] == '1';
+
+/// Corto: en segundo plano los push se atienden de a uno, y mientras tanto una
+/// solicitud nueva espera. iOS además da solo unos 25 s.
+@visibleForTesting
+const Duration ephemeralLife = Duration(seconds: 5);
+
+/// Con qué tipo queda en la campana: del viaje, solo la cancelación que se
+/// borra de la bandeja.
+@visibleForTesting
+String inboxTypeFor(Map<String, dynamic> data) =>
+    isEphemeral(data) && data['estado'] != SolicitudEstado.completado
+    ? NotificationInboxService.tripCancelledType
+    : '${data['type'] ?? ''}';
+
 /// Lleva el push a la campana. Desde cualquier isolate; el mismo mensaje
 /// visto dos veces (al llegar y al tocarlo) no se duplica.
 Future<void> saveToInbox(RemoteMessage message) async {
@@ -86,7 +110,7 @@ Future<void> saveToInbox(RemoteMessage message) async {
               '${message.sentTime?.millisecondsSinceEpoch}',
       title: message.notification?.title ?? '${data['title'] ?? ''}',
       body: message.notification?.body ?? '${data['body'] ?? ''}',
-      type: '${data['type'] ?? ''}',
+      type: inboxTypeFor(data),
       entity: '${data['promocionId'] ?? ''}',
       date: message.sentTime,
     );
@@ -130,16 +154,20 @@ String? payloadFor(Map<String, dynamic> data) {
   return solicitudId.isEmpty ? null : solicitudId;
 }
 
-/// Si [data] es un push de retirada, cancela la notificación y devuelve true.
-Future<bool> _handleWithdrawal(Map<String, dynamic> data) async {
-  if (data['type'] != 'retirar_notificacion') return false;
+Future<void> _withdraw(Map<String, dynamic> data) {
   final clave = '${data['notifClave'] ?? ''}';
-  await LocalNotificationsService.instance.cancel(
+  return LocalNotificationsService.instance.cancel(
     notificationIdFor(data),
     // El `tag` es lo que borra las que dibujó el SISTEMA desde un push (id 0
     // + tag del collapseKey); el id solo alcanza para las que dibujó la app.
     tag: clave.isEmpty ? null : clave,
   );
+}
+
+/// Si [data] es un push de retirada, cancela la notificación y devuelve true.
+Future<bool> _handleWithdrawal(Map<String, dynamic> data) async {
+  if (data['type'] != 'retirar_notificacion') return false;
+  await _withdraw(data);
   final clienteId = '${data['clienteId'] ?? ''}';
   if (clienteId.isNotEmpty) {
     await ShownRequestsStore.forget([clienteId]);
@@ -866,11 +894,17 @@ class PushService {
     if (canal != null) {
       // Con la app abierta suena una vez: el conductor ya ve la solicitud.
       final propia = isOwnCancelledSearch(message.data);
+      final efimera = isEphemeral(message.data);
+      if (efimera) unawaited(_withdraw(message.data));
       LocalNotificationsService.instance.showNotification(
         id: propia
             ? LocalNotificationsService.searchCancelledNotificationId
             : notificationIdFor(message.data),
-        dismissAfter: propia ? const Duration(seconds: 6) : null,
+        dismissAfter: propia
+            ? const Duration(seconds: 6)
+            : efimera
+            ? ephemeralLife
+            : null,
         title: title,
         body: body,
         channelId: canal.id,

@@ -96,6 +96,18 @@ class SessionRepositoryLocal implements SessionRepository {
   }
 
   @override
+  Future<bool> takeBackgroundNotice(String uid) async {
+    try {
+      if (await _cache.readBackgroundNoticeShown(uid)) return false;
+      await _cache.writeBackgroundNoticeShown(uid);
+      return true;
+    } catch (e, st) {
+      ErrorReporter.report(e, st, reason: 'session_repository_local');
+      return false;
+    }
+  }
+
+  @override
   Future<bool> takeIdentityHint(String uid) async {
     try {
       if (await _cache.readIdentityHintShown(uid)) return false;
