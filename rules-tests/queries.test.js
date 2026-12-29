@@ -93,6 +93,20 @@ describe('queries del conductor', () => {
     );
   });
 
+  // TripFirestoreService.watchHistory acotado: por fecha (conductor) o los más
+  // recientes (cliente), y aparte los cancelados en ruta.
+  for (const [campo, uid] of [['conductor.id', CONDUCTOR], ['cliente.id', CLIENTE]]) {
+    test(`historial acotado: ${campo} == propio`, async () => {
+      const mias = como(env, uid).collection('solicitudes').where(campo, '==', uid);
+      const completadas = mias
+        .where('estado', 'in', ['completado', 'completada', 'finalizado'])
+        .orderBy('completedAt', 'desc');
+      await assertSucceeds(completadas.limit(30).get());
+      await assertSucceeds(completadas.where('completedAt', '>=', new Date(0)).get());
+      await assertSucceeds(mias.where('canceladaEnRuta', '==', true).get());
+    });
+  }
+
   // Hay conductores en producción marcados solo con el campo legacy
   // `tipoUsuario` y sin `rol` — el propio código los reconoce así
   // (`initial_screen_resolver.dart:148-158`). Con `isConductorRole()`

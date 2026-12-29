@@ -111,6 +111,8 @@ class DriverTripViewModel extends ChangeNotifier {
 
   StreamSubscription<Trip>? _tripSub;
   StreamSubscription<DriverProfile>? _profileSub;
+  StreamSubscription<Coordinates>? _positionSub;
+  LatLng? _position;
   DriverProfile? _profile;
   String? _lastStatus;
   String? _lastPayment;
@@ -128,7 +130,9 @@ class DriverTripViewModel extends ChangeNotifier {
   /// Con el pasajero a bordo, hacia el destino.
   bool get onBoard => status == SolicitudEstado.enRuta;
 
-  LatLng? get driverPosition => trip?.driver.position?.latLng;
+  /// La del GPS de este teléfono: la del viaje se guarda cada tanto y
+  /// solo sirve hasta que llegue el primer punto.
+  LatLng? get driverPosition => _position ?? trip?.driver.position?.latLng;
   LatLng? get target =>
       (onBoard ? trip?.destination : trip?.client.position)?.latLng;
 
@@ -219,6 +223,7 @@ class DriverTripViewModel extends ChangeNotifier {
           onError: (Object e, StackTrace st) =>
               ErrorReporter.report(e, st, reason: 'driver_trip: perfil'),
         );
+    _positionSub = _tracking.positions.listen(_onPosition);
     chat.addListener(_notify);
     chat.init();
 
@@ -238,14 +243,6 @@ class DriverTripViewModel extends ChangeNotifier {
     if (await _tracking.start() case Error(:final error)) {
       _fail('No se pudo compartir tu ubicación. $error');
     }
-  }
-
-  /// Hacia el destino van juntos: el cliente ve el mapa con la app abierta, así
-  /// que solo se envía con la app a la vista (menos escrituras).
-  Future<void> _stopBackgroundTracking() async {
-    await _tracking.stop();
-    if (_inBackground || _disposed) return;
-    await _tracking.start(background: false);
   }
 
   /// El cliente solo puede leer la copia de la solicitud: si el conductor
@@ -273,9 +270,7 @@ class DriverTripViewModel extends ChangeNotifier {
       wait.sync(incoming.waitingSince);
     }
     _checkPayment(incoming);
-    final from = driverPosition;
-    final to = target;
-    if (from != null && to != null) leg.measure(from, to);
+    _measure();
 
     _onStatus(incoming.status);
     if (shouldExit || SolicitudEstado.isTerminal(incoming.status)) {
@@ -285,6 +280,20 @@ class DriverTripViewModel extends ChangeNotifier {
     }
     _notify();
     if (!shouldExit) unawaited(_traceRoute());
+  }
+
+  void _onPosition(Coordinates position) {
+    if (shouldExit) return;
+    _position = position.latLng;
+    _measure();
+    _notify();
+    unawaited(_traceRoute());
+  }
+
+  void _measure() {
+    final from = driverPosition;
+    final to = target;
+    if (from != null && to != null) leg.measure(from, to);
   }
 
   void _onTripError(Object error, StackTrace st) {
@@ -347,7 +356,7 @@ class DriverTripViewModel extends ChangeNotifier {
       case SolicitudEstado.enRuta:
         wait.close();
         leg.reset();
-        unawaited(_stopBackgroundTracking());
+        unawaited(_tracking.start(onBoard: true));
       case SolicitudEstado.enEspera:
         wait.start(trip?.waitingSince);
       case SolicitudEstado.enCamino:
@@ -409,6 +418,8 @@ class DriverTripViewModel extends ChangeNotifier {
     if (arrivalReported) return const Result.ok(null);
     final result = await _trips.reportArrival(tripId);
     arrivalReported = result is Ok;
+    // Si no, el cliente lee "llegó" con el vehículo donde iba hace un rato.
+    if (arrivalReported) unawaited(_tracking.sendCurrent());
     return _orFail(result, 'No se pudo reportar la llegada.');
   }
 
@@ -480,12 +491,9 @@ class DriverTripViewModel extends ChangeNotifier {
 
   // ── Segundo plano ──────────────────────────────────────────────────────
 
-  /// Hacia la recogida el GPS sigue con la pantalla bloqueada: el cliente está
-  /// esperando. Hacia el destino se apaga hasta volver a la app.
-  void onPaused() {
-    _inBackground = true;
-    if (onBoard) unawaited(_tracking.stop());
-  }
+  /// El GPS sigue con la pantalla bloqueada hasta terminar el viaje: mueve el
+  /// mapa del cliente en la recogida y la barra de su pantalla bloqueada en ruta.
+  void onPaused() => _inBackground = true;
 
   Future<void> onResumed() async {
     _inBackground = false;
@@ -493,10 +501,14 @@ class DriverTripViewModel extends ChangeNotifier {
     if (status == SolicitudEstado.enEspera) wait.sync(trip?.waitingSince);
     _notify();
     if (!canCancel) return;
-    // Hacia la recogida, el sistema pudo haberlo cerrado para ahorrar memoria.
-    await _tracking.start(background: !onBoard);
+    // El sistema pudo haberlo cerrado para ahorrar memoria.
+    // Al encenderse ya envía el punto de esta apertura.
+    if (_tracking.active) {
+      await _tracking.sendCurrent();
+    } else {
+      await _tracking.start(onBoard: onBoard);
+    }
     if (_disposed) return;
-    await _tracking.sendCurrent();
     await _traceRoute();
   }
 
@@ -519,6 +531,7 @@ class DriverTripViewModel extends ChangeNotifier {
     _disposed = true;
     _tripSub?.cancel();
     _profileSub?.cancel();
+    _positionSub?.cancel();
     reportArrival.removeListener(_notify);
     finish.removeListener(_notify);
     cancel.removeListener(_notify);

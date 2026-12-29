@@ -2,7 +2,7 @@
 //  RideLiveActivityLiveActivity.swift
 //  RideLiveActivity
 //
-//  Llegada del conductor en la pantalla de bloqueo y la Dynamic Island del
+//  Llegada del conductor, y luego el avance hasta el destino, en la pantalla de bloqueo y la Dynamic Island del
 //  cliente (diseño A). La crea y actualiza `LiveArrivalService` (Dart) y, con
 //  la app dormida, la función `onLlegadaEnVivo` por push.
 //
@@ -70,7 +70,9 @@ private struct Arrival {
     var shortEta: String {
         if arrived { return "Llegó" }
         let first = title.components(separatedBy: " · ").first ?? title
-        return first.replacingOccurrences(of: "Llega en ", with: "")
+        return first
+            .replacingOccurrences(of: "Llegas en ", with: "")
+            .replacingOccurrences(of: "Llega en ", with: "")
     }
 }
 
@@ -138,7 +140,7 @@ private struct ArrowMarker: View {
     }
 }
 
-/// Barra ámbar con la flecha avanzando hacia el punto de recogida.
+/// Barra ámbar con la flecha avanzando hacia la recogida o el destino.
 private struct ArrivalBar: View {
     let progress: Double
 
@@ -162,7 +164,7 @@ private struct ArrivalBar: View {
             .frame(height: geo.size.height)
         }
         .frame(height: 30)
-        .accessibilityLabel(Text("Avance del conductor"))
+        .accessibilityLabel(Text("Avance del viaje"))
         .accessibilityValue(Text("\(Int(progress * 100)) por ciento"))
     }
 }

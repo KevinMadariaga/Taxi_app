@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:taxi_app/data/repositories/location/location_repository.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 
@@ -36,6 +38,12 @@ class FakeLocationRepository implements LocationRepository {
     gpsRequests++;
     return gps;
   }
+
+  /// Puntos que emite [watchPosition].
+  final moves = StreamController<Coordinates>.broadcast();
+
+  @override
+  Stream<Coordinates> watchPosition() => moves.stream;
 
   bool backgroundGranted = true;
 

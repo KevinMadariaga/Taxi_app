@@ -633,6 +633,29 @@ service cloud.firestore {
 
       allow delete: if false;
 
+      // Posición del conductor durante el viaje, fuera de la solicitud para
+      // que cada punto no la reescriba. La escribe el asignado.
+      match /vivo/{documento} {
+        function viaje() {
+          return get(/databases/$(database)/documents/solicitudes/$(solicitudId)).data;
+        }
+        function esElConductor(v) {
+          return v.get('conductor', null) is map &&
+            v.conductor.get('id', '') == request.auth.uid;
+        }
+
+        allow read: if isSignedIn() &&
+          (viaje().cliente.id == request.auth.uid || esElConductor(viaje()) ||
+            isAdminRole());
+        allow create, update: if isSignedIn() && documento == 'posicion' &&
+          esElConductor(viaje()) &&
+          viaje().estado in ['asignado', 'en espera', 'en camino', 'en ruta'] &&
+          request.resource.data.keys().hasOnly(['lat', 'lng', 'updatedAt']) &&
+          request.resource.data.lat is number &&
+          request.resource.data.lng is number &&
+          request.resource.data.updatedAt == request.time;
+      }
+
       match /mensajes/{mensajeId} {
         function solicitudPadre() {
           return get(/databases/$(database)/documents/solicitudes/$(solicitudId)).data;

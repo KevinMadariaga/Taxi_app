@@ -54,9 +54,18 @@ class FakeTripRepository implements TripRepository {
   /// Viajes completados; con [fail] la lectura falla.
   TripHistory history = const TripHistory([], isComplete: true);
 
+  /// Desde cuándo se pidió el historial, cada vez.
+  final historyRequests = <DateTime?>[];
+
   @override
-  Stream<TripHistory> watchHistory(String userId, {required bool asDriver}) =>
-      fail ? Stream.error(Exception('sin red')) : Stream.value(history);
+  Stream<TripHistory> watchHistory(
+    String userId, {
+    required bool asDriver,
+    DateTime? since,
+  }) {
+    historyRequests.add(since);
+    return fail ? Stream.error(Exception('sin red')) : Stream.value(history);
+  }
 
   List<LiveTrip> live = [];
 

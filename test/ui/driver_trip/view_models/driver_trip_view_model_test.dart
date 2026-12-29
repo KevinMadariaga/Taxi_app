@@ -108,21 +108,16 @@ void main() {
       expect(alerts.openScreens, isEmpty);
     });
 
-    test('hacia el destino solo envía con la app abierta', () async {
+    test('hacia el destino sigue en segundo plano, sin reiniciar el GPS y a '
+        'otro ritmo', () async {
       await emit(_trip(SolicitudEstado.enCamino));
-      expect(tracking.background, isTrue);
-
-      await emit(_trip(SolicitudEstado.enRuta));
-      expect(tracking.active, isTrue);
-      expect(tracking.background, isFalse);
+      expect(tracking.onBoard, isFalse);
 
       vm.onPaused();
-      await pumpEventQueue();
-      expect(tracking.active, isFalse);
-
-      await vm.onResumed();
+      await emit(_trip(SolicitudEstado.enRuta));
       expect(tracking.active, isTrue);
-      expect(tracking.background, isFalse);
+      expect(tracking.stops, 0);
+      expect(tracking.onBoard, isTrue);
     });
 
     test('si el sistema lo apagó, al volver se enciende', () async {
@@ -130,6 +125,30 @@ void main() {
       tracking.active = false;
       await vm.onResumed();
       expect(tracking.active, isTrue);
+      expect(tracking.currentSent, 0, reason: 'encenderlo ya envía uno');
+    });
+
+    test('si seguía encendido, abrir la app envía un punto', () async {
+      await emit(_trip(SolicitudEstado.asignado));
+      await vm.onResumed();
+      expect(tracking.currentSent, 1);
+    });
+
+    test('su mapa sigue al teléfono, no a lo guardado en el viaje', () async {
+      await emit(_trip(SolicitudEstado.asignado));
+      expect(vm.canReportArrival, isFalse);
+      tracking.gps.add(_pickup);
+      await pumpEventQueue();
+      expect(vm.driverPosition, _pickup.latLng);
+      expect(vm.canReportArrival, isTrue);
+
+      // Un cambio del viaje trae la posición vieja: no lo devuelve.
+      await emit(_trip(SolicitudEstado.asignado));
+      expect(vm.driverPosition, _pickup.latLng);
+    });
+
+    test('al llegar envía su posición', () async {
+      await vm.reportArrival.execute();
       expect(tracking.currentSent, 1);
     });
 

@@ -7,6 +7,7 @@ import 'package:taxi_app/domain/models/trip.dart';
 import 'package:taxi_app/ui/core/completed_trips_view_model.dart';
 import 'package:taxi_app/ui/core/widgets/app_button.dart';
 import 'package:taxi_app/ui/core/widgets/completed_trips_body.dart';
+import 'package:taxi_app/ui/core/widgets/paged_list.dart';
 import 'package:taxi_app/ui/core/widgets/stars.dart';
 import 'package:taxi_app/ui/core/widgets/trip_details_sheet.dart';
 import 'package:taxi_app/ui/driver_earnings/widgets/driver_earnings_screen.dart';
@@ -71,7 +72,8 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _vm,
     builder: (context, _) {
-      final none = _vm.trips?.isEmpty ?? false;
+      // Sin viajes esta semana puede tener más viejos: conserva los filtros.
+      final none = (_vm.trips?.isEmpty ?? false) && !_vm.isBounded;
       return Scaffold(
         backgroundColor: context.palette.background,
         appBar: appBarNeutra(context, titulo: 'Historial de viajes'),
@@ -86,6 +88,11 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
         body: CompletedTripsBody(
           vm: _vm,
           loading: const TripHistorySkeleton(),
+          // Sin red puede no haber nada de esta semana en el teléfono, pero sí
+          // viajes más viejos en "Todos".
+          errorHeader: _vm.isBounded
+              ? _RangeChips(range: _vm.range, onChanged: _vm.setRange)
+              : null,
           empty: none
               ? EmptyTrips(
                   icon: Icons.history_rounded,
@@ -105,15 +112,15 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
     final trips = _vm.visibleTrips;
     return CustomScrollView(
       slivers: [
-        if (widget.asDriver)
-          SliverToBoxAdapter(
-            child: Column(
-              children: [
-                _RangeChips(range: _vm.range, onChanged: _vm.setRange),
-                _Summary(trips),
-              ],
-            ),
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _RangeChips(range: _vm.range, onChanged: _vm.setRange),
+              if (widget.asDriver) _Summary(trips),
+            ],
           ),
+        ),
         if (trips.isEmpty)
           SliverToBoxAdapter(
             child: EmptyTrips(
@@ -133,19 +140,30 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
             12,
             MediaQuery.paddingOf(context).bottom + (widget.asDriver ? 90 : 24),
           ),
-          sliver: SliverList.builder(
-            itemCount: trips.length,
-            itemBuilder: (_, i) => TripHistoryCard(
-              key: ValueKey(trips[i].id),
-              trip: trips[i],
-              destination: _vm.destinationOf,
-              onTap: () => _openDetails(trips[i]),
-            ),
-          ),
+          sliver: widget.asDriver
+              ? SliverList.builder(
+                  itemCount: trips.length,
+                  itemBuilder: (_, i) => _card(trips[i]),
+                )
+              : SliverToBoxAdapter(
+                  child: PagedList(
+                    count: trips.length,
+                    filter: _vm.range,
+                    boxed: false,
+                    builder: (_, i) => _card(trips[i]),
+                  ),
+                ),
         ),
       ],
     );
   }
+
+  Widget _card(Trip trip) => TripHistoryCard(
+    key: ValueKey(trip.id),
+    trip: trip,
+    destination: _vm.destinationOf,
+    onTap: () => _openDetails(trip),
+  );
 }
 
 class _RatingFooter extends StatelessWidget {

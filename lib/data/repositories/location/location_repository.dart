@@ -17,6 +17,10 @@ abstract class LocationRepository {
   /// Pide permiso si hace falta. `null` sin permiso o sin respuesta del GPS.
   Future<Coordinates?> currentPosition();
 
+  /// Cada punto del GPS mientras la app está abierta. No pide el permiso: sin
+  /// él no emite nada.
+  Stream<Coordinates> watchPosition();
+
   /// Como [currentPosition], pero para el conductor: además revisa si el
   /// teléfono está simulando la ubicación.
   Future<Coordinates?> currentDriverPosition();

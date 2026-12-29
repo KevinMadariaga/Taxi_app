@@ -13,8 +13,7 @@ Memoria entre sesiones, máximo ~50 líneas (resume o elimina lo que ya no aport
   autorización vale en los dos modos, la nota del cliente sale tras el globo.
   2026-12-25 (respuestas 32 a 34): el registro con tarjeta se aprueba también en modo cliente;
   el panel decide primero la identidad y luego el registro; rechazarlo borra solo lo que falla. Falta T10 y T15 (manual).
-- ☐ 003 (primera carrera gratis): solo spec. Por publicar o probar: índices `cliente.id`/`conductor.id
-  + estado + completedAt`; llegada en vivo (iPhone: `RideLiveActivity` y App Group en Xcode);
+- ☐ 003 (primera carrera gratis): solo spec. Por publicar o probar: llegada en vivo (iPhone: `RideLiveActivity` y App Group en Xcode);
   penalización del 10 %; GPS con pantalla apagada.
 
 ## Publicar 001+002 (plan 001, sección 14.8; "Activar comisión" no se deshace)
@@ -65,9 +64,17 @@ validación a clientes" y "Terminar membresías"; "Activar comisión" queda para
   arriba. "¿Qué opinas de Ride?" cada 5 viajes. La conciliación mira también las recargas rechazadas de 72 h.
 - Contraoferta sin `pagos` (la solicitud abierta la leen otros conductores): entran al aceptarla, con el vehículo del
   perfil. Con "Exigir tarjeta" o la comisión, las reglas no dejan cambiar placa, foto ni modelo en el viaje.
+- GPS del viaje (2026-12-29, sin publicar): todo en `solicitudes/{id}/vivo/posicion` si el viaje tiene `gpsVivo` (lo pone
+  el cliente al pedirlo); si no, en `conductor.*`. Hacia la recogida, un envío cada 30 s (`sendInterval`) y `DriverMovement`
+  anima entre puntos; en ruta, cada 60 s y en segundo plano (`onBoardSendInterval`), solo para la barra de la pantalla
+  bloqueada: con la app abierta, el mapa del cliente usa el GPS de su teléfono si va en el vehículo (a 700 m). Con
+  un cliente de versión vieja, el ritmo de antes. El mapa del conductor usa su GPS. Reglas y `onPosicionConductor` ("está cerca") antes que la app.
+- Cambios de `solicitudes` (desplegado 2026-12-29): un solo disparador, `onSolicitudActualizada`; las tareas se
+  registran con `alCambiarSolicitud`. Los 9 viejos ya se
+  borraron: seguían activos y `onLlegadaEnVivo` cerraba la tarjeta del iPhone al subir.
 - Calificaciones: solo sobre un viaje `completado`, una vez. El promedio del conductor lo escribe solo
   `onCalificacionRegistrada`; las reglas cierran el perfil y la copia del viaje, y solo el asignado termina el viaje.
-- Remote Config en el legacy `core/services/`. Calificar es obligatorio. GPS en segundo plano solo hasta recoger.
+- Remote Config en el legacy `core/services/`. Calificar es obligatorio. GPS en segundo plano hasta terminar el viaje.
 
 ## Aprendizajes y errores a evitar
 - Casos de uso dependen de repositorios, nunca de services ni de UI (`arquitectura_capas_test`).

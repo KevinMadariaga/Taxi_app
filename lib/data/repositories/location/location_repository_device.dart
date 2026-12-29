@@ -37,6 +37,16 @@ class LocationRepositoryDevice implements LocationRepository {
       _safe(_service.currentPosition, null);
 
   @override
+  Stream<Coordinates> watchPosition() => _watch().handleError(
+    (Object e, StackTrace st) =>
+        ErrorReporter.report(e, st, reason: 'location: seguir posición'),
+  );
+
+  Stream<Coordinates> _watch() async* {
+    if (await hasPermission()) yield* _service.watchPosition();
+  }
+
+  @override
   Future<Coordinates?> currentDriverPosition() =>
       _safe(_service.currentDriverPosition, null);
 

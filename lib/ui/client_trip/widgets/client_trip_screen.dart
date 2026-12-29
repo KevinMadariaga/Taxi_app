@@ -56,6 +56,7 @@ class _ClientTripScreenState extends State<ClientTripScreen>
       alerts: context.read(),
       externalApps: context.read(),
       penalties: context.read(),
+      location: context.read(),
       chat: TripChatViewModel(
         tripId: widget.tripId,
         currentUserId: widget.currentUserId,

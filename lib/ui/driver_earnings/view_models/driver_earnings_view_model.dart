@@ -46,6 +46,13 @@ class DriverEarningsViewModel extends CompletedTripsViewModel {
 
   DateTime get today => dateOnly(colombiaTime(_now()));
 
+  /// Solo se ve este año; su primera semana puede empezar en diciembre.
+  @override
+  DateTime? get since {
+    final first = DateTime(today.year);
+    return fromColombiaTime(_plusDays(first, 1 - first.weekday));
+  }
+
   EarningsPeriod _period = EarningsPeriod.day;
   EarningsPeriod get period => _period;
 

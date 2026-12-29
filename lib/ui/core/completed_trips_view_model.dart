@@ -43,13 +43,35 @@ abstract class CompletedTripsViewModel extends ChangeNotifier {
   bool _failed = false;
   bool get failed => _failed;
 
+  /// Desde cuándo basta para abrir la pantalla; `null`, todos.
+  @protected
+  DateTime? get since => null;
+
+  bool _loadsAll = false;
+
+  /// Solo se pidió una parte: que no haya ninguno no significa que nunca haya
+  /// hecho un viaje.
+  bool get isBounded => !_loadsAll && since != null;
+
+  /// Quita los que están: su resumen pasaría por el de todos.
+  void loadAll() {
+    if (!isBounded) return;
+    _loadsAll = true;
+    _trips = null;
+    retry();
+  }
+
   void _listen() {
     if (userId.isEmpty) {
       _failed = true;
       return;
     }
     _subscription = _repository
-        .watchHistory(userId, asDriver: asDriver)
+        .watchHistory(
+          userId,
+          asDriver: asDriver,
+          since: _loadsAll ? null : since,
+        )
         .listen(
           _onHistory,
           onError: (Object e, StackTrace st) {

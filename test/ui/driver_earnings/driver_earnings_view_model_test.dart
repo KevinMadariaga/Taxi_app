@@ -36,6 +36,18 @@ void main() {
     await pumpEventQueue();
   });
 
+  test('lee desde la primera semana del año', () async {
+    final trips = FakeTripRepository();
+    final vm = DriverEarningsViewModel(
+      auth: FakeAuthRepository(currentUserId: 'd1'),
+      trips: trips,
+      now: () => DateTime.utc(2026, 12, 2, 20),
+    );
+    addTearDown(vm.dispose);
+    // El 1 de enero de 2026 es jueves.
+    expect(trips.historyRequests.single, DateTime.utc(2025, 12, 29, 5));
+  });
+
   test('día: total, franjas y mejor hora', () {
     expect(vm.total, (trips: 3, earned: 20000.0));
     expect(vm.inShift(Shift.morning), (trips: 2, earned: 11000.0));

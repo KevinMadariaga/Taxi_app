@@ -16,7 +16,7 @@ import 'map_button_colors.dart';
 /// Mapa en vivo del viaje, el mismo para el cliente y el conductor: el
 /// vehículo, hacia dónde va ahora y el camino que le falta. La cámara mira
 /// del vehículo hacia su destino y lo sigue hasta que el usuario mueve el
-/// mapa; "Centrar mapa" la retoma. Con [centerTarget], el destino se queda
+/// mapa; "Centrar mapa" o el siguiente tramo la retoman. Con [centerTarget], el destino se queda
 /// quieto en el centro y se ve al vehículo acercarse.
 class TripMap extends StatefulWidget {
   const TripMap({
@@ -186,6 +186,8 @@ class _TripMapState extends State<TripMap> {
   void didUpdateWidget(covariant TripMap old) {
     super.didUpdateWidget(old);
     _moveVehicle();
+    // Otro tramo: lo que el usuario movió era para mirar el anterior.
+    if (old.target != widget.target) _following = true;
     if (!_following) return;
     if (old.covered != widget.covered) {
       // Cuando el mapa ya conoce su nuevo margen: la cámara se centra en él.

@@ -6,7 +6,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { initializeApp, getApps } = require("firebase-admin/app");
-const { getFirestore, Timestamp } = require("firebase-admin/firestore");
+const { getFirestore, Firestore, Timestamp } = require("firebase-admin/firestore");
 
 const { aceptar, aceptarOferta, contraofertar, ajustarSaldo } = require("./asignacion");
 const { porConciliar } = require("./wompi");
@@ -75,6 +75,9 @@ const {
   enviarMensaje,
   onCuentaEliminada,
   onNuevaSolicitudCreada,
+  onSolicitudActualizada,
+  onPosicionConductor,
+  purgarSolicitudesCanceladas,
   cancelarSolicitudesBuscandoInactivas,
 } = require("./index");
 if (!getApps().length) initializeApp({ projectId: "demo-ride-asignacion" });
@@ -1376,6 +1379,23 @@ test("nadie la acepta en 3 min: una vez a todos; a los 15 min se cancela igual q
   assert.deepEqual(estados, ["buscando", "buscando", "cancelado"]);
 });
 
+test("aceptada mientras se cancelaban las vencidas: el viaje sigue", async () => {
+  await solicitud("s1", { createdAt: Timestamp.fromMillis(Date.now() - 16 * 60 * 1000) });
+  // La consulta ya la leyó en "buscando"; la aceptan antes de escribir.
+  const original = Firestore.prototype.runTransaction;
+  Firestore.prototype.runTransaction = async function (...args) {
+    Firestore.prototype.runTransaction = original;
+    await db.doc("solicitudes/s1").update({ estado: "asignado" });
+    return original.apply(this, args);
+  };
+  try {
+    await cancelarSolicitudesBuscandoInactivas.run({});
+  } finally {
+    Firestore.prototype.runTransaction = original;
+  }
+  assert.equal((await db.doc("solicitudes/s1").get()).get("estado"), "asignado");
+});
+
 test("una tarjeta suelta avisa a los administradores; con el registro no, ya avisa el registro (004 RF-18)", async () => {
   await sembrarAdministradores();
   await db.doc("usuarios/u").set({ rol: "conductor", nombre: "Alirio", tipoVehiculo: "moto", placa: "ABC12D", vehiculos: { moto: { placa: "ABC12D", foto: "f", modelo: "Pulsar" } } });
@@ -1430,4 +1450,106 @@ test("recordatorios: perfil, 'Ser conductor' y fotos a medias, una vez por esper
   // Enseguida no se repite; al día siguiente, el segundo.
   assert.equal(await enviarRecordatorios(db, enviar), 0);
   assert.equal(await enviarRecordatorios(db, enviar, Date.now() + 24 * 60 * 60 * 1000), 4);
+});
+
+test("onSolicitudActualizada: cada cambio llega a sus tareas, y repetido no avisa ni cuenta dos veces", async () => {
+  const llegar = (antes, despues, id) => onSolicitudActualizada.run({
+    id,
+    time: new Date().toISOString(),
+    params: { solicitudId: "s1" },
+    data: { before: { data: () => antes }, after: { data: () => despues } },
+  });
+  await db.doc("usuarios/cli").set({ fcmToken: "tCli" });
+  await db.doc("usuarios/con").set({ fcmToken: "tCon", nombre: "Ana" });
+  const viaje = (estado, extra = {}) => ({
+    estado,
+    metodoPago: "Efectivo",
+    createdAt: Timestamp.now(),
+    cliente: { id: "cli", ubicacion: { lat: 8, lng: -73 } },
+    conductor: { id: "con", nombre: "Ana", lat: 9, lng: -73 },
+    ...extra,
+  });
+  await db.doc("solicitudes/s1").set(viaje("en ruta"));
+
+  // Medio de pago: al conductor.
+  await llegar(viaje("en ruta"), viaje("en ruta", { metodoPago: "Nequi" }), "e1");
+  assert.equal(pushA("tCon").length, 1);
+  assert.equal(pushA("tCli").length, 0);
+
+  // Completado: aviso al cliente y estadística del día, una vez aunque se repita.
+  const completado = viaje("completado", { completedAt: Timestamp.now() });
+  await llegar(viaje("en ruta"), completado, "e2");
+  // Quitar la barra de la pantalla bloqueada sí se puede repetir: no se ve.
+  const avisosCli = () => pushA("tCli").filter(Boolean).length;
+  const avisos = avisosCli();
+  assert.ok(avisos > 0);
+  await llegar(viaje("en ruta"), completado, "e2");
+  assert.equal(avisosCli(), avisos);
+
+  // Calificación: al promedio del conductor, también una vez.
+  for (let i = 0; i < 2; i++) await llegar(completado, { ...completado, calificacion: 4 }, "e3");
+  const con = (await db.doc("usuarios/con").get()).data();
+  assert.equal(con.calificacionPromedio, 4);
+  assert.equal(con.totalCalificaciones, 1);
+});
+
+test("onPosicionConductor: avisa que está cerca una vez, solo mientras va a recogerlo", async () => {
+  await db.doc("usuarios/cli").set({ fcmToken: "tCli" });
+  const viaje = (estado) => ({
+    estado,
+    cliente: { id: "cli", ubicacion: { lat: 8, lng: -73 } },
+    conductor: { id: "con", nombre: "Ana", lat: 9, lng: -73 },
+  });
+  const mover = (antes, despues) => onPosicionConductor.run({
+    id: "p1",
+    params: { solicitudId: "s1", documento: "posicion" },
+    data: { before: { data: () => antes }, after: { data: () => despues } },
+  });
+  const tipos = () => pushes.filter((m) => m.token === "tCli").map((m) => m.data.type);
+  const lejos = { lat: 8.5, lng: -73 }, cerca = { lat: 8.0005, lng: -73 };
+
+  await db.doc("solicitudes/s1").set(viaje("en ruta"));
+  await mover(lejos, cerca);
+  assert.deepEqual(tipos(), []);
+
+  await db.doc("solicitudes/s1").set(viaje("asignado"));
+  await mover(undefined, lejos);
+  assert.deepEqual(tipos(), ["llegada_en_vivo"]);
+  await mover(lejos, cerca);
+  await mover(cerca, { lat: 8.0001, lng: -73 });
+  assert.equal(tipos().filter((t) => t === "conductor_cerca").length, 1);
+
+  // En ruta: la barra hasta el destino, sin repetir "está cerca" ni pasar de una por minuto.
+  pushes.length = 0;
+  await db.doc("solicitudes/s1").set({ ...viaje("en ruta"), destino: { lat: 8.1, lng: -73, direccion: "Terminal" } });
+  await mover(cerca, { lat: 8.05, lng: -73 });
+  await mover({ lat: 8.05, lng: -73 }, { lat: 8.06, lng: -73 });
+  assert.deepEqual(tipos(), ["llegada_en_vivo"]);
+  assert.match(pushes[0].data.title, /^Llegas en \d+ min/);
+  assert.equal(pushes[0].data.body, "Terminal");
+  assert.equal(pushes[0].data.progreso, "50");
+
+  // Una posición atendida cuando el viaje ya terminó no vuelve a poner la barra.
+  await db.doc("llegadas_en_vivo/s1").delete();
+  await db.doc("solicitudes/s1").update({ estado: "completado" });
+  pushes.length = 0;
+  const enRuta = (lat) => ({ ...viaje("en ruta"), destino: { lat: 8.1, lng: -73 }, conductor: { id: "con", lat, lng: -73 } });
+  await onSolicitudActualizada.run({
+    id: "tarde",
+    params: { solicitudId: "s1" },
+    data: { before: { data: () => enRuta(8.05) }, after: { data: () => enRuta(8.09) } },
+  });
+  assert.deepEqual(tipos(), []);
+  assert.equal((await db.doc("llegadas_en_vivo/s1").get()).exists, false);
+
+  // Al purgar la solicitud no queda nada, y el borrado no la dispara.
+  await mover(cerca, undefined);
+});
+
+test("purgar una cancelada borra también la posición del conductor", async () => {
+  await db.doc("solicitudes/s1").set({ estado: "cancelado", cancelledAt: Timestamp.fromMillis(Date.now() - 48 * 60 * 60 * 1000) });
+  await db.doc("solicitudes/s1/vivo/posicion").set({ lat: 8, lng: -73 });
+  await purgarSolicitudesCanceladas.run({});
+  assert.equal((await db.doc("solicitudes/s1").get()).exists, false);
+  assert.equal((await db.doc("solicitudes/s1/vivo/posicion").get()).exists, false);
 });

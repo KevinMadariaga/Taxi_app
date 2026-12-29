@@ -7,6 +7,7 @@ import 'package:taxi_app/core/helpers/map_helper.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/core/validators/vehiculo_validator.dart';
 import 'package:taxi_app/data/repositories/external_apps/external_apps_repository.dart';
+import 'package:taxi_app/data/repositories/location/location_repository.dart';
 import 'package:taxi_app/data/repositories/penalty/penalty_repository.dart';
 import 'package:taxi_app/data/repositories/route/route_repository.dart';
 import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
@@ -38,6 +39,7 @@ class ClientTripViewModel extends ChangeNotifier {
     required TripAlertsRepository alerts,
     required ExternalAppsRepository externalApps,
     required PenaltyRepository penalties,
+    required LocationRepository location,
     required this.chat,
     DriverMovement? movement,
     DateTime Function()? now,
@@ -47,6 +49,7 @@ class ClientTripViewModel extends ChangeNotifier {
        _alerts = alerts,
        _externalApps = externalApps,
        _penalties = penalties,
+       _location = location,
        _movement = movement ?? DriverMovement(),
        _now = now ?? DateTime.now {
     confirmOnMyWay = Command0(_confirmOnMyWay)..addListener(_notify);
@@ -71,6 +74,7 @@ class ClientTripViewModel extends ChangeNotifier {
   final TripAlertsRepository _alerts;
   final ExternalAppsRepository _externalApps;
   final PenaltyRepository _penalties;
+  final LocationRepository _location;
   final DriverMovement _movement;
   final DateTime Function() _now;
   late final _clock = ServerClock(_now);
@@ -117,6 +121,31 @@ class ClientTripViewModel extends ChangeNotifier {
   bool _nearbyAlerted = false;
   bool _disposed = false;
 
+  // GPS de este teléfono, en ruta y con la app a la vista.
+  StreamSubscription<Coordinates>? _ownSub;
+  LatLng? _ownPosition;
+  DateTime? _ownAt;
+  LatLng? _lastDriverPoint;
+  bool _paused = false;
+
+  /// Este teléfono va en el vehículo: se puede haber pedido para otra persona.
+  bool _together = false;
+
+  /// El vehículo sigue el GPS de este teléfono.
+  bool get _rides => _together && _ownPosition != null;
+
+  /// Lo que puede avanzar el vehículo entre dos puntos del conductor.
+  static const _togetherMeters = 700.0;
+
+  /// Si el conductor avanzó más de [_ownStaleMeters] y este GPS lleva todo ese
+  /// tiempo callado, se quedó sin señal o apagaron la ubicación.
+  static const _ownStaleAfter = Duration(seconds: 30);
+  static const _ownStaleMeters = 50.0;
+
+  /// Cada cuánto envía el conductor en ruta
+  /// (`DriverTrackingService.onBoardSendInterval`).
+  static const _onBoardInterval = Duration(seconds: 60);
+
   // Ruta del tramo actual.
   bool _tracing = false;
   bool _traced = false;
@@ -150,8 +179,24 @@ class ClientTripViewModel extends ChangeNotifier {
       : MapHelper.formatDistanceMeters(distanceMeters!);
   String get etaText => eta == null ? '--' : formatEta(eta!);
 
-  /// Avance del tramo actual, de 0 a 1.
+  /// Hay con qué decir cuánto falta para el destino.
+  bool get hasRideProgress =>
+      onBoard && trip?.destination != null && distanceMeters != null;
+
+  /// Avance del tramo actual, de 0 a 1. En ruta se mide en línea recta desde la
+  /// recogida, igual que el servidor: así la barra no salta al abrir la app ni
+  /// vuelve a cero si se traza otra ruta.
   double get progress {
+    if (onBoard) {
+      final from = trip?.client.position?.latLng;
+      final to = trip?.destination?.latLng;
+      final at = driverPosition.value;
+      if (from == null || to == null || at == null) return 0;
+      final total = _math.haversineMeters(from, to);
+      if (total <= 0) return 0;
+      // Llena solo al terminar: el widget de iPhone la lee como "Llegó".
+      return (1 - _math.haversineMeters(at, to) / total).clamp(0.0, 0.99);
+    }
     if (_legMeters <= 0) return 0;
     final left = distanceMeters ?? _legMeters;
     return ((_legMeters - left) / _legMeters).clamp(0.0, 1.0);
@@ -226,12 +271,23 @@ class ClientTripViewModel extends ChangeNotifier {
       ErrorReporter.report(e, st, reason: 'client_trip: lectura');
 
   /// En segundo plano el mapa no tiene dónde dibujar: se detiene la animación.
+  /// En ruta vuelve a mandar la posición que envía el conductor.
   void onPaused() {
+    _paused = true;
     _movement.pause();
+    _syncOwnGps();
   }
 
   void onResumed() {
-    _movement.resume(trip?.driver.position?.latLng);
+    _paused = false;
+    _syncOwnGps();
+    // Yendo juntos, el último punto del conductor es de hasta un minuto atrás:
+    // se espera el primero de este teléfono.
+    _movement.resume(
+      onBoard && _together ? null : trip?.driver.position?.latLng,
+    );
+    // Si la tarjeta se cerró con la app dormida, ahora sí se puede crear.
+    _alertProgress(force: true);
     // Con la app dormida la cuenta atrás se detiene.
     if (waitingVisible) _syncWaiting();
   }
@@ -269,6 +325,7 @@ class ClientTripViewModel extends ChangeNotifier {
     if (_disposed) return;
     _onDriverPosition(incoming.driver.position?.latLng);
     if (!_traced) await _traceRoute();
+    _syncOwnGps();
 
     // También aquí: los pasos del movimiento no llegan si el conductor está
     // quieto, y la pantalla bloqueada se quedaba sin el aviso.
@@ -283,6 +340,12 @@ class ClientTripViewModel extends ChangeNotifier {
     if (status == SolicitudEstado.enRuta && previous != null) {
       _traced = false;
       _legMeters = 0;
+      // Lo que quedaba era para la recogida. En línea recta mientras se traza la
+      // ruta: sin distancia el aviso perdería la barra.
+      _movement.clearRoute();
+      distanceMeters = null;
+      eta = null;
+      _measure();
       await _traceRoute();
     }
     status == SolicitudEstado.enEspera ? _openWaiting() : _closeWaiting();
@@ -296,20 +359,78 @@ class ClientTripViewModel extends ChangeNotifier {
   void _onDriverPosition(LatLng? position) {
     if (position == null) return;
     _alertNearby(position);
+    // Otro cambio del viaje trae el mismo punto, ya viejo.
+    if (onBoard && position == _lastDriverPoint) return;
+    _lastDriverPoint = position;
+    final own = _ownPosition;
+    if (own != null) {
+      final apart = _math.haversineMeters(own, position);
+      if (apart > _ownStaleMeters &&
+          _now().difference(_ownAt!) > _ownStaleAfter) {
+        // `_onTrip` lo vuelve a encender.
+        _stopOwnGps();
+      } else {
+        _together = apart <= _togetherMeters;
+      }
+    }
+    if (!_rides) _follow(position);
+  }
 
+  /// En ruta van juntos: con la app abierta el vehículo sigue el GPS de este
+  /// teléfono, que no cuesta envíos.
+  void _syncOwnGps() {
+    if (!onBoard || _paused || _disposed || shouldExit) return _stopOwnGps();
+    _ownSub ??= _location.watchPosition().listen(
+      (position) {
+        final own = position.latLng;
+        final first = _ownPosition == null;
+        _ownPosition = own;
+        _ownAt = _now();
+        final driver = _lastDriverPoint;
+        _together =
+            _together ||
+            driver != null &&
+                _math.haversineMeters(own, driver) <= _togetherMeters;
+        if (!_rides) return;
+        // El vehículo venía de un punto viejo del conductor: que aparezca donde
+        // va, en vez de recorrer ese atraso.
+        if (first) _movement.resume(own);
+        _follow(own);
+      },
+      onError: _reportStream,
+      onDone: _stopOwnGps,
+    );
+  }
+
+  void _stopOwnGps() {
+    _ownSub?.cancel();
+    _ownSub = null;
+    _ownPosition = null;
+    _ownAt = null;
+  }
+
+  void _follow(LatLng position) {
     final offRoute = _movement.distanceToRoute(position) ?? 0;
     final now = _now();
     final canRetrace =
         _lastRetrace == null || now.difference(_lastRetrace!).inSeconds >= 8;
-    if (offRoute > 40 && canRetrace) {
+    // Si falló al subir, sin esto no habría ruta hasta el próximo punto del
+    // conductor.
+    final missing = _rides && !_traced;
+    if ((offRoute > 40 || missing) && canRetrace) {
       _lastRetrace = now;
       unawaited(_traceRoute());
     }
-    _movement.enqueueTarget(position);
+    _movement.enqueueTarget(
+      position,
+      every: onBoard && !_rides
+          ? _onBoardInterval
+          : DriverMovement.pickupInterval,
+    );
   }
 
   Future<void> _traceRoute() async {
-    final from = trip?.driver.position?.latLng;
+    final from = _rides ? _ownPosition : trip?.driver.position?.latLng;
     final to = target;
     if (from == null || to == null || _tracing) return;
 
@@ -317,14 +438,11 @@ class ClientTripViewModel extends ChangeNotifier {
     final traced = await _routes.traceRoad(from.coordinates, to.coordinates);
     _tracing = false;
     if (_disposed) return;
-    // Con un solo punto no hay camino: distancia y tiempo quedarían en cero.
-    // Y si ya se cambió de tramo, esta ruta es la del anterior. En los dos
-    // casos se reintenta con el próximo punto del GPS.
-    if (traced is! Ok<List<Coordinates>> ||
-        traced.value.length < 2 ||
-        target != to) {
-      return;
-    }
+    // Se cambió de tramo mientras tanto: esta ruta es la del anterior.
+    if (target != to) return _traceRoute();
+    // Con un solo punto no hay camino: distancia y tiempo quedarían en cero. Se
+    // reintenta con el próximo punto del GPS.
+    if (traced is! Ok<List<Coordinates>> || traced.value.length < 2) return;
 
     final points = [for (final p in traced.value) p.latLng];
     _legMeters = MapHelper.routeDistanceMeters(points);
@@ -394,14 +512,13 @@ class ClientTripViewModel extends ChangeNotifier {
         title: content.title,
         body: content.body,
         progress: content.progress,
-        pickup: !onBoard,
       ),
     );
   }
 
   /// Lo que se ve en la pantalla de bloqueo. Mismos textos que
   /// `functions/llegada_en_vivo.js`, que la actualiza con la app dormida.
-  ({String title, String body, double progress})? get progressAlert {
+  ({String title, String body, double? progress})? get progressAlert {
     final driver = trip?.driver;
     final plate = driver?.plate.trim() ?? '';
     final s = status;
@@ -413,14 +530,24 @@ class ClientTripViewModel extends ChangeNotifier {
         progress: 1,
       );
     }
-    if (distanceMeters == null) return null;
     if (s == SolicitudEstado.enRuta) {
+      if (hasRideProgress) {
+        return (
+          title: 'Llegas en $etaText · $distanceText',
+          body: _join([targetAddress, plate]),
+          progress: progress,
+        );
+      }
+      // Un aviso sin barra quita la tarjeta del iPhone, que con la app dormida no
+      // se puede volver a crear: solo si nunca habrá con qué medir.
+      if (trip?.destination != null) return null;
       return (
         title: 'En camino a tu destino',
-        body: '$etaText · $distanceText restantes',
-        progress: progress,
+        body: targetAddress.isEmpty ? 'Que tengas buen viaje' : targetAddress,
+        progress: null,
       );
     }
+    if (distanceMeters == null) return null;
     if (s != SolicitudEstado.asignado) return null;
     final vehicle = [
       driver?.vehicleModel,
@@ -489,6 +616,7 @@ class ClientTripViewModel extends ChangeNotifier {
     _disposed = true;
     _tripSub?.cancel();
     _codeSub?.cancel();
+    _ownSub?.cancel();
     _waitingTimer?.cancel();
     confirmOnMyWay.removeListener(_notify);
     extendWait.removeListener(_notify);

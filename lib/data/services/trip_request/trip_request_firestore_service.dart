@@ -129,6 +129,9 @@ class TripRequestFirestoreService {
       'valorServicioPropuesto': fare,
       'estadoContraoferta': EstadoContraoferta.sinContraoferta,
       'createdAt': FieldValue.serverTimestamp(),
+      // Esta app lee la posición del conductor en `vivo/posicion`; sin la
+      // marca, el conductor la escribe en la solicitud.
+      'gpsVivo': true,
       'updatedAt': FieldValue.serverTimestamp(),
       'tarifa': {'total': fare, 'propuestaCliente': fare},
       'contraoferta': {

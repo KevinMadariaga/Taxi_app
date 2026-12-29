@@ -34,8 +34,22 @@ class ClientTripStatus extends StatelessWidget {
                 : 'Te espera en el punto de recogida',
           );
         }
+        if (vm.hasRideProgress) {
+          return TripStatusCard(
+            title: 'Llegas a tu destino en',
+            eta: vm.etaText,
+            distance: vm.distanceText,
+            progress: vm.progress,
+          );
+        }
+        if (vm.onBoard) {
+          return const TripStatusCard(
+            title: 'Vas hacia tu destino',
+            message: 'Que tengas buen viaje',
+          );
+        }
         return TripStatusCard(
-          title: vm.onBoard ? 'Vas hacia tu destino' : 'Tu conductor llega en',
+          title: 'Tu conductor llega en',
           eta: vm.eta == null ? null : vm.etaText,
           distance: vm.distanceMeters == null ? null : vm.distanceText,
           progress: vm.progress,

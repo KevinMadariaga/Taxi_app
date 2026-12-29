@@ -14,8 +14,8 @@ enum HistoryRange {
   final String label;
 }
 
-/// Historial de viajes del cliente y del conductor. El conductor además filtra
-/// por fecha y ve el resumen de lo que está mirando.
+/// Historial de viajes del cliente y del conductor, por fecha. El conductor
+/// además ve el resumen de lo que está mirando.
 class TripHistoryViewModel extends CompletedTripsViewModel {
   TripHistoryViewModel({
     required super.auth,
@@ -35,14 +35,24 @@ class TripHistoryViewModel extends CompletedTripsViewModel {
   final bool _isOwn;
 
   /// Solo hoy por defecto: verlos todos se confundía con las ganancias.
-  late HistoryRange _range = asDriver && _isOwn
-      ? HistoryRange.today
-      : HistoryRange.all;
+  late HistoryRange _range = _isOwn ? HistoryRange.today : HistoryRange.all;
   HistoryRange get range => _range;
 
   void setRange(HistoryRange value) {
     _range = value;
+    if (value == HistoryRange.all && isBounded) return loadAll();
     notifyListeners();
+  }
+
+  /// Abre en "Hoy": basta la semana, y ayer si hoy es lunes.
+  @override
+  DateTime? get since {
+    if (!_isOwn) return null;
+    final today = dateOnly(colombiaTime(_now()));
+    final back = today.weekday == DateTime.monday ? 1 : today.weekday - 1;
+    return fromColombiaTime(
+      DateTime(today.year, today.month, today.day - back),
+    );
   }
 
   List<Trip> get visibleTrips => [

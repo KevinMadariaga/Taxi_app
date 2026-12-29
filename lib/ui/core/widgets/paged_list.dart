@@ -4,13 +4,14 @@ import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/theme/control_colors.dart';
 
 /// Una lista de 10 en 10 dentro de una pantalla que se desplaza: las filas en
-/// un recuadro y, debajo, "1 a 10 de 36" con las flechas.
+/// un recuadro (o sueltas, si [boxed] es `false`) y, debajo, "1 a 10 de 36" con las flechas.
 class PagedList extends StatefulWidget {
   const PagedList({
     super.key,
     required this.count,
     required this.builder,
     this.filter,
+    this.boxed = true,
   });
 
   final int count;
@@ -18,6 +19,9 @@ class PagedList extends StatefulWidget {
 
   /// El filtro o la búsqueda: al cambiar vuelve a la primera página.
   final Object? filter;
+
+  /// `false` si cada fila ya trae su propio recuadro.
+  final bool boxed;
 
   static const pageSize = 10;
 
@@ -53,23 +57,30 @@ class _PagedListState extends State<PagedList> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 14,
       children: [
-        Material(
-          color: palette.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: BorderSide(color: palette.borderSubtle),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
+        if (!widget.boxed)
+          Column(
             children: [
-              for (var i = start; i < end; i++) ...[
-                if (i > start)
-                  Divider(height: 1, thickness: 1, color: palette.divider),
-                widget.builder(context, i),
-              ],
+              for (var i = start; i < end; i++) widget.builder(context, i),
             ],
+          )
+        else
+          Material(
+            color: palette.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: palette.borderSubtle),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (var i = start; i < end; i++) ...[
+                  if (i > start)
+                    Divider(height: 1, thickness: 1, color: palette.divider),
+                  widget.builder(context, i),
+                ],
+              ],
+            ),
           ),
-        ),
         if (last > 0)
           Row(
             children: [

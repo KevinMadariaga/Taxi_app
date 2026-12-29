@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/widgets.dart';
 import 'package:live_activities/live_activities.dart';
 import 'package:live_activities/models/activity_update.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
@@ -15,13 +16,18 @@ import 'package:taxi_app/core/utils/error_reporter.dart';
 /// En Android, o si el usuario apagó las Live Activities, [show] devuelve
 /// false y se usa la notificación con barra de siempre.
 class LiveArrivalService {
-  LiveArrivalService._();
+  LiveArrivalService._() : _plugin = LiveActivities(), _isIOS = Platform.isIOS;
+
+  @visibleForTesting
+  LiveArrivalService.forTest(this._plugin) : _isIOS = true;
+
   static final instance = LiveArrivalService._();
 
   /// El mismo en `Runner` y en `RideLiveActivity` (Signing & Capabilities).
   static const appGroupId = 'group.com.taxiya.app.liveactivity';
 
-  final _plugin = LiveActivities();
+  final LiveActivities _plugin;
+  final bool _isIOS;
   Future<bool>? _ready;
 
   /// Tokens que llegan antes de saber de qué viaje son: el plugin empieza a
@@ -36,7 +42,7 @@ class LiveArrivalService {
   Future<bool> _ensureReady() => _ready ??= _init();
 
   Future<bool> _init() async {
-    if (!Platform.isIOS) return false;
+    if (!_isIOS) return false;
     try {
       await _plugin.init(appGroupId: appGroupId);
       if (!await _plugin.areActivitiesSupported()) return false;
@@ -81,9 +87,22 @@ class LiveArrivalService {
       };
       final current = _currentSystemId;
       if (_currentTrip == tripId && current != null) {
-        // El plugin busca la actividad por el id del sistema, no por el nuestro.
-        await _plugin.updateActivity(current, data);
-        return true;
+        try {
+          // El plugin busca la actividad por el id del sistema, no por el
+          // nuestro.
+          await _plugin.updateActivity(current, data);
+          return true;
+        } catch (_) {
+          // Ya no existe: la cerró el usuario, el sistema o un push. Sin
+          // olvidarla, el resto del viaje saldría sin barra.
+          _currentTrip = null;
+          _currentSystemId = null;
+        }
+      }
+      // iOS solo deja crearla con la app a la vista.
+      final lifecycle = WidgetsBinding.instance.lifecycleState;
+      if (lifecycle != null && lifecycle != AppLifecycleState.resumed) {
+        return false;
       }
       // También las que quedaron de antes de cerrar la app.
       await _plugin.endAllActivities();
@@ -104,7 +123,7 @@ class LiveArrivalService {
   /// Quita la actividad: subió, se canceló o se quedó sin respuesta.
   Future<void> end() async {
     // Se llama en cada avance hacia el destino: sin actividad, nada que quitar.
-    if (!Platform.isIOS || _ready == null || _currentSystemId == null) return;
+    if (!_isIOS || _ready == null || _currentSystemId == null) return;
     try {
       await _plugin.endAllActivities();
     } catch (e, st) {

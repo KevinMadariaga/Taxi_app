@@ -5,6 +5,9 @@ import 'package:taxi_app/utils/result.dart';
 
 /// [RouteRepository] en memoria: línea recta de [distanceKm].
 class FakeRouteRepository implements RouteRepository {
+  /// Hasta que termine, la red no responde.
+  Future<void>? hold;
+
   FakeRouteRepository({this.distanceKm = 3});
 
   double distanceKm;
@@ -27,6 +30,7 @@ class FakeRouteRepository implements RouteRepository {
     Coordinates from,
     Coordinates to,
   ) async {
+    await hold;
     roadTraces++;
     return hasRoad
         ? Result.ok([from, Coordinates(from.latitude, to.longitude), to])

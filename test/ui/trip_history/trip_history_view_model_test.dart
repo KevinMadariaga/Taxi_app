@@ -47,34 +47,63 @@ void main() {
     return vm;
   }
 
-  test(
-    'el conductor filtra por días de Colombia; sin fecha, solo en Todos',
-    () async {
-      trips.history = TripHistory([
-        _trip('hoy', DateTime(2026, 12, 16, 22)),
-        _trip('ayer', DateTime(2026, 12, 15, 23)),
-        _trip('lunes', DateTime(2026, 12, 14)),
-        _trip('domingo', DateTime(2026, 12, 13, 23)),
-        _trip('sin fecha', null),
-      ], isComplete: true);
-      final vm = await open();
-      List<String> ids(HistoryRange range) {
-        vm.setRange(range);
-        return [for (final trip in vm.visibleTrips) trip.id];
-      }
+  for (final asDriver in [true, false]) {
+    test(
+      '${asDriver ? 'conductor' : 'cliente'}: filtra por días de Colombia; sin fecha, solo en Todos',
+      () async {
+        trips.history = TripHistory([
+          _trip('hoy', DateTime(2026, 12, 16, 22)),
+          _trip('ayer', DateTime(2026, 12, 15, 23)),
+          _trip('lunes', DateTime(2026, 12, 14)),
+          _trip('domingo', DateTime(2026, 12, 13, 23)),
+          _trip('sin fecha', null),
+        ], isComplete: true);
+        final vm = await open(asDriver: asDriver);
+        List<String> ids(HistoryRange range) {
+          vm.setRange(range);
+          return [for (final trip in vm.visibleTrips) trip.id];
+        }
 
-      expect(vm.range, HistoryRange.today);
-      expect(ids(HistoryRange.today), ['hoy']);
-      expect(ids(HistoryRange.yesterday), ['ayer']);
-      expect(ids(HistoryRange.week), ['hoy', 'ayer', 'lunes']);
-      expect(ids(HistoryRange.all), hasLength(5));
-    },
-  );
+        expect(vm.range, HistoryRange.today);
+        expect(ids(HistoryRange.today), ['hoy']);
+        expect(ids(HistoryRange.yesterday), ['ayer']);
+        expect(ids(HistoryRange.week), ['hoy', 'ayer', 'lunes']);
+        vm.setRange(HistoryRange.all);
+        await pumpEventQueue();
+        expect(vm.visibleTrips, hasLength(5));
+      },
+    );
 
-  test('el cliente ve todos', () async {
-    trips.history = TripHistory([_trip('v', null)], isComplete: true);
-    final vm = await open(asDriver: false);
-    expect(vm.visibleTrips, hasLength(1));
+    test(
+      '${asDriver ? 'conductor' : 'cliente'}: lee solo la semana hasta que elige Todos',
+      () async {
+        final vm = await open(asDriver: asDriver);
+        // Lunes 14, medianoche de Colombia.
+        final monday = DateTime.utc(2026, 12, 14, 5);
+        expect(trips.historyRequests, [monday]);
+        vm.setRange(HistoryRange.week);
+        expect(trips.historyRequests, hasLength(1));
+        vm.setRange(HistoryRange.all);
+        expect(vm.trips, isNull);
+        await pumpEventQueue();
+        expect(trips.historyRequests.last, isNull);
+        vm.setRange(HistoryRange.today);
+        vm.setRange(HistoryRange.all);
+        expect(trips.historyRequests, hasLength(2));
+      },
+    );
+  }
+
+  test('un lunes también trae los de ayer', () async {
+    final vm = TripHistoryViewModel(
+      auth: FakeAuthRepository(currentUserId: 'u1'),
+      trips: trips,
+      location: FakeLocationRepository(),
+      asDriver: true,
+      now: () => DateTime.utc(2026, 12, 14, 20),
+    );
+    addTearDown(vm.dispose);
+    expect(trips.historyRequests.single, DateTime.utc(2026, 12, 13, 5));
   });
 
   test('sin red y sin copia, o sin sesión: error y no "sin viajes"', () async {

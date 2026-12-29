@@ -120,6 +120,7 @@ void main() {
           'lat': 8.25,
           'lng': -73.36,
         },
+        'gpsVivo': true,
         'estado': 'buscando',
         'tipoVehiculo': 'carro',
         'metodoPago': 'Efectivo',

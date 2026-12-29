@@ -96,7 +96,7 @@ void main() {
 
   group('DriverMovement — piso y techo de velocidad', () {
     test(
-      'techo: un salto rápido pero < 200m no se anima a velocidad sin límite',
+      'techo: un salto rápido pero < 700m no se anima a velocidad sin límite',
       () {
         fakeAsync((async) {
           final clock = async.getClock(DateTime(2026, 1, 1));
@@ -104,7 +104,7 @@ void main() {
           addTearDown(sim.dispose);
 
           const a = LatLng(4.60000, -74.08000);
-          // ~150m al este, bien bajo el umbral de salto grande (200m).
+          // ~150m al este, bien bajo el umbral de salto grande (700m).
           const b = LatLng(4.60000, -74.078648);
 
           sim.enqueueTarget(a);
@@ -154,15 +154,66 @@ void main() {
   });
 
   group('DriverMovement — saltos y ruido', () {
-    test('salto grande (>200m) se aplica de una vez, sin animar', () {
+    test('con un punto cada 30 s avanza sin parar ni saltar', () {
+      fakeAsync((async) {
+        final sim = DriverMovement(
+          now: async.getClock(DateTime(2026, 1, 1)).now,
+        );
+        addTearDown(sim.dispose);
+        // Unos 300 m por punto: 36 km/h hacia el este.
+        LatLng at(int i) => LatLng(4.6, -74.08 + i * 0.0027);
+        sim.setFullRoute(_math.densifyPolyline([at(0), at(6)]));
+        sim.enqueueTarget(at(0));
+        async.elapse(const Duration(seconds: 30));
+        for (var i = 1; i <= 5; i++) {
+          sim.enqueueTarget(at(i));
+          for (var second = 0; second < 30; second++) {
+            final before = sim.currentPosition!;
+            async.elapse(const Duration(seconds: 1));
+            // Otro cambio del viaje, con la misma posición.
+            if (second == 24) sim.enqueueTarget(at(i));
+            final moved = _math.haversineMeters(before, sim.currentPosition!);
+            expect(moved, lessThan(25), reason: 'punto $i, segundo $second');
+            if (second < 25) expect(moved, greaterThan(3));
+          }
+          expect(
+            _math.haversineMeters(sim.currentPosition!, at(i)),
+            lessThan(25),
+          );
+        }
+      });
+    });
+
+    test('en ruta, con un punto cada 60 s, 830 m no son un salto', () {
+      fakeAsync((async) {
+        final sim = DriverMovement(
+          now: async.getClock(DateTime(2026, 1, 1)).now,
+        );
+        addTearDown(sim.dispose);
+        const a = LatLng(4.60000, -74.08000);
+        const b = LatLng(4.60000, -74.07252);
+        const every = Duration(seconds: 60);
+        sim.enqueueTarget(a, every: every);
+        async.elapse(every);
+        sim.enqueueTarget(b, every: every);
+        expect(sim.currentPosition, a);
+        async.elapse(const Duration(seconds: 30));
+        expect(
+          _math.haversineMeters(a, sim.currentPosition!),
+          inInclusiveRange(350, 480),
+        );
+      });
+    });
+
+    test('salto grande (>700m) se aplica de una vez, sin animar', () {
       fakeAsync((async) {
         final clock = async.getClock(DateTime(2026, 1, 1));
         final sim = DriverMovement(now: clock.now);
         addTearDown(sim.dispose);
 
         const a = LatLng(4.60000, -74.08000);
-        // ~300m al este.
-        const lejos = LatLng(4.60000, -74.076703);
+        // ~900m al este.
+        const lejos = LatLng(4.60000, -74.0719);
 
         sim.enqueueTarget(a);
         async.elapse(const Duration(seconds: 1));

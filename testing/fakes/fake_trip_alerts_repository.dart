@@ -53,8 +53,7 @@ class FakeTripAlertsRepository implements TripAlertsRepository {
     required String tripId,
     required String title,
     required String body,
-    required double progress,
-    bool pickup = false,
+    double? progress,
   }) async => alerts.add('progreso:$title');
 
   @override

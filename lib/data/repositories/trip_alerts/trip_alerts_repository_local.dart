@@ -140,24 +140,27 @@ class TripAlertsRepositoryLocal implements TripAlertsRepository {
     required String tripId,
     required String title,
     required String body,
-    required double progress,
-    bool pickup = false,
+    double? progress,
   }) => _show(() async {
     final live = LiveArrivalService.instance;
-    if (pickup &&
+    if (progress != null &&
         await live.show(
           tripId: tripId,
           title: title,
           body: body,
           progress: progress,
         )) {
+      // El aviso normal que pudo quedar de cuando no se podía mostrar.
+      await LocalNotificationsService.instance.cancel(
+        LocalNotificationsService.tripProgressNotificationId,
+      );
       return;
     }
-    if (!pickup) await live.end();
+    if (progress == null) await live.end();
     await LocalNotificationsService.instance.showTripProgress(
       title: title,
       body: body,
-      progreso: (progress * 100).round(),
+      progreso: progress == null ? null : (progress * 100).round(),
     );
   });
 

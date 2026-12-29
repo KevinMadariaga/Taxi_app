@@ -84,5 +84,17 @@
       ]
     }
   ],
-  "fieldOverrides": []
+  "fieldOverrides": [
+    { "collectionGroup": "solicitudes", "fieldPath": "cliente.ubicacion", "indexes": [] },
+    { "collectionGroup": "solicitudes", "fieldPath": "comentario", "indexes": [] },
+    { "collectionGroup": "solicitudes", "fieldPath": "conductor.lastUpdated", "indexes": [] },
+    { "collectionGroup": "solicitudes", "fieldPath": "conductor.lat", "indexes": [] },
+    { "collectionGroup": "solicitudes", "fieldPath": "conductor.lng", "indexes": [] },
+    { "collectionGroup": "solicitudes", "fieldPath": "conductor.ubicacion", "indexes": [] },
+    { "collectionGroup": "solicitudes", "fieldPath": "contraoferta", "indexes": [] },
+    { "collectionGroup": "solicitudes", "fieldPath": "contraofertas", "indexes": [] },
+    { "collectionGroup": "solicitudes", "fieldPath": "destino", "indexes": [] },
+    { "collectionGroup": "solicitudes", "fieldPath": "origen", "indexes": [] },
+    { "collectionGroup": "solicitudes", "fieldPath": "ubicacion_inicial", "indexes": [] }
+  ]
 }

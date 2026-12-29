@@ -6,6 +6,7 @@ import 'package:taxi_app/domain/models/trip.dart';
 import 'package:taxi_app/domain/models/trip_history.dart';
 import 'package:taxi_app/ui/core/widgets/app_button.dart';
 import 'package:taxi_app/ui/driver_comments/widgets/driver_comments_screen.dart';
+import 'package:taxi_app/ui/trip_history/widgets/trip_history_card.dart';
 import 'package:taxi_app/ui/trip_history/widgets/trip_history_screen.dart';
 
 import '../../../testing/fakes/fake_trip_repository.dart';
@@ -69,6 +70,53 @@ void main() {
     expect(find.text('Actualizando: pueden faltar viajes'), findsNothing);
   });
 
+  testWidgets('conductor sin viajes esta semana: conserva los filtros', (
+    tester,
+  ) async {
+    trips.history = const TripHistory([], isComplete: true);
+    await pump(tester, const TripHistoryScreen(asDriver: true));
+    expect(find.text('Sin viajes en este rango'), findsOneWidget);
+    await tapText(tester, 'Todos');
+    expect(find.text('Sin viajes registrados'), findsOneWidget);
+  });
+
+  for (final v in screenVariants) {
+    testWidgets('cliente: los de hoy, de 10 en 10, a $v', (tester) async {
+      final now = DateTime.now();
+      trips.history = TripHistory([
+        for (var i = 1; i <= 12; i++)
+          Trip(
+            id: 'h$i',
+            status: 'completado',
+            destinationAddress: 'Calle $i',
+            fare: 8000,
+            finishedAt: now,
+          ),
+        Trip(
+          id: 'viejo',
+          status: 'completado',
+          destinationAddress: 'Hace un mes',
+          finishedAt: now.subtract(const Duration(days: 30)),
+        ),
+      ], isComplete: true);
+      await pump(tester, const TripHistoryScreen(asDriver: false), v);
+      expect(find.byType(TripHistoryCard), findsNWidgets(10));
+      expect(find.text('1 a 10 de 12'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.ensureVisible(find.byTooltip('10 siguientes'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('10 siguientes'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TripHistoryCard), findsNWidgets(2));
+
+      // Otro filtro vuelve a la primera página.
+      await tapText(tester, 'Todos');
+      expect(find.text('1 a 10 de 13'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('"Ver ganancias" mide lo de su texto, no toda la pantalla', (
     tester,
   ) async {
@@ -123,11 +171,13 @@ void main() {
     });
   }
 
-  testWidgets('el cliente ve al conductor, sin filtros ni ganancias', (
+  testWidgets('el cliente ve al conductor, con filtros y sin ganancias', (
     tester,
   ) async {
     await pump(tester, const TripHistoryScreen(asDriver: false));
-    expect(find.text('Hoy'), findsNothing);
+    expect(find.text('Hoy'), findsOneWidget);
+    expect(find.text('Esta semana'), findsOneWidget);
+    expect(find.text('Ganado'), findsNothing);
     expect(find.text('Ver ganancias'), findsNothing);
     await tapText(tester, 'Terminal de transportes de Ocaña, carrera 12');
     expect(find.text('Juan Gómez'), findsOneWidget);
@@ -155,9 +205,30 @@ void main() {
     expect(find.text(r'$1.258.000'), findsNothing);
   });
 
+  testWidgets('sin red y sin viajes esta semana: quedan los filtros', (
+    tester,
+  ) async {
+    trips.history = const TripHistory([], isComplete: false);
+    await pump(tester, const TripHistoryScreen(asDriver: false));
+    expect(find.text('No se pudo cargar'), findsOneWidget);
+
+    trips.history = TripHistory([
+      Trip(
+        id: 'viejo',
+        status: 'completado',
+        destinationAddress: 'Hace un mes',
+        finishedAt: DateTime.now().subtract(const Duration(days: 30)),
+      ),
+    ], isComplete: false);
+    await tapText(tester, 'Todos');
+    expect(find.text('Hace un mes'), findsOneWidget);
+  });
+
   testWidgets('sin viajes lo dice', (tester) async {
     trips.history = const TripHistory([], isComplete: true);
     await pump(tester, const TripHistoryScreen(asDriver: false));
+    expect(find.text('Sin viajes en este rango'), findsOneWidget);
+    await tapText(tester, 'Todos');
     expect(find.text('Sin viajes registrados'), findsOneWidget);
   });
 

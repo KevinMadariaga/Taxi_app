@@ -70,8 +70,15 @@ class DriverMovement {
   // crawl. Ver `_snapTo`: sin esto, un salto de cientos de metros a
   // velocidad de calle podía mantener el timer de 50ms corriendo por más de
   // un minuto seguido, saturando el hilo principal (ANR).
-  static const _largeJumpDistanceMeters = 200.0;
-  static const _largeGapDuration = Duration(seconds: 25);
+  //
+  // Para un punto cada [pickupInterval]: 700 m son 80 km/h en ese tiempo, y
+  // 75 s dejan pasar un envío atrasado. Con otro ritmo crecen en proporción.
+  static const _largeJumpDistanceMeters = 700.0;
+  static const _largeGapDuration = Duration(seconds: 75);
+
+  /// Cada cuánto envía el conductor hacia la recogida
+  /// (`DriverTrackingService.sendInterval`).
+  static const pickupInterval = Duration(seconds: 30);
 
   // Piso/techo de la velocidad de crucero del marcador. El piso evita que un
   // ping lento (semáforo, tráfico) deje el siguiente tramo caminando a paso
@@ -92,6 +99,12 @@ class DriverMovement {
   void setFullRoute(List<LatLng> denseRoutePoints) {
     _fullRoutePoints = denseRoutePoints;
     _routeProgressIndex = 0;
+  }
+
+  /// Cambió el tramo: el camino que quedaba era para el anterior.
+  void clearRoute() {
+    setFullRoute(const []);
+    remainingRoutePointsNotifier.value = const [];
   }
 
   /// Recalcula la ruta restante desde [current] y la publica. `force: true`
@@ -116,9 +129,12 @@ class DriverMovement {
 
   /// Encola un nuevo dato crudo de posición del conductor. La primera vez que
   /// se llama (sin posición previa) se aplica directamente sin animar. Saltos
-  /// grandes (>200m o gap >25s) se aplican de una vez vía [_snapTo]. El resto
-  /// se anima gradualmente vía el timer de 50ms.
-  void enqueueTarget(LatLng target) {
+  /// grandes (>700m o gap >75s) se aplican de una vez vía [_snapTo]. El resto
+  /// se anima gradualmente vía el timer de 50ms. [every]: cada cuánto llegan.
+  void enqueueTarget(LatLng target, {Duration every = pickupInterval}) {
+    // Otro cambio del viaje trae la misma posición: contarla como un punto
+    // nuevo acorta el tiempo hasta el siguiente y el vehículo corre.
+    if (target == _lastRawTarget) return;
     final now = _now();
     var isLargeJump = false;
     int? elapsedMs;
@@ -129,9 +145,10 @@ class DriverMovement {
         // extremos (background, pérdida de señal), donde lo que importa es
         // el desplazamiento real, no la distancia de calle.
         final straightDistance = _math.haversineMeters(_lastRawTarget!, target);
+        final scale = every.inMilliseconds / pickupInterval.inMilliseconds;
         isLargeJump =
-            straightDistance > _largeJumpDistanceMeters ||
-            now.difference(_lastRawTargetAt!) > _largeGapDuration;
+            straightDistance > _largeJumpDistanceMeters * scale ||
+            now.difference(_lastRawTargetAt!) > _largeGapDuration * scale;
       }
     }
     _lastRawTarget = target;
@@ -346,7 +363,9 @@ class DriverMovement {
 
   double _effectiveSpeedForBacklog(LatLng current) {
     var speed = _movementSpeedMps;
-    final backlog = _pendingTargets.length;
+    // El primero es el tramo que ya recorre, no atraso: contarlo lo hacía
+    // llegar antes de tiempo y quedarse quieto hasta el siguiente punto.
+    final backlog = _pendingTargets.length - 1;
 
     // Antes disparaba solo con backlog >= 2 (reactivo: esperaba a que el
     // atraso ya fuera visible antes de compensar). Con la velocidad de

@@ -34,19 +34,23 @@ Future<void> createTrackingNotificationChannels() async {
   );
 }
 
-/// GPS del conductor durante un viaje: escucha el teléfono y guarda cada punto
-/// en la solicitud, que es lo que el cliente ve en su mapa.
+/// GPS del conductor durante un viaje. Cada punto va a [positions], para su
+/// propio mapa; a la base, que es lo que ve el cliente, solo uno cada
+/// [sendInterval].
 class DriverTrackingService {
   DriverTrackingService({
     required this.tripId,
     required TripFirestoreService trips,
     DeviceLocationService? device,
+    DateTime Function()? now,
   }) : _trips = trips,
-       _device = device ?? DeviceLocationService();
+       _device = device ?? DeviceLocationService(),
+       _now = now ?? DateTime.now;
 
   final String tripId;
   final TripFirestoreService _trips;
   final DeviceLocationService _device;
+  final DateTime Function() _now;
 
   /// Un vehículo no supera esto (180 km/h): más rápido es un salto del GPS.
   static const double _maxMetersPerSecond = 50;
@@ -56,20 +60,43 @@ class DriverTrackingService {
 
   static const int _distanceFilterMeters = 15;
   static const Duration _interval = Duration(seconds: 10);
-  static const Duration _minBetweenSends = Duration(seconds: 5);
 
-  /// Con el conductor detenido (semáforo, tráfico) el filtro de distancia no
-  /// deja pasar nada y `conductor.lastUpdated` envejece: el cliente trata un
-  /// hueco de 25 s como un salto y teletransporta el vehículo. Se reenvía la
-  /// última posición para que el hueco no llegue a formarse.
-  static const Duration _keepAliveCheck = Duration(seconds: 15);
-  static const Duration _keepAliveAfter = Duration(seconds: 20);
+  /// Cada cuánto se guarda la posición mientras va a recoger al cliente. Cada
+  /// envío es una escritura, la lectura del cliente y una función.
+  ///
+  /// Entre un punto y otro el mapa del cliente mueve el vehículo por la calle:
+  /// si se alarga, subir también los límites de salto de `DriverMovement`, o lo
+  /// teletransporta.
+  @visibleForTesting
+  static const Duration sendInterval = Duration(seconds: 30);
+
+  /// Lo mismo hacia el destino (si cambia, también `_onBoardInterval` de
+  /// `ClientTripViewModel`): solo mueve la barra de la pantalla bloqueada
+  /// del cliente. Con la app abierta su mapa usa el GPS de su propio teléfono.
+  @visibleForTesting
+  static const Duration onBoardSendInterval = Duration(seconds: 60);
+
+  /// Los de un cliente con una versión vieja, que no lee `vivo/posicion`: su
+  /// mapa trata un hueco de 25 s como un salto. Detenido se repite el punto,
+  /// para que el hueco no llegue a formarse.
+  static const Duration _oldClientInterval = Duration(seconds: 5);
+  static const Duration _oldClientKeepAlive = Duration(seconds: 20);
+
+  /// Quieto no llegan puntos del GPS: sin esto, el último tramo antes de un
+  /// semáforo quedaría sin enviar.
+  static const Duration _dueCheck = Duration(seconds: 5);
 
   StreamSubscription<Position>? _subscription;
-  Timer? _keepAlive;
+  Timer? _dueTimer;
   Position? _last;
   Position? _lastSent;
   DateTime? _lastSentAt;
+  bool _onBoard = false;
+
+  final _positions = StreamController<Coordinates>.broadcast();
+
+  /// Cada punto aceptado del GPS, sin pasar por la base.
+  Stream<Coordinates> get positions => _positions.stream;
 
   bool get isTracking => _subscription != null;
 
@@ -91,15 +118,17 @@ class DriverTrackingService {
     b.longitude,
   );
 
-  /// Envía un punto ya y sigue con cada movimiento. Lanza si el GPS está
-  /// apagado o falta el permiso.
+  /// Envía un punto ya y sigue escuchando el GPS. Lanza si está apagado o
+  /// falta el permiso.
   ///
-  /// [background]: también con la pantalla apagada o con otra app delante.
-  /// Solo hasta recoger al cliente: pedirlo de más gasta batería sin que nadie
-  /// espere esos puntos.
-  Future<void> start({required bool background}) async {
+  /// Funciona también con la pantalla apagada o con otra app delante.
+  /// [onBoard]: ya van hacia el destino. Si estaba encendido solo cambia el
+  /// ritmo: reiniciar el GPS en segundo plano no siempre lo permite el sistema.
+  Future<void> start({bool onBoard = false}) async {
+    _onBoard = onBoard;
     if (isTracking) return;
-    await sendCurrent();
+    // Sin red el envío no termina, y el GPS tiene que arrancar igual.
+    await sendCurrent().timeout(const Duration(seconds: 20), onTimeout: () {});
 
     if (!await Geolocator.isLocationServiceEnabled()) {
       await Geolocator.openLocationSettings();
@@ -110,28 +139,26 @@ class DriverTrackingService {
     }
 
     _subscription = Geolocator.getPositionStream(
-      locationSettings: _settings(background: background),
+      locationSettings: _settings(),
     ).listen(_onPosition, onError: _onError);
-    _keepAlive?.cancel();
-    _keepAlive = Timer.periodic(_keepAliveCheck, (_) => _resendIfQuiet());
+    _dueTimer?.cancel();
+    _dueTimer = Timer.periodic(_dueCheck, (_) => _sendIfDue());
   }
 
-  LocationSettings _settings({required bool background}) {
+  LocationSettings _settings() {
     if (defaultTargetPlatform == TargetPlatform.android) {
       return AndroidSettings(
         accuracy: LocationAccuracy.high,
         distanceFilter: _distanceFilterMeters,
         intervalDuration: _interval,
-        foregroundNotificationConfig: background
-            ? const ForegroundNotificationConfig(
-                notificationTitle: 'Ride - Tracking activo',
-                notificationText: 'Compartiendo tu ubicación en tiempo real.',
-                enableWakeLock: true,
-              )
-            : null,
+        foregroundNotificationConfig: const ForegroundNotificationConfig(
+          notificationTitle: 'Ride - Tracking activo',
+          notificationText: 'Compartiendo tu ubicación en tiempo real.',
+          enableWakeLock: true,
+        ),
       );
     }
-    if (defaultTargetPlatform == TargetPlatform.iOS && background) {
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
       // Sin declararlo, iOS pausa el GPS al pasar a segundo plano aunque el
       // stream siga vivo. El permiso "Siempre" se pide antes del viaje.
       return AppleSettings(
@@ -156,20 +183,12 @@ class DriverTrackingService {
 
     _last = position;
     MockLocationDetector.instance.check(position, origin: 'tracking');
-
-    final sent = _lastSent;
-    if (sent != null && _meters(sent, position) < 1) return;
-    final sentAt = _lastSentAt;
-    if (sentAt != null &&
-        DateTime.now().difference(sentAt) < _minBetweenSends) {
-      return;
-    }
-    unawaited(_send(position));
+    _emit(position);
+    _sendIfDue();
   }
 
   /// Un error del stream es definitivo: se limpia todo para que la próxima
-  /// llamada a [start] pueda volver a intentarlo. Si no, el reenvío seguiría
-  /// mostrando "vivo" a un conductor congelado en un punto.
+  /// llamada a [start] pueda volver a intentarlo.
   void _onError(Object error, StackTrace stackTrace) {
     ErrorReporter.report(
       error,
@@ -179,13 +198,23 @@ class DriverTrackingService {
     unawaited(stop());
   }
 
-  Future<void> _resendIfQuiet() async {
+  void _sendIfDue() {
+    final position = _last;
+    if (position == null) return;
+    final live = _trips.hasLivePosition(tripId);
+    final sent = _lastSent;
+    final still = sent != null && _meters(sent, position) < 1;
+    if (live && still) return;
+    final interval = live
+        ? (_onBoard ? onBoardSendInterval : sendInterval)
+        : (still ? _oldClientKeepAlive : _oldClientInterval);
     final sentAt = _lastSentAt;
-    final position = _lastSent ?? _last;
-    if (!isTracking || sentAt == null || position == null) return;
-    if (DateTime.now().difference(sentAt) < _keepAliveAfter) return;
-    await _send(position);
+    if (sentAt != null && _now().difference(sentAt) < interval) return;
+    unawaited(_send(position));
   }
+
+  void _emit(Position position) =>
+      _positions.add(Coordinates(position.latitude, position.longitude));
 
   /// Un solo punto, sin esperar al próximo movimiento.
   Future<void> sendCurrent() async {
@@ -193,26 +222,34 @@ class DriverTrackingService {
     if (position == null) return;
     _last = position;
     MockLocationDetector.instance.check(position, origin: 'lectura puntual');
+    _emit(position);
     await _send(position);
   }
 
   /// Un envío que falla no corta los siguientes.
   Future<void> _send(Position position) async {
+    // Antes de escribir: sin red no termina, y se encolaría uno por revisión.
+    _lastSent = position;
+    _lastSentAt = _now();
     try {
-      await sendPosition(Coordinates(position.latitude, position.longitude));
+      await _trips.updateDriverPosition(
+        tripId,
+        Coordinates(position.latitude, position.longitude),
+      );
     } catch (e, st) {
       ErrorReporter.report(e, st, reason: 'DriverTrackingService: enviar');
     }
-    _lastSent = position;
-    _lastSentAt = DateTime.now();
   }
 
-  Future<void> sendPosition(Coordinates position) =>
-      _trips.updateDriverPosition(tripId, position);
+  /// Un punto que no viene del GPS: simula recorridos en pruebas.
+  Future<void> sendPosition(Coordinates position) {
+    _positions.add(position);
+    return _trips.updateDriverPosition(tripId, position);
+  }
 
   Future<void> stop() async {
-    _keepAlive?.cancel();
-    _keepAlive = null;
+    _dueTimer?.cancel();
+    _dueTimer = null;
     final subscription = _subscription;
     _subscription = null;
     _lastSent = null;

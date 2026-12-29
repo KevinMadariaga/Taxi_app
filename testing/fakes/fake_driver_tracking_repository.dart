@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:taxi_app/data/repositories/driver_tracking/driver_tracking_repository.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/utils/app_exception.dart';
@@ -14,18 +16,25 @@ class FakeDriverTrackingRepository
   @override
   bool active = false;
 
+  final gps = StreamController<Coordinates>.broadcast();
+
+  @override
+  Stream<Coordinates> get positions => gps.stream;
+
   @override
   TripTracking open({required String tripId}) => this;
 
-  /// Con qué modo se encendió la última vez.
-  bool? background;
+  /// Con qué ritmo quedó la última vez.
+  bool? onBoard;
+
+  /// Veces que se apagó.
+  int stops = 0;
 
   @override
-  Future<Result<void>> start({bool background = true}) async {
+  Future<Result<void>> start({bool onBoard = false}) async {
     if (fail) return const Result.error(AppException('Revisa el GPS.'));
-    if (active) return const Result.ok(null);
+    this.onBoard = onBoard;
     active = true;
-    this.background = background;
     return const Result.ok(null);
   }
 
@@ -39,7 +48,10 @@ class FakeDriverTrackingRepository
   void Function()? onSendCurrent;
 
   @override
-  Future<void> stop() async => active = false;
+  Future<void> stop() async {
+    stops++;
+    active = false;
+  }
 
   @override
   Future<void> sendSimulated(Coordinates position) async {}

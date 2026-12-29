@@ -12,6 +12,7 @@ import 'package:taxi_app/domain/models/trip.dart';
 import 'package:taxi_app/ui/trip_chat/view_models/trip_chat_view_model.dart';
 
 import '../../../../testing/fakes/fake_external_apps_repository.dart';
+import '../../../../testing/fakes/fake_location_repository.dart';
 import '../../../../testing/fakes/fake_penalty_repository.dart';
 import '../../../../testing/fakes/fake_route_repository.dart';
 import '../../../../testing/fakes/fake_trip_alerts_repository.dart';
@@ -52,6 +53,7 @@ ClientTripViewModel _buildVm([
     alerts: FakeTripAlertsRepository(),
     externalApps: FakeExternalAppsRepository(),
     penalties: FakePenaltyRepository(),
+    location: FakeLocationRepository(),
     chat: TripChatViewModel(
       tripId: 'v1',
       currentUserId: 'u1',
@@ -212,9 +214,28 @@ void main() {
     expect(find.text('Calculando…'), findsNothing);
   });
 
+  testWidgets('en ruta: tiempo, distancia y avance hasta el destino', (
+    tester,
+  ) async {
+    final vm = _buildVm(SolicitudEstado.enRuta)
+      ..distanceMeters = 2600
+      ..eta = const Duration(minutes: 6);
+    addTearDown(vm.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: ClientTripStatus(vm: vm)),
+      ),
+    );
+    expect(find.text('Llegas a tu destino en'), findsOneWidget);
+    expect(find.text('6 min'), findsOneWidget);
+    expect(find.text('Que tengas buen viaje'), findsNothing);
+  });
+
   testWidgets('en ruta: destino y ayuda, sin chat', (tester) async {
     await _mostrar(tester, estado: SolicitudEstado.enRuta);
     expect(find.text('Vas hacia tu destino'), findsOneWidget);
+    expect(find.text('Que tengas buen viaje'), findsOneWidget);
+    expect(find.text('Calculando…'), findsNothing);
     expect(find.text('Cl. 7 # 29-14'), findsOneWidget);
     expect(find.text('Ayuda'), findsOneWidget);
     expect(find.text('Chat'), findsNothing);

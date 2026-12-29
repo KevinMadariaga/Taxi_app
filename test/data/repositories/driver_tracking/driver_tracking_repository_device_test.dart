@@ -11,14 +11,14 @@ import '../../../test_helpers/firebase_test_setup.dart';
 
 class _Gps extends Fake implements DriverTrackingService {
   final firstPoint = Completer<bool>();
-  bool? background;
+  bool? onBoard;
 
   @override
   bool isTracking = false;
 
   @override
-  Future<void> start({required bool background}) async {
-    this.background = background;
+  Future<void> start({bool onBoard = false}) async {
+    this.onBoard = onBoard;
     await firstPoint.future;
     isTracking = true;
   }
@@ -46,11 +46,11 @@ void main() {
     tracking = TripTrackingDevice(gps: gps, oldService: oldService);
   });
 
-  test('envía también en segundo plano si no se dice otra cosa', () async {
+  test('sin decir otra cosa, va a la recogida', () async {
     gps.firstPoint.complete(true);
     expect(await tracking.start(), isA<Ok<void>>());
     expect(tracking.active, isTrue);
-    expect(gps.background, isTrue);
+    expect(gps.onBoard, isFalse);
   });
 
   test('si se cierra el viaje mientras arranca, no queda encendido', () async {
@@ -63,14 +63,14 @@ void main() {
     expect(oldService.stops, 1);
   });
 
-  test('pasar a solo primer plano mientras arranca', () async {
+  test('cambiar al tramo del destino mientras arranca', () async {
     final starting = tracking.start();
     final stopping = tracking.stop();
-    final restarting = tracking.start(background: false);
+    final restarting = tracking.start(onBoard: true);
     gps.firstPoint.complete(true);
     await Future.wait([starting, stopping, restarting]);
     expect(tracking.active, isTrue);
-    expect(gps.background, isFalse);
+    expect(gps.onBoard, isTrue);
   });
 
   test('salto del GPS: cuenta el tiempo, no solo la distancia', () {

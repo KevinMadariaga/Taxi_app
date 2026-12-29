@@ -17,7 +17,8 @@ test("la etapa sale del estado del viaje", () => {
   assert.equal(etapa("asignado"), "llegando");
   assert.equal(etapa("en espera"), "llego");
   assert.equal(etapa("en camino"), "llego");
-  for (const e of ["en ruta", "cancelado", "sin respuesta", "completado"]) {
+  assert.equal(etapa("en ruta"), "viajando");
+  for (const e of ["cancelado", "sin respuesta", "completado"]) {
     assert.equal(etapa(e), "fin");
   }
 });
@@ -52,6 +53,16 @@ test("llegó: placa y código, barra llena", () => {
   const c = contenido({ etapa: "llego", conductor, codigo: "4821" });
   assert.deepEqual(c, { title: "Tu conductor llegó", body: "Te espera · ABC123 · Código 4821", progreso: 100 });
   assert.equal(contenido({ etapa: "llego", conductor }).body, "Te espera · ABC123");
+});
+
+test("en ruta: cuánto falta para el destino, una por minuto y sin llenarse", () => {
+  const p = { etapa: "viajando", distanciaInicial: 5000, conductor, destino: "Terminal" };
+  const c = contenido({ ...p, distancia: 2000 });
+  assert.deepEqual(c, { title: "Llegas en 5 min · 2.00 km", body: "Terminal · ABC123", progreso: 60 });
+  assert.equal(contenido({ ...p, distancia: 0 }).progreso, 99);
+  const previo = { at: 0, lat: 0, lng: 0 };
+  assert.equal(debeActualizar(previo, 30000, 900, "viajando"), false);
+  assert.equal(debeActualizar(previo, 58000, 0, "viajando"), true);
 });
 
 test("fin: no hay contenido y el push pide quitarla", () => {

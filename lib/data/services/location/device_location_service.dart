@@ -58,6 +58,20 @@ class DeviceLocationService {
     return Coordinates(p.latitude, p.longitude);
   }
 
+  /// Con menos precisión que esta, el punto puede caer en otra calle.
+  static const double _maxAccuracyMeters = 50;
+
+  /// Solo con la app abierta: no enciende el GPS en segundo plano.
+  Stream<Coordinates> watchPosition() =>
+      Geolocator.getPositionStream(
+            locationSettings: const LocationSettings(
+              accuracy: LocationAccuracy.high,
+              distanceFilter: 15,
+            ),
+          )
+          .where((p) => p.accuracy <= _maxAccuracyMeters)
+          .map((p) => Coordinates(p.latitude, p.longitude));
+
   /// Más vieja que esto, el conductor ya puede estar en otro lado.
   static const Duration _recent = Duration(minutes: 5);
 

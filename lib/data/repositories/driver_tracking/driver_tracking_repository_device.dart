@@ -53,9 +53,12 @@ class TripTrackingDevice implements TripTracking {
   bool get active => _gps.isTracking;
 
   @override
-  Future<Result<void>> start({bool background = true}) => _inOrder(() async {
+  Stream<Coordinates> get positions => _gps.positions;
+
+  @override
+  Future<Result<void>> start({bool onBoard = false}) => _inOrder(() async {
     try {
-      await _gps.start(background: background);
+      await _gps.start(onBoard: onBoard);
       return const Result.ok(null);
     } catch (e, st) {
       ErrorReporter.report(e, st, reason: 'driver_tracking: iniciar');

@@ -150,6 +150,25 @@ void main() {
     expect(history.trips.first.cancelledOnRoute, isTrue);
   });
 
+  test('historial acotado por fecha', () async {
+    await addTrip('a', day: 5);
+    await addTrip('b', day: 9, status: 'finalizado');
+    await addTrip('c', day: 12);
+    await addTrip('ajeno', day: 13, client: 'u2');
+    for (final (id, day) in [('r3', 3), ('r10', 10)]) {
+      await db.collection('solicitudes').doc(id).set({
+        'cliente': {'id': 'u1'},
+        'estado': 'cancelado',
+        'canceladaEnRuta': true,
+        'cancelledAt': Timestamp.fromDate(DateTime(2026, 1, day)),
+      });
+    }
+    final history = await service
+        .watchHistory('u1', asDriver: false, since: DateTime(2026, 1, 9))
+        .first;
+    expect([for (final t in history.trips) t.id], ['c', 'r10', 'b']);
+  });
+
   test('lee la calificación y el destino de los viajes viejos', () {
     final date = DateTime(2025, 3, 4);
     final trip = TripFirestoreService.parse('v', {

@@ -1,7 +1,7 @@
 /**
  * Llegada del conductor en vivo, en la pantalla de bloqueo del cliente
  * (Android): una notificación fija y silenciosa con barra de progreso que se
- * actualiza mientras el conductor va a recogerlo.
+ * actualiza mientras el conductor va a recogerlo y luego hasta el destino.
  *
  * Con la pantalla del viaje abierta la app la actualiza sola
  * (`ClientTripViewModel._alertProgress`). Esto cubre cuando el teléfono la
@@ -9,25 +9,28 @@
  * `firebaseMessagingBackgroundHandler` en el mismo id de notificación.
  *
  * Para no gastar: una cada [INTERVALO_MS] o cada [PASO_METROS] recorridos, lo
- * que pase primero (unas 10-20 por viaje).
+ * que pase primero (unas 10-20 por viaje). En ruta, una por minuto.
  *
  * Módulo puro (sin `firebase-admin`), para testear con `node --test`.
  */
 
 const INTERVALO_MS = 30 * 1000;
 const PASO_METROS = 100;
+/** En ruta el conductor envía cada 60 s: menos, para no saltarse uno por segundos. */
+const INTERVALO_VIAJE_MS = 45 * 1000;
 
 /** Velocidad promedio para estimar minutos; también la usa el aviso "Tu conductor está cerca" (index.js). */
 const VELOCIDAD_M_POR_MIN = (25 * 1000) / 60;
 
 /**
- * En qué parte de la recogida va el viaje.
+ * En qué parte va el viaje.
  * @param {string} estado Ya normalizado (minúsculas, con espacio).
- * @returns {"llegando"|"llego"|"fin"}
+ * @returns {"llegando"|"llego"|"viajando"|"fin"}
  */
 function etapa(estado) {
   if (estado === "asignado") return "llegando";
   if (estado === "en espera" || estado === "en camino") return "llego";
+  if (estado === "en ruta") return "viajando";
   return "fin";
 }
 
@@ -36,9 +39,11 @@ function etapa(estado) {
  * @param {{at:number, lat:number, lng:number}|null} previo Último envío.
  * @param {number} ahora ms.
  * @param {number|null} movidoMetros Desde el último envío.
+ * @param {string} [e] Etapa.
  */
-function debeActualizar(previo, ahora, movidoMetros) {
+function debeActualizar(previo, ahora, movidoMetros, e) {
   if (!previo) return true;
+  if (e === "viajando") return ahora - previo.at >= INTERVALO_VIAJE_MS;
   if (ahora - previo.at >= INTERVALO_MS) return true;
   return movidoMetros != null && movidoMetros >= PASO_METROS;
 }
@@ -57,14 +62,15 @@ function minutosPara(metros) {
  * Lo que muestra la notificación. `null` en "fin": se quita.
  *
  * @param {object} p
- * @param {"llegando"|"llego"|"fin"} p.etapa
- * @param {number} [p.distancia] Metros que le faltan al conductor.
- * @param {number} [p.distanciaInicial] Metros al empezar a llegar.
+ * @param {"llegando"|"llego"|"viajando"|"fin"} p.etapa
+ * @param {number} [p.distancia] Metros que faltan para la recogida o el destino.
+ * @param {number} [p.distanciaInicial] Metros al empezar el tramo.
+ * @param {string} [p.destino] Dirección del destino.
  * @param {{nombre?:string, placa?:string, modelo?:string, color?:string}} [p.conductor]
  * @param {string} [p.codigo] Código de recogida, si no se ha validado.
  * @returns {{title:string, body:string, progreso:number}|null}
  */
-function contenido({ etapa: e, distancia, distanciaInicial, conductor = {}, codigo }) {
+function contenido({ etapa: e, distancia, distanciaInicial, conductor = {}, codigo, destino }) {
   const placa = (conductor.placa || "").trim();
   if (e === "llego") {
     const partes = ["Te espera", placa, codigo ? `Código ${codigo}` : ""];
@@ -74,10 +80,18 @@ function contenido({ etapa: e, distancia, distanciaInicial, conductor = {}, codi
       progreso: 100,
     };
   }
-  if (e !== "llegando" || distancia == null) return null;
+  if ((e !== "llegando" && e !== "viajando") || distancia == null) return null;
 
   const inicial = Math.max(distanciaInicial || 0, distancia);
   const progreso = inicial > 0 ? Math.round(((inicial - distancia) / inicial) * 100) : 0;
+  if (e === "viajando") {
+    return {
+      title: `Llegas en ${minutosPara(distancia)} min · ${formatoDistancia(distancia)}`,
+      body: [(destino || "").trim(), placa].filter(Boolean).join(" · "),
+      // Llena solo al terminar: el widget de iPhone la lee como "Llegó".
+      progreso: Math.min(99, Math.max(0, progreso)),
+    };
+  }
   const vehiculo = [conductor.modelo, conductor.color]
     .map((p) => (p || "").trim())
     .filter(Boolean)

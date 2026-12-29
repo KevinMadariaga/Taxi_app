@@ -14,6 +14,7 @@ class CompletedTripsBody extends StatelessWidget {
     required this.child,
     this.loading = const Center(child: CircularProgressIndicator()),
     this.empty,
+    this.errorHeader,
   });
 
   final CompletedTripsViewModel vm;
@@ -23,18 +24,28 @@ class CompletedTripsBody extends StatelessWidget {
   /// Se muestra en vez de [child].
   final Widget? empty;
 
+  /// Encima del error: con qué salir de él, como otro filtro.
+  final Widget? errorHeader;
+
   @override
   Widget build(BuildContext context) => Align(
     alignment: Alignment.topCenter,
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 700),
       child: vm.failed
-          ? _centered(
-              LoadError(
-                title: 'No se pudo cargar',
-                loading: false,
-                onRetry: vm.retry,
-              ),
+          ? Column(
+              children: [
+                ?errorHeader,
+                Expanded(
+                  child: _centered(
+                    LoadError(
+                      title: 'No se pudo cargar',
+                      loading: false,
+                      onRetry: vm.retry,
+                    ),
+                  ),
+                ),
+              ],
             )
           : vm.trips == null
           ? loading

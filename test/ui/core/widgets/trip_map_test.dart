@@ -8,6 +8,14 @@ import 'package:taxi_app/core/utils/proyeccion_mercator.dart';
 import 'package:taxi_app/ui/core/widgets/leg_camera.dart';
 import 'package:taxi_app/ui/core/widgets/trip_map.dart';
 
+class _Controller extends Fake implements GoogleMapController {
+  int moves = 0;
+
+  @override
+  Future<void> animateCamera(CameraUpdate update, {Duration? duration}) async =>
+      moves++;
+}
+
 void main() {
   const start = LatLng(8.2500, -73.3500);
   const target = LatLng(8.2600, -73.3500);
@@ -206,6 +214,25 @@ void main() {
     await show(tester, vehicle: null, path: const []);
     expect(map(tester).markers.single.markerId.value, 'objetivo');
     expect(map(tester).polylines, isEmpty);
+  });
+
+  testWidgets('al empezar el tramo al destino la cámara lo muestra, aunque '
+      'hubiera movido el mapa en la recogida', (tester) async {
+    await show(tester);
+    final controller = _Controller();
+    map(tester).onMapCreated!(controller);
+    await tester.pump(const Duration(seconds: 1));
+    expect(controller.moves, 1);
+
+    await tester.drag(find.byType(TripMap), const Offset(80, 0));
+    const ahead = LatLng(8.2550, -73.3500);
+    await show(tester, vehicle: ahead);
+    await tester.pump(const Duration(seconds: 3));
+    expect(controller.moves, 1, reason: 'lo movió: no se le quita');
+
+    await show(tester, vehicle: ahead, to: const LatLng(8.3000, -73.4000));
+    await tester.pump(const Duration(seconds: 1));
+    expect(controller.moves, 2);
   });
 
   testWidgets('al cambiar de tramo no une el camino viejo con el destino', (

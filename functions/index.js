@@ -70,6 +70,44 @@ const {
   mensajeIos: mensajeIosEnVivo,
   VELOCIDAD_M_POR_MIN,
 } = require("./llegada_en_vivo");
+const { tareas, alCambiarSolicitud, atenderCambio } = require("./cambios_solicitud");
+
+/**
+ * Único disparador de los cambios de una solicitud: corre todo lo registrado
+ * con `alCambiarSolicitud`. No agregar otro `onDocumentUpdated` de
+ * `solicitudes`: sumaría una ejecución por cada posición del conductor.
+ */
+exports.onSolicitudActualizada = onDocumentUpdated(
+  { document: "solicitudes/{solicitudId}", region: "us-central1" },
+  (event) => atenderCambio(event),
+);
+
+/**
+ * Posición del conductor (`vivo/posicion`, uno cada 30 s). Es para el
+ * mapa del cliente; aquí solo interesa mientras va a recogerlo, para el aviso
+ * "está cerca" y la llegada en vivo. Las apps viejas la escriben en la
+ * solicitud y pasan por `onSolicitudActualizada`.
+ */
+exports.onPosicionConductor = onDocumentWritten(
+  { document: "solicitudes/{solicitudId}/vivo/{documento}", region: "us-central1" },
+  async (event) => {
+    const despues = event.data.after.data();
+    if (event.params.documento !== "posicion" || !despues) return null;
+    const { solicitudId } = event.params;
+    const viaje = (await getFirestore().collection("solicitudes").doc(solicitudId).get()).data();
+    const estado = viaje && normalizeEstado(viaje.estado);
+    if (estado !== "asignado" && estado !== "en ruta") return null;
+    const avisos = estado === "asignado" ? ["onConductorProximidadCliente", "onLlegadaEnVivo"] : ["onLlegadaEnVivo"];
+
+    const con = (p) => ({
+      data: () => (p ? { ...viaje, conductor: { ...viaje.conductor, lat: p.lat, lng: p.lng } } : viaje),
+    });
+    return atenderCambio(
+      { id: event.id, params: { solicitudId }, data: { before: con(event.data.before.data()), after: con(despues) } },
+      tareas.filter(([nombre]) => avisos.includes(nombre)),
+    );
+  },
+);
 
 /**
  * Destinatarios del aviso "Solicitud entrante" de cada solicitud.
@@ -452,11 +490,8 @@ async function contarFalloCobro(db, conductorId, solicitudId, err) {
 
 const ESTADOS_TERMINALES = ["completado", "cancelado", "sin respuesta"];
 
-exports.onSolicitudEstadoChangeConductor = onDocumentUpdated(
-  {
-    document: "solicitudes/{solicitudId}",
-    region: "us-central1",
-  },
+alCambiarSolicitud(
+  "onSolicitudEstadoChangeConductor",
   async (event) => {
     const beforeData = event.data.before.data();
     const afterData = event.data.after.data();
@@ -528,11 +563,8 @@ exports.onSolicitudEstadoChangeConductor = onDocumentUpdated(
  * `paymentMethod`, ver `metodo_pago_view.dart` y `ViajeModel.fromMap`), así
  * que se leen ambas con el mismo fallback que usa el cliente Flutter.
  */
-exports.onMetodoPagoCambiado = onDocumentUpdated(
-  {
-    document: "solicitudes/{solicitudId}",
-    region: "us-central1",
-  },
+alCambiarSolicitud(
+  "onMetodoPagoCambiado",
   async (event) => {
     const beforeData = event.data.before.data();
     const afterData = event.data.after.data();
@@ -591,11 +623,8 @@ exports.onMetodoPagoCambiado = onDocumentUpdated(
 /**
  * Cloud Function v2 — se dispara cuando un documento en /solicitudes cambia.
  */
-exports.onSolicitudEstadoChange = onDocumentUpdated(
-  {
-    document: "solicitudes/{solicitudId}",
-    region: "us-central1",
-  },
+alCambiarSolicitud(
+  "onSolicitudEstadoChange",
   async (event) => {
     const beforeData = event.data.before.data();
     const afterData = event.data.after.data();
@@ -1079,11 +1108,8 @@ async function repartirSolicitud(event, data, nombreEvento) {
  * seguridad vive del lado de la app, en `PendingSolicitudesController`, que
  * cancela la notificación cuando la solicitud desaparece de su lista.
  */
-exports.onSolicitudDejaDeBuscar = onDocumentUpdated(
-  {
-    document: "solicitudes/{solicitudId}",
-    region: "us-central1",
-  },
+alCambiarSolicitud(
+  "onSolicitudDejaDeBuscar",
   async (event) => {
     const before = event.data.before.data();
     const after = event.data.after.data();
@@ -1091,9 +1117,7 @@ exports.onSolicitudDejaDeBuscar = onDocumentUpdated(
 
     // Volver a repartir: un viaje programado que se activó o un cambio de
     // vehículo a mitad de búsqueda (los conductores del tipo nuevo nunca
-    // recibieron el aviso). Va aquí y no en un trigger propio porque este ya
-    // corre con cada escritura de la solicitud: uno más sumaría una invocación
-    // por cada ubicación que escribe el conductor durante el viaje.
+    // recibieron el aviso).
     if (
       debeRepartirDeNuevo(
         normalizeEstado(before.estado || before.status || ""),
@@ -1212,11 +1236,8 @@ const PROXIMIDAD_DISTANCIA_METROS = 80;
 // o el conductor tiene que rodear una manzana.
 const PROXIMIDAD_ETA_MINUTOS = 5;
 
-exports.onConductorProximidadCliente = onDocumentUpdated(
-  {
-    document: "solicitudes/{solicitudId}",
-    region: "us-central1",
-  },
+alCambiarSolicitud(
+  "onConductorProximidadCliente",
   async (event) => {
     const before = event.data.before.data();
     const after = event.data.after.data();
@@ -1316,14 +1337,11 @@ const COLECCION_LLEGADAS = "llegadas_en_vivo";
 /**
  * Cloud Function: llegada del conductor en vivo en la pantalla de bloqueo del
  * cliente (Android). Mientras llega ("asignado"), un push cada 30 s o 100 m;
- * al llegar, "Tu conductor llegó" con el código; al subir, cancelar o quedar
- * sin respuesta, la quita. Ver `llegada_en_vivo.js`.
+ * al llegar, "Tu conductor llegó" con el código; en ruta, cuánto falta para el
+ * destino cada minuto; al terminar, cancelar o quedar sin respuesta, la quita. Ver `llegada_en_vivo.js`.
  */
-exports.onLlegadaEnVivo = onDocumentUpdated(
-  {
-    document: "solicitudes/{solicitudId}",
-    region: "us-central1",
-  },
+alCambiarSolicitud(
+  "onLlegadaEnVivo",
   async (event) => {
     const before = event.data.before.data();
     const after = event.data.after.data();
@@ -1332,9 +1350,12 @@ exports.onLlegadaEnVivo = onDocumentUpdated(
     const estadoDe = (d) => normalizeEstado(d.estado || d.status);
     const antes = etapaEnVivo(estadoDe(before));
     const ahora = etapaEnVivo(estadoDe(after));
-    // Nunca estuvo en la recogida: nada que mostrar ni quitar.
+    // Nunca estuvo asignado: nada que mostrar ni quitar.
     if (antes === "fin" && ahora === "fin") return null;
     const codigoDe = (d) => (d.verificacion && d.verificacion.codigo) || null;
+    // Un viaje sin coordenadas de destino no tiene qué medir: se quita al subir.
+    const destino = extractLatLng(after.destino);
+    if (antes === "viajando" && ahora === "viajando" && !destino) return null;
     // Ya llegó: solo se reenvía si aparece el código.
     if (antes === "llego" && ahora === "llego" && codigoDe(before) === codigoDe(after)) {
       return null;
@@ -1354,32 +1375,41 @@ exports.onLlegadaEnVivo = onDocumentUpdated(
     };
 
     let contenido = null;
-    if (ahora === "llegando") {
-      const pos = extractConductorPoint(after);
-      const pickup = extractPickupPoint(after);
-      if (!pos || !pickup) return null;
+    const pickup = extractPickupPoint(after);
+    if (ahora === "llegando" || (ahora === "viajando" && destino)) {
+      const meta = ahora === "llegando" ? pickup : destino;
+      // Al subir está en la recogida; la copia de la solicitud es de antes.
+      const pos = (ahora === "viajando" && antes !== ahora && pickup) || extractConductorPoint(after);
+      if (!pos || !meta) return null;
       // Chat, avisos y tokens también tocan la solicitud: sin GPS nuevo no hay
       // nada que medir y se ahorra la lectura de la transacción.
-      const posAntes = antes === "llegando" ? extractConductorPoint(before) : null;
+      const posAntes = antes === ahora ? extractConductorPoint(before) : null;
       if (posAntes && posAntes.lat === pos.lat && posAntes.lng === pos.lng) return null;
-      const distancia = haversineMeters(pos.lat, pos.lng, pickup.lat, pickup.lng);
+      const distancia = haversineMeters(pos.lat, pos.lng, meta.lat, meta.lng);
       const ms = Date.now();
       // En transacción: el GPS llega seguido y dos invocaciones a la vez
       // enviarían dos (mismo problema que el aviso de proximidad).
       let inicial;
       try {
         inicial = await db.runTransaction(async (tx) => {
-          const snap = await tx.get(ref);
-          const previo = snap.exists ? snap.data() : null;
+          const [snap, viaje] = await tx.getAll(ref, db.collection("solicitudes").doc(solicitudId));
+          // Ya cambió de etapa: enviarla ahora dejaría el aviso pegado después
+          // de haberlo quitado.
+          if (etapaEnVivo(estadoDe(viaje.data() || {})) !== ahora) return null;
+          // Lo de la recogida no cuenta para el tramo al destino.
+          const guardado = snap.exists ? snap.data() : null;
+          const previo = guardado && (guardado.etapa || "llegando") === ahora ? guardado : null;
           const movido = previo
             ? haversineMeters(previo.lat, previo.lng, pos.lat, pos.lng)
             : null;
-          if (!debeActualizarEnVivo(previo, ms, movido)) return null;
+          if (!debeActualizarEnVivo(previo, ms, movido, ahora)) return null;
           const distanciaInicial =
             previo && typeof previo.distanciaInicial === "number"
               ? previo.distanciaInicial
-              : distancia;
-          tx.set(ref, { at: ms, lat: pos.lat, lng: pos.lng, distanciaInicial });
+              : ahora === "viajando" && pickup
+                ? haversineMeters(pickup.lat, pickup.lng, meta.lat, meta.lng)
+                : distancia;
+          tx.set(ref, { etapa: ahora, at: ms, lat: pos.lat, lng: pos.lng, distanciaInicial });
           return distanciaInicial;
         });
       } catch (err) {
@@ -1388,10 +1418,11 @@ exports.onLlegadaEnVivo = onDocumentUpdated(
       }
       if (inicial == null) return null;
       contenido = contenidoEnVivo({
-        etapa: "llegando",
+        etapa: ahora,
         distancia,
         distanciaInicial: inicial,
         conductor,
+        destino: after.destino && (after.destino.direccion || after.destino.title || after.destino.address),
       });
     } else if (ahora === "llego") {
       const v = after.verificacion || {};
@@ -1457,11 +1488,8 @@ function extractPendingContraofertas(data) {
  * (BuscandoTaxiViewModel._mostrarNotificacionContraoferta), que no llega si
  * el cliente tiene la app en background/cerrada mientras espera.
  */
-exports.onContraofertaCreada = onDocumentUpdated(
-  {
-    document: "solicitudes/{solicitudId}",
-    region: "us-central1",
-  },
+alCambiarSolicitud(
+  "onContraofertaCreada",
   async (event) => {
     const before = event.data.before.data();
     const after = event.data.after.data();
@@ -1957,11 +1985,8 @@ exports.onMembresiaActivada = onDocumentWritten(
  * 2026-09-05). Con Admin SDK del lado servidor no aplican las reglas de
  * cliente, así que esta es la única escritura legítima a ese agregado.
  */
-exports.onCalificacionRegistrada = onDocumentUpdated(
-  {
-    document: "solicitudes/{solicitudId}",
-    region: "us-central1",
-  },
+alCambiarSolicitud(
+  "onCalificacionRegistrada",
   async (event) => {
     const beforeData = event.data.before.data();
     const afterData = event.data.after.data();
@@ -2388,34 +2413,34 @@ exports.cancelarSolicitudesBuscandoInactivas = onSchedule(
     if (snap.empty) return null;
 
     // Se cancelan a los 15 min; las de "Avísame", a los 30.
-    const vencidas = [];
-    for (const doc of snap.docs) {
-      const data = doc.data();
-      const motivo = motivoDeVencimiento(data, data.createdAt.toMillis(), ahora);
-      if (motivo) vencidas.push({ doc, motivo });
-      else await avisarSinAceptar(db, doc, ahora);
-    }
-    if (vencidas.length === 0) return null;
-    const motivoDe = new Map(vencidas.map((v) => [v.doc.id, v.motivo]));
+    const vence = (data) => motivoDeVencimiento(data, data.createdAt.toMillis(), ahora);
+    const vencidas = snap.docs.filter((doc) => vence(doc.data()));
 
-    try {
-      await commitEnLotes(
-        db,
-        vencidas.map((v) => v.doc),
-        (batch, doc) => {
-          batch.update(doc.ref, {
-            estado: "cancelado",
-            cancelledAt: FieldValue.serverTimestamp(),
-            cancelReason: motivoDe.get(doc.id),
-          });
-        }
-      );
+    // Antes que los avisos, que tardan, y volviendo a leer cada una: un
+    // conductor pudo aceptarla después de la consulta.
+    const canceladas = await Promise.all(vencidas.map(({ ref }) =>
+      db.runTransaction(async (tx) => {
+        const actual = (await tx.get(ref)).data();
+        const motivo = actual && actual.estado === "buscando" ? vence(actual) : null;
+        if (!motivo) return false;
+        tx.update(ref, {
+          estado: "cancelado",
+          cancelledAt: FieldValue.serverTimestamp(),
+          cancelReason: motivo,
+        });
+        return true;
+      }).catch((err) => {
+        console.error(`❌ Error cancelando la solicitud vencida ${ref.id}:`, err.message);
+        return false;
+      })));
+    if (vencidas.length > 0) {
       console.log(
-        `🛑 ${vencidas.length} solicitud(es) 'buscando' canceladas por inactividad.`
+        `🛑 ${canceladas.filter(Boolean).length} solicitud(es) 'buscando' canceladas por inactividad.`
       );
-    } catch (err) {
-      console.error("❌ Error cancelando solicitudes vencidas:", err.message);
-      return null;
+    }
+
+    for (const doc of snap.docs) {
+      if (!vence(doc.data())) await avisarSinAceptar(db, doc, ahora);
     }
 
     // El borrado NO se hace acá. Antes esta función esperaba 5 s con un
@@ -2516,6 +2541,9 @@ exports.purgarSolicitudesCanceladas = onSchedule(
     }
 
     try {
+      // Primero la posición: borrar la solicitud no borra lo que tiene dentro.
+      await commitEnLotes(db, docs, (batch, doc) =>
+        batch.delete(doc.ref.collection("vivo").doc("posicion")));
       await commitEnLotes(db, docs, (batch, doc) => batch.delete(doc.ref));
       console.log(
         `🗑️ ${docs.length} solicitud(es) cancelada(s) purgada(s) (>30 min).`
@@ -2954,8 +2982,8 @@ async function sumarSolicitudCreada(data, respaldoMs) {
   }
 }
 
-exports.estadisticasSolicitudEstado = onDocumentUpdated(
-  { document: "solicitudes/{solicitudId}", region: "us-central1" },
+alCambiarSolicitud(
+  "estadisticasSolicitudEstado",
   async (event) => {
     const antes = event.data?.before.data();
     const despues = event.data?.after.data();
