@@ -60,9 +60,10 @@ Future<bool> explainBackgroundLocation(BuildContext context) async =>
         icon: Icons.location_on_rounded,
         title: 'Ubicación en segundo plano',
         message:
-            'Para recibir solicitudes y compartir tu posición con los '
-            'clientes mientras usas otras apps, necesitamos acceder a tu '
-            'ubicación siempre, incluso en segundo plano.',
+            'Ride recopila tu ubicación para mostrársela a los clientes y '
+            'seguir tu viaje. Esto también ocurre cuando la app está cerrada '
+            'o no la estás usando, mientras estás conectado para recibir '
+            'solicitudes y durante el viaje.',
         note: Platform.isIOS
             ? 'En el diálogo que aparece a continuación, selecciona '
                   '"Siempre" para activar el seguimiento en segundo plano.'

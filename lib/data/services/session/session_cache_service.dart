@@ -131,6 +131,19 @@ class SessionCacheService {
         true,
       );
 
+  /// Globo "Valida tu identidad" del inicio del cliente.
+  Future<bool> readIdentityHintShown(String uid) async =>
+      (await SharedPreferences.getInstance()).getBool(
+        'aviso_validar_identidad_visto_$uid',
+      ) ==
+      true;
+
+  Future<void> writeIdentityHintShown(String uid) async =>
+      (await SharedPreferences.getInstance()).setBool(
+        'aviso_validar_identidad_visto_$uid',
+        true,
+      );
+
   static const _pickupHintKey = 'aviso_recogida_visto_en';
 
   /// Última vez que salió el globo de la dirección de recogida.

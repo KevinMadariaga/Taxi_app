@@ -49,15 +49,6 @@ void main() {
     }
 
     final casos = {
-      IdentityState.unverified: (
-        'Valida tu identidad',
-        'La necesitas para pedir viajes. Un administrador comprobará que eres '
-            'la persona de tu foto de perfil.',
-        'Pronto la necesitarás para pedir viajes. Un administrador comprobará '
-            'que eres la persona de tu foto de perfil.',
-        'Validar identidad',
-        'validar',
-      ),
       IdentityState.inReview: (
         'Identidad en revisión',
         'Un administrador está revisando tus fotos. Podrás pedir viajes '
@@ -104,11 +95,12 @@ void main() {
       }
     }
 
-    testWidgets('validada no se muestra', (tester) async {
-      await montar(tester, IdentityState.verified, required: true);
-      expect(find.byType(Material), findsWidgets);
-      expect(find.text('Valida tu identidad'), findsNothing);
-      expect(find.byType(ElevatedButton), findsNothing);
+    testWidgets('validada o sin validar no se muestra', (tester) async {
+      for (final state in [IdentityState.verified, IdentityState.unverified]) {
+        await montar(tester, state, required: true);
+        expect(find.byType(IdentityNote), findsOneWidget);
+        expect(find.byType(Text), findsNothing);
+      }
     });
 
     testWidgets('teléfono pequeño con letra grande, claro y oscuro', (

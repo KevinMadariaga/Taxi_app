@@ -4,10 +4,8 @@ import 'package:taxi_app/ui/core/client_ratings.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
-import 'package:taxi_app/core/validators/vehiculo_validator.dart';
 import 'package:taxi_app/domain/models/account_profile.dart';
 import 'package:taxi_app/domain/models/driver_status.dart';
-import 'package:taxi_app/domain/models/vehicle_card.dart';
 import 'package:taxi_app/ui/identity_validation/widgets/identity_status_banner.dart';
 import 'package:taxi_app/ui/core/widgets/load_error.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
@@ -17,15 +15,25 @@ import '../view_models/account_view_model.dart';
 import 'account_header.dart';
 import 'account_navigation.dart';
 import 'account_options.dart';
+import 'driver_info_screen.dart';
+import 'identity_card.dart';
 import 'profile_info_screen.dart';
 import 'settings_screen.dart';
 
 /// Pestaña "Cuenta" del cliente y del conductor: mismo diseño; el
-/// conductor suma su vehículo y, con la comisión activa, su saldo.
+/// conductor suma "Datos del conductor" y, con la comisión activa, su saldo.
 class AccountScreen extends StatefulWidget {
-  const AccountScreen({super.key, required this.isDriver});
+  const AccountScreen({
+    super.key,
+    required this.isDriver,
+    this.revealIdentity = false,
+  });
 
   final bool isDriver;
+
+  /// Al abrir, baja hasta el cuadro "Validar identidad" (viene del globo del
+  /// inicio): con letra grande queda detrás de la barra.
+  final bool revealIdentity;
 
   @override
   State<AccountScreen> createState() => _AccountScreenState();
@@ -66,59 +74,32 @@ class _AccountScreenState extends State<AccountScreen> {
     }
   }
 
-  Future<void> _openVehicles() async {
-    await AccountNavigation.toVehicles(context);
-    if (mounted) await _vm.load.execute();
-  }
-
-  static String _vehicleDetail(AccountProfile profile) {
-    final driver = profile.driver;
-    return [
-      switch (driver.vehicleType) {
-        'moto' => 'Moto',
-        'carro' => 'Carro',
-        _ => 'Sin definir',
-      },
-      VehiculoValidator.descripcion(driver.vehicleModel, driver.vehicleColor),
-      (driver.plate ?? '').toUpperCase(),
-    ].where((part) => part.isNotEmpty).join(' · ');
-  }
-
-  /// 004 RF-25, "Cuenta, fila".
-  static String? _identityLabel(IdentityState? state) => switch (state) {
-    null => null,
-    IdentityState.unverified => 'Sin validar',
-    IdentityState.inReview => 'En revisión',
-    IdentityState.rejected => 'Por corregir',
-    IdentityState.blocked => 'Bloqueada',
-    IdentityState.verified => 'Validada',
-  };
-
-  /// 004 RF-25, "Cuenta, fila del registro". Sin validar ni registro, por
-  /// enviar.
-  static String _registrationLabel(RegistrationState state) => switch (state) {
-    RegistrationState.pending => 'En revisión',
-    RegistrationState.rejected => 'Por corregir',
-    RegistrationState.approved => 'Aprobado',
-    RegistrationState.unconfirmed || RegistrationState.none => 'Por enviar',
-    RegistrationState.blocked => 'Validación bloqueada · Escribe a soporte',
-  };
-
-  static String _cardLabel(CardState state) => switch (state) {
-    CardState.approved => 'Aprobada',
-    CardState.inReview => 'En revisión',
-    CardState.rejected => 'Por corregir',
-    CardState.none => 'Por enviar',
+  static String _driverInfoSubtitle(int pending) => switch (pending) {
+    0 => 'Identidad, vehículo, tarjeta y cobro',
+    1 => '1 pendiente · Identidad, vehículo, tarjeta y cobro',
+    _ => '$pending pendientes · Identidad, vehículo, tarjeta y cobro',
   };
 
   void _toRegistration() => AccountNavigation.toDriverRegistration(context);
 
-  /// Sin foto o modelo el servidor no recibe la tarjeta: primero el vehículo.
-  void _toCard(String type) => _vm.profile?.driver.isVehicleComplete ?? false
-      ? Navigator.of(
-          context,
-        ).pushNamed(RutasApp.tarjetaPropiedad, arguments: {'tipo': type})
-      : AccountNavigation.toVehicles(context);
+  /// El motivo, para quien está en modo cliente: el aviso completo y el botón
+  /// de corregir salen en modo conductor.
+  String? get _rejectedRegistration =>
+      _vm.registration == RegistrationState.rejected
+      ? 'Corrige tu registro: ${_vm.registrationRejection ?? 'revisa tus datos'}'
+      : null;
+
+  /// Primero la identidad y después el vehículo. Con las fotos ya enviadas no
+  /// espera a que las aprueben. Un registro rechazado va directo a corregirse:
+  /// al enviarlo se piden las fotos si faltan.
+  Future<void> _becomeDriver() async {
+    if (_vm.registration != RegistrationState.rejected &&
+        _vm.needsIdentityFirst) {
+      await Navigator.of(context).pushNamed(RutasApp.validarIdentidad);
+      if (!mounted || _vm.needsIdentityFirst) return;
+    }
+    _toRegistration();
+  }
 
   static double? _driverRating(AccountProfile profile) =>
       profile.driver.ratingCount > 0 ? profile.driver.rating : null;
@@ -177,16 +158,13 @@ class _AccountScreenState extends State<AccountScreen> {
                     name: profile.displayName,
                     photoUrl: profile.photoUrl,
                     photoPending: _vm.photoPending,
+                    verified: _vm.identity == IdentityState.verified,
                     trips: _vm.completedTrips,
                     rating: isDriver
                         ? _driverRating(profile)
                         : _clientRating(context),
                   ),
-                  if ((isDriver ||
-                          profile.isRegisteredDriver ||
-                          // Rechazado por el vehículo: ya no tiene foto.
-                          _vm.registration == RegistrationState.rejected) &&
-                      _vm.registration != null)
+                  if (isDriver && _vm.registration != null)
                     if (registrationNotice(
                           _vm.registration!,
                           reason: _vm.registrationRejection,
@@ -199,92 +177,34 @@ class _AccountScreenState extends State<AccountScreen> {
                       low: _vm.lowBalance,
                       onTap: () => AccountNavigation.toWallet(context),
                     ),
+                  if (_vm.identity case final identity?
+                      when !isDriver && identity != IdentityState.verified)
+                    IdentityCard(
+                      reveal: widget.revealIdentity,
+                      identity: identity,
+                      onTap: () => Navigator.of(
+                        context,
+                      ).pushNamed(RutasApp.validarIdentidad),
+                    ),
                   AccountGroup([
                     AccountOption(
                       icon: Icons.person_outline_rounded,
                       title: 'Información del perfil',
-                      subtitle: isDriver
-                          ? 'Nombre, celular, foto y cobro'
-                          : 'Nombre, celular y foto',
+                      subtitle: 'Nombre, celular y foto',
                       onTap: () => AccountNavigation.push<void>(
                         context,
                         ProfileInfoScreen(viewModel: _vm),
                       ),
                     ),
-                    AccountOption(
-                      icon: Icons.verified_user_outlined,
-                      title: 'Validar identidad',
-                      // Debajo y no al lado: con letra grande no cabe.
-                      subtitle: _identityLabel(_vm.identity),
-                      onTap: () => Navigator.of(
-                        context,
-                      ).pushNamed(RutasApp.validarIdentidad),
-                    ),
-                    if ((isDriver ||
-                            profile.isRegisteredDriver ||
-                            // Rechazado por el vehículo: ya no tiene foto.
-                            _vm.registration == RegistrationState.rejected) &&
-                        _vm.registration != null)
-                      AccountOption(
-                        icon: Icons.assignment_outlined,
-                        title: 'Registro de conductor',
-                        subtitle: _registrationLabel(_vm.registration!),
-                        onTap: switch (_vm.registration!) {
-                          RegistrationState.pending ||
-                          RegistrationState.approved => null,
-                          RegistrationState.blocked =>
-                            () => AccountNavigation.toSupportChat(
-                              context,
-                              isDriver: isDriver,
-                            ),
-                          _ => _toRegistration,
-                        },
-                      ),
-                    if (_vm.card case final card?)
+                    if (isDriver)
                       AccountOption(
                         icon: Icons.badge_outlined,
-                        title: 'Tarjeta de propiedad',
-                        subtitle: _cardLabel(card.state),
-                        onTap: switch (card.state) {
-                          CardState.none ||
-                          CardState.rejected => () => _toCard(card.type),
-                          _ => null,
-                        },
-                      ),
-                    if (isDriver) ...[
-                      AccountOption(
-                        icon: profile.driver.isMoto
-                            ? Icons.two_wheeler_rounded
-                            : Icons.directions_car_outlined,
-                        title: 'Vehículo',
-                        subtitle: _vehicleDetail(profile),
-                        onTap: _openVehicles,
-                      ),
-                      AccountOption(
-                        icon: Icons.swap_horiz_rounded,
-                        title: 'Volver a ser cliente',
-                        subtitle: 'Pide viajes como pasajero',
-                        highlighted: true,
-                        loading: _vm.switchRole.running,
-                        onTap: _switchRole,
-                      ),
-                    ] else if (profile.isRegisteredDriver)
-                      AccountOption(
-                        icon: Icons.local_taxi_rounded,
-                        title: 'Modo conductor',
-                        subtitle: 'Entra como conductor',
-                        highlighted: true,
-                        loading: _vm.switchRole.running,
-                        onTap: _switchRole,
-                      )
-                    else
-                      AccountOption(
-                        icon: Icons.local_taxi_rounded,
-                        title: 'Ser conductor',
-                        subtitle: 'Empieza a recibir viajes',
-                        highlighted: true,
-                        onTap: () =>
-                            AccountNavigation.toDriverRegistration(context),
+                        title: 'Datos del conductor',
+                        subtitle: _driverInfoSubtitle(_vm.pendingDriverSteps),
+                        onTap: () => AccountNavigation.push<void>(
+                          context,
+                          DriverInfoScreen(viewModel: _vm),
+                        ),
                       ),
                   ]),
                 ],
@@ -315,6 +235,37 @@ class _AccountScreenState extends State<AccountScreen> {
                     ),
                   ),
                 ]),
+                if (profile != null)
+                  AccountGroup([
+                    if (isDriver)
+                      AccountOption(
+                        icon: Icons.swap_horiz_rounded,
+                        title: 'Volver a ser cliente',
+                        subtitle: 'Pide viajes como pasajero',
+                        highlighted: true,
+                        loading: _vm.switchRole.running,
+                        onTap: _switchRole,
+                      )
+                    else if (profile.isRegisteredDriver)
+                      AccountOption(
+                        icon: Icons.local_taxi_rounded,
+                        title: 'Modo conductor',
+                        subtitle:
+                            _rejectedRegistration ?? 'Entra como conductor',
+                        highlighted: true,
+                        loading: _vm.switchRole.running,
+                        onTap: _switchRole,
+                      )
+                    else
+                      AccountOption(
+                        icon: Icons.local_taxi_rounded,
+                        title: 'Ser conductor',
+                        subtitle:
+                            _rejectedRegistration ?? 'Empieza a recibir viajes',
+                        highlighted: true,
+                        onTap: _becomeDriver,
+                      ),
+                  ]),
                 if (version != null)
                   Text(
                     'Ride · Versión $version',

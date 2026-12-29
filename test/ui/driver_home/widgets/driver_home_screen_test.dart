@@ -26,7 +26,7 @@ import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/domain/models/vehicle_card.dart';
 import 'package:taxi_app/domain/models/open_trip_request.dart';
 import 'package:taxi_app/domain/use_cases/update_profile_use_case.dart';
-import 'package:taxi_app/ui/account/widgets/edit_profile_screen.dart';
+import 'package:taxi_app/ui/account/widgets/payment_accounts_screen.dart';
 import 'package:taxi_app/data/repositories/app_info/app_info_repository.dart';
 import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
 import 'package:taxi_app/ui/account/widgets/account_screen.dart';
@@ -207,8 +207,8 @@ void main() {
     for (var i = 0; i < 4; i++) {
       await tester.pump(const Duration(milliseconds: 300));
     }
-    expect(find.byType(EditProfileScreen), findsOneWidget);
-    expect(find.text('DATOS DE COBRO'), findsOneWidget);
+    expect(find.byType(PaymentAccountsScreen), findsOneWidget);
+    expect(find.text('Datos de cobro'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));

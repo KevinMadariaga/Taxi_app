@@ -105,7 +105,8 @@ class AccountOption extends StatelessWidget {
                         padding: const EdgeInsets.only(top: 2),
                         child: Text(
                           subtitle,
-                          maxLines: 2,
+                          // El motivo de un rechazo puede ser largo.
+                          maxLines: 5,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(fontSize: 14, color: detailColor),
                         ),

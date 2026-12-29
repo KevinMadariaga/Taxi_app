@@ -29,9 +29,11 @@ import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/domain/models/favorite_place.dart';
 import 'package:taxi_app/domain/models/recent_place.dart';
+import 'package:taxi_app/ui/account/widgets/identity_card.dart';
 import 'package:taxi_app/ui/client_home/widgets/client_home_screen.dart';
 import 'package:taxi_app/ui/client_home/widgets/destination_search_box.dart';
 import 'package:taxi_app/ui/client_home/widgets/home_header.dart';
+import 'package:taxi_app/ui/core/widgets/hint_balloon.dart';
 
 import '../../../../testing/fakes/fake_promotions_repository.dart';
 import '../../../../testing/fakes/fake_ads_repository.dart';
@@ -213,31 +215,61 @@ void main() {
     expect(find.text('Trabajo'), findsNothing);
   });
 
-  testWidgets('sin validar: nota bajo la búsqueda; validada, no (RF-37)', (
+  for (final (size, scale, dark) in [
+    (const Size(320, 568), 1.6, false),
+    (const Size(390, 844), 1.0, true),
+    (const Size(800, 1280), 1.0, false),
+  ]) {
+    testWidgets('sin validar ${size.width.toInt()}px: la primera vez sale el '
+        'globo y lleva al cuadro de Cuenta', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      ThemeData theme() =>
+          dark ? AppThemeConfig.darkTheme : AppThemeConfig.lightTheme;
+      final session = FakeSessionRepository()..welcomed.add('u1');
+      await tester.pumpWidget(_app(theme, session: session));
+      await _settle(tester);
+      final hint = find.textContaining('Valida tu identidad');
+      expect(hint, findsOneWidget);
+      expect(tester.takeException(), isNull);
+      // Encima de la barra, sin taparla.
+      expect(
+        tester.getRect(find.byType(HintBalloon)).bottom,
+        lessThan(tester.getRect(find.text('Cuenta')).top),
+      );
+
+      await tester.tap(hint);
+      await _settle(tester);
+      expect(hint, findsNothing);
+      expect(find.byType(IdentityCard).hitTestable(), findsOneWidget);
+
+      // La segunda vez ya no sale.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(_app(theme, session: session));
+      await _settle(tester);
+      expect(hint, findsNothing);
+    });
+  }
+
+  testWidgets('por corregir: la nota va bajo la búsqueda (RF-37)', (
     tester,
   ) async {
-    final session = FakeSessionRepository()..welcomed.add('u1');
-    await tester.pumpWidget(
-      _app(() => AppThemeConfig.lightTheme, session: session),
-    );
-    await _settle(tester);
-    expect(find.text('Valida tu identidad'), findsOneWidget);
-    // No tapa la búsqueda: va debajo.
-    expect(
-      tester.getTopLeft(find.text('Valida tu identidad')).dy,
-      greaterThan(tester.getBottomLeft(find.byType(DestinationSearchBox)).dy),
-    );
-
-    await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(
       _app(
         () => AppThemeConfig.lightTheme,
-        session: session,
-        identity: const DriverStatus(identity: IdentityState.verified),
+        session: FakeSessionRepository()..welcomed.add('u1'),
+        identity: const DriverStatus(identity: IdentityState.rejected),
       ),
     );
     await _settle(tester);
-    expect(find.text('Valida tu identidad'), findsNothing);
+    expect(
+      tester.getTopLeft(find.text('Corrige tu validación')).dy,
+      greaterThan(tester.getBottomLeft(find.byType(DestinationSearchBox)).dy),
+    );
+    expect(find.byType(HintBalloon), findsNothing);
   });
 
   testWidgets('la barra flota: el contenido sigue por detrás', (tester) async {
@@ -431,9 +463,9 @@ void main() {
   });
 
   group(
-    'nota de identidad después del globo de la recogida (RF-37, CA-32)',
+    'globo de identidad después del globo de la recogida (RF-37, CA-32)',
     () {
-      final note = find.text('Valida tu identidad');
+      final note = find.textContaining('Valida tu identidad');
       final balloon = find.textContaining('Te recogeremos aquí');
 
       testWidgets('con globo: sin nota hasta cerrarlo con la X', (

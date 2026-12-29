@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
+import 'package:taxi_app/ui/core/widgets/verified_badge.dart';
 
 /// Foto, nombre, modo, viajes y calificación, de cliente y de conductor.
 class AccountHeader extends StatelessWidget {
@@ -13,6 +14,7 @@ class AccountHeader extends StatelessWidget {
     required this.trips,
     required this.rating,
     this.photoPending = false,
+    this.verified = false,
   });
 
   final bool isDriver;
@@ -26,6 +28,9 @@ class AccountHeader extends StatelessWidget {
   /// Foto que los clientes todavía no ven: falta que la apruebe un
   /// administrador (002 RF-27).
   final bool photoPending;
+
+  /// Identidad validada: insignia junto al nombre.
+  final bool verified;
 
   @override
   Widget build(BuildContext context) {
@@ -43,17 +48,26 @@ class AccountHeader extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 14),
-          Text(
-            name,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 21,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.2,
-              color: palette.textPrimary,
-            ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 6,
+            children: [
+              Flexible(
+                child: Text(
+                  name,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.2,
+                    color: palette.textPrimary,
+                  ),
+                ),
+              ),
+              if (verified) const VerifiedBadge(),
+            ],
           ),
           const SizedBox(height: 12),
           Wrap(

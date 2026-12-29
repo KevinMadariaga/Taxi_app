@@ -1,7 +1,5 @@
 import 'dart:io';
 
-import 'payment_accounts.dart';
-
 /// Lo que se guarda al editar el perfil. La foto va `null` si no cambió.
 class ProfileChanges {
   const ProfileChanges({
@@ -9,16 +7,12 @@ class ProfileChanges {
     required this.lastName,
     required this.phone,
     this.photo,
-    this.payments,
   });
 
   final String firstName;
   final String lastName;
   final String phone;
   final File? photo;
-
-  /// Solo del conductor; `null` no los toca.
-  final PaymentAccounts? payments;
 }
 
 class VehicleChanges {

@@ -8,13 +8,13 @@ import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/domain/models/account_profile.dart';
-import 'package:taxi_app/domain/models/payment_accounts.dart';
 import 'package:taxi_app/ui/core/widgets/dialog_actions.dart';
 import 'package:taxi_app/widgets/ajustes_ui.dart';
 import 'package:taxi_app/widgets/elegir_origen_imagen_sheet.dart';
 import 'package:taxi_app/widgets/flip_preview_view.dart';
 
 import '../view_models/edit_profile_view_model.dart';
+import 'profile_fields.dart';
 
 /// Editar datos y foto. Se cierra con `true` si guardó.
 class EditProfileScreen extends StatefulWidget {
@@ -28,7 +28,7 @@ class EditProfileScreen extends StatefulWidget {
   final String userId;
   final AccountProfile profile;
 
-  /// Muestra los datos de cobro (Nequi y transferencia).
+  /// Cambia el aviso de que la foto nueva hay que validarla.
   final bool isDriver;
 
   @override
@@ -49,13 +49,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   late final _firstName = TextEditingController(text: _initial.firstName);
   late final _lastName = TextEditingController(text: _initial.lastName);
   late final _phone = TextEditingController(text: _initial.phone);
-  late final _nequi = TextEditingController(text: _initial.payments?.nequi);
-  late final _bank = TextEditingController(text: _initial.payments?.bank);
-  late final _account = TextEditingController(text: _initial.payments?.account);
 
   @override
   void dispose() {
-    for (final c in [_firstName, _lastName, _phone, _nequi, _bank, _account]) {
+    for (final c in [_firstName, _lastName, _phone]) {
       c.dispose();
     }
     _vm.dispose();
@@ -122,13 +119,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       firstName: _firstName.text,
       lastName: _lastName.text,
       phone: _phone.text,
-      payments: widget.isDriver
-          ? PaymentAccounts(
-              nequi: _nequi.text,
-              bank: _bank.text,
-              account: _account.text,
-            )
-          : null,
     );
     if (!_vm.hasChanges(form)) return Navigator.pop(context);
     await _vm.save.execute(form);
@@ -300,8 +290,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       ),
                     ),
                   const SizedBox(height: 18),
-                  _group('Datos personales', [
-                    _Field(
+                  ProfileFieldGroup('Datos personales', [
+                    ProfileField(
                       label: 'Nombre',
                       controller: _firstName,
                       icon: Icons.person_outline_rounded,
@@ -310,7 +300,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       textCapitalization: TextCapitalization.words,
                       inputFormatters: [LengthLimitingTextInputFormatter(40)],
                     ),
-                    _Field(
+                    ProfileField(
                       label: 'Apellido',
                       controller: _lastName,
                       icon: Icons.badge_outlined,
@@ -321,8 +311,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     ),
                   ]),
                   const SizedBox(height: 18),
-                  _group('Contacto', [
-                    _Field(
+                  ProfileFieldGroup('Contacto', [
+                    ProfileField(
                       label: 'Celular',
                       controller: _phone,
                       icon: Icons.phone_iphone_rounded,
@@ -331,105 +321,19 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       maxWidth: 260,
                       enabled: !_vm.save.running,
                       keyboardType: TextInputType.phone,
-                      action: widget.isDriver
-                          ? TextInputAction.next
-                          : TextInputAction.done,
+                      action: TextInputAction.done,
                       inputFormatters: [
                         FilteringTextInputFormatter.digitsOnly,
                         LengthLimitingTextInputFormatter(10),
                       ],
                     ),
                   ]),
-                  if (widget.isDriver) ...[
-                    const SizedBox(height: 18),
-                    _group('Datos de cobro', [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
-                        child: Text(
-                          'Si el cliente paga por Nequi o transferencia, ve '
-                          'este número en los detalles del viaje.',
-                          style: TextStyle(
-                            fontSize: 13,
-                            height: 1.35,
-                            color: palette.textSecondary,
-                          ),
-                        ),
-                      ),
-                      _Field(
-                        label: 'Nequi',
-                        controller: _nequi,
-                        icon: Icons.account_balance_wallet_outlined,
-                        hint: '300 123 4567',
-                        maxWidth: 260,
-                        enabled: !_vm.save.running,
-                        keyboardType: TextInputType.phone,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                          LengthLimitingTextInputFormatter(10),
-                        ],
-                      ),
-                      _Field(
-                        label: 'Banco',
-                        controller: _bank,
-                        icon: Icons.account_balance_outlined,
-                        hint: 'Ej. Bancolombia',
-                        enabled: !_vm.save.running,
-                        textCapitalization: TextCapitalization.words,
-                        inputFormatters: [LengthLimitingTextInputFormatter(40)],
-                      ),
-                      _Field(
-                        label: 'Número de cuenta o llave',
-                        controller: _account,
-                        icon: Icons.tag_rounded,
-                        hint: 'Cuenta, celular o llave',
-                        maxWidth: 320,
-                        enabled: !_vm.save.running,
-                        action: TextInputAction.done,
-                        inputFormatters: [LengthLimitingTextInputFormatter(40)],
-                      ),
-                    ]),
-                  ],
                 ],
               ),
             ),
           ),
         ],
       ),
-    );
-  }
-
-  /// Título de sección + tarjeta con los campos (sin separadores: cada
-  /// campo ya trae su propio borde).
-  Widget _group(String title, List<Widget> fields) {
-    final palette = context.palette;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 6, bottom: 8),
-          child: Text(
-            title.toUpperCase(),
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.8,
-              color: palette.textSecondary,
-            ),
-          ),
-        ),
-        Container(
-          padding: const EdgeInsets.only(top: 4),
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: palette.borderSubtle),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: fields,
-          ),
-        ),
-      ],
     );
   }
 }
@@ -464,91 +368,6 @@ class _Photo extends StatelessWidget {
       fit: BoxFit.cover,
       memCacheWidth: cacheWidth,
       errorWidget: (_, _, _) => empty,
-    );
-  }
-}
-
-/// Campo con label arriba y borde del tema.
-class _Field extends StatelessWidget {
-  const _Field({
-    required this.label,
-    required this.controller,
-    required this.icon,
-    required this.hint,
-    required this.enabled,
-    this.prefix,
-    this.maxWidth = double.infinity,
-    this.action = TextInputAction.next,
-    this.keyboardType,
-    this.textCapitalization = TextCapitalization.none,
-    this.inputFormatters,
-  });
-
-  final String label;
-  final TextEditingController controller;
-  final IconData icon;
-  final String hint;
-  final bool enabled;
-  final String? prefix;
-
-  /// Cuadro corto para datos cortos (celular, placa).
-  final double maxWidth;
-  final TextInputAction action;
-  final TextInputType? keyboardType;
-  final TextCapitalization textCapitalization;
-  final List<TextInputFormatter>? inputFormatters;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: palette.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 6),
-          TextField(
-            controller: controller,
-            enabled: enabled,
-            keyboardType: keyboardType,
-            textInputAction: action,
-            textCapitalization: textCapitalization,
-            inputFormatters: inputFormatters,
-            style: TextStyle(
-              fontSize: 15.5,
-              fontWeight: FontWeight.w600,
-              color: palette.textPrimary,
-            ),
-            decoration: InputDecoration(
-              hintText: hint,
-              hintStyle: TextStyle(
-                fontWeight: FontWeight.w400,
-                color: palette.textSecondary.withValues(alpha: 0.7),
-              ),
-              constraints: BoxConstraints(maxWidth: maxWidth),
-              prefixIcon: Icon(icon, size: 21, color: palette.textSecondary),
-              prefixText: prefix == null ? null : '$prefix  ',
-              prefixStyle: TextStyle(
-                fontSize: 15.5,
-                fontWeight: FontWeight.w700,
-                color: palette.textSecondary,
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 15,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

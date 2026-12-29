@@ -7,6 +7,7 @@ import 'package:taxi_app/data/repositories/user/user_repository_firebase.dart';
 import 'package:taxi_app/data/services/user/profile_image_storage_service.dart';
 import 'package:taxi_app/data/services/user/user_firestore_service.dart';
 import 'package:taxi_app/data/services/vehicle_card/vehicle_card_service.dart';
+import 'package:taxi_app/domain/models/payment_accounts.dart';
 import 'package:taxi_app/domain/models/profile_changes.dart';
 import 'package:taxi_app/domain/models/vehicle_card.dart';
 import 'package:taxi_app/utils/result.dart';
@@ -120,6 +121,23 @@ void main() {
 
     expect((await saved())['foto'], 'vieja');
     expect(images.deleted, isEmpty);
+  });
+
+  test('datos de cobro: solo cambia los pagos del perfil', () async {
+    final before = await saved();
+    final repo = UserRepositoryFirebase(
+      users: UserFirestoreService(firestore: db),
+      images: images,
+    );
+    final result = await repo.savePaymentAccounts(
+      'u1',
+      const PaymentAccounts(nequi: ' 3001112233', bank: 'Nu', account: '9'),
+    );
+    expect(result, isA<Ok<void>>());
+    expect(await saved(), {
+      ...before,
+      'pagos': {'nequi': '3001112233', 'banco': 'Nu', 'cuenta': '9'},
+    });
   });
 
   test('getAccount completa con el perfil viejo del conductor', () async {

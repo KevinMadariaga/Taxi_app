@@ -95,6 +95,18 @@ class SessionRepositoryLocal implements SessionRepository {
     }
   }
 
+  @override
+  Future<bool> takeIdentityHint(String uid) async {
+    try {
+      if (await _cache.readIdentityHintShown(uid)) return false;
+      await _cache.writeIdentityHintShown(uid);
+      return true;
+    } catch (e, st) {
+      ErrorReporter.report(e, st, reason: 'session_repository_local');
+      return false;
+    }
+  }
+
   static const _pickupHintEvery = Duration(days: 1);
 
   @override

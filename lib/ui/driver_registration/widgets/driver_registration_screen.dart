@@ -10,6 +10,7 @@ import 'package:taxi_app/domain/models/vehicle_card.dart';
 import 'package:taxi_app/ui/core/vehicle_form.dart';
 import 'package:taxi_app/ui/core/widgets/app_button.dart';
 import 'package:taxi_app/ui/core/widgets/vehicle_form_fields.dart';
+import 'package:taxi_app/ui/core/widgets/verified_badge.dart';
 import 'package:taxi_app/ui/vehicle_card/view_models/vehicle_card_view_model.dart';
 import 'package:taxi_app/ui/vehicle_card/widgets/vehicle_card_screen.dart';
 import 'package:taxi_app/utils/app_exception.dart';
@@ -168,6 +169,10 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (_vm.identityVerified) ...[
+                  const _IdentityDone(),
+                  const SizedBox(height: 20),
+                ],
                 Text(
                   'Registra tu vehículo',
                   style: TextStyle(
@@ -231,6 +236,49 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// La identidad ya la validó como cliente: solo le falta el vehículo.
+class _IdentityDone extends StatelessWidget {
+  const _IdentityDone();
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: VerifiedBadge.color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        spacing: 12,
+        children: [
+          const ExcludeSemantics(child: VerifiedBadge(size: 34)),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 2,
+              children: [
+                Text(
+                  'Identidad validada',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: palette.textPrimary,
+                  ),
+                ),
+                Text(
+                  'No tienes que repetir las fotos de tu cara.',
+                  style: TextStyle(fontSize: 14, color: palette.textPrimary),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

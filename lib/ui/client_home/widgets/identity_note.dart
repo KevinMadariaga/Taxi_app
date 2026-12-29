@@ -4,10 +4,12 @@ import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/ui/core/widgets/app_button.dart';
 
-/// Nota fija del inicio del cliente mientras no esté validado (004 RF-37):
+/// Nota fija del inicio del cliente con la validación en revisión, por
+/// corregir o bloqueada (004 RF-37):
 /// no se cierra, no es un diálogo y no tapa la búsqueda. [required]: la
 /// exigencia está encendida ("hoy no puedes pedir"); apagada, "pronto".
-/// Validado no muestra nada.
+/// Validado no muestra nada; sin validar, la primera vez sale un globo hacia
+/// Cuenta, donde está el cuadro "Validar identidad".
 class IdentityNote extends StatelessWidget {
   const IdentityNote({
     super.key,
@@ -20,7 +22,7 @@ class IdentityNote extends StatelessWidget {
   final IdentityState state;
   final bool required;
 
-  /// "Validar identidad", "Corregir" y "Ver estado".
+  /// "Corregir" y "Ver estado".
   final VoidCallback onValidate;
 
   /// "Escribir a soporte" (bloqueada).
@@ -29,15 +31,7 @@ class IdentityNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (icon, title, message, action) = switch (state) {
-      IdentityState.verified => (null, '', '', ''),
-      IdentityState.unverified => (
-        Icons.verified_user_outlined,
-        'Valida tu identidad',
-        '${required ? 'La necesitas' : 'Pronto la necesitarás'} para pedir '
-            'viajes. Un administrador comprobará que eres la persona de tu '
-            'foto de perfil.',
-        'Validar identidad',
-      ),
+      IdentityState.verified || IdentityState.unverified => (null, '', '', ''),
       IdentityState.inReview => (
         Icons.hourglass_top_rounded,
         'Identidad en revisión',

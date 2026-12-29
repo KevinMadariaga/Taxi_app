@@ -10,6 +10,7 @@ import 'package:taxi_app/data/services/vehicle_card/vehicle_card_service.dart';
 import 'package:taxi_app/domain/models/account_profile.dart';
 import 'package:taxi_app/domain/models/app_user.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
+import 'package:taxi_app/domain/models/payment_accounts.dart';
 import 'package:taxi_app/domain/models/profile_changes.dart';
 import 'package:taxi_app/domain/models/user_snapshot.dart';
 import 'package:taxi_app/domain/models/vehicle_card.dart';
@@ -72,6 +73,14 @@ class UserRepositoryFirebase implements UserRepository {
         // la subida o el guardado.
         if (photo != null) unawaited(_deletePhoto(uid, old));
       });
+
+  @override
+  Future<Result<void>> savePaymentAccounts(
+    String uid,
+    PaymentAccounts accounts,
+  ) => _guard(
+    () => _users.savePaymentAccounts(uid, accounts).timeout(_writeTimeout),
+  );
 
   Future<String?> _upload(String uid, File? file, String kind) async =>
       file == null

@@ -8,6 +8,8 @@ import 'package:taxi_app/core/theme/theme_controller.dart';
 import 'package:taxi_app/data/repositories/app_info/app_info_repository.dart';
 import 'package:taxi_app/data/repositories/auth/auth_repository.dart';
 import 'package:taxi_app/data/repositories/driver_status/driver_status_repository.dart';
+import 'package:taxi_app/data/repositories/location/location_repository.dart';
+import 'package:taxi_app/data/repositories/notification_settings/notification_settings_repository.dart';
 import 'package:taxi_app/data/repositories/session/session_repository.dart';
 import 'package:taxi_app/data/repositories/trip/trip_repository.dart';
 import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
@@ -16,17 +18,23 @@ import 'package:taxi_app/domain/models/account_profile.dart';
 import 'package:taxi_app/domain/models/app_user.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
 import 'package:taxi_app/domain/models/driver_status.dart';
+import 'package:taxi_app/domain/models/payment_accounts.dart';
 import 'package:taxi_app/domain/models/vehicle.dart';
 import 'package:taxi_app/domain/models/vehicle_card.dart';
 import 'package:taxi_app/domain/use_cases/update_profile_use_case.dart';
 import 'package:taxi_app/ui/account/widgets/account_options.dart';
 import 'package:taxi_app/ui/account/widgets/account_screen.dart';
+import 'package:taxi_app/ui/account/widgets/identity_card.dart';
+import 'package:taxi_app/ui/core/widgets/verified_badge.dart';
+import 'package:taxi_app/ui/driver_registration/widgets/driver_registration_screen.dart';
 import 'package:taxi_app/ui/vehicles/widgets/vehicles_screen.dart';
 import 'package:taxi_app/utils/result.dart';
 
 import '../../../../testing/fakes/fake_app_info_repository.dart';
 import '../../../../testing/fakes/fake_auth_repository.dart';
 import '../../../../testing/fakes/fake_driver_status_repository.dart';
+import '../../../../testing/fakes/fake_location_repository.dart';
+import '../../../../testing/fakes/fake_notification_settings_repository.dart';
 import '../../../../testing/fakes/fake_session_repository.dart';
 import '../../../../testing/fakes/fake_trip_repository.dart';
 import '../../../../testing/fakes/fake_trip_request_repository.dart';
@@ -100,6 +108,10 @@ void main() {
           ),
           Provider<TripRequestRepository>.value(
             value: FakeTripRequestRepository(),
+          ),
+          Provider<LocationRepository>.value(value: FakeLocationRepository()),
+          Provider<NotificationSettingsRepository>.value(
+            value: FakeNotificationSettingsRepository(),
           ),
           Provider<AppInfoRepository>.value(value: FakeAppInfoRepository()),
           Provider(
@@ -187,6 +199,14 @@ void main() {
             await tester.pageBack();
             await tester.pumpAndSettle();
 
+            if (isDriver) {
+              await open(tester, 'Datos del conductor');
+              expect(find.text('Vehículo'), findsOneWidget);
+              expect(tester.takeException(), isNull);
+              await tester.pageBack();
+              await tester.pumpAndSettle();
+            }
+
             await open(tester, 'Información del perfil');
             // Solo datos de la persona; los vehículos tienen su pantalla.
             expect(find.text('Datos personales'.toUpperCase()), findsOneWidget);
@@ -216,15 +236,206 @@ void main() {
       ]) {
         status.status = DriverStatus(identity: state);
         await pump(tester, isDriver: isDriver);
+        if (isDriver) await open(tester, 'Datos del conductor');
+        // Al cliente ya validado le queda solo la insignia.
+        if (!isDriver && state == IdentityState.verified) {
+          expect(find.text('Validar identidad'), findsNothing);
+          await tester.pumpWidget(const SizedBox());
+          continue;
+        }
         expect(find.text('Validar identidad'), findsOneWidget);
         expect(find.text(label), findsOneWidget, reason: '$state');
         await tester.pumpWidget(const SizedBox());
       }
+      status.status = const DriverStatus();
       await pump(tester, isDriver: isDriver);
+      if (isDriver) await open(tester, 'Datos del conductor');
       await open(tester, 'Validar identidad');
       expect(find.text('ruta ${RutasApp.validarIdentidad}'), findsOneWidget);
     });
   }
+
+  testWidgets('la insignia sale solo con la identidad validada', (
+    tester,
+  ) async {
+    status.status = const DriverStatus();
+    await pump(tester);
+    expect(find.byType(VerifiedBadge), findsNothing);
+    status.emit(const DriverStatus(identity: IdentityState.verified));
+    await tester.pumpAndSettle();
+    expect(find.byType(VerifiedBadge), findsOneWidget);
+  });
+
+  testWidgets('"Ser conductor" validado: directo al registro', (tester) async {
+    status.status = const DriverStatus(identity: IdentityState.verified);
+    await pump(tester);
+    await open(tester, 'Ser conductor');
+    expect(find.byType(DriverRegistrationScreen), findsOneWidget);
+  });
+
+  testWidgets('"Ser conductor" sin validar: primero las fotos; al enviarlas '
+      'sigue el registro', (tester) async {
+    status.status = const DriverStatus();
+    await pump(tester);
+    await open(tester, 'Ser conductor');
+    expect(find.text('ruta ${RutasApp.validarIdentidad}'), findsOneWidget);
+
+    // Vuelve sin enviarlas: se queda en Cuenta.
+    Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(DriverRegistrationScreen), findsNothing);
+    expect(find.text('Ser conductor'), findsOneWidget);
+
+    await open(tester, 'Ser conductor');
+    status.emit(const DriverStatus(identity: IdentityState.inReview));
+    await tester.pump();
+    Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(DriverRegistrationScreen), findsOneWidget);
+  });
+
+  testWidgets('cliente que ya es conductor: sin nada del registro', (
+    tester,
+  ) async {
+    users.account = _driver;
+    status.status = const DriverStatus(identity: IdentityState.verified);
+    await pump(tester);
+    expect(find.byType(IdentityCard), findsNothing);
+    expect(find.text('Modo conductor'), findsOneWidget);
+    expect(find.text('Registro de conductor'), findsNothing);
+    expect(find.text('Envía tu registro de conductor'), findsNothing);
+  });
+
+  testWidgets('registro rechazado con placa y foto: el cliente ve el motivo', (
+    tester,
+  ) async {
+    users.account = _driver;
+    status.status = const DriverStatus(
+      identity: IdentityState.verified,
+      registration: DriverRegistration(
+        rejection: IdentityRejection(byPhotos: false, reason: 'Placa borrosa'),
+      ),
+    );
+    await pump(tester);
+    expect(find.text('Modo conductor'), findsOneWidget);
+    expect(find.text('Corrige tu registro: Placa borrosa'), findsOneWidget);
+  });
+
+  testWidgets('registro rechazado y sin validar: abre el registro, no las '
+      'fotos', (tester) async {
+    status.status = const DriverStatus(
+      registration: DriverRegistration(
+        rejection: IdentityRejection(byPhotos: false, reason: 'Otro modelo'),
+      ),
+    );
+    await pump(tester);
+    await open(tester, 'Ser conductor');
+    expect(find.byType(DriverRegistrationScreen), findsOneWidget);
+  });
+
+  testWidgets('el globo baja hasta el cuadro aunque Cuenta ya esté abierta', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Widget page({required bool reveal}) => MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: Column(
+            children: [
+              const SizedBox(height: 900),
+              IdentityCard(
+                identity: IdentityState.unverified,
+                onTap: () {},
+                reveal: reveal,
+              ),
+              const SizedBox(height: 900),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(page(reveal: false));
+    expect(find.byType(IdentityCard).hitTestable(), findsNothing);
+    await tester.pumpWidget(page(reveal: true));
+    await tester.pumpAndSettle();
+    expect(find.byType(IdentityCard).hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('el cambio de modo va debajo de Ajustes', (tester) async {
+    users.account = _driver;
+    for (final (isDriver, label) in [
+      (true, 'Volver a ser cliente'),
+      (false, 'Modo conductor'),
+    ]) {
+      await pump(tester, isDriver: isDriver);
+      expect(
+        tester.getTopLeft(find.text(label)).dy,
+        greaterThan(tester.getBottomLeft(find.text('Ajustes')).dy),
+      );
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('cliente validado: retira la autorización desde Ajustes', (
+    tester,
+  ) async {
+    await pump(tester);
+    await open(tester, 'Ajustes');
+    await open(tester, 'Autorización de fotos');
+    expect(find.text('ruta ${RutasApp.validarIdentidad}'), findsOneWidget);
+  });
+
+  testWidgets('datos de cobro: en Datos del conductor y no en el perfil', (
+    tester,
+  ) async {
+    users.account = _driver;
+    await pump(tester, isDriver: true, size: const Size(320, 568));
+    await open(tester, 'Información del perfil');
+    expect(find.text('DATOS DE COBRO'), findsNothing);
+    await open(tester, 'Editar datos');
+    expect(find.text('Nequi'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await open(tester, 'Datos del conductor');
+    expect(find.text('Sin registrar'), findsOneWidget);
+    await open(tester, 'Datos de cobro');
+    await tester.enterText(find.byType(TextField).first, '3001112233');
+    users.updateProfileResult = Result.error(Exception('unavailable'));
+    await open(tester, 'Guardar cambios');
+    expect(find.text('No se pudo guardar'), findsOneWidget);
+
+    users
+      ..updateProfileResult = const Result.ok(null)
+      ..account = _driver.copyWith(
+        payments: const PaymentAccounts(nequi: '3001112233'),
+      );
+    await open(tester, 'Guardar cambios');
+    expect(users.savedPayments?.nequi, '3001112233');
+    expect(users.profileChanges, isEmpty);
+    expect(find.text('Nequi 3001112233'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('conductor: cuenta lo que tiene por hacer', (tester) async {
+    users.account = _driver;
+    status.status = const DriverStatus();
+    await pump(tester, isDriver: true);
+    expect(find.textContaining('2 pendientes'), findsOneWidget);
+    status.emit(
+      const DriverStatus(
+        identity: IdentityState.verified,
+        isActivated: true,
+        cardInUse: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('pendiente'), findsNothing);
+  });
 
   testWidgets('cliente sin validar: sin "Pendiente de aprobación"', (
     tester,
@@ -255,6 +466,8 @@ void main() {
     expect(find.text('Mi saldo'), findsOneWidget);
     expect(find.text('\$9.400'), findsOneWidget);
     expect(find.textContaining('Membresía'), findsNothing);
+    expect(find.text('Vehículo'), findsNothing);
+    await open(tester, 'Datos del conductor');
     expect(
       find.text('Carro · Chevrolet Spark · Blanco · ABC123'),
       findsOneWidget,
@@ -440,6 +653,7 @@ void main() {
       ]) {
         status.status = value;
         await pump(tester, isDriver: true);
+        await open(tester, 'Datos del conductor');
         expect(find.text('Registro de conductor'), findsOneWidget);
         expect(find.text(label), findsOneWidget, reason: label);
         await tester.pumpWidget(const SizedBox());
@@ -453,6 +667,7 @@ void main() {
       await pump(tester, isDriver: true);
       expect(find.text('Envía tu registro de conductor'), findsOneWidget);
       expect(find.text('Enviar registro'), findsOneWidget);
+      await open(tester, 'Datos del conductor');
       // Sin aprobación no hay tarjeta suelta que subir.
       expect(find.text('Tarjeta de propiedad'), findsNothing);
     });
@@ -470,6 +685,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Envía tu registro de conductor'), findsNothing);
+      await open(tester, 'Datos del conductor');
       expect(find.text('Por enviar'), findsNothing);
       final row = find.ancestor(
         of: find.text('Registro de conductor'),
@@ -492,6 +708,7 @@ void main() {
         find.text('Tu registro de conductor está en revisión'),
         findsNothing,
       );
+      await open(tester, 'Datos del conductor');
       expect(
         find.text('Validación bloqueada · Escribe a soporte'),
         findsOneWidget,
@@ -511,6 +728,7 @@ void main() {
       await pump(tester, isDriver: true);
       expect(find.text('Por corregir'), findsNothing);
       expect(find.text('Revisa tu registro de conductor'), findsNothing);
+      await open(tester, 'Datos del conductor');
       expect(
         find.text('Validación bloqueada · Escribe a soporte'),
         findsOneWidget,
@@ -585,6 +803,7 @@ void main() {
       ]) {
         status.status = value;
         await pump(tester, isDriver: true);
+        await open(tester, 'Datos del conductor');
         expect(find.text('Tarjeta de propiedad'), findsOneWidget);
         expect(find.text(label), findsOneWidget, reason: label);
         await tester.pumpWidget(const SizedBox());
@@ -595,6 +814,7 @@ void main() {
         isActivated: true,
       );
       await pump(tester, isDriver: true);
+      await open(tester, 'Datos del conductor');
       expect(find.text('Por enviar'), findsOneWidget);
       await open(tester, 'Tarjeta de propiedad');
       expect(find.text('ruta ${RutasApp.tarjetaPropiedad}'), findsOneWidget);
@@ -606,6 +826,7 @@ void main() {
         vehicles: [Vehicle(type: 'carro', plate: 'ABC123')],
       );
       await pump(tester, isDriver: true);
+      await open(tester, 'Datos del conductor');
       await open(tester, 'Tarjeta de propiedad');
       expect(find.byType(VehiclesScreen), findsOneWidget);
     });

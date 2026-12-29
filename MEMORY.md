@@ -51,6 +51,8 @@ validación a clientes" y "Terminar membresías"; "Activar comisión" queda para
 - Carro y moto se validan aparte (2026-12-26): foto, modelo y tarjeta de cada uno (`vehiculo_incompleto`,
   `placa_repetida`; `tarjetaDecidir` con `parte`). Cambiar foto o modelo aprobados devuelve la tarjeta
   a revisión con sus fotos (`tarjetas.{tipo}.vehiculo` = lo revisado); el color no.
+- Cuenta (2026-12-29): cliente sin validar = globo la primera vez + cuadro en Cuenta (reemplaza la nota RF-37 en ese
+  estado); validado, solo la insignia y la autorización se retira en Ajustes. Conductor: "Datos del conductor".
 - Panel del admin (2026-12-25, sin probar en teléfono): "Por validar" con pestañas, listas de 10 en 10 (se
   bajan enteras), solicitudes en el mapa. Push por cada validación y solicitud (`functions/avisos_admin.js`);
   `usuarios/{admin}.avisarSolicitudes: false` deja solo las que nadie acepta (llega a los 3-5 min).

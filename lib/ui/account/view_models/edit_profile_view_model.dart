@@ -11,20 +11,13 @@ import 'package:taxi_app/data/repositories/driver_status/driver_status_repositor
 import 'package:taxi_app/data/repositories/trip_request/trip_request_repository.dart';
 import 'package:taxi_app/domain/models/account_profile.dart';
 import 'package:taxi_app/domain/models/driver_status.dart';
-import 'package:taxi_app/domain/models/payment_accounts.dart';
 import 'package:taxi_app/domain/models/profile_changes.dart';
 import 'package:taxi_app/domain/use_cases/update_profile_use_case.dart';
 import 'package:taxi_app/utils/command.dart';
 import 'package:taxi_app/utils/result.dart';
 
 /// Lo escrito en el formulario.
-/// [payments] solo en el conductor.
-typedef ProfileForm = ({
-  String firstName,
-  String lastName,
-  String phone,
-  PaymentAccounts? payments,
-});
+typedef ProfileForm = ({String firstName, String lastName, String phone});
 
 // ponytail: ImagePicker, recorte, compresión y ML Kit siguen en core/services
 // (legacy); pasan a data/services al migrar "fotos".
@@ -66,7 +59,6 @@ class EditProfileViewModel extends ChangeNotifier {
   final String userId;
   final AccountProfile profile;
 
-  /// Solo el conductor registra dónde le pagan.
   final bool isDriver;
   final UpdateProfileUseCase _updateProfile;
 
@@ -131,7 +123,6 @@ class EditProfileViewModel extends ChangeNotifier {
     firstName: profile.firstName,
     lastName: profile.lastName,
     phone: profile.phone,
-    payments: isDriver ? profile.payments : null,
   );
 
   bool hasChanges(ProfileForm form) {
@@ -139,14 +130,7 @@ class EditProfileViewModel extends ChangeNotifier {
     return _photo != null ||
         form.firstName.trim() != old.firstName ||
         form.lastName.trim() != old.lastName ||
-        form.phone.trim() != old.phone ||
-        !_samePayments(form.payments, old.payments);
-  }
-
-  static bool _samePayments(PaymentAccounts? a, PaymentAccounts? b) {
-    if (a == null || b == null) return a == b;
-    final (x, y) = (a.toMap(), b.toMap());
-    return x.keys.every((k) => x[k] == y[k]);
+        form.phone.trim() != old.phone;
   }
 
   Future<Result<void>> _save(ProfileForm form) async {
@@ -158,7 +142,6 @@ class EditProfileViewModel extends ChangeNotifier {
         lastName: form.lastName,
         phone: form.phone,
         photo: _photo,
-        payments: form.payments,
       ),
     );
     if (result is Ok) _mustValidate = needsApproval;

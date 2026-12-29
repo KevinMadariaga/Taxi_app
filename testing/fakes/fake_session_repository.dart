@@ -59,6 +59,12 @@ class FakeSessionRepository implements SessionRepository {
   @override
   Future<bool> takePaymentsHint(String uid) async => paymentsHinted.add(uid);
 
+  /// Usuarios que ya vieron el globo "Valida tu identidad".
+  final identityHinted = <String>{};
+
+  @override
+  Future<bool> takeIdentityHint(String uid) async => identityHinted.add(uid);
+
   /// Toca mostrar el globo de la recogida (se gasta al pedirlo).
   bool pickupHintDue = false;
 

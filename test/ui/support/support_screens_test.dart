@@ -66,7 +66,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('¿Cómo acepto una solicitud de viaje?'), findsNothing);
       await tapText(tester, '¿Cómo actualizo los datos de mi vehículo?');
-      expect(find.textContaining('Cuenta → Vehículo'), findsOneWidget);
+      expect(
+        find.textContaining('Cuenta → Datos del conductor'),
+        findsOneWidget,
+      );
       await tester.enterText(find.byType(TextField), 'zzz');
       await tester.pumpAndSettle();
       expect(find.text('No encontramos esa pregunta.'), findsOneWidget);

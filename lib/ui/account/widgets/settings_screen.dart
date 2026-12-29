@@ -138,6 +138,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       const LegalDocumentsScreen(),
                     ),
                   ),
+                  // El conductor la tiene en "Datos del conductor".
+                  if (!widget.isDriver)
+                    AccountOption(
+                      icon: Icons.verified_user_outlined,
+                      title: 'Autorización de fotos',
+                      subtitle: 'Consulta o retira tu validación de identidad',
+                      onTap: () => Navigator.of(
+                        context,
+                      ).pushNamed(RutasApp.validarIdentidad),
+                    ),
                 ]),
                 AccountGroup([
                   AccountOption(

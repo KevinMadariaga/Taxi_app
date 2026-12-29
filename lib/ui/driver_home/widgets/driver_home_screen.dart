@@ -670,10 +670,14 @@ class _DriverHomeViewState extends State<_DriverHomeView>
     final account = await _vm.loadAccount();
     if (!mounted) return;
     if (uid == null || account == null) {
-      // Sin red: queda Cuenta → Información del perfil.
+      // Sin red: queda Cuenta → Datos del conductor.
       return _onTabTap(DriverBottomBar.account);
     }
-    await DriverHomeNavigation.toEditProfile(context, uid, account);
+    await DriverHomeNavigation.toPaymentAccounts(
+      context,
+      uid,
+      account.payments,
+    );
   }
 
   void _closeRequest() {

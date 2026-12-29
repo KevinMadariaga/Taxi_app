@@ -110,6 +110,7 @@ void main() {
     fakes.status.status = const DriverStatus(identity: IdentityState.verified);
     await fakes.pump(tester, const DriverRegistrationScreen());
     expect(find.textContaining('valida tu identidad'), findsNothing);
+    expect(find.text('Identidad validada'), findsOneWidget);
   });
 
   testWidgets('si no se pudo leer su estado, no le pide validarse', (

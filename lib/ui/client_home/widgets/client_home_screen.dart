@@ -118,10 +118,16 @@ class _ClientHomeViewState extends State<_ClientHomeView>
   Timer? _pickupHintTimer;
   static const _pickupHintDuration = Duration(seconds: 8);
 
+  // Globo "Valida tu identidad", hacia la pestaña Cuenta.
+  bool _identityHint = false;
+  bool _identityHintChecked = false;
+  bool _revealIdentity = false;
+
   @override
   void initState() {
     super.initState();
     _vm.addListener(_maybeShowPickupHint);
+    _vm.addListener(_maybeShowIdentityHint);
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // En cadena, no en paralelo: GPS, permiso, bienvenida y calificación
@@ -132,6 +138,7 @@ class _ClientHomeViewState extends State<_ClientHomeView>
           .then((_) {
             if (mounted) setState(() => _welcomeDone = true);
             _maybeShowPickupHint();
+            _maybeShowIdentityHint();
             return _maybeShowPendingRating();
           })
           .whenComplete(() {
@@ -144,6 +151,7 @@ class _ClientHomeViewState extends State<_ClientHomeView>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _vm.removeListener(_maybeShowPickupHint);
+    _vm.removeListener(_maybeShowIdentityHint);
     _pickupHintTimer?.cancel();
     _promotionsEnabled.dispose();
     super.dispose();
@@ -330,14 +338,39 @@ class _ClientHomeViewState extends State<_ClientHomeView>
             'cambiarla.';
       }
     });
-    if (!show) return;
+    if (!show) return _maybeShowIdentityHint();
     _pickupHintTimer = Timer(_pickupHintDuration, _hidePickupHint);
   }
 
   void _hidePickupHint() {
     _pickupHintTimer?.cancel();
-    if (mounted && _pickupHint != null) setState(() => _pickupHint = null);
+    if (!mounted || _pickupHint == null) return;
+    setState(() => _pickupHint = null);
+    _maybeShowIdentityHint();
   }
+
+  /// La primera vez, sin validar: después de la bienvenida y del globo de la
+  /// recogida, para que no salgan dos a la vez.
+  Future<void> _maybeShowIdentityHint() async {
+    if (!mounted ||
+        _identityHintChecked ||
+        !_welcomeDone ||
+        _checkingPickupHint ||
+        _pickupHint != null ||
+        _vm.identityState != IdentityState.unverified ||
+        _tab != HomeBottomNavBar.home ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    _identityHintChecked = true;
+    final show = await _vm.shouldShowIdentityHint();
+    // Mientras se consultaba pudo ir a Cuenta: allá ya ve el cuadro.
+    if (show && mounted && _tab == HomeBottomNavBar.home) {
+      setState(() => _identityHint = true);
+    }
+  }
+
+  void _hideIdentityHint() => setState(() => _identityHint = false);
 
   /// La dirección del encabezado: elegir otro punto de recogida o
   /// volver al GPS.
@@ -556,6 +589,7 @@ class _ClientHomeViewState extends State<_ClientHomeView>
     setState(() {
       _tab = index;
       _visitedTabs.add(index);
+      if (index == HomeBottomNavBar.account) _identityHint = false;
     });
   }
 
@@ -626,10 +660,18 @@ class _ClientHomeViewState extends State<_ClientHomeView>
                     ),
                     _lazyTab(
                       HomeBottomNavBar.account,
-                      () => const AccountScreen(isDriver: false),
+                      () => AccountScreen(
+                        isDriver: false,
+                        revealIdentity: _revealIdentity,
+                      ),
                     ),
                   ],
                 ),
+                if (_identityHint &&
+                    _tab == HomeBottomNavBar.home &&
+                    _pickupHint == null &&
+                    !_checkingPickupHint)
+                  _identityBalloon(),
                 PromotionListener(
                   audience: PromotionAudience.clients,
                   enabled: _promotionsEnabled,
@@ -645,6 +687,42 @@ class _ClientHomeViewState extends State<_ClientHomeView>
       ),
     );
   }
+
+  /// Encima de la barra y de su mismo ancho, con la punta en "Cuenta".
+  Widget _identityBalloon() => Builder(
+    builder: (context) => Positioned(
+      left: 0,
+      right: 0,
+      // Alto de la barra flotante (extendBody) + la punta.
+      bottom: MediaQuery.paddingOf(context).bottom + 12,
+      child: Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Selector<ClientHomeViewModel, (IdentityState?, bool)>(
+              selector: (_, vm) => (vm.identityState, vm.identityRequired),
+              builder: (_, data, _) => data.$1 != IdentityState.unverified
+                  ? const SizedBox.shrink()
+                  : HintBalloon(
+                      towardsLastTab: true,
+                      message:
+                          'Valida tu identidad: '
+                          '${data.$2 ? 'la necesitas' : 'pronto la necesitarás'}'
+                          ' para pedir viajes. Toca aquí para ir a tu cuenta.',
+                      onTap: () {
+                        _revealIdentity = true;
+                        _onTabTap(HomeBottomNavBar.account);
+                      },
+                      onClose: _hideIdentityHint,
+                    ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 
   /// Separación única entre secciones del inicio: mismo ritmo en todas.
   static const sectionGap = 26.0;
@@ -708,7 +786,7 @@ class _ClientHomeViewState extends State<_ClientHomeView>
                       onTap: _openDestinationSearch,
                     ),
                   ),
-                  // Fija mientras no esté validado: no se cierra; nunca a la
+                  // En revisión, por corregir o bloqueada: no se cierra; nunca a la
                   // vez que el globo de la recogida (004 RF-37, D-36).
                   if (_welcomeDone &&
                       _pickupHint == null &&
@@ -717,7 +795,9 @@ class _ClientHomeViewState extends State<_ClientHomeView>
                       selector: (_, vm) =>
                           (vm.identityState, vm.identityRequired),
                       builder: (_, data, _) => switch (data.$1) {
-                        final state? when state != IdentityState.verified =>
+                        final state?
+                            when state != IdentityState.verified &&
+                                state != IdentityState.unverified =>
                           Padding(
                             padding: const EdgeInsets.only(top: 12),
                             child: IdentityNote(

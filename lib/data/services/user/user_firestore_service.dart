@@ -146,8 +146,11 @@ class UserFirestoreService {
     'apellido': changes.lastName.trim(),
     'telefono': changes.phone.trim(),
     'foto': ?photoUrl,
-    'pagos': ?changes.payments?.toMap(),
   }, SetOptions(merge: true));
+
+  /// Dónde le pagan al conductor.
+  Future<void> savePaymentAccounts(String uid, PaymentAccounts accounts) =>
+      _doc(uid).set({'pagos': accounts.toMap()}, SetOptions(merge: true));
 
   /// Guarda un vehículo. El que está [inUse] va también en la raíz: es lo que
   /// se copia al aceptar un viaje y lo que ve el pasajero.

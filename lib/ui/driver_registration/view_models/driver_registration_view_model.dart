@@ -62,6 +62,8 @@ class DriverRegistrationViewModel extends ChangeNotifier {
   bool get asksIdentity =>
       _statusLoaded && _status.identity != IdentityState.verified;
 
+  bool get identityVerified => _status.identity == IdentityState.verified;
+
   /// Al enviar el registro siguen las 3 fotos de su cara: sin validar o por
   /// corregir. En revisión, validada o bloqueada no hay nada que enviar.
   bool get needsFacePhotos =>

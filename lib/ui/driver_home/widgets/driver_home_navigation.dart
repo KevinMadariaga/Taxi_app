@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:taxi_app/domain/models/account_profile.dart';
-import 'package:taxi_app/ui/account/widgets/edit_profile_screen.dart';
+import 'package:taxi_app/domain/models/payment_accounts.dart';
+import 'package:taxi_app/ui/account/widgets/payment_accounts_screen.dart';
 import 'package:taxi_app/ui/driver_registration/widgets/driver_registration_screen.dart';
 import 'package:taxi_app/ui/driver_trip/widgets/driver_trip_screen.dart';
 import 'package:taxi_app/ui/vehicles/widgets/vehicles_screen.dart';
@@ -11,15 +11,13 @@ abstract final class DriverHomeNavigation {
   static Future<void> _push(BuildContext context, Widget page) =>
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
 
-  /// Editar perfil, para registrar los medios de pago.
-  static Future<void> toEditProfile(
+  /// "Datos de cobro", para registrar los medios de pago.
+  static Future<void> toPaymentAccounts(
     BuildContext context,
     String userId,
-    AccountProfile profile,
-  ) => _push(
-    context,
-    EditProfileScreen(userId: userId, profile: profile, isDriver: true),
-  );
+    PaymentAccounts accounts,
+  ) =>
+      _push(context, PaymentAccountsScreen(userId: userId, accounts: accounts));
 
   /// "Ser conductor", desde el aviso del registro (004 RF-25).
   static Future<void> toDriverRegistration(BuildContext context) =>

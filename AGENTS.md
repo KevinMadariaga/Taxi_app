@@ -154,6 +154,7 @@ lib/
 │   ├── core/membership_text.dart             # "30 días", "hace 2 h" (pagos de membresía viejos)
 │   ├── core/client_ratings.dart              # promedios de clientes leídos en la sesión
 │   ├── core/widgets/paged_list.dart          # lista de 10 en 10 (panel del administrador)
+│   ├── core/widgets/verified_badge.dart     # insignia azul de identidad validada
 │   ├── core/widgets/client_rating_badge.dart # "★ 4.8 (12)" o "Nuevo"
 │   ├── core/trip_route_math.dart             # distancias y avance sobre la ruta
 │   ├── core/vehicle_form.dart                # revisar los datos y elegir la foto de un vehículo
@@ -223,8 +224,9 @@ lib/
 │   │                incoming_requests_list,driver_bottom_bar,request_preview_card,
 │   │                request_preview_map,counteroffer_sheet}.dart
 │   ├── account/                              # pestaña Cuenta y Ajustes, cliente y conductor
-│   │   ├── view_models/{account,edit_profile,settings,notifications,delete_account}_view_model.dart
+│   │   ├── view_models/{account,edit_profile,payment_accounts,settings,notifications,delete_account}_view_model.dart
 │   │   └── widgets/{account_screen,account_navigation,account_options,account_header,
+│   │                identity_card,driver_info_screen,payment_accounts_screen,profile_fields,
 │   │                profile_info_screen,edit_profile_screen,
 │   │                settings_screen,notifications_screen,delete_account_screen,
 │   │                legal_documents_screen}.dart

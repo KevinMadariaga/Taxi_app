@@ -43,6 +43,7 @@ class AccountProfile {
     String? email,
     String? photoUrl,
     DriverProfile? driver,
+    PaymentAccounts? payments,
   }) => AccountProfile(
     driver: driver ?? this.driver,
     firstName: firstName ?? this.firstName,
@@ -51,6 +52,6 @@ class AccountProfile {
     email: email ?? this.email,
     photoUrl: photoUrl ?? this.photoUrl,
     vehicles: vehicles,
-    payments: payments,
+    payments: payments ?? this.payments,
   );
 }

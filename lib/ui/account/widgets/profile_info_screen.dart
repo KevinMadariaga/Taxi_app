@@ -7,7 +7,8 @@ import '../view_models/account_view_model.dart';
 import 'account_navigation.dart';
 import 'edit_profile_screen.dart';
 
-/// Datos del perfil, solo lectura. Los vehículos están en Cuenta → Vehículo.
+/// Datos del perfil, solo lectura. Los vehículos y los datos de
+/// cobro están en Cuenta → Datos del conductor.
 ///
 /// Usa el ViewModel de Cuenta, que solo la abre con el perfil ya cargado:
 /// leyéndolo aparte, sin red salía vacía y sin avisar.
@@ -139,31 +140,6 @@ class ProfileInfoScreen extends StatelessWidget {
                       ),
                     ],
                   ),
-                  if (viewModel.isDriver) ...[
-                    const SizedBox(height: 18),
-                    SeccionAgrupada(
-                      titulo: 'Datos de cobro',
-                      children: [
-                        FilaDato(
-                          icono: Icons.account_balance_wallet_outlined,
-                          etiqueta: 'Nequi',
-                          valor: profile.payments.nequi.isEmpty
-                              ? 'Sin registrar'
-                              : profile.payments.nequi,
-                        ),
-                        FilaDato(
-                          icono: Icons.account_balance_outlined,
-                          etiqueta: 'Transferencia',
-                          valor: profile.payments.account.isEmpty
-                              ? 'Sin registrar'
-                              : [
-                                  profile.payments.bank,
-                                  profile.payments.account,
-                                ].where((s) => s.isNotEmpty).join(' · '),
-                        ),
-                      ],
-                    ),
-                  ],
                 ],
               ),
             ),

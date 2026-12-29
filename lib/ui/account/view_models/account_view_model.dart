@@ -110,6 +110,31 @@ class AccountViewModel extends ChangeNotifier {
   /// Estado de "Validar identidad"; `null` mientras carga.
   IdentityState? get identity => _driverStatus?.identity;
 
+  /// Para ser conductor primero envía las fotos de su cara. Mientras carga no
+  /// se le exige: puede estar ya validado.
+  bool get needsIdentityFirst => switch (identity) {
+    IdentityState.unverified ||
+    IdentityState.rejected ||
+    IdentityState.blocked => true,
+    _ => false,
+  };
+
+  /// Lo que el conductor tiene por hacer en "Datos del conductor"; lo que está
+  /// en revisión no cuenta.
+  int get pendingDriverSteps => [
+    needsIdentityFirst,
+    switch (registration) {
+      RegistrationState.rejected ||
+      RegistrationState.unconfirmed ||
+      RegistrationState.none => true,
+      _ => false,
+    },
+    switch (card?.state) {
+      CardState.none || CardState.rejected => true,
+      _ => false,
+    },
+  ].where((pending) => pending).length;
+
   /// "Mi saldo" (004 RF-19, CA-27): con la comisión activa, identidad
   /// validada y conductor aprobado; la tarjeta no cuenta (respuesta 21).
   bool get walletAvailable {

@@ -49,8 +49,8 @@ const List<Faq> driverFaqs = [
   (
     question: '¿Cómo actualizo los datos de mi vehículo?',
     answer:
-        'Ve a Cuenta → Vehículo para actualizar el tipo, la foto y la '
-        'placa.',
+        'Ve a Cuenta → Datos del conductor → Vehículo para actualizar el '
+        'tipo, la foto y la placa.',
   ),
   (
     question: '¿Cómo contacto al administrador?',

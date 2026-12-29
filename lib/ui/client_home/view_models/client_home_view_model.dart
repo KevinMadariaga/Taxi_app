@@ -180,6 +180,14 @@ class ClientHomeViewModel extends ChangeNotifier {
     return uid != null && await _session.takeFirstWelcome(uid);
   }
 
+  /// `true` solo la primera vez: después queda el cuadro de Cuenta.
+  Future<bool> shouldShowIdentityHint() async {
+    final uid = clientId;
+    return uid != null &&
+        _identityState == IdentityState.unverified &&
+        await _session.takeIdentityHint(uid);
+  }
+
   /// Ya se ve la dirección que dio el GPS y no se está buscando otra.
   bool get canShowPickupHint =>
       _manualPickupName == null &&

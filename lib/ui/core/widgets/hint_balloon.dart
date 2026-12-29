@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:taxi_app/core/theme/control_colors.dart';
 
-/// Globo negro con la punta arriba a la izquierda, hacia lo que explica
-/// (la dirección de recogida, la tarjeta del conductor).
+/// Globo negro con la punta hacia lo que explica: arriba a la izquierda (la
+/// dirección de recogida, la tarjeta del conductor) o, con [towardsLastTab],
+/// abajo, hacia la última de las cuatro pestañas del inicio.
 class HintBalloon extends StatelessWidget {
   const HintBalloon({
     super.key,
     required this.message,
     required this.onClose,
     this.onTap,
+    this.towardsLastTab = false,
   });
 
   final String message;
@@ -16,6 +18,7 @@ class HintBalloon extends StatelessWidget {
 
   /// Tocar el texto (p. ej. ir a configurarlo).
   final VoidCallback? onTap;
+  final bool towardsLastTab;
 
   @override
   Widget build(BuildContext context) {
@@ -27,7 +30,10 @@ class HintBalloon extends StatelessWidget {
       child: Material(
         color: colors.primary,
         elevation: 6,
-        shape: _BalloonBorder(BorderSide(color: colors.primaryBorder)),
+        shape: _BalloonBorder(
+          BorderSide(color: colors.primaryBorder),
+          towardsLastTab: towardsLastTab,
+        ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -63,9 +69,12 @@ class HintBalloon extends StatelessWidget {
   }
 }
 
-/// Rectángulo de radio 16 con una punta arriba a la izquierda.
+/// Rectángulo de radio 16 con una punta.
 class _BalloonBorder extends OutlinedBorder {
-  const _BalloonBorder(BorderSide side) : super(side: side);
+  const _BalloonBorder(BorderSide side, {required this.towardsLastTab})
+    : super(side: side);
+
+  final bool towardsLastTab;
 
   static const _tip = Size(16, 8);
   static const _tipLeft = 24.0;
@@ -74,12 +83,21 @@ class _BalloonBorder extends OutlinedBorder {
   Path getOuterPath(Rect rect, {TextDirection? textDirection}) => Path.combine(
     PathOperation.union,
     Path()..addRRect(RRect.fromRectAndRadius(rect, const Radius.circular(16))),
-    Path()
-      ..moveTo(rect.left + _tipLeft, rect.top + 1)
-      ..relativeLineTo(_tip.width / 2, -_tip.height - 1)
-      ..relativeLineTo(_tip.width / 2, _tip.height + 1)
-      ..close(),
+    towardsLastTab ? _tipDown(rect) : _tipUp(rect),
   );
+
+  static Path _tipUp(Rect rect) => Path()
+    ..moveTo(rect.left + _tipLeft, rect.top + 1)
+    ..relativeLineTo(_tip.width / 2, -_tip.height - 1)
+    ..relativeLineTo(_tip.width / 2, _tip.height + 1)
+    ..close();
+
+  // El centro de la última de cuatro partes iguales.
+  static Path _tipDown(Rect rect) => Path()
+    ..moveTo(rect.right - rect.width / 8 - _tip.width / 2, rect.bottom - 1)
+    ..relativeLineTo(_tip.width / 2, _tip.height + 1)
+    ..relativeLineTo(_tip.width / 2, -_tip.height - 1)
+    ..close();
 
   @override
   Path getInnerPath(Rect rect, {TextDirection? textDirection}) =>
@@ -91,8 +109,9 @@ class _BalloonBorder extends OutlinedBorder {
 
   @override
   OutlinedBorder copyWith({BorderSide? side}) =>
-      _BalloonBorder(side ?? this.side);
+      _BalloonBorder(side ?? this.side, towardsLastTab: towardsLastTab);
 
   @override
-  ShapeBorder scale(double t) => _BalloonBorder(side.scale(t));
+  ShapeBorder scale(double t) =>
+      _BalloonBorder(side.scale(t), towardsLastTab: towardsLastTab);
 }

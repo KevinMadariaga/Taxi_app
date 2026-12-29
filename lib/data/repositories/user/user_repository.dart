@@ -4,6 +4,7 @@ import 'package:taxi_app/core/modelos/contacto_emergencia.dart';
 import 'package:taxi_app/domain/models/account_profile.dart';
 import 'package:taxi_app/domain/models/app_user.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
+import 'package:taxi_app/domain/models/payment_accounts.dart';
 import 'package:taxi_app/domain/models/profile_changes.dart';
 import 'package:taxi_app/domain/models/user_snapshot.dart';
 import 'package:taxi_app/domain/models/vehicle_card.dart';
@@ -19,6 +20,12 @@ abstract class UserRepository {
   /// Guarda el perfil editado. La foto vieja se borra solo cuando la
   /// nueva ya quedó guardada. Sin red devuelve `Error`.
   Future<Result<void>> updateProfile(String uid, ProfileChanges changes);
+
+  /// Nequi y cuenta donde le pagan al conductor. Sin red devuelve `Error`.
+  Future<Result<void>> savePaymentAccounts(
+    String uid,
+    PaymentAccounts accounts,
+  );
 
   Future<Result<List<ContactoEmergencia>>> getEmergencyContacts(String uid);
 

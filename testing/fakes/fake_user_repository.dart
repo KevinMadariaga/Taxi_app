@@ -6,6 +6,7 @@ import 'package:taxi_app/data/repositories/user/user_repository.dart';
 import 'package:taxi_app/domain/models/account_profile.dart';
 import 'package:taxi_app/domain/models/app_user.dart';
 import 'package:taxi_app/domain/models/driver_profile.dart';
+import 'package:taxi_app/domain/models/payment_accounts.dart';
 import 'package:taxi_app/domain/models/profile_changes.dart';
 import 'package:taxi_app/domain/models/user_snapshot.dart';
 import 'package:taxi_app/domain/models/vehicle_card.dart';
@@ -72,6 +73,17 @@ class FakeUserRepository implements UserRepository {
   @override
   Future<Result<void>> updateProfile(String uid, ProfileChanges changes) async {
     profileChanges.add(changes);
+    return updateProfileResult;
+  }
+
+  PaymentAccounts? savedPayments;
+
+  @override
+  Future<Result<void>> savePaymentAccounts(
+    String uid,
+    PaymentAccounts accounts,
+  ) async {
+    savedPayments = accounts;
     return updateProfileResult;
   }
 
