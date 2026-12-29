@@ -129,6 +129,32 @@ void main() {
     expect((vm.hasOlderMovements, vm.loadingOlder), (false, false));
   });
 
+  test('la página ya cargada no ocupa el lugar de la que viene', () async {
+    List<WalletMovement> list(int n) => [
+      for (var i = 0; i < n; i++)
+        WalletMovement(
+          id: '$i',
+          type: WalletMovementType.commission,
+          amount: -400,
+        ),
+    ];
+    wallet.movements = list(250);
+    final vm = build();
+    await pumpEventQueue();
+    vm.loadOlderMovements();
+    await pumpEventQueue();
+    expect(vm.movements, hasLength(200));
+
+    wallet.offline = true;
+    vm.loadOlderMovements();
+    wallet.emitMovements(list(251));
+    await pumpEventQueue();
+    expect(vm.loadingOlder, isTrue);
+    wallet.emitMovements(list(199));
+    await pumpEventQueue();
+    expect(vm.movements, hasLength(199));
+  });
+
   group('si no cargan los más viejos', () {
     WalletMovement movement(int i) => WalletMovement(
       id: '$i',

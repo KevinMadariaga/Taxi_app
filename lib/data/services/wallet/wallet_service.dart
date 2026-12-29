@@ -122,24 +122,28 @@ class WalletService {
   /// Suma o resta saldo (RF-33). Lo aplica el servidor: no baja de $0 y
   /// guarda quién y cuándo. [resolveReview] quita el cobro por revisar. Con el
   /// mismo [adjustmentId] se aplica una sola vez.
-  Future<void> adjust({
+  /// `true` si ese ajuste ya estaba aplicado y no se hizo otro.
+  Future<bool> adjust({
     required String driverId,
     required int amount,
     required String reason,
     required String adjustmentId,
     bool resolveReview = false,
-  }) => invokeFunction(
-    _call,
-    'ajustarSaldo',
-    {
-      'conductorId': driverId,
-      'monto': amount,
-      'motivo': reason.trim(),
-      'ajusteId': adjustmentId,
-      'resolverRevision': resolveReview,
-    },
-    fallback: 'No se pudo ajustar el saldo. Intenta de nuevo.',
-  );
+  }) async {
+    final data = await invokeFunction(
+      _call,
+      'ajustarSaldo',
+      {
+        'conductorId': driverId,
+        'monto': amount,
+        'motivo': reason.trim(),
+        'ajusteId': adjustmentId,
+        'resolverRevision': resolveReview,
+      },
+      fallback: 'No se pudo ajustar el saldo. Intenta de nuevo.',
+    );
+    return data is Map && data['repetido'] == true;
+  }
 
   Future<List<RechargeQuote>> quote() async {
     final data = await invokeFunction(

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:taxi_app/core/constants/solicitud_estado.dart';
+import 'package:taxi_app/core/utils/error_reporter.dart';
 import 'package:taxi_app/domain/models/coordinates.dart';
 import 'package:taxi_app/domain/models/live_trip.dart';
 import 'package:taxi_app/domain/models/payment_accounts.dart';
@@ -94,8 +95,14 @@ class TripFirestoreService {
                 // Sin hora del servidor: la de la solicitud ya es vieja.
                 if (!mapEquals(before, live)) emit();
               },
-              // Sin permiso queda la posición de la solicitud.
-              onError: (Object _) => release(),
+              // Sin permiso queda la posición de la solicitud; el siguiente
+              // cambio del viaje vuelve a intentarlo.
+              onError: (Object e, StackTrace st) {
+                ErrorReporter.report(e, st, reason: 'live_position');
+                liveSub?.cancel();
+                liveSub = null;
+                release();
+              },
             );
         if (!ready) {
           waiting ??= Timer(const Duration(seconds: 2), release);

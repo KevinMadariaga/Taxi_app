@@ -168,7 +168,7 @@ class AdminDriverViewModel extends ChangeNotifier {
   /// esa al aceptar).
   bool get canAccept => canReceive && !_status.lowBalance;
 
-  late final Command0<void> adjust;
+  late final Command0<bool> adjust;
   String _adjustText = '';
   String _adjustReason = '';
   bool _subtract = false;

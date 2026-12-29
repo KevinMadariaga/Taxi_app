@@ -34,6 +34,9 @@ class FakeWalletRepository implements WalletRepository {
   final adjustments =
       <({String driverId, int amount, String reason, bool resolveReview})>[];
 
+  /// Lo que responde [adjust]: el ajuste ya estaba aplicado.
+  bool repeatedAdjustment = false;
+
   /// El id de cada intento de [adjust], también los que fallan.
   final adjustmentIds = <String>[];
 
@@ -109,7 +112,7 @@ class FakeWalletRepository implements WalletRepository {
   }
 
   @override
-  Future<Result<void>> adjust({
+  Future<Result<bool>> adjust({
     required String driverId,
     required int amount,
     required String reason,
@@ -125,7 +128,7 @@ class FakeWalletRepository implements WalletRepository {
       reason: reason,
       resolveReview: resolveReview,
     ));
-    return const Result.ok(null);
+    return Result.ok(repeatedAdjustment);
   }
 
   @override

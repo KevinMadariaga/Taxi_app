@@ -42,7 +42,7 @@ class WalletRepositoryFirebase implements WalletRepository {
       guardResult(() => _service.createRecharge(balance));
 
   @override
-  Future<Result<void>> adjust({
+  Future<Result<bool>> adjust({
     required String driverId,
     required int amount,
     required String reason,

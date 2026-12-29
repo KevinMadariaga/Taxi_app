@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import 'package:taxi_app/core/utils/error_reporter.dart';
 
@@ -29,9 +30,7 @@ class FaceDetectionService {
     try {
       final file = File(imagePath);
       if (!await file.exists()) return false;
-      final input = InputImage.fromFilePath(imagePath);
-      final faces = await _detector.processImage(input);
-      return faces.isNotEmpty;
+      return (await _detect(imagePath)).isNotEmpty;
     } catch (_) {
       return true;
     }
@@ -42,12 +41,30 @@ class FaceDetectionService {
   /// deja pasar: el administrador compara las fotos igual).
   Future<int?> countFaces(String imagePath) async {
     try {
-      final faces = await _detector.processImage(
-        InputImage.fromFilePath(imagePath),
-      );
-      return faces.length;
+      return (await _detect(imagePath)).length;
     } catch (_) {
       return null;
+    }
+  }
+
+  /// En iPhone, ML Kit no encuentra la cara en la foto tal como sale de la
+  /// cámara y sí en una copia re-guardada más pequeña.
+  Future<List<Face>> _detect(String path) async {
+    final copy = Platform.isIOS
+        ? await FlutterImageCompress.compressAndGetFile(
+            path,
+            '$path.face.jpg',
+            minWidth: 720,
+            minHeight: 960,
+            quality: 90,
+          )
+        : null;
+    try {
+      return await _detector.processImage(
+        InputImage.fromFilePath(copy?.path ?? path),
+      );
+    } finally {
+      if (copy != null) File(copy.path).delete().ignore();
     }
   }
 

@@ -506,7 +506,9 @@ async function ajustarSaldo(db, uid, datos) {
       throw new HttpsError(e.code || "invalid-argument", e.message);
     }
     const previo = await tx.get(movRef);
-    if (previo.exists) return { saldo: previo.get("saldoResultante"), monto: previo.get("monto") };
+    if (previo.exists) {
+      return { saldo: previo.get("saldoResultante"), monto: previo.get("monto"), repetido: true };
+    }
     const activa = estado && estado.carreraActiva;
     let estadoCarrera = null;
     if (resolver && activa && activa.revisar && activa.id) {

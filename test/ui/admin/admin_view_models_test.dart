@@ -653,6 +653,16 @@ void main() {
       expect(vm.adjust.result, isA<Error<void>>());
     });
 
+    test('si el ajuste ya estaba aplicado, el resultado lo dice', () async {
+      wallet.repeatedAdjustment = true;
+      final vm = build()
+        ..writeAdjustAmount('3000')
+        ..writeAdjustReason('Bono');
+      addTearDown(vm.dispose);
+      await vm.adjust.execute();
+      expect((vm.adjust.result! as Ok<bool>).value, isTrue);
+    });
+
     test(
       'reintentar tras un error manda el mismo id; otro ajuste, no',
       () async {

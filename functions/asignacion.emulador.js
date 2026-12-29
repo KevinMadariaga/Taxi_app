@@ -268,8 +268,10 @@ test("ajustarSaldo repetido con el mismo id se aplica una vez; con otro o sin id
   const saldo = async () => (await db.doc("conductores_estado/con").get()).data().saldo;
 
   const [uno, dos] = await Promise.all([ajustarSaldo(db, "adm", datos), ajustarSaldo(db, "adm", datos)]);
-  assert.deepEqual(uno, { saldo: 11000, monto: 10000 });
-  assert.deepEqual(dos, uno);
+  // Uno lo aplica y el otro avisa que ya estaba.
+  const [aplicado, repetido] = uno.repetido ? [dos, uno] : [uno, dos];
+  assert.deepEqual(aplicado, { saldo: 11000, monto: 10000 });
+  assert.deepEqual(repetido, { saldo: 11000, monto: 10000, repetido: true });
   assert.equal(await saldo(), 11000);
   await assert.rejects(ajustarSaldo(db, "con", datos), { code: "permission-denied" });
 

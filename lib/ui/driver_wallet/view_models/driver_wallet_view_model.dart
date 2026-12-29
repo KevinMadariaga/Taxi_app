@@ -84,19 +84,23 @@ class DriverWalletViewModel extends ChangeNotifier {
     // La lista de ahora sigue viva hasta que llegue la más larga. Solo vale la
     // del servidor: la guardada en el teléfono parecería el final.
     _olderTimeout = Timer(const Duration(seconds: 15), _failOlder);
-    _olderSub = _wallet
-        .watchMovements(uid, limit: limit, fromServer: true)
-        .listen((value) {
-          if (loadingOlder) {
-            _olderTimeout?.cancel();
-            _movementsSub?.cancel();
-            _movementsSub = _olderSub;
-            _olderSub = null;
-            _movementsLimit = limit;
-          }
-          movements = value;
-          _notify();
-        }, onError: (Object _) => _failOlder());
+    // Se compara la suscripción: la ya promovida sigue llegando mientras carga
+    // la página siguiente y no debe ocupar su lugar.
+    late final StreamSubscription<Object?> sub;
+    sub = _wallet.watchMovements(uid, limit: limit, fromServer: true).listen((
+      value,
+    ) {
+      if (identical(_olderSub, sub)) {
+        _olderTimeout?.cancel();
+        _movementsSub?.cancel();
+        _movementsSub = _olderSub;
+        _olderSub = null;
+        _movementsLimit = limit;
+      }
+      movements = value;
+      _notify();
+    }, onError: (Object _) => _failOlder());
+    _olderSub = sub;
     _notify();
   }
 

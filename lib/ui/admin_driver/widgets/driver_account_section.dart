@@ -320,7 +320,21 @@ class _AdjustBalanceScreenState extends State<AdjustBalanceScreen> {
       );
       return;
     }
+    final repeated = switch (_vm.adjust.result) {
+      Ok(:final value) => value,
+      _ => false,
+    };
     Navigator.of(context).pop();
+    if (repeated) {
+      mostrarAvisoAdvertencia(
+        context,
+        titulo: 'Ya estaba aplicado',
+        mensaje:
+            'Ese ajuste se había hecho antes y no se repitió. Si necesitas '
+            'otro igual, hazlo de nuevo.',
+      );
+      return;
+    }
     mostrarAvisoExito(
       context,
       titulo: 'Saldo ajustado',
