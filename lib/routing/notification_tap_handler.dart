@@ -142,8 +142,11 @@ NavigatorState? _navigator() =>
     MandatoryUpdateScreen.isOpen ? null : appNavigatorKey.currentState;
 
 /// Se toca estando en "Mis comisiones" (al volver de pagar): apilar otra obligaba a
-/// salir dos veces.
+/// salir dos veces. Cierra solo lo suyo (movimientos, detalle), nunca un viaje.
 void _openWallet(NavigatorState nav) {
+  nav.popUntil(
+    (route) => route.settings.name != RutasApp.saldoConductorDetalle,
+  );
   Route<dynamic>? current;
   // No saca nada: es la forma de saber qué ruta está arriba.
   nav.popUntil((route) {

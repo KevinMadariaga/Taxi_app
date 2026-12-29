@@ -27,6 +27,9 @@ class FakeWalletRepository implements WalletRepository {
   /// Si no es `null`, [quote], [createRecharge] y [adjust] fallan con este
   /// error.
   AppException? error;
+
+  /// Sin red: lo que se pide al servidor no responde.
+  bool offline = false;
   final createdRecharges = <int>[];
   final adjustments =
       <({String driverId, int amount, String reason, bool resolveReview})>[];
@@ -55,9 +58,15 @@ class FakeWalletRepository implements WalletRepository {
   Stream<List<WalletMovement>> watchMovements(
     String uid, {
     int limit = 100,
+    bool fromServer = false,
   }) async* {
-    yield movements;
-    yield* _movements.stream;
+    if (fromServer) {
+      if (offline) await Completer<void>().future;
+      final e = error;
+      if (e != null) throw e;
+    }
+    yield movements.take(limit).toList();
+    yield* _movements.stream.map((all) => all.take(limit).toList());
   }
 
   @override

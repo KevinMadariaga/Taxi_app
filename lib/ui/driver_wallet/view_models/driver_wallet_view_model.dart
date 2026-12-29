@@ -48,10 +48,71 @@ class DriverWalletViewModel extends ChangeNotifier {
 
   /// `null` mientras carga.
   int? get balance => _driver?.balance;
+
+  /// No le alcanza para aceptar una solicitud.
+  bool get lowBalance => _driver?.lowBalance ?? false;
+
+  /// Lo que puede cobrar en carreras antes de que el saldo llegue a $0.
+  int get coveredFares =>
+      (balance ?? 0) * 100 ~/ DriverStatus.commissionPercent;
   bool get firstTripPending => _driver?.firstTripPending ?? false;
 
   List<WalletMovement>? movements;
   bool movementsFailed = false;
+
+  // ponytail: cada página vuelve a leer las anteriores; un cursor si algún
+  // conductor revisa miles.
+  static const _movementsPage = 100;
+  int _movementsLimit = _movementsPage;
+  StreamSubscription<Object?>? _movementsSub;
+  StreamSubscription<Object?>? _olderSub;
+  Timer? _olderTimeout;
+  bool get loadingOlder => _olderSub != null;
+  bool olderFailed = false;
+
+  /// El cobro en revisión sigue sin resolver.
+  bool get reviewOpen => _driver?.pendingReview ?? false;
+
+  /// La última lectura llegó al tope: puede haber más viejos.
+  bool get hasOlderMovements => (movements?.length ?? 0) >= _movementsLimit;
+
+  void loadOlderMovements() {
+    final uid = userId;
+    if (uid == null || loadingOlder || !hasOlderMovements) return;
+    olderFailed = false;
+    final limit = _movementsLimit + _movementsPage;
+    // La lista de ahora sigue viva hasta que llegue la más larga. Solo vale la
+    // del servidor: la guardada en el teléfono parecería el final.
+    _olderTimeout = Timer(const Duration(seconds: 15), _failOlder);
+    _olderSub = _wallet
+        .watchMovements(uid, limit: limit, fromServer: true)
+        .listen((value) {
+          if (loadingOlder) {
+            _olderTimeout?.cancel();
+            _movementsSub?.cancel();
+            _movementsSub = _olderSub;
+            _olderSub = null;
+            _movementsLimit = limit;
+          }
+          movements = value;
+          _notify();
+        }, onError: (Object _) => _failOlder());
+    _notify();
+  }
+
+  /// Sin efecto si la lista más larga ya había llegado.
+  void _failOlder() {
+    if (!loadingOlder) return;
+    _cancelOlder();
+    olderFailed = true;
+    _notify();
+  }
+
+  void _cancelOlder() {
+    _olderTimeout?.cancel();
+    _olderSub?.cancel();
+    _olderSub = null;
+  }
 
   /// De la más reciente a la más vieja.
   List<Recharge> recharges = const [];
@@ -113,29 +174,46 @@ class DriverWalletViewModel extends ChangeNotifier {
       return;
     }
     _subs.addAll([
-      _status.watch(uid).listen((value) {
-        _driver = value;
-        statusFailed = false;
-        _notify();
-      }, onError: (Object _) => _fail(status: true)),
-      _wallet.watchMovements(uid).listen((value) {
-        movements = value;
-        movementsFailed = false;
-        _notify();
-      }, onError: (Object _) => _fail(status: false)),
+      _status
+          .watch(uid)
+          .listen(
+            (value) {
+              _driver = value;
+              statusFailed = false;
+              _notify();
+            },
+            onError: (Object _) {
+              // Con el saldo ya a la vista, perder la conexión no lo quita.
+              if (_driver == null) statusFailed = true;
+              _notify();
+            },
+          ),
       // Sin las recargas solo falta el aviso de pago en proceso.
       _wallet.watchRecharges(uid).listen((value) {
         recharges = value;
         _notify();
       }, onError: (Object _) {}),
     ]);
+    _listenMovements(uid);
   }
 
-  void _fail({required bool status}) {
-    // Con el saldo ya a la vista, perder la conexión no lo quita.
-    if (status && _driver == null) statusFailed = true;
-    if (!status && movements == null) movementsFailed = true;
-    _notify();
+  void _listenMovements(String uid) {
+    _cancelOlder();
+    olderFailed = false;
+    _movementsSub?.cancel();
+    _movementsSub = _wallet
+        .watchMovements(uid, limit: _movementsLimit)
+        .listen(
+          (value) {
+            movements = value;
+            movementsFailed = false;
+            _notify();
+          },
+          onError: (Object _) {
+            if (movements == null) movementsFailed = true;
+            _notify();
+          },
+        );
   }
 
   Future<Result<List<RechargeQuote>>> _loadQuotes() async {
@@ -191,6 +269,8 @@ class DriverWalletViewModel extends ChangeNotifier {
     for (final s in _subs) {
       s.cancel();
     }
+    _cancelOlder();
+    _movementsSub?.cancel();
     loadQuotes.removeListener(_notify);
     pay.removeListener(_notify);
     super.dispose();

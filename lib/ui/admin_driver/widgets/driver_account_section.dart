@@ -3,6 +3,7 @@ import 'package:taxi_app/core/app_colores.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/domain/models/recharge.dart';
+import 'package:taxi_app/domain/models/wallet_movement.dart';
 import 'package:taxi_app/ui/admin_driver/view_models/admin_driver_view_model.dart';
 import 'package:taxi_app/ui/admin_home/widgets/pending_list.dart'
     show showAdminSheet;
@@ -67,13 +68,18 @@ class DriverAccountSection extends StatelessWidget {
     IdentityState.verified => 'identidad validada',
   };
 
+  Widget _movement(WalletMovement m) => WalletMovementTile(
+    movement: m,
+    reviewOpen: vm.status.pendingReview,
+    recharges: vm.recharges,
+  );
+
   void _showMovements(BuildContext context) => showAdminSheet(
     context,
     title: 'Movimientos',
     listenable: vm,
-    builder: (_) => Column(
-      children: [for (final m in vm.movements) WalletMovementTile(movement: m)],
-    ),
+    builder: (_) =>
+        Column(children: [for (final m in vm.movements) _movement(m)]),
   );
 
   void _showRecharges(BuildContext context) => showAdminSheet(
@@ -97,7 +103,7 @@ class DriverAccountSection extends StatelessWidget {
         _card(context),
         _ListTitle('Movimientos'),
         if (movements.isEmpty) const _None('Ninguno todavía'),
-        for (final m in movements.take(_shown)) WalletMovementTile(movement: m),
+        for (final m in movements.take(_shown)) _movement(m),
         if (movements.length > _shown)
           FilaOpcion(
             icono: Icons.list_rounded,

@@ -150,6 +150,19 @@ void main() {
     // Ya en "Mis comisiones", ni el aviso ni el push apilan otra.
     handleNotificationTap(payload);
     await tap({'type': 'recarga_acreditada'});
+    // Con movimientos y su detalle encima, vuelve a la que ya estaba.
+    for (var i = 0; i < 2; i++) {
+      nav.push(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: RutasApp.saldoConductorDetalle),
+          builder: (_) => const Text('movimientos'),
+        ),
+      );
+    }
+    await tester.pumpAndSettle();
+    await tap({'type': 'recarga_acreditada'});
+    expect(find.text('movimientos'), findsNothing);
+    expect(find.text('${RutasApp.saldoConductor} null'), findsOne);
     nav.pop();
     await tester.pumpAndSettle();
     expect(find.text('inicio'), findsOne);

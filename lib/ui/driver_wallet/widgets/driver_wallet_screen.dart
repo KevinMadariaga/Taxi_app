@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:taxi_app/core/app_colores.dart';
+import 'package:taxi_app/core/constants/rutas_app.dart';
 import 'package:taxi_app/core/theme/app_palette.dart';
 import 'package:taxi_app/core/theme/control_colors.dart';
 import 'package:taxi_app/domain/models/driver_status.dart';
@@ -14,7 +15,8 @@ import 'package:taxi_app/widgets/ajustes_ui.dart';
 import 'package:taxi_app/ui/core/membership_text.dart';
 
 import '../view_models/driver_wallet_view_model.dart';
-import 'wallet_movement_tile.dart';
+import 'driver_movements_screen.dart';
+import 'movement_detail_sheet.dart';
 
 /// "Mis comisiones" del conductor: saldo para comisiones de carreras, recargas con
 /// Wompi (en el navegador) y movimientos.
@@ -64,10 +66,15 @@ class _DriverWalletScreenState extends State<DriverWalletScreen> {
   Future<bool> _confirmAnother(Recharge pending) async =>
       await showDialog<bool>(
         context: context,
+        routeSettings: const RouteSettings(
+          name: RutasApp.saldoConductorDetalle,
+        ),
         builder: (ctx) => AlertDialog(
-          title: const Text(
+          titlePadding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
+          // Cerrar no paga: es lo mismo que "Esperar".
+          title: ClosableTitle(
             'Tienes un pago en proceso',
-            textAlign: TextAlign.center,
+            onClose: () => Navigator.of(ctx).pop(false),
           ),
           content: Text(
             'Si ya pagaste el abono de ${pesos(pending.balance)}, espera a '
@@ -125,7 +132,9 @@ class _DriverWalletScreenState extends State<DriverWalletScreen> {
                 children: [
                   _BalanceCard(
                     balance: balance,
+                    low: _vm.lowBalance,
                     firstTripPending: _vm.firstTripPending,
+                    coveredFares: _vm.coveredFares,
                   ),
                   if (_vm.pendingRecharge case final pending?)
                     _Notice(
@@ -147,6 +156,20 @@ class _DriverWalletScreenState extends State<DriverWalletScreen> {
                     ),
                   _recharges(context),
                   _movements(context),
+                  Text(
+                    'Cada carrera completada descuenta el '
+                    '${DriverStatus.commissionPercent} % de su valor. Para '
+                    'aceptar solicitudes necesitas al menos '
+                    '${pesos(DriverStatus.minBalance)} de saldo, o la comisión '
+                    'de la carrera si es mayor.\nEl cliente te paga '
+                    'directamente. Ride no recibe el dinero de las carreras.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.4,
+                      color: context.palette.textSecondary,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -160,7 +183,7 @@ class _DriverWalletScreenState extends State<DriverWalletScreen> {
     final palette = context.palette;
     final quotes = _vm.quotes;
     final selected = _vm.selected;
-    final children = <Widget>[_SectionTitle('Abonar a comisiones')];
+    final children = <Widget>[const _SectionTitle('Abonar a comisiones')];
     if (_vm.loadQuotes.running && quotes.isEmpty) {
       children.add(
         const Padding(
@@ -185,101 +208,167 @@ class _DriverWalletScreenState extends State<DriverWalletScreen> {
       ]);
     } else {
       children.addAll([
-        for (final q in quotes)
-          _QuoteOption(
-            quote: q,
-            selected: q.balance == selected?.balance,
-            onTap: _vm.pay.running ? null : () => _vm.select(q.balance),
-          ),
+        _quoteGrid(context, quotes, selected),
         // El desglose solo de la elegida, junto al botón (RF-69).
-        if (selected != null)
-          Text(
-            'Abono ${pesos(selected.balance)} + costo de transacción '
-            '${pesos(selected.fee)} = ${pesos(selected.amountToPay)}',
-            style: TextStyle(fontSize: 14, color: palette.textSecondary),
-          ),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 8,
-          children: [
-            Icon(
-              Icons.info_outline_rounded,
-              size: 20,
-              color: AppColores.primary,
-            ),
-            Expanded(
-              child: Text(
-                'Este abono solo paga la comisión de Ride y no se retira.',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: palette.textPrimary,
-                ),
+        if (selected != null) ...[
+          Column(
+            children: [
+              AmountRow(
+                label: 'Recibes de saldo',
+                value: pesos(selected.balance),
               ),
+              AmountRow(
+                label: 'Costo de transacción',
+                value: pesos(selected.fee),
+              ),
+              Divider(height: 9, color: palette.divider),
+              AmountRow(
+                label: 'Total a pagar',
+                value: pesos(selected.amountToPay),
+                strong: true,
+              ),
+            ],
+          ),
+          Text(
+            'Este abono solo paga la comisión de Ride y no se retira.',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: palette.textPrimary,
             ),
-          ],
-        ),
-        if (selected != null)
+          ),
           AppButton(
             label: 'Pagar ${pesos(selected.amountToPay)}',
+            leading: Icons.credit_card_rounded,
             loading: _vm.pay.running,
             onPressed: _pay,
           ),
-        Text(
-          'El pago se hace con Wompi en tu navegador. Tu saldo para comisiones se actualiza '
-          'cuando Wompi lo confirme.\nEl cliente te paga directamente. Ride no '
-          'recibe el dinero de las carreras.',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 13,
-            height: 1.4,
-            color: palette.textSecondary,
+          Text(
+            'Pagas con Wompi en tu navegador. Tu saldo se actualiza cuando '
+            'Wompi lo confirme.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.4,
+              color: palette.textSecondary,
+            ),
           ),
-        ),
+        ],
       ]);
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 10,
-      children: children,
+    return _Card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: children,
+      ),
     );
   }
+
+  Widget _quoteGrid(
+    BuildContext context,
+    List<RechargeQuote> quotes,
+    RechargeQuote? selected,
+  ) => LayoutBuilder(
+    builder: (context, constraints) {
+      const gap = 8.0;
+      // Con letra grande caben menos por fila.
+      final columns = MediaQuery.textScalerOf(context).scale(10) > 12 ? 2 : 3;
+      final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
+      return Wrap(
+        spacing: gap,
+        runSpacing: gap,
+        children: [
+          for (final q in quotes)
+            SizedBox(
+              // Hacia abajo: por un redondeo la última saltaría de fila.
+              width: width.floorToDouble(),
+              child: _QuoteOption(
+                quote: q,
+                selected: q.balance == selected?.balance,
+                onTap: _vm.pay.running ? null : () => _vm.select(q.balance),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+
+  static const _recentCount = 2;
 
   Widget _movements(BuildContext context) {
     final palette = context.palette;
     final movements = _vm.movements;
-    final muted = TextStyle(fontSize: 15, color: palette.textSecondary);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _SectionTitle('Historial de comisiones'),
-        if (_vm.movementsFailed) ...[
-          Text('No pudimos cargar tus movimientos.', style: muted),
-          const SizedBox(height: 8),
-          AppButton(
-            label: 'Reintentar',
-            secondary: true,
-            height: 44,
-            onPressed: _vm.retry,
-          ),
-        ] else if (movements == null)
-          const Padding(
-            padding: EdgeInsets.all(16),
-            child: Center(child: CircularProgressIndicator()),
-          )
-        else if (movements.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text('Aún no tienes movimientos.', style: muted),
-          )
-        else
-          for (final (i, m) in movements.indexed) ...[
-            if (i > 0) Divider(height: 1, color: palette.divider),
-            WalletMovementTile(movement: m),
+    if (movements != null && movements.isNotEmpty) {
+      return MovementsCard(
+        vm: _vm,
+        movements: movements.take(_recentCount).toList(),
+        header: Row(
+          children: [
+            const Expanded(child: _SectionTitle('Últimos movimientos')),
+            TextButton(
+              style: TextButton.styleFrom(
+                minimumSize: const Size(44, 48),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                textStyle: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  settings: const RouteSettings(
+                    name: RutasApp.saldoConductorDetalle,
+                  ),
+                  builder: (_) => DriverMovementsScreen(vm: _vm),
+                ),
+              ),
+              child: const Text('Ver todos'),
+            ),
           ],
-      ],
+        ),
+      );
+    }
+    final muted = TextStyle(fontSize: 15, color: palette.textSecondary);
+    return _Card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: [
+          const _SectionTitle('Últimos movimientos'),
+          if (_vm.movementsFailed) ...[
+            Text('No pudimos cargar tus movimientos.', style: muted),
+            AppButton(
+              label: 'Reintentar',
+              secondary: true,
+              height: 44,
+              onPressed: _vm.retry,
+            ),
+          ] else if (movements == null)
+            const Center(child: CircularProgressIndicator())
+          else
+            Text('Aún no tienes movimientos.', style: muted),
+        ],
+      ),
     );
   }
+}
+
+class _Card extends StatelessWidget {
+  const _Card({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: context.palette.surface,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: context.palette.borderSubtle),
+    ),
+    child: child,
+  );
 }
 
 class _SectionTitle extends StatelessWidget {
@@ -288,67 +377,98 @@ class _SectionTitle extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 8),
-    child: Text(
-      text,
-      style: TextStyle(
-        fontSize: 18,
-        fontWeight: FontWeight.w800,
-        color: context.palette.textPrimary,
-      ),
+  Widget build(BuildContext context) => Text(
+    text,
+    style: TextStyle(
+      fontSize: 17,
+      fontWeight: FontWeight.w800,
+      color: context.palette.textPrimary,
     ),
   );
 }
 
+/// Oscuro en los dos modos: es lo primero que se busca al entrar.
 class _BalanceCard extends StatelessWidget {
-  const _BalanceCard({required this.balance, required this.firstTripPending});
+  const _BalanceCard({
+    required this.balance,
+    required this.low,
+    required this.firstTripPending,
+    required this.coveredFares,
+  });
 
   final int balance;
+  final bool low;
   final bool firstTripPending;
+  final int coveredFares;
+
+  String get _message {
+    if (low) {
+      return 'Te faltan ${pesos(DriverStatus.minBalance - balance)} para '
+          'aceptar solicitudes. El mínimo es '
+          '${pesos(DriverStatus.minBalance)}.';
+    }
+    if (firstTripPending) return 'Tu primera carrera no paga comisión.';
+    return 'Alcanza para ${pesos(coveredFares)} en carreras';
+  }
+
+  /// El cuadro es oscuro en los dos modos.
+  static final _lowColor = controlColorsFor(Brightness.dark).error;
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
       decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: palette.borderSubtle),
+        color: isDark ? AppColores.ink700 : AppColores.ink900,
+        borderRadius: BorderRadius.circular(20),
+        border: low ? Border.all(color: _lowColor, width: 2) : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 6,
+        spacing: 4,
         children: [
-          Text(
+          const Text(
             'Saldo para comisiones de carreras',
             style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: palette.textSecondary,
-            ),
-          ),
-          Text(
-            pesos(balance),
-            style: TextStyle(
-              fontSize: 34,
-              fontWeight: FontWeight.w800,
-              color: palette.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Necesitas al menos ${pesos(DriverStatus.minBalance)} de saldo, o '
-            'la comisión de la carrera si es mayor, para aceptar solicitudes. '
-            'Cada carrera completada descuenta el '
-            '${DriverStatus.commissionPercent} % de su valor.'
-            '${firstTripPending ? ' Tu primera carrera no paga comisión.' : ''}',
-            style: TextStyle(
               fontSize: 14.5,
-              height: 1.45,
-              color: palette.textPrimary,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFFC5CAD1),
             ),
+          ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              pesos(balance),
+              style: TextStyle(
+                fontSize: 38,
+                fontWeight: FontWeight.w800,
+                color: low ? _lowColor : Colors.white,
+              ),
+            ),
+          ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 8,
+            children: [
+              Icon(
+                low
+                    ? Icons.warning_amber_rounded
+                    : Icons.directions_car_rounded,
+                size: 20,
+                color: AppColores.primary,
+              ),
+              Expanded(
+                child: Text(
+                  _message,
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    height: 1.35,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -414,8 +534,7 @@ class _Notice extends StatelessWidget {
   }
 }
 
-/// Fila de la lista compacta de recargas (RF-69): opción para elegir de alto
-/// mínimo 44 y radio 12; la elegida, con los colores del botón principal.
+/// Un abono para elegir: lo que recibe y, debajo, lo que paga (RF-69).
 class _QuoteOption extends StatelessWidget {
   const _QuoteOption({
     required this.quote,
@@ -430,50 +549,35 @@ class _QuoteOption extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final colors = controlColors(context);
-    return Semantics(
+    return ChoiceBox(
       selected: selected,
-      button: true,
-      child: Material(
-        color: selected ? colors.primary : palette.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(
-            color: selected ? colors.primaryBorder : colors.border,
-            width: selected ? 2 : 1.5,
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 44),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              child: Row(
-                spacing: 12,
-                children: [
-                  Icon(
-                    selected
-                        ? Icons.radio_button_checked_rounded
-                        : Icons.radio_button_unchecked_rounded,
-                    color: selected ? AppColores.primary : colors.border,
-                  ),
-                  Expanded(
-                    child: Text(
-                      '${pesos(quote.balance)} · pagas '
-                      '${pesos(quote.amountToPay)}',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: selected ? Colors.white : palette.textPrimary,
-                      ),
-                    ),
-                  ),
-                ],
+      onTap: onTap,
+      minHeight: 60,
+      horizontalPadding: 4,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 1,
+          children: [
+            Text(
+              pesos(quote.balance),
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: selected ? Colors.white : palette.textPrimary,
               ),
             ),
-          ),
+            Text(
+              'pagas ${pesos(quote.amountToPay)}',
+              style: TextStyle(
+                fontSize: 13,
+                color: selected
+                    ? const Color(0xFFD5D9DF)
+                    : palette.textSecondary,
+              ),
+            ),
+          ],
         ),
       ),
     );

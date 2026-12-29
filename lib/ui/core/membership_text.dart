@@ -24,3 +24,26 @@ String pesos(num value) => '\$${formatCurrency(value)}';
 /// "$30.000", o "Gratis".
 String amountText(int amount) =>
     amount == 0 ? 'Gratis' : '\$${formatCurrency(amount)}';
+
+const _months = [
+  'ene', 'feb', 'mar', 'abr', 'may', 'jun', //
+  'jul', 'ago', 'sep', 'oct', 'nov', 'dic',
+];
+
+/// "29 dic", o "29 dic 2025" si no es de este año. [date] ya en hora de
+/// Colombia.
+String shortDayText(DateTime date, DateTime today) =>
+    '${date.day} ${_months[date.month - 1]}'
+    '${date.year == today.year ? '' : ' ${date.year}'}';
+
+/// "4:12 p. m.".
+String hourText(DateTime date) =>
+    '${DateFormat('h:mm').format(date)} ${date.hour < 12 ? 'a' : 'p'}. m.';
+
+/// "29 dic, 4:12 p. m.", con la hora de Colombia; vacío sin fecha.
+String movementDateText(DateTime? at) {
+  if (at == null) return '';
+  final date = colombiaTime(at);
+  return '${shortDayText(date, colombiaTime(DateTime.now()))}, '
+      '${hourText(date)}';
+}

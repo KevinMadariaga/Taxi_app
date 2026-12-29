@@ -34,6 +34,11 @@ class RutasApp {
   /// "Mis comisiones": saldo para comisiones de carreras y recargas.
   static const String saldoConductor = '/conductor/saldo';
 
+  /// Lo que se abre encima de "Mis comisiones" (movimientos, detalle): solo lo
+  /// marca, no se abre por nombre. El aviso de un abono lo cierra para volver
+  /// a ella.
+  static const String saldoConductorDetalle = '/conductor/saldo/detalle';
+
   /// "Validar identidad" del conductor (spec 002).
   static const String validarIdentidad = '/conductor/validar-identidad';
 

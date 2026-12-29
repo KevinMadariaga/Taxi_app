@@ -12,8 +12,11 @@ class WalletRepositoryFirebase implements WalletRepository {
   final WalletService _service;
 
   @override
-  Stream<List<WalletMovement>> watchMovements(String uid, {int limit = 100}) =>
-      _service.watchMovements(uid, limit: limit);
+  Stream<List<WalletMovement>> watchMovements(
+    String uid, {
+    int limit = 100,
+    bool fromServer = false,
+  }) => _service.watchMovements(uid, limit: limit, fromServer: fromServer);
 
   @override
   Stream<WalletMovement?> watchCommission(String uid, String tripId) =>

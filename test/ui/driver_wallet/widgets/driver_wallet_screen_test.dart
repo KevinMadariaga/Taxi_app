@@ -9,7 +9,9 @@ import 'package:taxi_app/data/repositories/wallet/wallet_repository.dart';
 import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/domain/models/recharge.dart';
 import 'package:taxi_app/domain/models/wallet_movement.dart';
+import 'package:taxi_app/ui/driver_wallet/widgets/driver_movements_screen.dart';
 import 'package:taxi_app/ui/driver_wallet/widgets/driver_wallet_screen.dart';
+import 'package:taxi_app/ui/driver_wallet/widgets/wallet_movement_tile.dart';
 
 import '../../../../testing/fakes/fake_driver_status_repository.dart';
 import '../../../../testing/fakes/fake_external_apps_repository.dart';
@@ -88,7 +90,11 @@ void main() {
   setUp(() {
     fakes = ScreenFakes();
     status = FakeDriverStatusRepository(
-      status: const DriverStatus(balance: 3000, firstTripPending: false),
+      status: const DriverStatus(
+        balance: 3000,
+        firstTripPending: false,
+        pendingReview: true,
+      ),
     );
     wallet = FakeWalletRepository();
     apps = FakeExternalAppsRepository();
@@ -114,16 +120,19 @@ void main() {
     ],
   );
 
-  const rows = [
-    '\$2.000 · pagas \$3.000',
-    '\$5.000 · pagas \$6.100',
-    '\$10.000 · pagas \$11.200',
-    '\$15.000 · pagas \$16.400',
-    '\$20.000 · pagas \$21.600',
+  const options = [
+    'pagas \$3.000',
+    'pagas \$6.100',
+    'pagas \$11.200',
+    'pagas \$16.400',
+    'pagas \$21.600',
   ];
 
+  Finder optionOf(String text) =>
+      find.ancestor(of: find.text(text), matching: find.byType(InkWell));
+
   for (final v in screenVariants) {
-    testWidgets('saldo, mínimo y las cinco recargas en lista compacta $v', (
+    testWidgets('saldo, mínimo y los cinco abonos con lo que se paga $v', (
       tester,
     ) async {
       wallet.movements = _movements;
@@ -133,20 +142,19 @@ void main() {
       expect(find.text('\$3.000'), findsOneWidget);
       expect(
         find.textContaining(
-          'Necesitas al menos \$2.000 de saldo, o la comisión de la carrera '
+          'necesitas al menos \$2.000 de saldo, o la comisión de la carrera '
           'si es mayor',
         ),
         findsOneWidget,
       );
-      for (final row in rows) {
-        expect(find.text(row), findsOneWidget);
+      expect(find.text('Alcanza para \$60.000 en carreras'), findsOneWidget);
+      for (final option in options) {
+        expect(find.text(option), findsOneWidget);
       }
       // Un solo desglose: el de la elegida al abrir (D-13).
-      expect(find.textContaining('costo de transacción'), findsOneWidget);
-      expect(
-        find.text('Abono \$10.000 + costo de transacción \$1.200 = \$11.200'),
-        findsOneWidget,
-      );
+      expect(find.text('Costo de transacción'), findsOneWidget);
+      expect(find.text('\$1.200'), findsOneWidget);
+      expect(find.text('\$11.200'), findsOneWidget);
       expect(
         find.text('Este abono solo paga la comisión de Ride y no se retira.'),
         findsOneWidget,
@@ -158,24 +166,20 @@ void main() {
     });
   }
 
-  testWidgets('en 390×844 las cinco filas se ven sin desplazar (CA-44)', (
+  testWidgets('en 390×844 los cinco abonos se ven sin desplazar (CA-44)', (
     tester,
   ) async {
     await pump(tester);
-    for (final row in rows) {
-      final rect = tester.getRect(find.text(row));
-      expect(rect.bottom, lessThanOrEqualTo(844), reason: row);
+    for (final option in options) {
+      final rect = tester.getRect(find.text(option));
+      expect(rect.bottom, lessThanOrEqualTo(844), reason: option);
     }
   });
 
-  testWidgets('cada fila mide al menos 44 de alto', (tester) async {
+  testWidgets('cada abono mide al menos 44 de alto', (tester) async {
     await pump(tester);
-    for (final row in rows) {
-      final inkWell = find.ancestor(
-        of: find.text(row),
-        matching: find.byType(InkWell),
-      );
-      expect(tester.getSize(inkWell).height, greaterThanOrEqualTo(44));
+    for (final option in options) {
+      expect(tester.getSize(optionOf(option)).height, greaterThanOrEqualTo(44));
     }
   });
 
@@ -193,12 +197,9 @@ void main() {
   testWidgets('elegir otra recarga cambia el desglose y el monto; pagar abre '
       'el navegador y el saldo sigue siendo el del servidor', (tester) async {
     await pump(tester);
-    await tapText(tester, '\$5.000 · pagas \$6.100');
-    expect(
-      find.text('Abono \$5.000 + costo de transacción \$1.100 = \$6.100'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('costo de transacción'), findsOneWidget);
+    await tapText(tester, 'pagas \$6.100');
+    expect(find.text('\$1.100'), findsOneWidget);
+    expect(find.text('\$6.100'), findsOneWidget);
     expect(find.text('Pagar \$11.200'), findsNothing);
     await tapText(tester, 'Pagar \$6.100');
     expect(wallet.createdRecharges, [5000]);
@@ -215,6 +216,13 @@ void main() {
     await tapText(tester, 'Pagar \$11.200');
     expect(find.text('Tienes un pago en proceso'), findsOneWidget);
     await tapText(tester, 'Esperar');
+    expect(wallet.createdRecharges, isEmpty);
+
+    // La X tampoco paga.
+    await tapText(tester, 'Pagar \$11.200');
+    await tester.tap(find.byTooltip('Cerrar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tienes un pago en proceso'), findsNothing);
     expect(wallet.createdRecharges, isEmpty);
 
     await tapText(tester, 'Pagar \$11.200');
@@ -239,26 +247,110 @@ void main() {
     expect(wallet.createdRecharges, [10000]);
   });
 
-  testWidgets('movimientos: comisión ligada a su carrera, revisión y recarga', (
-    tester,
-  ) async {
+  testWidgets('saldo bajo: dice cuánto falta', (tester) async {
+    status = FakeDriverStatusRepository(
+      status: const DriverStatus(balance: 1200, firstTripPending: false),
+    );
+    await pump(tester);
+    expect(find.textContaining('Te faltan \$800'), findsOneWidget);
+    expect(find.textContaining('Alcanza para'), findsNothing);
+  });
+
+  testWidgets('primera carrera pendiente: no pide saldo', (tester) async {
+    status = FakeDriverStatusRepository(status: const DriverStatus());
+    await pump(tester);
+    expect(find.text('Tu primera carrera no paga comisión.'), findsOneWidget);
+    expect(find.textContaining('Te faltan'), findsNothing);
+  });
+
+  for (final v in screenVariants) {
+    testWidgets('solo los dos últimos; "Ver todos" abre el historial por día '
+        'con filtros $v', (tester) async {
+      wallet.movements = _movements;
+      await pump(tester, variant: v);
+      expect(find.byType(WalletMovementTile), findsNWidgets(2));
+      expect(find.text('Carrera de \$6.000'), findsOneWidget);
+      expect(find.text('-\$600'), findsOneWidget);
+      expect(find.text('Saldo \$9.400'), findsOneWidget);
+      expect(find.text('En revisión'), findsOneWidget);
+
+      await tapText(tester, 'Ver todos');
+      expect(find.byType(DriverMovementsScreen), findsOneWidget);
+      expect(find.textContaining('20 dic'), findsOneWidget);
+      expect(find.text('Ver más antiguos'), findsNothing);
+      expect(find.text('Primera carrera de \$6.000'), findsOneWidget);
+      expect(find.textContaining(_forbidden), findsNothing);
+
+      await tapText(tester, 'Abonos');
+      expect(find.byType(WalletMovementTile), findsOneWidget);
+      expect(find.text('+\$10.000'), findsOneWidget);
+      await tapText(tester, 'Carreras');
+      expect(find.byType(WalletMovementTile), findsNWidgets(3));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('al tocar una carrera sale su detalle y la X lo cierra $v', (
+      tester,
+    ) async {
+      wallet.movements = _movements;
+      await pump(tester, variant: v);
+      await tapText(tester, 'Carrera de \$6.000');
+      expect(find.text('Comisión de carrera'), findsOneWidget);
+      expect(find.text('20 dic, 12:00 p. m.'), findsWidgets);
+      // El porcentaje con que se cobró, no el de ahora.
+      expect(find.text('10 %'), findsOneWidget);
+      expect(find.text('Saldo antes'), findsOneWidget);
+      expect(find.text('\$10.000'), findsWidgets);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byTooltip('Cerrar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Comisión de carrera'), findsNothing);
+    });
+  }
+
+  testWidgets('detalle de un abono: lo que pagó y el costo', (tester) async {
+    wallet.movements = [
+      WalletMovement(
+        id: 'recarga_r1',
+        type: WalletMovementType.recharge,
+        amount: 10000,
+        balanceAfter: 10000,
+        reference: 'r1',
+        createdAt: _day,
+      ),
+    ];
+    wallet.recharges = const [
+      Recharge(
+        reference: 'r1',
+        balance: 10000,
+        amountToPay: 11300,
+        status: RechargeStatus.approved,
+      ),
+    ];
+    await pump(tester);
+    await tapText(tester, 'Abono');
+    expect(find.text('Pagaste con Wompi'), findsOneWidget);
+    expect(find.text('\$11.300'), findsOneWidget);
+    expect(find.text('\$1.300'), findsOneWidget);
+  });
+
+  testWidgets('cobro en revisión: sin saldos ni porcentaje, y al resolverse '
+      'ya no dice que se revisa', (tester) async {
     wallet.movements = _movements;
-    await pump(tester, variant: screenVariants.first);
-    expect(
-      find.text('Carrera del 20/12/2026 · \$6.000 · comisión 10 %'),
-      findsOneWidget,
-    );
-    expect(find.text('-\$600'), findsOneWidget);
-    expect(find.text('Saldo: \$9.400'), findsOneWidget);
-    expect(find.text('Carrera del 20/12/2026 · \$8.000'), findsOneWidget);
-    expect(find.text('En revisión'), findsOneWidget);
-    expect(find.text('Abono del 20/12/2026'), findsOneWidget);
-    expect(find.text('+\$10.000'), findsOneWidget);
-    expect(
-      find.text('Primera carrera del 20/12/2026 · \$6.000 · sin comisión'),
-      findsOneWidget,
-    );
-    expect(tester.takeException(), isNull);
+    await pump(tester);
+    await tapText(tester, 'Carrera de \$8.000');
+    expect(find.textContaining('Estamos revisando'), findsOneWidget);
+    expect(find.text('Saldo antes'), findsNothing);
+    expect(find.text('Comisión de Ride'), findsNothing);
+    await tester.tap(find.byTooltip('Cerrar'));
+    await tester.pumpAndSettle();
+
+    status.emit(const DriverStatus(balance: 3000, firstTripPending: false));
+    await tester.pumpAndSettle();
+    expect(find.text('En revisión'), findsNothing);
+    await tapText(tester, 'Carrera de \$8.000');
+    expect(find.textContaining('Ya revisamos'), findsOneWidget);
+    expect(find.textContaining('Aún no se descuenta'), findsNothing);
   });
 
   testWidgets('sin movimientos lo dice', (tester) async {

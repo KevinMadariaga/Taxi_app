@@ -268,7 +268,8 @@ lib/
 │   │   └── widgets/vehicles_screen.dart
 │   ├── driver_wallet/                        # saldo del conductor y recargas
 │   │   ├── view_models/driver_wallet_view_model.dart
-│   │   └── widgets/{driver_wallet_screen,wallet_movement_tile}.dart
+│   │   └── widgets/{driver_wallet_screen,driver_movements_screen,movement_detail_sheet,
+│   │                wallet_movement_tile}.dart
 │   ├── identity_validation/                  # validar identidad, cliente y conductor (cámara)
 │   │   ├── view_models/identity_validation_view_model.dart
 │   │   └── widgets/{identity_validation_screen,identity_status_banner}.dart

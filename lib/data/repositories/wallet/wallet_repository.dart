@@ -6,7 +6,12 @@ import 'package:taxi_app/utils/result.dart';
 /// Wompi. El saldo actual está en `DriverStatus.balance`.
 abstract class WalletRepository {
   /// Del más reciente al más viejo; los últimos [limit].
-  Stream<List<WalletMovement>> watchMovements(String uid, {int limit = 100});
+  /// [fromServer]: no emite lo guardado en el teléfono; sin red, nada.
+  Stream<List<WalletMovement>> watchMovements(
+    String uid, {
+    int limit = 100,
+    bool fromServer = false,
+  });
 
   /// Comisión cobrada por [tripId]; `null` hasta que el servidor la cobra.
   Stream<WalletMovement?> watchCommission(String uid, String tripId);

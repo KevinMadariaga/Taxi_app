@@ -27,15 +27,17 @@ class WalletService {
       _db.collection('conductores_estado').doc(uid).collection('movimientos');
 
   /// Del más reciente al más viejo; los últimos [limit].
-  // ponytail: los últimos 100 bastan para la pantalla; paginar si hace falta.
-  Stream<List<WalletMovement>> watchMovements(String uid, {int limit = 100}) =>
-      _movements(uid)
-          .orderBy('creadoEn', descending: true)
-          .limit(limit)
-          .snapshots()
-          .map(
-            (snap) => [for (final d in snap.docs) _movement(d.id, d.data())],
-          );
+  /// [fromServer]: no emite lo guardado en el teléfono; sin red, nada.
+  Stream<List<WalletMovement>> watchMovements(
+    String uid, {
+    int limit = 100,
+    bool fromServer = false,
+  }) => _movements(uid)
+      .orderBy('creadoEn', descending: true)
+      .limit(limit)
+      .snapshots(includeMetadataChanges: fromServer)
+      .skipWhile((snap) => fromServer && snap.metadata.isFromCache)
+      .map((snap) => [for (final d in snap.docs) _movement(d.id, d.data())]);
 
   /// Lo que se cobró por [tripId] (RF-15); `null` hasta que el servidor cobra.
   Stream<WalletMovement?> watchCommission(String uid, String tripId) =>

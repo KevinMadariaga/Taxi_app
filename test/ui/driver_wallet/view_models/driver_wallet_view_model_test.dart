@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taxi_app/domain/models/driver_status.dart';
 import 'package:taxi_app/domain/models/recharge.dart';
+import 'package:taxi_app/domain/models/wallet_movement.dart';
 import 'package:taxi_app/ui/driver_wallet/view_models/driver_wallet_view_model.dart';
 import 'package:taxi_app/utils/app_exception.dart';
 import 'package:taxi_app/utils/result.dart';
@@ -61,6 +62,77 @@ void main() {
     final vm = build();
     await pumpEventQueue();
     expect(vm.selected?.balance, 2000);
+  });
+
+  test('los movimientos más viejos se cargan de 100 en 100', () async {
+    wallet.movements = [
+      for (var i = 0; i < 150; i++)
+        WalletMovement(
+          id: '$i',
+          type: WalletMovementType.commission,
+          amount: -400,
+        ),
+    ];
+    final vm = build();
+    await pumpEventQueue();
+    expect(vm.movements, hasLength(100));
+    expect(vm.hasOlderMovements, isTrue);
+    vm.loadOlderMovements();
+    expect(vm.loadingOlder, isTrue);
+    await pumpEventQueue();
+    expect(vm.movements, hasLength(150));
+    expect((vm.hasOlderMovements, vm.loadingOlder), (false, false));
+  });
+
+  group('si no cargan los más viejos', () {
+    WalletMovement movement(int i) => WalletMovement(
+      id: '$i',
+      type: WalletMovementType.commission,
+      amount: -400,
+    );
+
+    void expectListAlive(DriverWalletViewModel vm) {
+      expect(vm.olderFailed, isTrue);
+      expect(vm.loadingOlder, isFalse);
+      expect(vm.hasOlderMovements, isTrue);
+      expect(vm.movements, hasLength(100));
+    }
+
+    setUp(() => wallet.movements = [for (var i = 0; i < 150; i++) movement(i)]);
+
+    test('error: avisa, la lista sigue viva y deja reintentar', () async {
+      final vm = build();
+      await pumpEventQueue();
+      wallet.error = const AppException('sin conexión');
+      vm.loadOlderMovements();
+      await pumpEventQueue();
+      expectListAlive(vm);
+
+      wallet.emitMovements([movement(999), ...wallet.movements]);
+      await pumpEventQueue();
+      expect(vm.movements!.first.id, '999');
+
+      wallet.error = null;
+      vm.loadOlderMovements();
+      expect(vm.olderFailed, isFalse);
+      await pumpEventQueue();
+      expect(vm.movements, hasLength(151));
+      // La lista larga también sigue en vivo.
+      wallet.emitMovements([movement(1000), ...wallet.movements]);
+      await pumpEventQueue();
+      expect(vm.movements, hasLength(152));
+    });
+
+    testWidgets('sin red: se rinde a los 15 s', (tester) async {
+      final vm = build();
+      await tester.pump();
+      wallet.offline = true;
+      vm.loadOlderMovements();
+      await tester.pump(const Duration(seconds: 14));
+      expect(vm.loadingOlder, isTrue);
+      await tester.pump(const Duration(seconds: 2));
+      expectListAlive(vm);
+    });
   });
 
   test('sin recargas del servidor es un error claro', () async {
