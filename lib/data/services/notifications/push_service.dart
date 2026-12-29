@@ -420,27 +420,27 @@ class PushService {
     _persistToken(newToken);
   }
 
-  static const _savedTokenKey = 'fcm_token_guardado';
-  static const _tokenResaveEvery = Duration(days: 7);
-
-  /// [saved] (`uid|token|ms`) ya tiene este token de este usuario, guardado
-  /// hace menos de una semana.
+  /// Guarda [token] en [user] solo si no es el que ya tiene: cada escritura
+  /// del doc despierta las funciones de `usuarios` y llega a los
+  /// administradores conectados. Se compara con el servidor y no con lo que
+  /// recuerda el teléfono: hay un token por cuenta, y otro teléfono o el
+  /// servidor lo pueden cambiar o borrar.
   @visibleForTesting
-  static bool isTokenSaved(
-    String? saved,
-    String uid,
-    String token, {
-    DateTime? now,
-  }) {
-    final parts = saved?.split('|');
-    if (parts == null || parts.length != 3) return false;
-    if (parts[0] != uid || parts[1] != token) return false;
-    final at = int.tryParse(parts[2]);
-    if (at == null) return false;
-    final age = (now ?? DateTime.now()).difference(
-      DateTime.fromMillisecondsSinceEpoch(at),
-    );
-    return age.abs() < _tokenResaveEvery;
+  static Future<bool> saveTokenIfNeeded(
+    DocumentReference<Map<String, dynamic>> user,
+    String token,
+  ) async {
+    try {
+      if ((await user.get()).data()?['fcmToken'] == token) return false;
+    } catch (e) {
+      // Sin saberlo se guarda igual.
+      debugPrint('[FCM] No se pudo leer el token guardado: $e');
+    }
+    await user.set({
+      'fcmToken': token,
+      'fcmTokenUpdatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+    return true;
   }
 
   final Map<String, Future<void>> _persisting = {};
@@ -476,20 +476,11 @@ class PushService {
     final uid = user.uid;
     final firestore = FirebaseFirestore.instance;
 
-    // En `usuarios` solo si cambió (o cada semana, por si el servidor lo
-    // borró): cada escritura del doc despierta las funciones de `usuarios` y
-    // llega a los administradores conectados.
     try {
-      final prefs = await SharedPreferences.getInstance();
-      if (!isTokenSaved(prefs.getString(_savedTokenKey), uid, token)) {
-        await firestore.collection('usuarios').doc(uid).set({
-          'fcmToken': token,
-          'fcmTokenUpdatedAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
-        await prefs.setString(
-          _savedTokenKey,
-          '$uid|$token|${DateTime.now().millisecondsSinceEpoch}',
-        );
+      if (await saveTokenIfNeeded(
+        firestore.collection('usuarios').doc(uid),
+        token,
+      )) {
         debugPrint('[FCM] ✅ Token guardado en usuarios/$uid');
       }
     } catch (e, st) {
@@ -619,10 +610,8 @@ class PushService {
   /// abierta.
   Future<void> unlink() async {
     const limit = Duration(seconds: 3);
-    // Al volver a entrar hay que guardarlo otra vez.
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_savedTokenKey);
       // Es de la cuenta: la siguiente en este teléfono no la hereda.
       await prefs.remove(promosKey);
     } catch (_) {}

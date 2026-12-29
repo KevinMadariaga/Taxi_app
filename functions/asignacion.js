@@ -250,27 +250,15 @@ function copiaConductor(uid, perfil, { nuevo, estado, posicion, calificacion: de
   };
 }
 
-const CLAVES_FOTO = ["foto", "fotoUrl", "photoUrl", "photo", "imagen"];
-
-// Con las que la app lee el vehículo y las cuentas.
-const CLAVES_DEL_PERFIL = ["placa", "placaVehiculo", "vehiclePlate", "placa_auto", "fotoVehiculo", "foto_carro",
-  "vehiclePhotoUrl", "fotoAuto", "modeloVehiculo", "colorVehiculo", "pagos"];
-
 /**
- * Conductor congelado en la oferta; en modo nuevo, con la foto aprobada. El
- * vehículo y las cuentas salen de [perfil]: la oferta no trae cuentas y una
- * versión vieja pudo escribirla con cualquier placa.
+ * Copia del conductor de una oferta aceptada. De la oferta solo sale la
+ * posición: antes de la entrada en vigor la escribe la app y podría traer el
+ * nombre, la foto o la calificación de otro.
  */
-function copiaDeOferta(uid, conductor, { nuevo, estado, perfil } = {}) {
-  const copia = conductor && typeof conductor === "object" ? { ...conductor } : { id: uid };
-  if (perfil) {
-    for (const k of CLAVES_DEL_PERFIL) delete copia[k];
-    Object.assign(copia, vehiculoDe(perfil), pagosDe(perfil));
-  }
-  if (!nuevo) return copia;
-  for (const k of CLAVES_FOTO) delete copia[k];
-  const foto = texto(estado && estado.fotoAprobadaUrl);
-  return { ...copia, id: uid, ...(foto ? { foto } : {}) };
+function copiaDeOferta(uid, oferta, { nuevo, estado, perfil, calificacion: cal } = {}) {
+  const { lat, lng } = oferta && typeof oferta === "object" ? oferta : {};
+  const posicion = Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
+  return copiaConductor(uid, perfil, { nuevo, estado, posicion, calificacion: cal });
 }
 
 /** `accept` de la app del conductor. */
@@ -449,6 +437,7 @@ async function aceptarOferta(db, uid, datos, ahora = Date.now()) {
   const solicitudId = idDe(datos && datos.solicitudId, "la solicitud");
   const conductorId = idDe(datos && datos.conductorId, "el conductor");
   const ref = db.collection("solicitudes").doc(solicitudId);
+  const calificacionDe = calificacionUnaVez(db, conductorId);
   return db.runTransaction(async (tx) => {
     const [configSnap, solSnap, perfilSnap, sancionSnap, estadoSnap] = await tx.getAll(
       db.collection("config").doc("comision"),
@@ -484,7 +473,10 @@ async function aceptarOferta(db, uid, datos, ahora = Date.now()) {
     } catch (e) {
       noDisponible(e);
     }
-    const copia = copiaDeOferta(conductorId, conductor, { nuevo, estado: leido.estado, perfil: perfilSnap.data() });
+    const perfil = perfilSnap.data();
+    const copia = copiaDeOferta(conductorId, conductor, {
+      nuevo, estado: leido.estado, perfil, calificacion: await calificacionDe(perfil),
+    });
     tx.set(ref, cambiosAceptarContraoferta(valor, copia), { merge: true });
     escribirAsignacion(tx, leido.estadoRef, r);
     return { ok: true };

@@ -342,12 +342,24 @@ test("las cuentas del conductor no van en la oferta: entran al asignarlo, con el
   assert.equal(c.contraoferta.conductor.pagos, undefined);
   assert.equal(c.contraofertas.con.conductor.pagos, undefined);
   assert.equal(c.contraofertas.con.conductor.placa, "ABC123");
+});
 
-  const falsa = { id: "con", nombre: "Ana", placa: "XYZ999", foto_carro: "https://otra.jpg", pagos: { nequi: "1" } };
-  assert.deepEqual(copiaDeOferta("con", falsa, { nuevo: false, perfil }), {
-    id: "con", nombre: "Ana", placa: "ABC123", modeloVehiculo: "Spark", colorVehiculo: "Rojo",
-    fotoVehiculo: "https://usuarios/carro.jpg", pagos: { nequi: "3001234567", banco: "", cuenta: "" },
-  });
+test("oferta con datos de otro: al aceptarla mandan el perfil y la foto que corresponde", () => {
+  const falsa = {
+    id: "otro", nombre: "Otra Persona", nombreCompleto: "Otra Persona", foto: "https://otra.jpg", fotoUrl: "x",
+    placa: "XYZ999", foto_carro: "https://otra.jpg", calificacionPromedio: 5, totalCalificaciones: 900,
+    pagos: { nequi: "1" }, lat: 8.2, lng: -73.3,
+  };
+  const posicion = { lat: 8.2, lng: -73.3 };
+  for (const nuevo of [false, true]) {
+    const datos = { nuevo, estado: validado(), perfil };
+    assert.deepEqual(copiaDeOferta("con", falsa, datos), copiaConductor("con", perfil, { ...datos, posicion }));
+  }
+  // Sin promedio en el perfil, el de sus viajes; sin posición válida, ninguna.
+  const copia = copiaDeOferta("con", { lat: "8", lng: null }, { nuevo: false, perfil: {}, calificacion: { promedio: 4, total: 3 } });
+  assert.equal(copia.calificacionPromedio, 4);
+  assert.equal(copia.lat, undefined);
+  assert.equal(copiaDeOferta("con", null, { nuevo: false, perfil }).id, "con");
 });
 
 test("sin promedio en el perfil, el de sus viajes completados (como la app)", () => {
@@ -366,14 +378,6 @@ test("sin promedio en el perfil, el de sus viajes completados (como la app)", ()
   // Con promedio en el perfil manda el perfil.
   const conPerfil = copiaConductor("con", perfil, { nuevo: false, calificacion: { promedio: 1, total: 1 } });
   assert.equal(conPerfil.calificacionPromedio, 4.8);
-});
-
-test("copia de una oferta en modo nuevo: cambia la foto por la aprobada", () => {
-  const oferta = { id: "con", nombre: "Ana", foto: "https://usuarios/vieja.jpg", fotoUrl: "x", photoUrl: "y", lat: 1 };
-  assert.deepEqual(copiaDeOferta("con", oferta, { nuevo: true, estado: validado() }),
-    { id: "con", nombre: "Ana", foto: "https://aprobada/foto.jpg", lat: 1 });
-  assert.deepEqual(copiaDeOferta("con", oferta, { nuevo: false }), oferta);
-  assert.deepEqual(copiaDeOferta("con", null, { nuevo: false }), { id: "con" });
 });
 
 test("escrituras en la solicitud: mismas claves que la app publicada", () => {
