@@ -126,9 +126,9 @@ class ClientTripCard extends StatelessWidget {
               plate: vm.trip?.driver.plate ?? '',
               vehicle: vm.vehicleDescription,
               rating: vm.trip?.driver.rating ?? 0,
-              // Mientras lo espera, para reconocerlo en la calle.
+              // Para reconocerlo en la calle, también en ruta.
               vehiclePhotoUrl: vm.trip?.driver.vehiclePhotoUrl ?? '',
-              isMoto: vm.onBoard ? null : vm.trip?.isMoto,
+              isMoto: vm.trip?.isMoto,
             ),
             const SizedBox(height: 16),
             // El chat solo mientras el pasajero espera al conductor: en ruta

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -155,6 +156,13 @@ class DriverTrackingService {
           notificationTitle: 'Ride - Tracking activo',
           notificationText: 'Compartiendo tu ubicación en tiempo real.',
           enableWakeLock: true,
+          // Sin esto usa el ícono de la app, y Android solo toma su silueta:
+          // salía una mancha blanca.
+          notificationIcon: AndroidResource(
+            name: 'ic_notification',
+            defType: 'drawable',
+          ),
+          color: Color(0xFFFF8A00),
         ),
       );
     }

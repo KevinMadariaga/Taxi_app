@@ -163,16 +163,14 @@ void main() {
     expect(find.text('Ayuda'), findsOneWidget);
   });
 
-  testWidgets('dibuja el carro o la moto que viene, y en ruta ya no', (
-    tester,
-  ) async {
+  testWidgets('dibuja el carro o la moto, también en ruta', (tester) async {
     await _mostrar(tester);
     expect(find.bySemanticsLabel('Carro'), findsOneWidget);
     await _mostrar(tester, moto: true);
     expect(find.bySemanticsLabel('Moto'), findsOneWidget);
     expect(find.bySemanticsLabel('Carro'), findsNothing);
     await _mostrar(tester, estado: SolicitudEstado.enRuta);
-    expect(find.bySemanticsLabel('Carro'), findsNothing);
+    expect(find.bySemanticsLabel('Carro'), findsOneWidget);
   });
 
   testWidgets('con foto del vehículo la pide; si no carga, deja el dibujo', (
