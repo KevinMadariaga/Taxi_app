@@ -1,5 +1,5 @@
 TÉRMINOS Y CONDICIONES DE USO
-Última actualización: 24 de septiembre 2026
+Última actualización: 29 de diciembre 2026
 
 1. Aceptación de los términos
 Estos Términos y Condiciones regulan el acceso y uso de la aplicación móvil Ride y de los servicios relacionados con ella.
@@ -16,6 +16,8 @@ La disponibilidad del servicio puede variar según la zona, el horario, la canti
 El pasajero podrá registrarse mediante los métodos de acceso disponibles en la Aplicación, como número de teléfono, cuenta de Google o cuenta de Apple.
 3.2 Conductores
 El registro de conductores está sujeto a la revisión y aprobación de un administrador. Ride podrá solicitar información personal, información del vehículo, fotografías y demás datos necesarios para verificar la identidad del conductor y del vehículo.
+Para aceptar viajes, el conductor deberá tener su identidad validada y, cuando Ride lo exija, la tarjeta de propiedad de su vehículo aprobada. Cambiar la foto de perfil obliga a validar la identidad de nuevo. Cambiar datos del vehículo puede obligar a revisar de nuevo su tarjeta de propiedad.
+Ride podrá exigir también la validación de identidad a los pasajeros antes de pedir un viaje. La validación la revisa un administrador y tiene un número limitado de intentos. Validar la identidad no garantiza la conducta de ningún usuario.
 3.3 Responsabilidad sobre la cuenta
 El usuario se compromete a:
 • Proporcionar información veraz, completa y actualizada.
@@ -34,12 +36,16 @@ El usuario es responsable de toda actividad realizada desde su cuenta.
 5.1 El valor del viaje es el acordado entre pasajero y conductor a través de la Aplicación al momento de la solicitud.
 5.2 El pago se realiza directamente al conductor mediante los métodos habilitados en la Aplicación, como efectivo o transferencia (por ejemplo, Nequi). Ride no procesa ni retiene los pagos de los viajes.
 5.3 Cualquier diferencia o reclamo sobre el pago deberá resolverse entre pasajero y conductor. Ride podrá intervenir a través de soporte para facilitar la comunicación entre las partes, sin asumir responsabilidad por el valor pagado.
-5.4 Los conductores podrán estar sujetos a una membresía o cargo por el uso de la plataforma, en las condiciones informadas por el administrador correspondiente.
+5.4 Comisión a cargo del conductor. Cuando Ride la active para su cuenta, el conductor paga una comisión del 5 % del valor de cada viaje completado. Su primer viaje no paga comisión.
+5.5 La comisión se paga por anticipado mediante abonos a comisiones, procesados por la pasarela Wompi en el navegador del teléfono. Cada abono tiene un costo de transacción que se informa antes de pagar. Para aceptar viajes se requiere un saldo para comisiones de al menos $2.000, o el valor de la comisión del viaje si es mayor.
+5.6 El saldo para comisiones solo paga la comisión de Ride. No es dinero electrónico, no genera intereses, no se transfiere, no se retira y no se devuelve, incluso si el conductor elimina su cuenta, salvo lo que disponga la ley aplicable. Los cobros por error se revisan a través de soporte y Ride podrá ajustar el saldo.
 
 6. Cancelaciones
 6.1 El pasajero y el conductor podrán cancelar un viaje de acuerdo con las opciones disponibles en la Aplicación.
 6.2 Las cancelaciones frecuentes o injustificadas podrán dar lugar a advertencias, restricciones o suspensión de la cuenta.
 6.3 Si el pasajero no se presenta en el punto de recogida dentro de un tiempo razonable, el conductor podrá cancelar el servicio.
+6.4 Cancelar con el viaje ya en ruta hacia el destino, sin un motivo que exima, genera la primera vez una advertencia. La segunda vez, quien canceló asume una penalización del 10 % en su siguiente viaje: el pasajero paga ese valor adicional o el conductor cobra ese valor menos. La penalización es entre pasajero y conductor; Ride no la recibe.
+6.5 El conductor que acumule 5 cancelaciones en 24 horas quedará en pausa durante 15 minutos. Un administrador podrá pausar una cuenta por más tiempo cuando haya motivo.
 
 7. Obligaciones del pasajero
 El pasajero se compromete a:
@@ -104,4 +110,4 @@ Aplicación: Ride
 Responsable: Kevin Danilo Madariaga Bayona
 País: Colombia
 Correo electrónico: soportedelride@gmail.com
-Última actualización: 24 de septiembre 2026
+Última actualización: 29 de diciembre 2026

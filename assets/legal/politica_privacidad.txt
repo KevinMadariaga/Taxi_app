@@ -1,5 +1,5 @@
 POLÍTICA DE PRIVACIDAD
-Última actualización: 21 de septiembre 2026
+Última actualización: 29 de diciembre 2026
 1. Introducción
 Ride respeta la privacidad de sus usuarios y se compromete a proteger su información personal.
 Esta Política de Privacidad describe cómo recopilamos, utilizamos, almacenamos y protegemos la información personal cuando utilizas nuestra aplicación móvil Ride y los servicios relacionados con ella.
@@ -25,6 +25,9 @@ La ubicación del conductor podrá ser mostrada al pasajero durante el servicio 
 La disponibilidad y precisión de la ubicación pueden depender del dispositivo utilizado, los permisos otorgados por el usuario, la señal GPS, la conexión a Internet y otros factores externos.
 El usuario deberá otorgar los permisos de ubicación necesarios para utilizar las funciones que requieran información de ubicación.
 
+Mientras el conductor esté conectado para recibir solicitudes, la Aplicación publica su ubicación para repartirle viajes cercanos y mostrar conductores disponibles en el mapa del pasajero. Al desconectarse deja de publicarla.
+Durante un viaje, el avance podrá mostrarse también en la pantalla bloqueada o en las notificaciones del teléfono. La Aplicación puede detectar ubicaciones simuladas (GPS falso) para prevenir fraudes.
+
 2.3 Información personal
 Podemos recopilar información personal proporcionada por el usuario o generada como consecuencia del uso de la Aplicación, incluyendo, según corresponda:
 • Nombre.
@@ -33,6 +36,9 @@ Podemos recopilar información personal proporcionada por el usuario o generada 
 • Información del perfil.
 • Información relacionada con los servicios solicitados o prestados.
 • Historial de viajes.
+• Calificaciones y comentarios.
+• Mensajes del chat del viaje y del chat con soporte, reportes y sugerencias.
+• Contactos de emergencia y lugares guardados.
 La información recopilada dependerá de las funciones que el usuario utilice dentro de la Aplicación.
 
 2.4 Fotografías de perfil y galería
@@ -69,6 +75,18 @@ Podemos recopilar determinada información técnica relacionada con el dispositi
 • Información técnica relacionada con errores y rendimiento.
 Esta información puede utilizarse para mantener, mejorar, proteger y solucionar problemas relacionados con el funcionamiento de la Aplicación.
 
+2.7 Validación de identidad (datos sensibles)
+Para validar la identidad de conductores, y de pasajeros cuando se exija, la Aplicación solicita una autorización expresa y toma 3 fotografías del rostro con la cámara. Entregar estos datos sensibles es voluntario; sin ellos no es posible validar la identidad ni usar las funciones que la requieren.
+Un administrador de Ride las compara con la foto de perfil. No hay reconocimiento facial automático: en el propio teléfono solo se comprueba que haya un rostro visible.
+Las 3 fotografías del rostro se usan únicamente para validar la identidad, no se comparten con otros usuarios ni se usan con fines publicitarios, y se borran cuando el administrador decide. Se conserva una copia de la foto de perfil aprobada mientras exista la cuenta, que puede mostrarse al otro usuario del viaje.
+El usuario puede retirar su autorización desde la Aplicación; se borran sus fotografías de validación y debe validarse de nuevo para usar las funciones que lo requieran.
+
+2.8 Tarjeta de propiedad del vehículo
+El conductor podrá enviar fotografías del frente y reverso de la tarjeta de propiedad. Esas fotografías se usan únicamente para validar el vehículo registrado. Solo las revisan los administradores y se conservan mientras sean necesarias para ello o hasta que se elimine la cuenta.
+
+2.9 Comisiones y abonos
+De los conductores que pagan comisión se guardan el saldo, los abonos (monto, estado y referencia de la transacción) y las comisiones cobradas. El pago se hace en la página de Wompi; Ride no recibe ni guarda los datos de tarjetas o cuentas bancarias usados allí.
+
 3. Responsable del tratamiento
 El responsable del tratamiento de los datos personales recopilados a través de la Aplicación será:
 Aplicación: Ride
@@ -89,6 +107,9 @@ Los servicios de Firebase pueden recopilar y procesar determinada información t
 Puedes consultar la política de privacidad de Firebase en:
 https://firebase.google.com/support/privacy
 
+
+4.1 Uso de Wompi
+Los abonos a comisiones se procesan con Wompi, que trata los datos del pago según sus propias políticas de privacidad. Puede consultarlas en https://wompi.com.
 
 5. Uso de Google Maps
 La Aplicación utiliza servicios de Google Maps para proporcionar determinadas funciones relacionadas con mapas y ubicación.
@@ -112,7 +133,7 @@ Estas notificaciones pueden incluir:
 • Información relacionada con la llegada o desplazamiento del conductor.
 • Cambios relevantes en el estado del viaje.
 • Información importante relacionada con el servicio.
-Las notificaciones descritas en esta Política de Privacidad no se utilizan con fines publicitarios.
+Ride también puede enviar promociones, anuncios y mensajes informativos. El usuario puede desactivar las promociones y novedades desde los ajustes de notificaciones de la Aplicación, sin perder los avisos del viaje.
 El usuario puede administrar los permisos de notificaciones desde la configuración de su dispositivo cuando dicha funcionalidad esté disponible.
 
 
@@ -172,7 +193,9 @@ Las solicitudes serán atendidas de acuerdo con los procedimientos y plazos esta
 
 11. Eliminación de la cuenta
 El usuario podrá solicitar o realizar la eliminación de su cuenta mediante las funcionalidades disponibles dentro de la Aplicación.
-Cuando la cuenta sea eliminada, Ride procederá con la eliminación o anonimización de la información personal que corresponda, de acuerdo con las funcionalidades disponibles y la normativa aplicable.
+Al eliminar la cuenta se borran el perfil (nombre, celular, correo, contactos de emergencia), los vehículos, las fotografías de validación y el saldo para comisiones.
+Se conservan los viajes ya realizados, con los datos y fotografías que tenían, los mensajes con soporte, los reportes y las penalizaciones.
+Las solicitudes canceladas se borran automáticamente poco tiempo después de cancelarse, salvo las canceladas con el viaje ya en ruta, que se conservan en el historial.
 Determinada información podrá conservarse durante el período que resulte necesario cuando exista una obligación legal, contractual o una razón legítima que permita o exija su conservación.
 La eliminación de la cuenta podrá afectar el acceso del usuario a determinadas funcionalidades y al historial asociado a la cuenta.
 
@@ -202,6 +225,6 @@ Aplicación: Ride
 Responsable: Kevin Danilo Madariaga Bayona
 País: Colombia
 Correo electrónico: soportedelride@gmail.com
-Última actualización: 21 de septiembre 2026
+Última actualización: 29 de diciembre 2026
 
 
